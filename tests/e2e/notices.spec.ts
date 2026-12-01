@@ -92,7 +92,7 @@ test("an unattachable lock on the project says why and does not restart its core
     await expect.poll(() => existsSync(join(first.cwd, ".flecten", "sidecar.lock"))).toBe(true);
 
     // Replace the lock with a live PID that exposes no broker socket so the second window hits project_locked.
-    await first.close();
+    await first.app.close();
     mkdirSync(join(first.cwd, ".flecten"), { recursive: true });
     writeFileSync(
       join(first.cwd, ".flecten", "sidecar.lock"),
@@ -118,5 +118,6 @@ test("an unattachable lock on the project says why and does not restart its core
     }
   } finally {
     holder.kill("SIGKILL");
+    await first.close();
   }
 });

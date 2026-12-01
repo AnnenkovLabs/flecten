@@ -266,7 +266,7 @@ export class TaskView {
         this.thread.push(notices.steerMessageItem(event.text, event.actor));
         return;
       case "notice.applied":
-        if (this.isTalker) return;
+        if (this.isTalker || event.internal) return;
         this.thread.note(
           "terminal",
           t("The model received the background command result"),

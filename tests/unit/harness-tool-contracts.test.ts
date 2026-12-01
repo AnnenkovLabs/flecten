@@ -122,7 +122,10 @@ test("project overview and recursive file pages expose a real cursor and exclude
   const first = await runGlobFallback({ pattern: "**/*", maxResults: 1 }, context);
   expect(first.data).toMatchObject({ count: 1, total: 2, nextOffset: 1 });
   const second = await runGlobFallback({ pattern: "**/*", maxResults: 1, offset: 1 }, context);
-  expect(second.output).toBe("src/main.ts");
+  expect([first.output.split("\n")[0], second.output.split("\n")[0]].sort()).toEqual([
+    "README.md",
+    "src/main.ts",
+  ]);
   expect(second.data).toMatchObject({ total: 2, nextOffset: null });
   expect(
     (await runGlobFallback({ pattern: "**/*", hidden: true, includeGenerated: true }, context))

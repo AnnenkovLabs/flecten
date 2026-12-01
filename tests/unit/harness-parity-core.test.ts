@@ -237,7 +237,7 @@ describe("doom-loop, external changes, hooks, plan mode, and CLI", () => {
     const reads = new ReadTracker();
     reads.record(file, "v1");
     expect(await reads.detectExternalChanges()).toEqual([]);
-    await writeFile(file, "v2");
+    await writeFile(file, "v2-modified");
     expect(await reads.detectExternalChanges()).toEqual([{ path: file, status: "modified" }]);
     expect(await reads.detectExternalChanges()).toEqual([]);
   });

@@ -22,11 +22,19 @@ export async function hiddenScreenshot(h: AppHarness, path: string): Promise<voi
       await window.webContents.executeJavaScript(
         "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
       );
-      await window.webContents.capturePage(rect, { stayHidden: true, stayAwake: true });
-      const snapshot = await window.webContents.capturePage(rect, {
+      let snapshot = await window.webContents.capturePage(rect, {
         stayHidden: true,
         stayAwake: true,
       });
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const actual = snapshot.getSize();
+        if (actual.width === dimensions.width && actual.height === dimensions.height) break;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        snapshot = await window.webContents.capturePage(rect, {
+          stayHidden: true,
+          stayAwake: true,
+        });
+      }
       const actual = snapshot.getSize();
       if (actual.width !== dimensions.width || actual.height !== dimensions.height)
         throw new Error(

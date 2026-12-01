@@ -125,6 +125,7 @@ export function checkStablePrefix(
       emit?.({
         type: "notice.applied",
         text: "Stable prefix drifted inside the active page; prompt cache may miss.",
+        internal: true,
       });
     }
   }

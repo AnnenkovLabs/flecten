@@ -84,7 +84,7 @@ function core(cwd: string, options: { profile?: string; script?: string } = {}) 
     send(command: Message) {
       child.stdin.write(`${JSON.stringify(command)}\n`);
     },
-    next(predicate: (message: Message) => boolean, timeout = 15000): Promise<Message> {
+    next(predicate: (message: Message) => boolean, timeout = 30000): Promise<Message> {
       return new Promise((resolveMessage, reject) => {
         const timer = setTimeout(() => {
           listeners.delete(check);

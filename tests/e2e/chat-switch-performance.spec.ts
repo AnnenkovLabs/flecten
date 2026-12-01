@@ -142,22 +142,25 @@ test("switching a tool-heavy chat keeps the renderer responsive", async () => {
     await task.dispatchEvent("click");
     await expect(h.page.locator(".answer").last()).toContainText(ANSWER);
     await expect(h.page.locator("#prompt")).toContainText("Composer stays usable");
-    await expect(h.page.locator(".run-details .turn")).toHaveCount(0);
+    await expect(h.page.locator(".run-details .reasoning")).toHaveCount(0);
 
     // Lazy mounting must keep every historical call accessible and preserve nested disclosure state.
     const summary = h.page.locator(".run-summary");
     await summary.dispatchEvent("click");
-    await expect(h.page.locator(".run-details .turn")).toHaveCount(TURNS);
-    const lastTurn = h.page.locator(".run-details .turn").last();
-    await lastTurn.locator(".reasoning-head").dispatchEvent("click");
-    await expect(lastTurn.locator(".reasoning-body")).toContainText(`Inspect file ${TURNS}.`);
-    await lastTurn.locator(".action").dispatchEvent("click");
-    await expect(lastTurn.locator(".action-detail")).toBeVisible();
-    await expect(lastTurn.locator(".action-detail")).toContainText("export const verified = true;");
+    await expect(h.page.locator(".run-details .reasoning")).toHaveCount(TURNS);
+    const lastReasoning = h.page.locator(".run-details .reasoning").last();
+    await lastReasoning.locator(".reasoning-head").dispatchEvent("click");
+    await expect(lastReasoning.locator(".reasoning-body")).toContainText(`Inspect file ${TURNS}.`);
+    const lastAction = h.page.locator(".run-details .action-item").last();
+    await lastAction.locator(".action").dispatchEvent("click");
+    await expect(lastAction.locator(".action-detail")).toBeVisible();
+    await expect(lastAction.locator(".action-detail")).toContainText(
+      "export const verified = true;",
+    );
     await summary.dispatchEvent("click");
     await expect(h.page.locator(".run-details")).toBeHidden();
     await summary.dispatchEvent("click");
-    await expect(lastTurn.locator(".action-detail")).toBeVisible();
+    await expect(lastAction.locator(".action-detail")).toBeVisible();
     expect(h.consoleErrors).toEqual([]);
     expect(measurements.openMs).toBeLessThan(4000);
     expect(measurements.longestTaskMs).toBeLessThan(1000);

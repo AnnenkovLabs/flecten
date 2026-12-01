@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runGlob, runGlobFallback } from "../../src/tools/glob/run";
@@ -369,9 +369,12 @@ describe("glob fallback", () => {
 
   test("sorts deterministically and reports truncation", async () => {
     const cwd = await tempDir();
-    await writeFile(join(cwd, "c.ts"), "");
-    await writeFile(join(cwd, "a.ts"), "");
-    await writeFile(join(cwd, "b.ts"), "");
+    const same = new Date(1_700_000_000_000);
+    for (const name of ["c.ts", "a.ts", "b.ts"]) {
+      const file = join(cwd, name);
+      await writeFile(file, "");
+      await utimes(file, same, same);
+    }
     const result = await runGlobFallback({ pattern: "*.ts", maxResults: 2 }, context(cwd));
     expect(result.ok).toBe(true);
     expect(result.data).toMatchObject({ count: 2, total: 3, nextOffset: 2 });

@@ -7,6 +7,7 @@ export interface AgentNotice {
   type: "notice.applied";
   sessionId: string;
   text: string;
+  internal?: boolean;
   moduleReferences?: import("../../../shared/modules").ModuleReference[];
 }
 

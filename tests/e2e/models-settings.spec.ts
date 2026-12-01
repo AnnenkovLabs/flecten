@@ -78,7 +78,7 @@ test("model defaults save independently, survive toggles and reopen, and discard
     const dialog = page.locator("dialog.settings-dialog");
     await dialog.getByRole("button", { name: "Models", exact: true }).click();
     await expect(dialog.locator("#settings-models")).toBeVisible();
-    await expect(dialog.getByText("Reasoning level", { exact: true })).toHaveCount(7);
+    await expect(dialog.getByText("Reasoning level", { exact: true })).toHaveCount(9);
     await expect(
       dialog.getByLabel("Default main model: Model reasoning level", { exact: true }),
     ).toBeDisabled();

@@ -1,4 +1,6 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import type { Dirent } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { extractJsTsSymbols, isJsTsFile } from "../util/ast-symbols";
 import { extractCodeSymbols } from "../util/code-symbols";
@@ -195,6 +197,60 @@ async function queryLspCallers(
   }
 }
 
+const FALLBACK_SKIP = new Set([".git", "node_modules", "dist", "build", ".flecten", ".agents"]);
+
+async function queryFsCallers(
+  cwd: string,
+  absFile: string,
+  symbolName: string,
+  signal?: AbortSignal,
+): Promise<CallerHit[]> {
+  const hits: CallerHit[] = [];
+  const queue: string[] = [cwd];
+  let visited = 0;
+  while (queue.length > 0 && hits.length < MAX_CALLERS && visited < 500 && !signal?.aborted) {
+    const dir = queue.shift();
+    if (!dir) break;
+    let entries: Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (hits.length >= MAX_CALLERS || signal?.aborted) break;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!FALLBACK_SKIP.has(entry.name)) queue.push(full);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const resolved = resolve(full);
+      if (resolved === absFile) continue;
+      visited += 1;
+      let text: string;
+      try {
+        text = await readFile(resolved, "utf8");
+      } catch {
+        continue;
+      }
+      if (text.length > 256 * 1024 || text.includes("\0") || !text.includes(symbolName)) continue;
+      const lines = text.split("\n");
+      for (let i = 0; i < lines.length && hits.length < MAX_CALLERS; i += 1) {
+        const snippet = (lines[i] ?? "").trim();
+        if (!containsWholeIdentifier(snippet, symbolName)) continue;
+        hits.push({
+          file: resolved,
+          line: i + 1,
+          symbol: symbolName,
+          snippet: snippet.length > 100 ? `${snippet.slice(0, 100)}...` : snippet,
+        });
+      }
+    }
+  }
+  return hits;
+}
+
 async function queryRgCallers(
   cwd: string,
   absFile: string,
@@ -202,7 +258,7 @@ async function queryRgCallers(
   signal?: AbortSignal,
 ): Promise<CallerHit[]> {
   const rg = Bun.which("rg");
-  if (!rg) return [];
+  if (!rg) return queryFsCallers(cwd, absFile, symbolName, signal);
   if (signal?.aborted) return [];
 
   let proc: ReturnType<typeof Bun.spawn> | undefined;

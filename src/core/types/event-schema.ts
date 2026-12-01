@@ -214,6 +214,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     type: z.literal("notice.applied"),
     sessionId: z.string(),
     text: z.string(),
+    internal: z.boolean().optional(),
     moduleReferences: ModuleReferencesSchema.optional(),
     attachments: AttachmentReferencesSchema.optional(),
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),

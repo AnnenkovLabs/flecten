@@ -178,9 +178,9 @@ describe("Wall-clock speedups", () => {
     reads.record(file, "hello");
     expect(await reads.detectExternalChanges()).toEqual([]);
 
+    await writeFile(file, "world");
     const t = new Date(Date.now() + 2_000);
     await utimes(file, t, t);
-    await writeFile(file, "world");
     expect(await reads.detectExternalChanges()).toEqual([{ path: file, status: "modified" }]);
     expect(await reads.detectExternalChanges()).toEqual([]);
 

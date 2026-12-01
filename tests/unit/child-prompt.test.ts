@@ -10,6 +10,7 @@ import { createSubagentRuntime } from "../../src/core/subagents/factory";
 import { PermissionEngine } from "../../src/security/permissions";
 import { CheckpointStore } from "../../src/store/checkpoints";
 import { builtinTools } from "../../src/tools/builtin";
+import { hasAvailableLanguageServer } from "../../src/tools/diagnostics/availability";
 import { ToolRegistry } from "../../src/tools/registry";
 import type { TaskToolContext } from "../../src/tools/task/run";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
@@ -134,9 +135,10 @@ test("a real child inherits repo rules, sees its result schema and returns JSON 
   expect(request?.system).toContain('"openQuestions"');
   expect(request?.system).toContain("# Explore role");
   expect(request?.system).not.toContain("## HTML summary");
-  expect(request?.tools.map((tool) => tool.name).sort()).toEqual(
-    [...exploreSubagent.allowedTools].sort(),
-  );
+  const expectedTools = hasAvailableLanguageServer(cwd, true)
+    ? [...exploreSubagent.allowedTools]
+    : exploreSubagent.allowedTools.filter((name) => name !== "lsp");
+  expect(request?.tools.map((tool) => tool.name).sort()).toEqual(expectedTools.sort());
   expect(
     provider.requests[1]?.messages.some(
       (message) => message.role === "tool" && message.content.includes("8080"),

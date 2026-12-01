@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import { permissionAuthority } from "../../src/app/permission-authority";
 import { systemPrompt, terminalSettings } from "../../src/app/session-config";
@@ -94,7 +94,7 @@ describe("parseCliArgs", () => {
     expect(parsed.noCheckpoints).toBe(true);
     expect(parsed.noTelemetry).toBe(true);
     expect(parsed.noMemory).toBe(true);
-    expect(parsed.stateDir).toBe("/tmp/flecten-state");
+    expect(parsed.stateDir).toBe(resolve("/tmp/flecten-state"));
     expect(parsed.maxTurns).toBe(40);
     expect(parsed.maxCostUsd).toBe(2.5);
     expect(parsed.timeoutMs).toBe(90_000);

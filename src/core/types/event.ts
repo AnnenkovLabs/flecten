@@ -165,6 +165,7 @@ export type LeafSessionEvent =
       type: "notice.applied";
       sessionId: SessionId;
       text: string;
+      internal?: boolean;
       moduleReferences?: import("../../../shared/modules").ModuleReference[];
       attachments?: AttachmentReference[];
       attachmentSnapshot?: AttachmentSnapshot;

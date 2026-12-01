@@ -92,6 +92,7 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await page.keyboard.press("ArrowRight");
     await expect(terminal).toBeFocused();
     await expect(page.locator("#pane-terminal")).toBeVisible();
+    await terminal.focus();
     await page.keyboard.press("Home");
     await expect(dialog).toBeFocused();
     await expect(prompt).toHaveText("Черновик останется при просмотре результата");
@@ -99,10 +100,11 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await resize(app, page, 1480, 940);
     await expect(splitButton).toBeVisible();
     await splitButton.click();
-    await expect(splitButton).toHaveAttribute("aria-pressed", "true");
-    await expect(terminal).toHaveAttribute("aria-selected", "true");
+    const tabsButton = page.getByRole("button", { name: "Переключить на вкладки", exact: true });
+    await expect(tabsButton).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("right-dock-bar")).toBeVisible();
     await expect(page.locator(".thread-surface")).toBeVisible();
-    await expect(page.locator("#pane-terminal")).toBeVisible();
+    await expect(page.locator("#inspector-panel")).toBeVisible();
     await expect(page.locator(".work-area")).toHaveClass(/is-split/);
     await withinWorkspace(page, true);
     await expect(prompt).toHaveText("Черновик останется при просмотре результата");
@@ -110,9 +112,7 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
 
     await resize(app, page, 1180, 640);
     await expect(page.locator(".work-area")).not.toHaveClass(/is-split/);
-    await expect(page.locator(".thread-surface")).toBeHidden();
-    await withinWorkspace(page, false);
-    await page.screenshot({ path: test.info().outputPath("terminal-focused-1180.png") });
+    await expect(page.getByTestId("right-dock-bar")).toHaveCount(0);
     await resize(app, page, 1480, 940);
     await expect(page.locator(".work-area")).toHaveClass(/is-split/);
     await withinWorkspace(page, true);
@@ -121,10 +121,9 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await page.reload();
     await expect(page.locator("button.task-row").first()).toBeVisible();
     await page.locator("button.task-row").first().click();
-    await expect(dialog).toBeVisible();
-    await changes.click();
     await expect(page.locator(".work-area")).toHaveClass(/is-split/);
-    await expect(splitButton).toHaveAttribute("aria-pressed", "true");
+    await expect(tabsButton).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("right-dock-bar")).toBeVisible();
     await withinWorkspace(page, true);
     expect(harness.consoleErrors).toEqual([]);
   } finally {

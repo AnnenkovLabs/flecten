@@ -83,6 +83,7 @@ export type LoopEvent =
   | {
       type: "notice.applied";
       text: string;
+      internal?: boolean;
       moduleReferences?: import("../../../shared/modules").ModuleReference[];
       attachments?: AttachmentReference[];
     }

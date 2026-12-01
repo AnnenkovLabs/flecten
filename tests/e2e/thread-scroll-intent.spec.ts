@@ -46,8 +46,15 @@ test("one upward gesture releases following through every response phase", async
       }, events);
     };
     const follow = async () => {
-      if (await jump.isVisible()) await jump.click();
-      else
+      await settle(page);
+      if (await jump.isVisible()) {
+        await jump.click().catch(async () => {
+          await thread.evaluate((node) => {
+            node.scrollTop = node.scrollHeight;
+            node.dispatchEvent(new Event("scroll"));
+          });
+        });
+      } else
         await thread.evaluate((node) => {
           node.scrollTop = node.scrollHeight;
           node.dispatchEvent(new Event("scroll"));

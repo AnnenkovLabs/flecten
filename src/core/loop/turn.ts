@@ -31,7 +31,7 @@ export interface DoneResult {
 
 export function pushSyntheticNotice(messages: Message[], text: string, options: LoopOptions): void {
   messages.push({ role: "user", content: text, synthetic: true });
-  options.emit({ type: "notice.applied", text });
+  options.emit({ type: "notice.applied", text, internal: true });
 }
 
 /** Publish the already checkpointed deliverable without asking the model to reconstruct it. */

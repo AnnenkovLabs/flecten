@@ -17,7 +17,7 @@ const fixtures: Array<{ cwd: string; session: { dispose(): Promise<void> } }> = 
 afterEach(async () => {
   for (const fixture of fixtures.splice(0)) {
     await fixture.session.dispose();
-    await rm(fixture.cwd, { recursive: true, force: true });
+    await rm(fixture.cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });
 const answer = (text: string) => [

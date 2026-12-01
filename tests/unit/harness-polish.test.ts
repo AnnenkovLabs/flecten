@@ -27,11 +27,13 @@ describe("harness polish pack", () => {
   test("bash injects non-interactive defaults (GIT_PAGER, PAGER, NO_COLOR, GIT_TERMINAL_PROMPT)", async () => {
     const cwd = await workspace();
     const res = await runBash(
-      { command: 'printf "%s|%s|%s|%s" "$GIT_PAGER" "$PAGER" "$NO_COLOR" "$GIT_TERMINAL_PROMPT"' },
+      {
+        command: `"${process.execPath}" -e "console.log([process.env.GIT_PAGER,process.env.PAGER,process.env.NO_COLOR,process.env.GIT_TERMINAL_PROMPT].join('|'))"`,
+      },
       { cwd, signal: new AbortController().signal, limits: { bashTimeoutMs: 5000 } },
     );
     expect(res.ok).toBe(true);
-    expect(res.output).toBe("cat|cat|1|0");
+    expect(res.output.trim()).toBe("cat|cat|1|0");
   });
 
   test("terminal report guards against binary output and collapses repeated lines", () => {
