@@ -77,7 +77,7 @@
 <header class="titlebar" data-harness-region="titlebar">
   <div class="tb-left">
     <span class="brand">
-      <Icon name="mark" size={17} stroke={1.8} />
+      <Icon name="mark" size={17} />
       <span translate="no">Flecten</span>
     </span>
     <button

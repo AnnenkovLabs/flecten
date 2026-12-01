@@ -6,7 +6,7 @@ In Talker/Worker chats, both roles and any mounted UI surfaces share one module 
 
 ## Installation and Trust
 
-Open **Settings > Modules > Marketplace** to browse configured catalogs. **Install module** downloads and verifies the package snapshot plus missing dependencies into `.flecten/modules/<name>` without executing code, granting trust, or overwriting existing directories. Switch to **Installed**, inspect each new package, and click **Trust this version**; agents see trusted modules immediately without restarting the app.
+Open **Settings > Modules > Marketplace** to browse configured catalogs. **Install module** downloads and verifies the package snapshot plus missing dependencies into `.flecten/modules/<name>` in the off state without executing code or overwriting existing directories. Flip the module's toggle switch on to trust its current SHA-256 revision, enable it, and apply any UI interface it provides immediately without restarting the app.
 
 If a project contains executable configuration when opened, the first module activation prompts **Trust project?** inline in chat, showing the folder path and requested capabilities. **Trust and continue** grants project trust for the current session of the open workspace and resumes the pending call; declining, stopping, or timing out keeps execution blocked. Project trust is independent from per-revision SHA-256 module trust, which is always required.
 

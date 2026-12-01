@@ -32,4 +32,20 @@ export default {
     "У режимі розробки довіра поширюється на майбутні зміни в цій папці. Активні чати застосовують їх між ходами агента.",
   "No modules installed. Add a module folder to get started.":
     "Модулі ще не встановлено. Додайте папку модуля.",
+  "Module installed. Turn it on to activate.": "Модуль встановлено. Увімкніть його для активації.",
+  "Drop a local module folder from your computer.":
+    "Перетягніть локальну папку модуля з комп'ютера.",
+  "Install a custom module": "Встановити власний модуль",
+  "Drop module folder to install": "Відпустіть папку модуля для встановлення",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    "Виберіть папку з .flecten-module/module.json або перетягніть її сюди. Нові модулі встановлюються вимкненими.",
+  "Choose folder": "Вибрати папку",
+  "Or enter a folder path": "Або ввести шлях вручну",
+  Install: "Встановити",
+  "Enable module {0}": ["Увімкнути модуль ", 0],
+  "Open folder": "Відкрити папку",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "Встановлення скопіює пакет у проєкт у вимкненому стані. Увімкніть його, коли будете готові.",
+  "Missing dependencies from this catalog are installed together.":
+    "Відсутні залежності з цього каталогу встановляться разом із модулем.",
 } as const;

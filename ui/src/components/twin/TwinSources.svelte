@@ -164,7 +164,7 @@
         <button class="st-btn st-btn--quiet" type="button" disabled={twin.busy} onclick={() => twin.load(true)}><Icon name="refresh" size={14} />{twin.busy ? t("Scanning…") : t("Scan sources")}</button>
       </div>
       <p class="twin-cost-warning">
-        <Icon name="mark" size={13} />
+        <Icon name="asterisk" size={13} />
         <span>{t("Training reads all unread sessions and saved harness memories in batches and may consume significant API tokens and funds.")}</span>
       </p>
       {#if snapshot?.training.state === "ready"}

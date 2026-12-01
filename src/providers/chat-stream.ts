@@ -120,8 +120,9 @@ export async function* streamChatResponse(
   const events = new StreamEvents();
   const knownTools = new Set(request.tools.map((tool) => tool.name));
   const isKnownTool = (name: string): boolean => {
-    if (knownTools.has(name)) return true;
-    const mapped = request.toolAliases?.[name];
+    const clean = name.trim();
+    if (knownTools.has(clean)) return true;
+    const mapped = request.toolAliases?.[clean] ?? request.toolAliases?.[clean.toLowerCase()];
     return mapped !== undefined && knownTools.has(mapped);
   };
   const calls = new Map<number, PendingCall>();
@@ -324,15 +325,16 @@ export async function* streamChatResponse(
         if (reason === "max_tokens") continue;
         fail("incomplete_tool_arguments");
       }
-      if (!call.id || !call.name || !isObject(args)) {
+      const cleanName = call.name.trim();
+      if (!call.id || !cleanName || !isObject(args)) {
         if (reason === "max_tokens") continue;
         fail("incomplete_tool_call");
       }
-      if (!isKnownTool(call.name)) fail("unknown_tool_call");
+      if (!isKnownTool(cleanName)) fail("unknown_tool_call");
       completed.push({
         type: "tool_call",
         id: call.id,
-        name: call.name,
+        name: cleanName,
         args,
         ...(call.extraContent === undefined ? {} : { extraContent: call.extraContent }),
       });

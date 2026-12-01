@@ -229,7 +229,7 @@ export class DiagnosticEventRecorder {
       truncated: Boolean(event.result.fullOutputPath),
       ...(detail ? { error_kind: detail.error_kind } : {}),
     });
-    if (!detail) return;
+    if (!detail || detail.error_kind === "aborted") return;
     emit("tool.failed", {
       run_session_id: fallback.runSessionId,
       tool,
@@ -256,14 +256,15 @@ export class DiagnosticEventRecorder {
       res.textBytes === 0 &&
       res.reasoningBytes === 0 &&
       res.toolCalls === 0;
+    const isCancelledOrSkipped = res.outcome === "aborted" || res.requested === false;
     if (run) {
       run.providerTurns += 1;
       run.providerInvalidFrames += res.invalidFrames;
       run.lastResponseOutcome = res.outcome;
-      if (res.status === "failed") run.providerTurnsFailed += 1;
+      if (res.status === "failed" && !isCancelledOrSkipped) run.providerTurnsFailed += 1;
       if (isEmpty) run.providerEmptyResponses += 1;
     }
-    if (res.status !== "failed" && res.invalidFrames === 0 && res.usage !== "missing" && !isEmpty) {
+    if (isCancelledOrSkipped || (res.status !== "failed" && res.invalidFrames === 0 && !isEmpty)) {
       return;
     }
     emit("provider.response.failed", {

@@ -60,3 +60,18 @@ export function renderMarkdown(text: string): string {
   if (typeof html !== "string") return "";
   return sanitizeHtml(html);
 }
+
+export function renderMarkdownBlocks(text: string): string[] {
+  if (!text) return [];
+  const tokens = parser.lexer(text);
+  const blocks: string[] = [];
+  for (const token of tokens) {
+    if (token.type === "space" || token.type === "def") continue;
+    const slice = Object.assign([token], { links: tokens.links });
+    const html = parser.parser(slice);
+    if (typeof html !== "string") continue;
+    const clean = sanitizeHtml(html);
+    if (clean.trim().length > 0) blocks.push(clean);
+  }
+  return blocks;
+}

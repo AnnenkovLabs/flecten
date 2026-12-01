@@ -186,6 +186,7 @@ export function trackCommandTelemetry(
       const mode = input.mode === "force" ? "force" : "graceful";
       const target = input.target === "worker" ? "worker" : "session";
       const runs = tracker.findRuns(sessionId, target);
+      if (runs.length === 0) return;
       const primary = runs.find((candidate) => candidate.activeTools.size > 0) ?? runs[0];
       for (const run of runs) {
         if (mode === "force") run.forceStopped = true;

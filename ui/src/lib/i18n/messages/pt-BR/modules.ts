@@ -32,4 +32,20 @@ export default {
     "O modo de desenvolvimento confia nas futuras alterações nesta pasta. As conversas ativas aplicam as mudanças entre os turnos do agente.",
   "No modules installed. Add a module folder to get started.":
     "Nenhum módulo instalado. Adicione uma pasta de módulo para começar.",
+  "Module installed. Turn it on to activate.": "Módulo instalado. Ligue-o para ativar.",
+  "Drop a local module folder from your computer.":
+    "Arraste uma pasta de módulo local do seu computador.",
+  "Install a custom module": "Instalar um módulo personalizado",
+  "Drop module folder to install": "Solte a pasta do módulo para instalar",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    "Escolha uma pasta com .flecten-module/module.json ou arraste-a para cá. Novos módulos começam desativados.",
+  "Choose folder": "Escolher pasta",
+  "Or enter a folder path": "Ou informar o caminho",
+  Install: "Instalar",
+  "Enable module {0}": ["Ativar módulo ", 0],
+  "Open folder": "Abrir pasta",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "A instalação copia o pacote para este projeto desativado. Ative-o quando quiser usar.",
+  "Missing dependencies from this catalog are installed together.":
+    "As dependências ausentes deste catálogo são instaladas juntas.",
 } as const;

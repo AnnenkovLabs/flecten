@@ -27,14 +27,23 @@ test("install a module, let the agent activate it, and use its custom UI with th
     await expect(
       dialog.getByText("No modules installed. Add a module folder to get started."),
     ).toBeVisible();
-    await dialog
-      .getByLabel("Module folder", { exact: true })
-      .fill(join(import.meta.dirname, "../fixtures/modules/better-trailer"));
-    await dialog.getByRole("button", { name: "Install from folder", exact: true }).click();
+    await h.app.evaluate(
+      ({ dialog: nativeDialog }, folder) => {
+        nativeDialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      },
+      join(import.meta.dirname, "../fixtures/modules/better-trailer"),
+    );
+    await dialog.getByRole("button", { name: "Choose folder", exact: true }).click();
     await expect(
       dialog.getByRole("heading", { name: "better-trailer", exact: true }),
     ).toBeVisible();
-    await dialog.getByRole("button", { name: "Trust this version", exact: true }).click();
+    const trailerToggle = dialog.getByRole("checkbox", {
+      name: "Enable module better-trailer",
+      exact: true,
+    });
+    await expect(trailerToggle).not.toBeChecked();
+    await trailerToggle.click({ force: true });
+    await expect(trailerToggle).toBeChecked();
     await expect(dialog.getByText("On demand", { exact: true })).toBeVisible();
     for (const [width, height] of [
       [1480, 940],
@@ -47,7 +56,7 @@ test("install a module, let the agent activate it, and use its custom UI with th
         { width, height },
       );
       await page.setViewportSize({ width, height });
-      await expect(dialog.getByRole("button", { name: "Disable", exact: true })).toBeVisible();
+      await expect(trailerToggle).toBeChecked();
       await page.screenshot({ path: test.info().outputPath(`modules-settings-${width}.png`) });
     }
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -111,10 +120,11 @@ test("install a module, let the agent activate it, and use its custom UI with th
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await dialog.getByRole("button", { name: "Modules", exact: true }).click();
     await dialog.getByRole("button", { name: "Installed", exact: false }).click();
+    await dialog.getByText("Or enter a folder path", { exact: true }).click();
     await dialog
       .getByLabel("Module folder", { exact: true })
       .fill(join(import.meta.dirname, "../fixtures/modules/sqlite-journal"));
-    await dialog.getByRole("button", { name: "Install from folder", exact: true }).click();
+    await dialog.getByRole("button", { name: "Install", exact: true }).click();
     const journal = dialog
       .locator("article")
       .filter({ has: page.getByRole("heading", { name: "sqlite-journal", exact: true }) });
@@ -123,7 +133,12 @@ test("install a module, let the agent activate it, and use its custom UI with th
         exact: false,
       }),
     ).toBeVisible();
-    await journal.getByRole("button", { name: "Trust this version", exact: true }).click();
+    const journalToggle = journal.getByRole("checkbox", {
+      name: "Enable module sqlite-journal",
+      exact: true,
+    });
+    await expect(journalToggle).not.toBeChecked();
+    await journalToggle.click({ force: true });
     await expect(journal.getByText("Project service", { exact: true })).toBeVisible();
     await journal.getByText("Contents and location", { exact: true }).click();
     await expect(journal.getByText("replace: harness.storage@1", { exact: true })).toBeVisible();
@@ -138,7 +153,7 @@ test("install a module, let the agent activate it, and use its custom UI with th
       );
       await page.setViewportSize({ width, height });
       await journal.scrollIntoViewIfNeeded();
-      await expect(journal.getByRole("button", { name: "Disable", exact: true })).toBeVisible();
+      await expect(journalToggle).toBeChecked();
       expect(
         await dialog.evaluate((element) => element.scrollWidth - element.clientWidth),
       ).toBeLessThanOrEqual(1);

@@ -70,6 +70,7 @@ if (isRenderer) {
     },
     control: (action) => ipcRenderer.send("window:control", action),
     chooseProject: () => ipcRenderer.invoke("flecten:choose-project"),
+    pickModule: () => ipcRenderer.invoke("flecten:pick-module"),
     selectProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-project", path, sessionId),
     removeProject: (path) => ipcRenderer.invoke("flecten:remove-project", path),
     revealPath: (path) => ipcRenderer.invoke("flecten:reveal-path", path),

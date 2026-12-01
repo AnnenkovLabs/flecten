@@ -17,8 +17,20 @@ export type { SearchResult };
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
-function failure(error: unknown): ToolResult {
-  return { ok: false, output: "", error: message(error) };
+function failure(error: unknown, data?: Record<string, unknown>): ToolResult {
+  return { ok: false, output: "", error: message(error), ...(data ? { data } : {}) };
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const direct = (error as { code?: unknown }).code;
+  if (typeof direct === "string" && direct.length > 0) return direct;
+  const cause = (error as { cause?: unknown }).cause;
+  if (typeof cause === "object" && cause !== null) {
+    const nested = (cause as { code?: unknown }).code;
+    if (typeof nested === "string" && nested.length > 0) return nested;
+  }
+  return undefined;
 }
 
 function isPrivateOrLocalIp(ip: string): boolean {
@@ -57,24 +69,35 @@ function isPrivateOrLocalIp(ip: string): boolean {
   return (head & 0xfe00) === 0xfc00 || (head & 0xffc0) === 0xfe80 || (head & 0xff00) === 0xff00;
 }
 
+type PageFailure = { error: string; data?: Record<string, unknown> };
+type PageResult =
+  | { url: string; status: number; contentType: string; body: string; truncated: boolean }
+  | PageFailure;
+
 async function checkTargetUrl(
   url: string,
   context: ToolContext,
   hop: number,
-): Promise<string | undefined> {
+): Promise<PageFailure | undefined> {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return `Invalid URL: ${url}`;
+    return { error: `Invalid URL: ${url}`, data: { errorKind: "invalid_args" } };
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return `Unsupported URL protocol: ${parsed.protocol}`;
+    return {
+      error: `Unsupported URL protocol: ${parsed.protocol}`,
+      data: { errorKind: "invalid_args" },
+    };
   }
   if (context.sandbox !== undefined) {
     const decision = context.sandbox.checkNetwork(parsed.hostname);
     if (!decision.allowed) {
-      return `Network access denied for "${parsed.hostname}": ${decision.reason}`;
+      return {
+        error: `Network access denied for "${parsed.hostname}": ${decision.reason}`,
+        data: { errorKind: "sandbox" },
+      };
     }
   }
   if (context.sandbox === undefined && hop === 0) return undefined;
@@ -83,16 +106,21 @@ async function checkTargetUrl(
       ? parsed.hostname.slice(1, -1).toLowerCase()
       : parsed.hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost")) {
-    return `Blocked local hostname: ${parsed.hostname}`;
+    return { error: `Blocked local hostname: ${parsed.hostname}`, data: { errorKind: "sandbox" } };
   }
   if (isIP(host) !== 0) {
-    return isPrivateOrLocalIp(host) ? `Blocked private or local address: ${host}` : undefined;
+    return isPrivateOrLocalIp(host)
+      ? { error: `Blocked private or local address: ${host}`, data: { errorKind: "sandbox" } }
+      : undefined;
   }
   try {
     const records = await lookup(host, { all: true });
     for (const record of records) {
       if (isPrivateOrLocalIp(record.address)) {
-        return `Blocked private or local address: ${record.address} (${parsed.hostname})`;
+        return {
+          error: `Blocked private or local address: ${record.address} (${parsed.hostname})`,
+          data: { errorKind: "sandbox" },
+        };
       }
     }
   } catch {
@@ -143,10 +171,6 @@ async function readBody(
   return { body: new TextDecoder().decode(merged), truncated };
 }
 
-type PageResult =
-  | { url: string; status: number; contentType: string; body: string; truncated: boolean }
-  | { error: string };
-
 async function fetchPage(
   url: string,
   context: ToolContext,
@@ -166,7 +190,7 @@ async function fetchPage(
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       const problem = await checkTargetUrl(currentUrl, context, hop);
-      if (problem !== undefined) return { error: problem };
+      if (problem !== undefined) return problem;
       const response = await fetch(currentUrl, {
         signal: controller.signal,
         redirect: "manual",
@@ -185,22 +209,34 @@ async function fetchPage(
         const location = response.headers.get("location");
         await cancelBody(response);
         if (!location) {
-          return { error: `HTTP ${response.status} redirect missing Location for ${currentUrl}` };
+          return {
+            error: `HTTP ${response.status} redirect missing Location for ${currentUrl}`,
+            data: { status: response.status, errorKind: "client" },
+          };
         }
         if (hop === MAX_REDIRECTS) {
-          return { error: `Too many redirects (${MAX_REDIRECTS}) for ${url}` };
+          return {
+            error: `Too many redirects (${MAX_REDIRECTS}) for ${url}`,
+            data: { status: response.status, errorKind: "client" },
+          };
         }
         currentUrl = new URL(location, currentUrl).toString();
         continue;
       }
       if (!response.ok) {
         await cancelBody(response);
-        return { error: `HTTP ${response.status} ${response.statusText} for ${currentUrl}` };
+        return {
+          error: `HTTP ${response.status} ${response.statusText} for ${currentUrl}`,
+          data: { status: response.status },
+        };
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (rejectBinary && unsupportedType(contentType)) {
         await cancelBody(response);
-        return { error: `Unsupported content type ${contentType} for ${currentUrl}` };
+        return {
+          error: `Unsupported content type ${contentType} for ${currentUrl}`,
+          data: { status: response.status, errorKind: "client" },
+        };
       }
       const body = await readBody(response, controller.signal);
       return {
@@ -210,12 +246,25 @@ async function fetchPage(
         ...body,
       };
     }
-    return { error: `Too many redirects (${MAX_REDIRECTS}) for ${url}` };
+    return {
+      error: `Too many redirects (${MAX_REDIRECTS}) for ${url}`,
+      data: { errorKind: "client" },
+    };
   } catch (error) {
-    if (timedOut)
-      return { error: `Fetch timed out after ${Math.round(timeoutMs / 1000)}s: ${currentUrl}` };
-    if (context.signal.aborted) return { error: `Fetch aborted: ${currentUrl}` };
-    return { error: message(error) };
+    if (timedOut) {
+      return {
+        error: `Fetch timed out after ${Math.round(timeoutMs / 1000)}s: ${currentUrl}`,
+        data: { timedOut: true },
+      };
+    }
+    if (context.signal.aborted) {
+      return { error: `Fetch aborted: ${currentUrl}`, data: { aborted: true } };
+    }
+    const errorCode = errorCodeOf(error);
+    return {
+      error: message(error),
+      data: errorCode ? { errorCode } : { errorKind: "transient" },
+    };
   } finally {
     clearTimeout(timer);
     context.signal.removeEventListener("abort", forward);
@@ -230,7 +279,7 @@ function unsupportedType(contentType: string): boolean {
 
 export async function runWebFetch(args: WebFetchArgs, context: ToolContext): Promise<ToolResult> {
   const page = await fetchPage(args.url, context, args.timeoutMs ?? TIMEOUT_MS);
-  if ("error" in page) return failure(page.error);
+  if ("error" in page) return failure(page.error, page.data);
   const start = page.body.trimStart().toLowerCase();
   const isHtml =
     page.contentType.toLowerCase().includes("html") ||

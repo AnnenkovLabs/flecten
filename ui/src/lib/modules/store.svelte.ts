@@ -16,10 +16,15 @@ export class ModuleStore {
   #refreshing = false;
   constructor(readonly session: () => string | null) {}
   watch(ready: () => boolean): () => void {
-    const timer = setInterval(() => {
+    const sync = () => {
       if (ready()) void this.refresh();
-    }, 2000);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(sync, 2000);
+    window.addEventListener("flecten.modules.changed", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("flecten.modules.changed", sync);
+    };
   }
 
   async refresh(): Promise<void> {

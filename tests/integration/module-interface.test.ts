@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createHandlers } from "../../src/app/server-handlers";
 import { readModule } from "../../src/modules/package";
@@ -96,4 +96,73 @@ test("selected interfaces load before any model run, authorize explicit grants a
   await f.app.modules.runtime.catalog.refresh(true);
   expect((await f.app.modules.state()).interfaces).toEqual([]);
   await expect(authorize(request)).rejects.toThrow("not trusted");
+}, 30_000);
+
+test("single toggle enable trusts revision and applies interface, disable clears both, and remove allows reinstall", async () => {
+  f = await moduleFixture();
+  await f.app.acceptTrust();
+  const wrapper = join(f.cwd, "unpacked-archive");
+  const nested = join(wrapper, "theme-pack");
+  await mkdir(join(nested, ".flecten-module"), { recursive: true });
+  await Bun.write(
+    join(nested, ".flecten-module/module.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      name: "theme-pack",
+      version: "1.0.0",
+      description: "Custom theme module",
+      styles: ["theme.css"],
+    }),
+  );
+  await Bun.write(join(nested, "theme.css"), ":root{--bg:#101418}");
+
+  const installedState = await f.app.modules.change({ operation: "install", path: wrapper });
+  const mod = installedState.modules.find((item) => item.name === "theme-pack");
+  expect(mod).toMatchObject({ trusted: false, enabled: false, interfaceEnabled: false });
+  if (!mod) throw new Error("Missing installed module");
+
+  await expect(
+    f.app.modules.change({ operation: "enable", path: mod.path, enabled: true, revision: "stale" }),
+  ).rejects.toThrow("changed");
+
+  const enabledState = await f.app.modules.change({
+    operation: "enable",
+    path: mod.path,
+    enabled: true,
+    revision: mod.revision,
+  });
+  expect(enabledState.modules.find((item) => item.name === "theme-pack")).toMatchObject({
+    trusted: true,
+    enabled: true,
+    interfaceEnabled: true,
+  });
+  expect(enabledState.interfaces).toContainEqual({
+    module: "theme-pack",
+    revision: mod.revision,
+    styles: 1,
+    surfaces: [],
+  });
+
+  const disabledState = await f.app.modules.change({
+    operation: "enable",
+    path: mod.path,
+    enabled: false,
+  });
+  expect(disabledState.modules.find((item) => item.name === "theme-pack")).toMatchObject({
+    enabled: false,
+    interfaceEnabled: false,
+  });
+  expect(disabledState.interfaces).toEqual([]);
+
+  await f.app.modules.change({ operation: "remove", path: mod.path });
+  expect(await Bun.file(join(mod.path, ".flecten-module/module.json")).exists()).toBe(false);
+
+  const reinstalled = await f.app.modules.change({
+    operation: "install",
+    path: join(nested, ".flecten-module/module.json"),
+  });
+  expect(reinstalled.modules.find((item) => item.name === "theme-pack")).toMatchObject({
+    trusted: false,
+    enabled: false,
+  });
 }, 30_000);

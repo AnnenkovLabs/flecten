@@ -153,8 +153,8 @@ export function providerOps(context: ProviderOpsContext): ProviderOps {
       const config = context.config();
       const current = config.providers[id];
       if (!current) throw new Error(`unknown provider: ${id}`);
-      await syncCatalog(context.cwd);
       const apiKey = resolveApiKey(id, current);
+      await syncCatalog(context.cwd);
       const isMultiProtocol =
         Boolean(current.protocolBaseUrls && Object.keys(current.protocolBaseUrls).length > 1) ||
         Object.values(current.models).some(

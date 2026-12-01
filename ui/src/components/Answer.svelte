@@ -36,7 +36,7 @@
 </script>
 
 <div class="answer" class:is-streaming={streaming}>
-  <MirroredMarkdown {text} {tools} />
+  <MirroredMarkdown {text} {tools} {streaming} />
   {@render children?.()}
   {#if completedSummary !== undefined}
     <div class="answer-foot is-pinned">

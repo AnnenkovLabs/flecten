@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { MarketplaceActionSchema } from "../../shared/module-marketplace";
 import { ModuleChangeSchema } from "../../shared/modules";
 import { ModulesConfigSchema } from "../config/modules";
@@ -88,9 +88,11 @@ export function moduleService(
         const next = structuredClone(config());
         const section = ModulesConfigSchema.parse(next.modules ?? {});
         next.modules = section;
+        let removeManagedPath: string | undefined;
         if (input.operation === "install") {
           const path = await installModule(cwd, input.path);
           if (!section.dirs.includes(path)) section.dirs.push(path);
+          section.disabled = section.disabled.filter((dir) => dir !== path);
         } else {
           const path = resolve(cwd, input.path);
           await catalog.refresh(true);
@@ -101,6 +103,7 @@ export function moduleService(
             section.development = section.development.filter((dir) => dir !== path);
             delete section.trusted[path];
             section.interfaces = section.interfaces.filter((dir) => dir !== path);
+            if (dirname(path) === resolve(cwd, ".flecten", "modules")) removeManagedPath = path;
           } else {
             if (!installed) throw new Error("Module is not installed or has an invalid manifest");
             const current = await readModule(path);
@@ -120,15 +123,28 @@ export function moduleService(
               section.interfaces = section.interfaces.filter((dir) => dir !== path);
               if (input.enabled) section.interfaces.push(path);
             } else {
-              if (input.enabled && !installed.view.trusted)
-                throw new Error("Trust the module before enabling it");
-              section.disabled = section.disabled.filter((dir) => dir !== path);
-              if (!input.enabled) section.disabled.push(path);
-              if (input.enabled) section.enabled = true;
+              if (input.enabled) {
+                if (input.revision !== undefined) {
+                  if (current.revision !== input.revision)
+                    throw new Error("Module changed. Review its current revision.");
+                  section.trusted[path] = current.revision;
+                  if (current.manifest.styles.length > 0 || current.manifest.surfaces.length > 0) {
+                    section.interfaces = [...new Set([...section.interfaces, path])];
+                  }
+                } else if (!installed.view.trusted) {
+                  throw new Error("Trust the module before enabling it");
+                }
+                section.disabled = section.disabled.filter((dir) => dir !== path);
+                section.enabled = true;
+              } else {
+                section.disabled = [...new Set([...section.disabled, path])];
+                section.interfaces = section.interfaces.filter((dir) => dir !== path);
+              }
             }
           }
         }
         await commit(next);
+        if (removeManagedPath) await rm(removeManagedPath, { recursive: true, force: true });
         await catalog.refresh(true);
         return runtime.state();
       });

@@ -432,7 +432,7 @@
 
 <style>
   @property --project-sidebar-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
-  .app { display: grid; grid-template-rows: 48px minmax(0, 1fr); height: 100dvh; }
+  .app { --titlebar-h: 54px; display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; }
   .body { display: grid; grid-template-columns: calc(var(--sidebar-w) * var(--project-sidebar-reveal)) minmax(0, 1fr); min-height: 0; }
   .body.sidebar-hidden { --project-sidebar-reveal: 0; }
   .project-sidebar { display: flex; grid-column: 1; grid-row: 1; width: var(--sidebar-w); min-height: 0; translate: calc((var(--project-sidebar-reveal) - 1) * 100%) 0; }
@@ -454,6 +454,6 @@
   .work-area :global(.panel) { grid-column: 2; grid-row: 1; }
   @media (max-width: 720px) {
     .body { grid-template-columns: 0 minmax(0, 1fr); }
-    .project-sidebar { position: absolute; inset: 48px auto 0 0; z-index: 20; width: min(300px, calc(100vw - 48px)); box-shadow: 12px 0 32px #0006; }
+    .project-sidebar { position: absolute; inset: var(--titlebar-h) auto 0 0; z-index: 20; width: min(300px, calc(100vw - 48px)); box-shadow: 12px 0 32px #0006; }
   }
 </style>

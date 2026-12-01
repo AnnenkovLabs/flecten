@@ -22,7 +22,21 @@ interface ChatChoice {
   ready: Promise<void>;
 }
 
-/** The catalog is global; the next-run model, reasoning and variant belong to one chat. */
+function isReasoningSupported(
+  metadata:
+    | {
+        reasoning?: boolean;
+        reasoningMode?: string;
+        reasoningLevels?: string[];
+      }
+    | undefined,
+  reasoning: ReasoningChoice,
+): boolean {
+  if (reasoning === "auto") return true;
+  if (metadata?.reasoning === false) return false;
+  if (metadata?.reasoningMode === "toggle") return reasoning === "none";
+  return !metadata?.reasoningLevels?.length || metadata.reasoningLevels.includes(reasoning);
+}
 export class RunModels {
   #defaults: AgentInfo | null = null;
   #choices = new Map<string, ChatChoice>();
@@ -101,11 +115,7 @@ export class RunModels {
     const metadata = this.host.info?.providers.find((entry) => entry.id === provider)?.models[
       model
     ];
-    const supported =
-      reasoning === "auto" ||
-      (metadata?.reasoningMode !== "toggle" &&
-        (!metadata?.reasoningLevels?.length || metadata.reasoningLevels.includes(reasoning))) ||
-      (metadata?.reasoningMode === "toggle" && reasoning === "none");
+    const supported = isReasoningSupported(metadata, reasoning);
     return this.#save(
       id,
       {
@@ -193,9 +203,19 @@ export class RunModels {
   }
 
   #defaultChoice(): ModelChoice {
-    const choice = this.#choice(this.#defaults as AgentInfo);
+    const base = this.#defaults as AgentInfo;
+    const choice = this.#choice(base);
+    const metadata = base.providers.find((entry) => entry.id === choice.provider)?.models[
+      choice.model
+    ];
     if (this.#preferredReasoning !== undefined) {
-      choice.reasoning = this.#preferredReasoning === "auto" ? undefined : this.#preferredReasoning;
+      choice.reasoning =
+        this.#preferredReasoning === "auto" ||
+        !isReasoningSupported(metadata, this.#preferredReasoning)
+          ? undefined
+          : this.#preferredReasoning;
+    } else if (choice.reasoning && !isReasoningSupported(metadata, choice.reasoning)) {
+      choice.reasoning = undefined;
     }
     return choice;
   }

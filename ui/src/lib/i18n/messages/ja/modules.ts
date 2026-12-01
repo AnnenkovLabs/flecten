@@ -32,4 +32,21 @@ export default {
     "開発モードでは、このフォルダーの今後の変更も信頼します。実行中のチャットにはエージェントのターンの間に反映されます。",
   "No modules installed. Add a module folder to get started.":
     "モジュールは未インストールです。モジュールフォルダーを追加してください。",
+  "Module installed. Turn it on to activate.":
+    "モジュールをインストールしました。オンにすると有効になります。",
+  "Drop a local module folder from your computer.":
+    "パソコン上のローカルモジュールフォルダーをドロップしてください。",
+  "Install a custom module": "カスタムモジュールをインストール",
+  "Drop module folder to install": "フォルダーをドロップしてインストール",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    ".flecten-module/module.json を含むフォルダーを選択するか、ここにドロップしてください。インストール直後はオフになっています。",
+  "Choose folder": "フォルダーを選択",
+  "Or enter a folder path": "またはパスを直接入力",
+  Install: "インストール",
+  "Enable module {0}": ["モジュール ", 0, " を有効化"],
+  "Open folder": "フォルダーを開く",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "インストールするとパッケージがオフの状態でプロジェクトにコピーされます。準備ができたらオンにしてください。",
+  "Missing dependencies from this catalog are installed together.":
+    "このカタログ内の不足している依存関係も一緒にインストールされます。",
 } as const;

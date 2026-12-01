@@ -11,13 +11,14 @@
   }
 
   let { name, size = 18, stroke = 1.7, class: className = "" }: Props = $props();
+  const strokeProps = $derived(name === "mark" ? {} : { strokeWidth: stroke });
 </script>
 
 {#key name}
   <HugeiconsIcon
     icon={ICONS[name]}
     {size}
-    strokeWidth={stroke}
+    {...strokeProps}
     color="currentColor"
     class="icon {className}"
     aria-hidden="true"

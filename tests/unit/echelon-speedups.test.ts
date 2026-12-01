@@ -106,6 +106,10 @@ describe("Wall-clock speedups", () => {
   test("SpeculativeReadDispatcher starts read during stream and executeCalls consumes without re-running", async () => {
     const cwd = await makeTempDir();
     let execCount = 0;
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => {
+      markStarted = r;
+    });
     const readMock = defineTool({
       name: "read",
       description: "read",
@@ -113,6 +117,7 @@ describe("Wall-clock speedups", () => {
       mutating: false,
       execute: async (args) => {
         execCount += 1;
+        markStarted();
         return { ok: true, output: `read:${args.path}` };
       },
     });
@@ -152,7 +157,12 @@ describe("Wall-clock speedups", () => {
       { input: 0, output: 0, cached: 0 },
       () => undefined,
     );
-    await new Promise((r) => setTimeout(r, 15));
+    await Promise.race([
+      started,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("speculative read did not start during stream")), 2000),
+      ),
+    ]);
     expect(execCount).toBe(1);
     releaseStream();
     const turn = await turnPromise;

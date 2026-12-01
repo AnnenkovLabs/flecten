@@ -32,4 +32,20 @@ export default {
     "El modo de desarrollo confía en los cambios futuros de esta carpeta. Los chats activos los aplican entre los turnos del agente.",
   "No modules installed. Add a module folder to get started.":
     "No hay módulos instalados. Añade una carpeta de módulo para empezar.",
+  "Module installed. Turn it on to activate.": "Módulo instalado. Actívalo con el interruptor.",
+  "Drop a local module folder from your computer.":
+    "Arrastra una carpeta de módulo local desde tu equipo.",
+  "Install a custom module": "Instalar un módulo personalizado",
+  "Drop module folder to install": "Suelta la carpeta del módulo para instalar",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    "Elige una carpeta con .flecten-module/module.json o arrástrala aquí. Los módulos nuevos empiezan desactivados.",
+  "Choose folder": "Elegir carpeta",
+  "Or enter a folder path": "O escribir una ruta",
+  Install: "Instalar",
+  "Enable module {0}": ["Activar módulo ", 0],
+  "Open folder": "Abrir carpeta",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "La instalación copia el paquete en este proyecto desactivado. Actívalo cuando quieras usarlo.",
+  "Missing dependencies from this catalog are installed together.":
+    "Las dependencias que falten de este catálogo se instalan juntas.",
 } as const;

@@ -69,7 +69,7 @@
 
     <header class="ob-chrome">
       <span class="ob-brand">
-        <Icon name="mark" size={16} stroke={1.8} />
+        <Icon name="mark" size={16} />
         <span translate="no">Flecten</span>
       </span>
 

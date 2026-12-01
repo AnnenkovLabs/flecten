@@ -8,6 +8,7 @@
   import type { MentionItem } from "../../lib/composer/types";
   import type { HistoryDirection } from "../../lib/composer/prompt-history";
   import { PromptRoller } from "../../lib/composer/prompt-roll";
+  import { SmoothCaretController } from "../../lib/composer/smooth-caret";
   import { editorPosition, sourceOffset, promptContent, promptSnapshot, type MentionSpan } from "../../lib/composer/prompt-document";
   import { promptExtensions } from "../../lib/composer/prompt-schema";
   import { PROMPT_CLIPBOARD_TYPE, readPromptClipboard, selectionSnapshot } from "../../lib/composer/prompt-clipboard";
@@ -38,10 +39,12 @@
   const blurOutId = `${uid}-prompt-blur-out`;
   let stage: HTMLDivElement;
   let host: HTMLDivElement;
+  let caretEl: HTMLDivElement;
   let blurIn: SVGFEGaussianBlurElement;
   let blurOut: SVGFEGaussianBlurElement;
   let editor = $state<Editor | null>(null);
   let roller: PromptRoller | null = null;
+  let smoothCaret: SmoothCaretController | null = null;
 
   function publish(): void {
     if (!editor) return;
@@ -115,9 +118,25 @@
         clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, "\n", (node) =>
           node.type.name === "mention" ? `@${String(node.attrs.path)}` : ""),
       },
-      onUpdate: publish,
-      onSelectionUpdate: () => (onselection ? onselection() : oninput()),
+      onUpdate: () => {
+        publish();
+        smoothCaret?.queue({ typing: true });
+      },
+      onSelectionUpdate: () => {
+        if (onselection) onselection();
+        else oninput();
+        smoothCaret?.queue();
+      },
+      onFocus: () => smoothCaret?.queue({ snap: true }),
+      onBlur: () => smoothCaret?.hide(),
     });
+    smoothCaret = new SmoothCaretController({
+      host: stage,
+      caret: caretEl,
+      editor: () => editor,
+      isSuspended: () => stage.classList.contains("is-rolling"),
+    });
+    smoothCaret.attach(editor.view.dom);
     roller = new PromptRoller({
       stage,
       host,
@@ -126,8 +145,11 @@
       blurOut: () => blurOut ?? null,
       blurInId,
       blurOutId,
+      onSettled: () => smoothCaret?.queue({ snap: true }),
     });
     return () => {
+      smoothCaret?.destroy();
+      smoothCaret = null;
       roller?.cancel();
       roller = null;
       editor?.destroy();
@@ -143,6 +165,7 @@
       editor.view.updateState(EditorState.create({
         schema, plugins, doc: schema.nodeFromJSON(promptContent(value, mentions)),
       }));
+      smoothCaret?.queue({ snap: true });
     }
     editor.view.dom.dataset.placeholder = placeholder;
     editor.view.dom.dataset.empty = String(value.length === 0);
@@ -257,11 +280,14 @@
     );
     editor.view.dom.dataset.empty = String(nextText.length === 0);
     editor.view.dom.scrollTop = editor.view.dom.scrollHeight;
+    smoothCaret?.hide();
     roller?.play(direction, snapshot);
+    if (!snapshot) smoothCaret?.queue({ snap: true });
   }
 
   export function cancelRoll(): void {
     roller?.cancel();
+    smoothCaret?.queue({ snap: true });
   }
 </script>
 
@@ -277,4 +303,5 @@
     </defs>
   </svg>
   <div class="prompt-host" bind:this={host}></div>
+  <div class="prompt-caret" aria-hidden="true" bind:this={caretEl}></div>
 </div>

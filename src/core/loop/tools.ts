@@ -101,7 +101,12 @@ export async function executeCalls(
     return;
   }
   const pathLocks = new PathMutexPool();
-  const stopped = (): ToolResult => fail("Run stopped by the user before this call started.");
+  const stopped = (): ToolResult => ({
+    ok: false,
+    output: "",
+    error: "Run stopped by the user before this call started.",
+    data: { errorKind: "aborted", aborted: true },
+  });
   const context: ToolContext = {
     ...options.toolContext,
     ...options.toolContext.security?.(),

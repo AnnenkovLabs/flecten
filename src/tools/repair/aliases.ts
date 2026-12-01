@@ -34,6 +34,11 @@ export const NAME_ALIASES: Record<string, string> = {
   ask_user: "ask",
   request_user_input: "ask",
   request_user_input_async: "ask",
+  webfetch: "web_fetch",
+  fetch: "web_fetch",
+  fetch_url: "web_fetch",
+  websearch: "web_search",
+  search_web: "web_search",
 };
 
 export const PRIMARY_FIELD: Record<string, string> = {
@@ -153,6 +158,8 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
   },
   worker: {
     operation: ["op", "action"],
+    task: ["brief", "prompt", "instructions"],
+    message: ["prompt", "text", "instructions"],
   },
   criterion: {
     operation: ["op", "action"],

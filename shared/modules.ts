@@ -82,7 +82,12 @@ export type ModuleState = z.infer<typeof ModuleStateSchema>;
 export const ModuleChangeSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("install"), path: z.string().min(1) }),
   z.object({ operation: z.literal("trust"), path: z.string().min(1), revision: z.string().min(1) }),
-  z.object({ operation: z.literal("enable"), path: z.string().min(1), enabled: z.boolean() }),
+  z.object({
+    operation: z.literal("enable"),
+    path: z.string().min(1),
+    enabled: z.boolean(),
+    revision: z.string().min(1).optional(),
+  }),
   z.object({ operation: z.literal("development"), path: z.string().min(1), enabled: z.boolean() }),
   z.object({ operation: z.literal("remove"), path: z.string().min(1) }),
   z.object({ operation: z.literal("interface"), path: z.string().min(1), enabled: z.boolean() }),

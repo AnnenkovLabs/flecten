@@ -94,6 +94,12 @@ export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTr
     if (!selected) return null;
     return switchProject(selected);
   });
+  ipcMain.handle("flecten:pick-module", async (event) => {
+    if (!isTrusted(event)) return null;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const result = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
   ipcMain.handle("flecten:select-project", (event, path, sessionId) => {
     if (!isTrusted(event)) throw new Error("Untrusted window");
     if (path !== null && typeof path !== "string") throw new Error("Invalid project path");

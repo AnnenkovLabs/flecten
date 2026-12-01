@@ -20,8 +20,30 @@ export const themeCss = `
 }
 
 .markdown::after { content: ""; display: block; clear: both; }
-.markdown > :first-child { margin-top: 0; }
-.markdown > :last-child { margin-bottom: 0; }
+.markdown > :first-child,
+.markdown > .md-block:first-child > :first-child { margin-top: 0; }
+.markdown > :last-child,
+.markdown > .md-block:last-child > :last-child { margin-bottom: 0; }
+@keyframes md-block-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.markdown > .md-block.is-entering {
+  animation: md-block-enter 320ms var(--ease-soft, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .markdown > .md-block.is-entering {
+    animation: none;
+  }
+}
 .markdown p, .markdown ul, .markdown ol, .markdown dl, .markdown pre,
 .markdown blockquote, .markdown figure, .markdown details { margin: 0 0 var(--space-3); }
 

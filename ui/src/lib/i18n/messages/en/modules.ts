@@ -32,4 +32,20 @@ export default {
     "Development reload trusts future edits in this folder. Active chats apply them between agent turns.",
   "No modules installed. Add a module folder to get started.":
     "No modules installed. Add a module folder to get started.",
+  "Module installed. Turn it on to activate.": "Module installed. Turn it on to activate.",
+  "Drop a local module folder from your computer.":
+    "Drop a local module folder from your computer.",
+  "Install a custom module": "Install a custom module",
+  "Drop module folder to install": "Drop module folder to install",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.",
+  "Choose folder": "Choose folder",
+  "Or enter a folder path": "Or enter a folder path",
+  Install: "Install",
+  "Enable module {0}": ["Enable module ", 0],
+  "Open folder": "Open folder",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "Installing copies the package into this project in the off state. Turn it on whenever you are ready.",
+  "Missing dependencies from this catalog are installed together.":
+    "Missing dependencies from this catalog are installed together.",
 } as const;

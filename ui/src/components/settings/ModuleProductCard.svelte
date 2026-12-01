@@ -18,7 +18,18 @@
     <p class="product-description">{entry.description}</p>
   </div>
   {#if manager.installed(entry)}
-    <button class="st-btn st-btn--quiet product-action" type="button" onclick={() => manager.tab = "installed"}>{t("Manage module")}</button>
+    {@const current = manager.installed(entry)!}
+    <label class="st-switch product-toggle">
+      <span class="st-switch-copy"><strong>{current.enabled ? t("Enabled") : t("Off")}</strong></span>
+      <input
+        type="checkbox"
+        aria-label={t("Enable module {0}", [current.name])}
+        checked={current.enabled}
+        disabled={manager.locked}
+        onchange={(event) => manager.toggle(current, event.currentTarget.checked)}
+      />
+      <span class="st-switch-track" aria-hidden="true"></span>
+    </label>
   {:else}
     <button class="st-btn product-action" type="button" disabled={manager.locked} onclick={() => { manager.selected = entry; void manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision }); }}>{manager.busy ? t("Installing…") : t("Install module")}</button>
   {/if}
@@ -36,6 +47,6 @@
   .product-publisher span { color: var(--muted); }
   .product-description { color: var(--muted); font-size: 12px; line-height: 1.5; text-wrap: pretty; margin-top: var(--space-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .product-action { margin-top: auto; width: 100%; min-height: 40px; background: var(--raised); color: var(--text); white-space: normal; padding-block: var(--space-2); }
-  .product-action.st-btn--quiet { background: transparent; color: var(--text-2); }
+  .product-toggle { margin-top: auto; min-height: 40px; padding-inline: var(--space-3); border-radius: 8px; background: var(--surface); }
   @media (hover: hover) { h4 button:hover { color: var(--primary); } .product-action:hover:not(:disabled) { background: var(--raised-hover); } }
 </style>

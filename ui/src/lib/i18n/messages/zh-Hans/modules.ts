@@ -32,4 +32,19 @@ export default {
     "开发模式会信任此文件夹中的后续修改。活动对话将在智能体的两轮操作之间应用更改。",
   "No modules installed. Add a module folder to get started.":
     "尚未安装模块。添加模块文件夹以开始使用。",
+  "Module installed. Turn it on to activate.": "模块已安装。打开开关即可启用。",
+  "Drop a local module folder from your computer.": "请从电脑拖放本地模块文件夹。",
+  "Install a custom module": "安装自定义模块",
+  "Drop module folder to install": "松开以安装模块文件夹",
+  "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
+    "选择包含 .flecten-module/module.json 的文件夹，或将其拖放到此处。新安装的模块默认关闭。",
+  "Choose folder": "选择文件夹",
+  "Or enter a folder path": "或手动输入路径",
+  Install: "安装",
+  "Enable module {0}": ["启用模块 ", 0],
+  "Open folder": "打开文件夹",
+  "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
+    "安装会将软件包以关闭状态复制到此项目中。准备好后打开开关即可使用。",
+  "Missing dependencies from this catalog are installed together.":
+    "此目录中缺失的依赖项会一并安装。",
 } as const;

@@ -4,8 +4,13 @@ import {
   type MarketplaceState,
   MarketplaceStateSchema,
 } from "../../../../shared/module-marketplace";
-import { type ModuleChange, type ModuleState, ModuleStateSchema } from "../../../../shared/modules";
-import { requestAgent } from "../desktop";
+import {
+  type ModuleChange,
+  type ModuleState,
+  ModuleStateSchema,
+  type ModuleView,
+} from "../../../../shared/modules";
+import { pickModule, requestAgent, revealPath } from "../desktop";
 import { t } from "../i18n.svelte";
 import { settings } from "../settings.svelte";
 
@@ -30,6 +35,8 @@ export class ModulesSettingsStore {
   error = $state("");
   notice = $state("");
 
+  constructor(readonly onSync?: () => void) {}
+
   get locked(): boolean {
     return this.busy || settings.dirty;
   }
@@ -44,7 +51,7 @@ export class ModulesSettingsStore {
           .includes(query),
     );
   }
-  installed(entry: MarketplaceEntry) {
+  installed(entry: MarketplaceEntry): ModuleView | undefined {
     return this.snapshot.modules.find((module) => module.name === entry.name);
   }
 
@@ -76,9 +83,11 @@ export class ModulesSettingsStore {
         );
       this.catalog = MarketplaceStateSchema.parse(response.moduleMarketplace);
       this.snapshot = ModuleStateSchema.parse(response.moduleState);
-      if (input.action !== "list") await settings.load();
-      if (input.action === "install")
-        this.notice = t("Installed. Review and trust each new module in Installed to enable it.");
+      if (input.action !== "list") {
+        await settings.load();
+        this.onSync?.();
+      }
+      if (input.action === "install") this.notice = t("Module installed. Turn it on to activate.");
       if (input.action === "addSource") this.catalogUrl = "";
       if (input.action === "list" && input.refresh) this.selected = null;
     } catch (cause) {
@@ -87,8 +96,8 @@ export class ModulesSettingsStore {
       this.busy = false;
     }
   }
-  async change(input: ModuleChange): Promise<void> {
-    if (this.locked) return;
+  async change(input: ModuleChange): Promise<boolean> {
+    if (this.locked) return false;
     this.busy = true;
     this.error = "";
     this.notice = "";
@@ -97,11 +106,58 @@ export class ModulesSettingsStore {
       if (!response.ok) throw new Error(response.error ?? t("Could not update module"));
       this.snapshot = ModuleStateSchema.parse(response.moduleState);
       await settings.load();
-      if (input.operation === "install") this.source = "";
+      this.onSync?.();
+      if (input.operation === "install") {
+        this.source = "";
+        this.tab = "installed";
+        this.notice = t("Module installed. Turn it on to activate.");
+      }
+      return true;
     } catch (cause) {
       this.error = cause instanceof Error ? cause.message : String(cause);
+      return false;
     } finally {
       this.busy = false;
+    }
+  }
+  async toggle(module: ModuleView, enabled: boolean): Promise<void> {
+    await this.change({
+      operation: "enable",
+      path: module.path,
+      enabled,
+      ...(enabled ? { revision: module.revision } : {}),
+    });
+  }
+  async pickAndInstall(): Promise<void> {
+    if (this.locked) return;
+    this.error = "";
+    try {
+      const folder = await pickModule();
+      if (!folder) return;
+      await this.change({ operation: "install", path: folder });
+    } catch (cause) {
+      this.error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+  async installFromDrop(files: FileList | readonly File[]): Promise<void> {
+    if (this.locked) return;
+    const paths = [...files]
+      .map((file) => window.desktop?.pathForFile?.(file) ?? "")
+      .filter((path, index, all) => path.length > 0 && all.indexOf(path) === index);
+    if (paths.length === 0) {
+      this.error = t("Drop a local module folder from your computer.");
+      return;
+    }
+    for (const path of paths) {
+      const ok = await this.change({ operation: "install", path });
+      if (!ok) break;
+    }
+  }
+  async openFolder(path: string): Promise<void> {
+    try {
+      await revealPath(path);
+    } catch (cause) {
+      this.error = cause instanceof Error ? cause.message : String(cause);
     }
   }
 }

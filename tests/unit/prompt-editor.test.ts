@@ -9,6 +9,7 @@ import {
   sourceOffset,
 } from "../../ui/src/lib/composer/prompt-document";
 import { promptExtensions } from "../../ui/src/lib/composer/prompt-schema";
+import { computeCaretGeometry, snapDevicePx } from "../../ui/src/lib/composer/smooth-caret";
 import { popoverPlacement } from "../../ui/src/lib/popover";
 
 describe("composer document", () => {
@@ -77,5 +78,45 @@ describe("composer popovers", () => {
       width: 284,
       maxHeight: 224,
     });
+  });
+});
+
+describe("smooth caret geometry", () => {
+  it("snaps coordinates to device pixels and computes relative caret bounds", () => {
+    expect(snapDevicePx(10.33, 2)).toBe(10.5);
+    expect(snapDevicePx(10.33, 1)).toBe(10);
+    expect(snapDevicePx(10.33, 0)).toBe(10);
+
+    expect(
+      computeCaretGeometry(
+        { left: 120.4, top: 210.2, bottom: 232.2 },
+        { left: 100, top: 200, bottom: 300 },
+        { left: 100, top: 200, bottom: 280 },
+        24,
+        2,
+      ),
+    ).toEqual({ x: 20.5, y: 10, height: 22, visible: true });
+  });
+
+  it("uses fallback height for collapsed rects and hides carets scrolled out of view", () => {
+    expect(
+      computeCaretGeometry(
+        { left: 110, top: 210, bottom: 210 },
+        { left: 100, top: 200, bottom: 300 },
+        { left: 100, top: 200, bottom: 280 },
+        24,
+        1,
+      ),
+    ).toEqual({ x: 10, y: 10, height: 24, visible: true });
+
+    expect(
+      computeCaretGeometry(
+        { left: 110, top: 290, bottom: 312 },
+        { left: 100, top: 200, bottom: 300 },
+        { left: 100, top: 200, bottom: 280 },
+        24,
+        1,
+      ).visible,
+    ).toBe(false);
   });
 });

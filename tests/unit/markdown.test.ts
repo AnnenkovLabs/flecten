@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { MERMAID_CONFIG, MERMAID_THEME } from "../../ui/src/lib/markdown/mermaid";
-import { renderMarkdown } from "../../ui/src/lib/markdown/render";
+import { renderMarkdown, renderMarkdownBlocks } from "../../ui/src/lib/markdown/render";
 import {
   parseSummaryMessage,
   SANITIZE_CONFIG,
@@ -422,6 +422,26 @@ describe("theme", () => {
     expect(summarySource).toContain("padding: 0;");
     expect(summarySource).toContain("class:is-status={isStatus}");
     expect(themeCss).toContain(".markdown.summary.is-status");
+  });
+
+  it("splits markdown into sanitized blocks while preserving reference links", () => {
+    const blocks = renderMarkdownBlocks(
+      "# Title\n\nRead [the guide][docs].\n\n```ts\nconst ok = true;\n```\n\n[docs]: https://example.com/guide",
+    );
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0]).toContain("<h1>Title</h1>");
+    expect(blocks[1]).toContain('href="https://example.com/guide"');
+    expect(blocks[2]).toContain('class="language-ts"');
+    expect(renderMarkdownBlocks("")).toEqual([]);
+  });
+
+  it("animates newly streaming blocks with opacity, translateY, and blur and respects reduced motion", () => {
+    expect(markdownSource).toContain("renderMarkdownBlocks");
+    expect(markdownSource).toContain("class:is-entering={index >= animateFrom}");
+    expect(themeCss).toContain("@keyframes md-block-enter");
+    expect(themeCss).toContain("translateY(10px)");
+    expect(themeCss).toContain("filter: blur(4px)");
+    expect(themeCss).toContain("prefers-reduced-motion: reduce");
   });
 
   it("does not put a long dash into copy, diagram or summary UI", () => {

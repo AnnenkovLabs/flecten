@@ -61,7 +61,7 @@ Network fetches enforce a 15-second per-request timeout, a 2 MiB cap on catalogs
 
 `requires` resolves across the selected catalog's dependency graph while reusing dependencies already installed in the project. Dependency cycles or missing packages abort installation before disk writes. A single install operation is capped at 32 packages and 128 MiB: all packages are downloaded and verified first, and any write or config-save failure rolls back newly created directories without overwriting existing modules.
 
-Every newly installed package starts disabled and untrusted until the user clicks **Trust this version** under **Installed**, and UI surfaces require a separate **Use module interface** opt-in. Packages never auto-update, and attempting to install a duplicate module name fails cleanly. SHA-256 `revision` verifies byte integrity against the catalog entry; publisher authenticity follows trust in the catalog HTTPS origin.
+Every newly installed package starts turned off until the user enables its toggle switch, which verifies and trusts the current SHA-256 revision and applies any UI interface contributions in one step. Packages never auto-update, and attempting to install a duplicate module name fails cleanly. SHA-256 `revision` verifies byte integrity against the catalog entry; publisher authenticity follows trust in the catalog HTTPS origin.
 
 ## Application Contract
 

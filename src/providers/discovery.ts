@@ -15,7 +15,7 @@ import { anthropicModel, geminiModel, object, openAiModel } from "./discovery-mo
 import { endpoint, normalizeBaseUrl } from "./http";
 import { discoverNativeLocal, mergeNativeModels } from "./local-discovery";
 import { findFallbackModel } from "./model-identity";
-import { createProviderFetch, type ProviderFetch } from "./transport";
+import { createProviderFetch, type ProviderFetch, TransportError } from "./transport";
 
 export type { DiscoverProtocol } from "./discovery-auto";
 export { testProvider } from "./provider-test";
@@ -165,6 +165,18 @@ function slug(value: string): string {
   return dashSlug(value).slice(0, 40) || "provider";
 }
 
+function discoveryFailure(baseUrl: string, detail: string, status: number): Error {
+  const message = `cannot read models from ${baseUrl}: ${detail}`;
+  if (status > 0) {
+    return new TransportError(message, {
+      reason: "http",
+      status,
+      retryable: status === 429 || status >= 500,
+    });
+  }
+  return new HarnessError("provider_failed", message);
+}
+
 async function discoverOpenAi(
   input: DiscoverInput & { protocol: Protocol },
 ): Promise<{ models: unknown[]; baseUrl: string; warnings: string[] }> {
@@ -174,12 +186,14 @@ async function discoverOpenAi(
   }
   const fetchFn = createProviderFetch(transportOptions(input));
   let lastError = "";
+  let lastStatus = 0;
   for (const base of candidates(input.baseUrl, input.protocol)) {
     const result = await getJson(endpoint(base, "/models"), headers, fetchFn);
     if (result.ok) {
       const parsed = OpenAiListSchema.safeParse(result.data);
       if (!parsed.success) {
         lastError = schemaError(input.protocol).message;
+        lastStatus = 0;
         continue;
       }
       const data = Array.isArray(parsed.data)
@@ -187,11 +201,13 @@ async function discoverOpenAi(
         : (parsed.data.data ?? parsed.data.models ?? []);
       if (data.length > 0) return { models: data, baseUrl: base, warnings: [] };
       lastError = "the models endpoint returned an empty list";
+      lastStatus = 0;
     } else {
       lastError = result.error ?? `HTTP ${result.status}`;
+      if (result.status > 0) lastStatus = result.status;
     }
   }
-  throw new Error(`cannot read models from ${input.baseUrl}: ${lastError}`);
+  throw discoveryFailure(input.baseUrl, lastError, lastStatus);
 }
 
 async function discoverAnthropic(
@@ -206,23 +222,27 @@ async function discoverAnthropic(
   }
   const fetchFn = createProviderFetch(transportOptions(input));
   let lastError = "";
+  let lastStatus = 0;
   for (const base of candidates(input.baseUrl, input.protocol)) {
     const result = await getJson(endpoint(base, "/v1/models"), headers, fetchFn);
     if (result.ok) {
       const parsed = DataListSchema.safeParse(result.data);
       if (!parsed.success) {
         lastError = schemaError(input.protocol).message;
+        lastStatus = 0;
         continue;
       }
       if (parsed.data.data.length > 0) {
         return { models: parsed.data.data, baseUrl: base, warnings: [] };
       }
       lastError = "the models endpoint returned an empty list";
+      lastStatus = 0;
     } else {
       lastError = result.error ?? `HTTP ${result.status}`;
+      if (result.status > 0) lastStatus = result.status;
     }
   }
-  throw new Error(`cannot read models from ${input.baseUrl}: ${lastError}`);
+  throw discoveryFailure(input.baseUrl, lastError, lastStatus);
 }
 
 async function discoverGemini(
@@ -234,6 +254,7 @@ async function discoverGemini(
   }
   const fetchFn = createProviderFetch(transportOptions(input));
   let lastError = "";
+  let lastStatus = 0;
   for (const base of candidates(input.baseUrl, input.protocol)) {
     const url = new URL(`${base}/models`);
     if (input.apiKey && !headers["x-goog-api-key"]) url.searchParams.set("key", input.apiKey);
@@ -242,17 +263,20 @@ async function discoverGemini(
       const parsed = ModelsListSchema.safeParse(result.data);
       if (!parsed.success) {
         lastError = schemaError(input.protocol).message;
+        lastStatus = 0;
         continue;
       }
       if (parsed.data.models.length > 0) {
         return { models: parsed.data.models, baseUrl: base, warnings: [] };
       }
       lastError = "the models endpoint returned an empty list";
+      lastStatus = 0;
     } else {
       lastError = result.error ?? `HTTP ${result.status}`;
+      if (result.status > 0) lastStatus = result.status;
     }
   }
-  throw new Error(`cannot read models from ${input.baseUrl}: ${lastError}`);
+  throw discoveryFailure(input.baseUrl, lastError, lastStatus);
 }
 
 export async function discoverProvider(cwd: string, input: DiscoverInput): Promise<DiscoverResult> {

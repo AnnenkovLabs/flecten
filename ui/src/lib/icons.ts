@@ -58,6 +58,12 @@ import ZoomInIcon from "@hugeicons/core-free-icons/ZoomInIcon";
 import ZoomOutIcon from "@hugeicons/core-free-icons/ZoomOutIcon";
 import type { IconSvgElement } from "@hugeicons/svelte";
 
+const PrismMarkIcon = [
+  ["path", { d: "M7.2 2.5H20.5L17.6 7H4.3Z", fill: "currentColor", key: "0" }],
+  ["path", { d: "M4.3 8.8H8.7V18.2L4.3 21.5Z", fill: "currentColor", key: "1" }],
+  ["path", { d: "M10.5 8.8H18.4L15.5 13.3H10.5Z", fill: "currentColor", key: "2" }],
+] satisfies IconSvgElement;
+
 const ParenIcon = [
   [
     "path",
@@ -73,7 +79,8 @@ const ParenIcon = [
 ] satisfies IconSvgElement;
 
 export const ICONS = {
-  mark: Asterisk02Icon,
+  mark: PrismMarkIcon,
+  asterisk: Asterisk02Icon,
   "panel-left": SidebarLeft01Icon,
   "panel-right": SidebarRight01Icon,
   "panel-left-close": PanelLeftCloseIcon,

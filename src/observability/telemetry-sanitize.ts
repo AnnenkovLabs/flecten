@@ -26,6 +26,10 @@ const BUILTIN_TOOLS = new Set([
   "skill",
   "module",
   "tool_catalog",
+  "worker",
+  "ask_talker",
+  "criterion",
+  "batch_exec",
 ]);
 
 const BUILTIN_PROVIDERS = new Set([

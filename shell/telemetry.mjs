@@ -40,6 +40,7 @@ export function createShellTelemetry({ sendToAgent, packaged }) {
   }
 
   function onRendererGone(reason, exitCode) {
+    if (reason === "clean-exit") return;
     emit("app.crashed", {
       source: "renderer",
       error_name: String(reason || "gone").slice(0, 64),

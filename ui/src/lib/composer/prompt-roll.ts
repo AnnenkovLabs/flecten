@@ -25,6 +25,7 @@ interface RollTargets {
   blurOut: () => SVGFEGaussianBlurElement | null;
   blurInId: string;
   blurOutId: string;
+  onSettled?: () => void;
 }
 
 const IN_DURATION_MS = 165;
@@ -167,6 +168,7 @@ export class PromptRoller {
 
       if (pIn >= 1) {
         this.cancel();
+        this.targets.onSettled?.();
         return;
       }
       this.#raf = requestAnimationFrame(step);

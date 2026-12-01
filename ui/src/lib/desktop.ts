@@ -35,6 +35,7 @@ export interface DesktopBridge {
   setInterfaceScale?: (percentage: number) => void;
   control(action: "minimize" | "maximize" | "close"): void;
   chooseProject?: () => Promise<string | null>;
+  pickModule?: () => Promise<string | null>;
   selectProject?: (path: string | null, sessionId?: string) => Promise<string>;
   removeProject?: (path: string) => Promise<void>;
   revealPath?: (path: string) => Promise<void>;
@@ -74,6 +75,10 @@ export function controlWindow(action: "minimize" | "maximize" | "close"): void {
 
 export async function chooseProject(): Promise<string | null> {
   return (await window.desktop?.chooseProject?.()) ?? null;
+}
+
+export async function pickModule(): Promise<string | null> {
+  return (await window.desktop?.pickModule?.()) ?? null;
 }
 
 export async function revealPath(path: string): Promise<void> {

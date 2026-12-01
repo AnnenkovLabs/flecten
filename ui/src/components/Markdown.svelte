@@ -1,25 +1,36 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { copyText, COPY_FEEDBACK_MS } from "../lib/clipboard.svelte";
   import { openExternal } from "../lib/desktop";
   import { parseFileReference } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
-  import { renderMarkdown } from "../lib/markdown/render";
+  import { renderMarkdownBlocks } from "../lib/markdown/render";
   import { renderMermaid } from "../lib/markdown/mermaid";
   import { themeCss } from "../lib/markdown/theme";
 
   interface Props {
     text: string;
+    streaming?: boolean;
   }
 
-  let { text }: Props = $props();
+  let { text, streaming = false }: Props = $props();
 
   const uid = $props.id();
-  const html = $derived(renderMarkdown(text));
+  const blocks = $derived(renderMarkdownBlocks(text));
+  let animateFrom = $state(
+    untrack(() => (streaming ? (blocks.length <= 1 ? 0 : blocks.length) : Number.POSITIVE_INFINITY)),
+  );
+  let wasStreaming = untrack(() => streaming);
   const timers = new Map<HTMLButtonElement, ReturnType<typeof setTimeout>>();
   let root = $state<HTMLDivElement | null>(null);
   let mermaidTimer: ReturnType<typeof setTimeout> | undefined;
   let renderPass = 0;
+
+  $effect(() => {
+    if (streaming && !wasStreaming) animateFrom = blocks.length;
+    wasStreaming = streaming;
+  });
 
   function copyLabel(button: HTMLButtonElement): string {
     const block = button.closest(".code-block");
@@ -129,7 +140,7 @@
 
   $effect(() => {
     const element = root;
-    void html;
+    void blocks;
     if (!element) return;
     renderPass += 1;
     const pass = renderPass;
@@ -149,4 +160,8 @@
   });
 </script>
 
-<div class="markdown" bind:this={root}>{@html html}</div>
+<div class="markdown" bind:this={root}>
+  {#each blocks as html, index (index)}
+    <div class="md-block" class:is-entering={index >= animateFrom}>{@html html}</div>
+  {/each}
+</div>

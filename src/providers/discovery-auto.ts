@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { cleanProviderBaseUrl, type ProtocolHint } from "../../shared/provider-url";
 import type { ModelConfig, Protocol } from "../config/schema";
+import { HarnessError } from "../errors";
 import { withoutPrefix } from "../util/text";
 import { hasHeader } from "./compat";
 import { anthropicModel, geminiModel, object, openAiModel } from "./discovery-models";
 import { endpoint } from "./http";
-import type { ProviderFetch } from "./transport";
+import { type ProviderFetch, TransportError } from "./transport";
 
 export type DiscoverProtocol = Protocol | "auto";
 
@@ -263,14 +264,30 @@ export async function discoverAutoEndpoints(
   if (!openAiScan && !anthScan && !geminiScan) {
     const authStatus = statuses.find((code) => code === 401 || code === 403);
     if (authStatus !== undefined) {
-      throw new Error(`cannot read models from ${base}: HTTP ${authStatus}`);
+      throw new TransportError(`cannot read models from ${base}: HTTP ${authStatus}`, {
+        reason: "http",
+        status: authStatus,
+        retryable: false,
+      });
     }
     const serverStatus = statuses.find((code) => code === 429 || code >= 500);
     if (serverStatus !== undefined) {
-      throw new Error(`cannot read models from ${base}: HTTP ${serverStatus}`);
+      throw new TransportError(`cannot read models from ${base}: HTTP ${serverStatus}`, {
+        reason: "http",
+        status: serverStatus,
+        retryable: true,
+      });
     }
-    throw new Error(
+    const otherStatus = statuses.find((code) => code > 0);
+    if (otherStatus !== undefined) {
+      throw new TransportError(
+        `cannot read models from ${base}: none of OpenAI, Anthropic, or Gemini model endpoints responded`,
+        { reason: "http", status: otherStatus, retryable: false },
+      );
+    }
+    throw new TransportError(
       `cannot read models from ${base}: none of OpenAI, Anthropic, or Gemini model endpoints responded`,
+      { reason: "network", retryable: true },
     );
   }
 
@@ -336,7 +353,10 @@ export async function discoverAutoEndpoints(
   collectScan(geminiScan, "gemini");
 
   if (byKey.size === 0) {
-    throw new Error(`cannot read models from ${base}: no compatible chat models found`);
+    throw new HarnessError(
+      "provider_failed",
+      `cannot read models from ${base}: no compatible chat models found`,
+    );
   }
 
   const counts = new Map<Protocol, number>();

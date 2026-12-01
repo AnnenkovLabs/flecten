@@ -27,16 +27,27 @@
       </dl>
       {#if entry.capabilities.length}<p class="st-hint">{entry.capabilities.join(" · ")}</p>{/if}
       <div class="review-note">
-        <p>{t("Installing copies the package into this project. Review and trust its contents before enabling it.")}</p>
+        <p>{t("Installing copies the package into this project in the off state. Turn it on whenever you are ready.")}</p>
         {#if entry.native}<p class="st-hint">{t("Native module code runs with the permissions of the agent process.")}</p>{/if}
         {#if entry.platformScope === "project"}<p class="st-hint">{t("Project services start when this module and project are trusted.")}</p>{/if}
         {#if entry.interface}<p class="st-hint">{t("Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.")}</p>{/if}
-        {#if entry.requires.length}<p class="st-hint">{t("Missing dependencies from this catalog are installed together. Trust each module separately.")}</p>{/if}
+        {#if entry.requires.length}<p class="st-hint">{t("Missing dependencies from this catalog are installed together.")}</p>{/if}
       </div>
       <p class="package-hash">SHA-256: {entry.revision}</p>
       <div class="detail-actions">
         {#if manager.installed(entry)}
-          <span class="installed-label"><Icon name="check" size={15} />{t("Installed")}</span>
+          {@const current = manager.installed(entry)!}
+          <label class="st-switch detail-toggle">
+            <span class="st-switch-copy"><strong>{current.enabled ? t("Enabled") : t("Off")}</strong></span>
+            <input
+              type="checkbox"
+              aria-label={t("Enable module {0}", [current.name])}
+              checked={current.enabled}
+              disabled={manager.locked}
+              onchange={(event) => manager.toggle(current, event.currentTarget.checked)}
+            />
+            <span class="st-switch-track" aria-hidden="true"></span>
+          </label>
           <button class="st-btn st-btn--quiet" type="button" onclick={() => manager.tab = "installed"}>{t("Manage installed modules")}</button>
         {:else}
           <button class="st-btn st-btn--primary" type="button" disabled={manager.locked} onclick={() => manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision })}>{manager.busy ? t("Installing…") : t("Install module")}</button>
@@ -81,7 +92,6 @@
   .market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: var(--space-8) var(--space-4); }
   .market-list > .st-empty { grid-column: 1 / -1; }
   .module-glyph { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; border-radius: 8px; background: var(--raised); color: var(--text-2); }
-  .installed-label { display: inline-flex; align-items: center; gap: var(--space-1); }
   .module-detail { display: grid; gap: var(--space-6); min-width: 0; }
   .module-detail > p { max-width: 65ch; color: var(--text-2); }
   .back { justify-self: start; min-height: 40px; }
@@ -91,6 +101,7 @@
   dt { color: var(--muted); } dd { margin: 0; }
   .review-note { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: 10px; background: var(--surface); font-size: 13px; }
   .package-hash { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .detail-toggle { min-height: 40px; gap: var(--space-3); }
   .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
   .detail-actions button, .catalog-add button, .catalog-source button { min-height: 40px; }
   .catalog-sources { margin-top: var(--space-4); }

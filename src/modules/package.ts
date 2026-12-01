@@ -1,6 +1,6 @@
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { type ModuleManifest, ModuleManifestSchema } from "./manifest";
 
 export interface ModulePackage {
@@ -105,12 +105,41 @@ export async function materializeModule(cwd: string, module: ModulePackage) {
   }
 }
 
+async function resolveModuleSource(source: string): Promise<string> {
+  const root = resolve(source);
+  const info = await lstat(root);
+  if (info.isFile()) {
+    if (basename(root) === "module.json" && basename(dirname(root)) === ".flecten-module") {
+      return dirname(dirname(root));
+    }
+    throw new Error("Select a module folder containing .flecten-module/module.json");
+  }
+  if (!info.isDirectory()) throw new Error("Module must be a directory");
+  if (existsSync(join(root, MANIFEST))) return root;
+  if (basename(root) === ".flecten-module" && existsSync(join(root, "module.json"))) {
+    return dirname(root);
+  }
+  // Unwrap a single top-level folder (common after extracting a downloaded archive).
+  const entries = (await readdir(root, { withFileTypes: true })).filter(
+    (entry) => !entry.name.startsWith("."),
+  );
+  if (entries.length === 1 && entries[0]?.isDirectory()) {
+    const nested = join(root, entries[0].name);
+    if (existsSync(join(nested, MANIFEST))) return nested;
+  }
+  return root;
+}
+
 export async function installModule(cwd: string, source: string): Promise<string> {
-  const module = await readModule(resolve(cwd, source));
+  const module = await readModule(await resolveModuleSource(resolve(cwd, source)));
   const target = join(cwd, ".flecten", "modules", module.manifest.name);
   const origin = await realpath(module.path);
   if (target === origin || target.startsWith(`${origin}${sep}`))
     throw new Error("Install destination is inside its source");
+  if (existsSync(target))
+    throw new Error(
+      `Module "${module.manifest.name}" is already installed. Remove it first to reinstall.`,
+    );
   return publishModule(cwd, module);
 }
 

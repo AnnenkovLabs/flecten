@@ -72,10 +72,18 @@
     const compact = root.classList.contains("is-status");
     element.animate(
       [
-        { opacity: 0, transform: compact ? "translateY(1px)" : "translateY(3px)" },
-        { opacity: 1, transform: "translateY(0)" },
+        {
+          opacity: 0,
+          transform: compact ? "translateY(4px)" : "translateY(10px)",
+          filter: "blur(4px)",
+        },
+        { opacity: 1, transform: "translateY(0)", filter: "blur(0px)" },
       ],
-      { duration: compact ? 160 : 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" },
+      {
+        duration: compact ? 220 : 320,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        fill: "both",
+      },
     );
   };
   const tabContainer = (tab) =>
