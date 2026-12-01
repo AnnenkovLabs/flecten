@@ -3,6 +3,7 @@ import type { PageAccess, PageArchive } from "./archive";
 import {
   type ActivePage,
   ActivePageSchema,
+  hasInlinePageReport,
   type PageCommand,
   type PageReport,
   parsePageCommand,
@@ -148,11 +149,12 @@ export class PageRuntime {
         command.success &&
         (command.data.op === "compact" ||
           command.data.op === "complete" ||
-          command.data.op === "block")
+          command.data.op === "block" ||
+          command.data.op === "rewind")
       );
     });
     if (hasBegin && hasCompactOrBlock) {
-      return "Do not combine context begin with context compact or block in the same turn.";
+      return "Do not combine context begin with context compact, block, or rewind in the same turn.";
     }
     if (hasCompactOrBlock) {
       const allowedWithCompact = calls.every((call) =>
@@ -199,10 +201,36 @@ export class PageRuntime {
         data: { kind: "context_page", ...command },
       };
     }
+    if (command.op === "rewind") {
+      return {
+        ok: true,
+        output: `[Context Rewound]\nSummary: ${command.summary}\nNext: ${command.next}`,
+        data: {
+          kind: "context_page_rewind",
+          summary: command.summary,
+          next: command.next,
+          ...(command.focus ? { focus: command.focus } : {}),
+        },
+      };
+    }
+    if (command.op === "compact" && !hasInlinePageReport(command)) {
+      return {
+        ok: true,
+        output: "Compaction requested. Removing tool call and injecting summary instructions.",
+        data: {
+          kind: "context_page_summarize",
+          ...(command.focus ? { focus: command.focus } : {}),
+          ...(command.title ? { title: command.title } : {}),
+        },
+      };
+    }
     const title =
       (command.op === "compact" || command.op === "complete" ? command.title : undefined) ??
       state.active?.title ??
       "Completed logical block";
+    if (!hasInlinePageReport(command)) {
+      return { ok: false, output: "", error: "Invalid context operation." };
+    }
     return {
       ok: true,
       output: [

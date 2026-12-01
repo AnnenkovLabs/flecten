@@ -9,7 +9,8 @@ import {
 } from "./power";
 
 export type TwinState = "idle" | "learning" | "ready" | "answer";
-export type TwinEmotion = "calm" | "pleased" | "angry" | "furious";
+export type TwinEmotion = "calm" | "pleased" | "angry" | "furious" | "worried";
+export type TwinPrivacy = "none" | "cover" | "peek";
 export type TwinPose = Record<string, number | number[]>;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -27,11 +28,18 @@ const poses: Record<TwinState, { smile: number; arms: number[]; tilt: number; tu
 export class TwinRig {
   state: TwinState = "idle";
   emotion: TwinEmotion = "calm";
+  privacy: TwinPrivacy = "none";
+  seated = false;
+  #hovered = false;
+  #hover = 0;
+  #cover = [0, 0];
   #look = [0, 0];
+  #lastPointer = -10;
   #yaw = 0;
   #turn = 0;
   #gaze = [0, 0];
   #anger = 0;
+  #sadness = 0;
   #smile = poses.idle.smile;
   #arms = [...poses.idle.arms];
   #tilt = poses.idle.tilt;
@@ -50,8 +58,21 @@ export class TwinRig {
     this.emotion = emotion;
   }
 
+  setSeated(value: boolean): void {
+    this.seated = value;
+  }
+
+  setHovered(value: boolean): void {
+    this.#hovered = value;
+  }
+
+  setPrivacy(value: TwinPrivacy): void {
+    this.privacy = value;
+  }
+
   look(x: number, y: number): void {
     this.#look = [clamp(x, -1, 1), clamp(y, -1, 1)];
+    if (x !== 0 || y !== 0) this.#lastPointer = this.#time;
   }
 
   turn(delta: number): void {
@@ -81,45 +102,143 @@ export class TwinRig {
     const t = this.#time;
     const age = t - this.#impulse;
     const pulse = still || age > 1.5 ? 0 : Math.sin(age * 18) * Math.exp(-age * 4);
+    const poke = still || age > 0.9 ? 0 : Math.sin(age * 16) * Math.exp(-age * 3.8);
     const anger = this.emotion === "furious" ? 1 : this.emotion === "angry" ? 0.7 : 0;
+    const sadness = this.emotion === "worried" ? 0.78 : 0;
     const target = poses[this.state];
     const follow = still ? 1 : 1 - Math.exp(-dt * 12);
     const mix = (from: number, to: number) => from + (to - from) * follow;
     this.#anger = mix(this.#anger, anger);
-    this.#smile = mix(this.#smile, anger ? 0 : target.smile);
-    this.#tilt = mix(this.#tilt, anger ? 0 : target.tilt);
-    this.#tuft = mix(this.#tuft, target.tuft);
-    this.#yaw = mix(this.#yaw, this.#turn + (this.#look[0] ?? 0) * 0.18);
-    this.#gaze = this.#gaze.map((value, index) => mix(value, (this.#look[index] ?? 0) * 0.7));
-    this.#arms = this.#arms.map((value, index) =>
-      mix(value, anger ? (index < 2 ? 0.16 : 0.45) : (target.arms[index] ?? 0)),
+    this.#sadness = mix(this.#sadness, sadness);
+    this.#hover = mix(this.#hover, this.#hovered ? 1 : 0);
+    const targetCover: [number, number] =
+      this.privacy === "cover" ? [1, 1] : this.privacy === "peek" ? [1, 0.64] : [0, 0];
+    this.#cover = [
+      mix(this.#cover[0] ?? 0, targetCover[0]),
+      mix(this.#cover[1] ?? 0, targetCover[1]),
+    ];
+    const cover = Math.max(this.#cover[0] ?? 0, this.#cover[1] ?? 0);
+    const peeking = this.privacy === "peek" ? cover : 0;
+    const fullyCovered = Math.min(this.#cover[0] ?? 0, this.#cover[1] ?? 0);
+    const hover = this.seated && cover < 0.1 ? this.#hover : 0;
+    const idleGlance =
+      this.seated && !still && !this.#hovered && cover < 0.05 && t - this.#lastPointer > 2.8;
+    const desiredLookX =
+      this.privacy === "cover"
+        ? 0
+        : this.privacy === "peek"
+          ? clamp((this.#look[0] ?? 0) * 0.45 - 0.18, -0.6, 0.4)
+          : idleGlance
+            ? Math.sin(t * 0.55) * 0.34 + Math.sin(t * 1.25) * 0.1
+            : (this.#look[0] ?? 0);
+    const desiredLookY =
+      this.privacy === "cover"
+        ? 0
+        : this.privacy === "peek"
+          ? clamp((this.#look[1] ?? 0) * 0.35 + 0.12, -0.35, 0.45)
+          : idleGlance
+            ? Math.sin(t * 0.42 - 0.8) * 0.24 - 0.08
+            : (this.#look[1] ?? 0);
+    const targetSmile =
+      anger || sadness
+        ? 0
+        : this.emotion === "pleased"
+          ? Math.max(target.smile, 1.08)
+          : Math.min(1.08, target.smile + hover * 0.14);
+    const baseTilt = anger
+      ? hover * 0.04
+      : sadness
+        ? -0.07 + hover * 0.05
+        : (this.seated ? 0.06 : target.tilt) + hover * 0.09;
+    const targetTilt = baseTilt * (1 - cover) + (peeking ? 0.11 : 0.03 * fullyCovered);
+    const targetTuft = sadness ? -0.3 + hover * 0.08 : target.tuft + hover * 0.12;
+    this.#smile = mix(this.#smile, targetSmile);
+    this.#tilt = mix(this.#tilt, targetTilt);
+    this.#tuft = mix(this.#tuft, targetTuft);
+    const targetYaw =
+      this.privacy === "cover"
+        ? 0
+        : this.privacy === "peek"
+          ? -0.1
+          : this.#turn + desiredLookX * (this.seated ? 0.26 : 0.18);
+    this.#yaw = mix(this.#yaw, targetYaw);
+    this.#gaze = this.#gaze.map((value, index) =>
+      mix(value, (index === 0 ? desiredLookX : desiredLookY) * 0.78),
     );
-    const breathing = still ? 0 : Math.sin(t * 2.4) * 0.012;
-    const blinkPhase = t % 4.7;
-    const blink = still ? 0 : Math.max(0, 1 - Math.abs(blinkPhase - 4.4) / 0.12);
+    const seatedRestArms = [0.08, 0.08, 0.42, 0.42];
+    this.#arms = this.#arms.map((value, index) => {
+      let armTarget =
+        this.seated && this.state === "idle"
+          ? (seatedRestArms[index] ?? 0)
+          : (target.arms[index] ?? 0);
+      if (anger) armTarget = index < 2 ? 0.16 : 0.45;
+      else if (sadness) armTarget = index < 2 ? 0.14 : 0.34;
+      if (hover > 0.01 && !anger) {
+        if (index === 1) armTarget += hover * 0.24;
+        if (index === 3) armTarget += hover * 0.2;
+      }
+      return mix(value, armTarget);
+    });
+    const breathing = still ? 0 : Math.sin(t * 2.3) * (this.seated ? 0.018 : 0.012);
+    const blinkCycle = t % 6.4;
+    const blink1 = Math.max(0, 1 - Math.abs(blinkCycle - 2.6) / 0.11);
+    const blink2 = Math.max(0, 1 - Math.abs(blinkCycle - 5.75) / 0.095);
+    const blink3 = Math.max(0, 1 - Math.abs(blinkCycle - 6.02) / 0.095);
+    const blink = still ? 0 : Math.max(blink1, blink2, blink3);
     const learning = !still && this.state === "learning";
+    const kickSpeed =
+      (learning ? 3.5 : anger ? 3.6 : this.emotion === "pleased" ? 3.0 : sadness ? 1.5 : 2.15) +
+      hover * 0.9;
+    const kickAmp =
+      (learning ? 0.17 : anger ? 0.15 : this.emotion === "pleased" ? 0.2 : sadness ? 0.06 : 0.13) +
+      hover * 0.07;
+    const feet = this.seated
+      ? still
+        ? [0.08, -0.06]
+        : [
+            Math.sin(t * kickSpeed) * kickAmp + poke * 0.24,
+            Math.sin(t * kickSpeed + Math.PI * 0.92) * kickAmp - poke * 0.2,
+          ]
+      : [0, 0];
+    const idleSway = this.seated && !still ? Math.sin(t * 1.15) * 0.022 : 0;
+    const armBreath = this.seated && !still ? Math.sin(t * 2.3 + 0.6) * 0.045 : 0;
+    const hoverWave = hover > 0.01 && !still && !anger ? Math.sin(t * 5.2) * 0.08 * hover : 0;
+    const seatedPokeArm = this.seated ? Math.max(0, pulse) * 0.42 : 0;
     return this.#power(
       {
         uT: t,
         uFur: 1,
         uLimbs: 1,
+        uSit: this.seated ? 1 : 0,
+        uFeet: feet,
+        uCam: this.seated ? [0, 0.82, 8.5] : [0, 0.95, 8.5],
+        uTarget: this.seated ? [0, 0.1, 0] : [0, 0.35, 0],
         uEyes: 1,
         uBlink: Math.max(blink, this.#anger * 0.12),
         uSmile: this.#smile,
         uAnger: this.#anger,
+        uSadness: this.#sadness,
+        uTears: this.#sadness * 0.35,
         uLook: this.#gaze,
         uYaw: this.#yaw,
-        uTilt: [this.#tilt + (this.#gaze[0] ?? 0) * 0.035, -(this.#gaze[1] ?? 0) * 0.1],
+        uTilt: [
+          this.#tilt + (this.#gaze[0] ?? 0) * 0.045,
+          -(this.#gaze[1] ?? 0) * 0.11 + fullyCovered * 0.06,
+        ],
+        uCover: [...this.#cover],
         uArms: this.#arms.map(
           (value, index) =>
-            value + (learning ? Math.max(0, Math.sin(t * 3 + index * 2)) * 0.16 : 0),
+            value +
+            (learning ? Math.max(0, Math.sin(t * 3 + index * 2)) * 0.16 : 0) +
+            (index < 2 ? armBreath + seatedPokeArm + (index === 1 ? hoverWave : 0) : 0),
         ),
-        uSquash: 1 + breathing - pulse * 0.14 - this.#anger * 0.04,
-        uLift: still || age > 0.65 ? 0 : Math.sin((Math.PI * age) / 0.65) * 0.23,
-        uTuft: this.#tuft + (still ? 0 : Math.sin(t * 1.4) * 0.04) - pulse * 0.2,
-        uBend: [Math.sin(this.#yaw) * 0.025, breathing, pulse * 0.03],
-        uFlow: [-(this.#gaze[0] ?? 0) * 0.03, -pulse * 0.1, 0],
-        uGlow: learning ? 0.12 + Math.sin(t * 2) * 0.08 : 0,
+        uSquash: 1 + breathing - pulse * (this.seated ? 0.16 : 0.14) - this.#anger * 0.04,
+        uLift: this.seated || still || age > 0.65 ? 0 : Math.sin((Math.PI * age) / 0.65) * 0.23,
+        uTuft:
+          this.#tuft + (still ? 0 : Math.sin(t * 1.55) * (this.seated ? 0.06 : 0.04)) - pulse * 0.2,
+        uBend: [Math.sin(this.#yaw) * 0.028 + idleSway, breathing * 1.15, pulse * 0.035],
+        uFlow: [-(this.#gaze[0] ?? 0) * 0.035, -pulse * 0.1, 0],
+        uGlow: learning ? 0.12 + Math.sin(t * 2) * 0.08 : hover * 0.06,
         uRipple: [0, 0, 1, age < 1.5 && !still ? age : -1],
         uRipple2: [0, 0, 1, -1],
       },
@@ -130,6 +249,8 @@ export class TwinRig {
 
   #power(base: TwinPose, power: TwinPowerFrame | undefined, still: boolean): TwinPose {
     const defaults = {
+      uSit: 0,
+      uFeet: [0, 0],
       uSadness: 0,
       uTears: 0,
       uGrey: 0,
@@ -138,12 +259,13 @@ export class TwinRig {
       uFall: 0,
       uImpact: 0,
       uReach: [0, 0],
+      uCover: [0, 0],
     };
     const phase = power?.phase ?? "enabled";
     if (phase === "enabled") {
       this.#powerPhase = phase;
       this.#powerPose = undefined;
-      return { ...base, ...defaults };
+      return { ...defaults, ...base };
     }
     const elapsed = Math.max(0, power?.elapsed ?? 0);
     const smooth = (value: number) => {

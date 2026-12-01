@@ -59,7 +59,10 @@
     <p class="approval-reason">{t("Folder access covers the displayed paths and their subfolders.")}</p>
     {#each approvalScopePaths(approval) as path}<code class="approval-target">{path}</code>{/each}
     <p class="approval-reason">{t("Access is shared with agents in this chat.")}</p>
-  {:else}<code class="approval-target">{approval.target || approval.tool}</code>{/if}
+  {:else}
+    {#if item.explanation}<p class="approval-explanation">{item.explanation}</p>{/if}
+    <code class="approval-target">{approval.target || approval.tool}</code>
+  {/if}
   {#if projectTrust}
     <p class="approval-reason">{t("Configured modules, MCP servers and hooks can run with your account permissions.")}</p>
   {:else if approval.risks && approval.risks.length > 0}
@@ -117,17 +120,17 @@
 
 <style>
   .approval {
-    max-width: 68ch;
-    margin-top: 20px;
-    padding: 12px 14px 14px;
-    border-radius: 12px;
+    max-width: none;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
     background: rgba(211, 189, 145, 0.06);
     box-shadow:
       inset 0 1px 0 rgba(240, 239, 237, 0.04),
       0 0 0 1px rgba(211, 189, 145, 0.2);
     transition:
-      background 320ms var(--ease),
-      box-shadow 320ms var(--ease);
+      background 220ms var(--ease),
+      box-shadow 220ms var(--ease);
   }
 
   .approval.is-settled {
@@ -170,6 +173,14 @@
     color: var(--error);
   }
 
+  .approval-explanation {
+    margin: 8px 0 0;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
   .approval-target {
     display: block;
     max-height: 120px;
@@ -178,6 +189,7 @@
     overflow: auto;
     border-radius: 8px;
     background: rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     color: var(--text);
     font-family: var(--mono);
     font-size: 12px;

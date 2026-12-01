@@ -10,8 +10,9 @@ export default {
     "セッションサービスは、エージェントがモジュールを有効にすると起動します。",
   "Use module interface": "モジュールの画面を使用",
   "Stop using module interface": "モジュールの画面を停止",
-  "Resume module interfaces": "モジュールの画面を再開",
-  "Restore native interface": "標準の画面に戻す",
+  "Native interface restored. Press Ctrl+Shift+F12 to resume module interfaces.":
+    "標準の画面に戻しました。Ctrl+Shift+F12 でモジュールの画面を再開できます。",
+  "Module interfaces resumed.": "モジュールの画面を再開しました。",
   "Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.":
     "モジュールはアプリ全体の画面を置き換えられます。Ctrl+Shift+F12 で標準の画面に戻せます。",
 

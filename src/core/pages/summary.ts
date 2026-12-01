@@ -1,4 +1,5 @@
 import { z } from "zod";
+import pageContinuationPrompt from "../../../prompts/page-continuation.md" with { type: "text" };
 import {
   type ContextMessage,
   type ContextSummary,
@@ -6,7 +7,12 @@ import {
   estimateTokens,
   type SummarizeContext,
 } from "../../context";
-import { PageCommandSchema, PageReportSchema } from "./control";
+import {
+  hasInlinePageReport,
+  type InlinePageReportCommand,
+  PageCommandSchema,
+  PageReportSchema,
+} from "./control";
 
 export const PageSummaryResponseSchema = z
   .object({
@@ -131,9 +137,7 @@ function latestRequest(messages: readonly ContextMessage[]): string | undefined 
 /** Only a schema-valid command with its matching successful result is an authoritative checkpoint. */
 export function completedPageReport(messages: readonly ContextMessage[]) {
   const calls = new Map<string, unknown>();
-  let report:
-    | Extract<z.infer<typeof PageCommandSchema>, { op: "compact" | "complete" | "block" }>
-    | undefined;
+  let report: InlinePageReportCommand | undefined;
   for (const message of messages) {
     if (message.role === "assistant") {
       for (const call of message.toolCalls ?? [])
@@ -145,13 +149,7 @@ export function completedPageReport(messages: readonly ContextMessage[]) {
     ) {
       const command = PageCommandSchema.safeParse(calls.get(message.toolCallId));
       calls.delete(message.toolCallId);
-      if (
-        !message.isError &&
-        command.success &&
-        (command.data.op === "compact" ||
-          command.data.op === "complete" ||
-          command.data.op === "block")
-      )
+      if (!message.isError && command.success && hasInlinePageReport(command.data))
         report = command.data;
     }
   }
@@ -169,9 +167,7 @@ export function deterministicPage(messages: readonly ContextMessage[]): PageSumm
   const pending = new Map<string, ContextToolCall>();
   const unpaired: ContextToolCall[] = [];
   let nextPage: string | undefined;
-  let report:
-    | Extract<z.infer<typeof PageCommandSchema>, { op: "compact" | "complete" }>
-    | undefined;
+  let report: Exclude<InlinePageReportCommand, { op: "block" }> | undefined;
 
   const describeCall = (call: ContextToolCall): string => {
     const command = argCommand(call.args);
@@ -204,13 +200,15 @@ export function deterministicPage(messages: readonly ContextMessage[]): PageSumm
     pending.delete(message.toolCallId);
     if ((call.name === "context" || call.name === "compact") && !message.isError) {
       const command = PageCommandSchema.safeParse(call.args);
-      if (command.success && (command.data.op === "compact" || command.data.op === "complete")) {
-        report = command.data;
-        changed.push(command.data.summary, ...command.data.evidence);
-        nextPage = command.data.next;
-      } else if (command.success && command.data.op === "block") {
-        risks.push(`Unfinished logical page: ${command.data.summary}`, ...command.data.evidence);
-        nextPage = command.data.next;
+      if (command.success && hasInlinePageReport(command.data)) {
+        if (command.data.op === "compact" || command.data.op === "complete") {
+          report = command.data;
+          changed.push(command.data.summary, ...command.data.evidence);
+          nextPage = command.data.next;
+        } else {
+          risks.push(`Unfinished logical page: ${command.data.summary}`, ...command.data.evidence);
+          nextPage = command.data.next;
+        }
       }
     }
     if (message.isError) {
@@ -285,7 +283,7 @@ export function continuationPage(
       ? (({ op: _op, title: _title, ...report }) => report)(complete)
       : previousSummary(messages)?.checkpoint;
   const activeMcpTools = context.activeMcpTools ?? previousSummary(messages)?.activeMcpTools;
-  const result: ContextSummary = {
+  let result: ContextSummary = {
     page,
     fields: { ...fields },
     ...(activeMcpTools ? { activeMcpTools } : {}),
@@ -303,8 +301,14 @@ export function continuationPage(
     const field = PAGE_FIELDS.reduce((longest, current) =>
       result.fields[current].length > result.fields[longest].length ? current : longest,
     );
-    if (result.fields[field].length <= 32)
+    if (result.fields[field].length <= 32) {
+      if (result.originalRequest && result.originalRequest.length > 128) {
+        const nextLen = Math.max(128, Math.floor(result.originalRequest.length * 0.6));
+        result = { ...result, originalRequest: `${result.originalRequest.slice(0, nextLen)}...` };
+        continue;
+      }
       throw new Error("Context summary budget cannot fit five fields");
+    }
     if (!pointers?.path && completedPageReport(messages) && ["changed", "risks"].includes(field))
       throw new Error(
         "Checkpoint contents exceed the working set and no durable page reference is available",
@@ -362,6 +366,7 @@ export function pageContextMessage(input: PageRender): string {
     disk.push(
       "When the context tool is available, use context list to find earlier pages, context read with page, kind and offset/limit to inspect a line range, or context search with query to find exact text in archived summaries and transcripts. Otherwise read the page files directly with the available file tools.",
     );
-  const footer = disk.length > 0 ? `\n\n${disk.join("\n")}` : "";
+  disk.push(pageContinuationPrompt.trim());
+  const footer = `\n\n${disk.join("\n")}`;
   return `${PAGE_HEADER} (older turns were compacted into page ${input.page}):\n\n${renderPage(input)}${footer}`;
 }

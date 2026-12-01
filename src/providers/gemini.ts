@@ -48,6 +48,16 @@ function geminiParts(message: Message): GeminiPart[] | undefined {
     : undefined;
 }
 
+function pushUserParts(output: Record<string, unknown>[], parts: GeminiPart[]): void {
+  if (parts.length === 0) return;
+  const last = output.at(-1);
+  if (last?.role === "user" && Array.isArray(last.parts)) {
+    last.parts.push(...parts);
+    return;
+  }
+  output.push({ role: "user", parts });
+}
+
 function convertMessages(messages: Message[]): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = [];
   let index = 0;
@@ -57,15 +67,12 @@ function convertMessages(messages: Message[]): Record<string, unknown>[] {
     if (!message) break;
 
     if (message.role === "user") {
-      output.push({
-        role: "user",
-        parts: [
-          { text: message.content },
-          ...(message.images ?? []).map((image) => ({
-            inlineData: { mimeType: image.mediaType, data: image.data },
-          })),
-        ],
-      });
+      pushUserParts(output, [
+        { text: message.content },
+        ...(message.images ?? []).map((image) => ({
+          inlineData: { mimeType: image.mediaType, data: image.data },
+        })),
+      ]);
       index += 1;
       continue;
     }
@@ -114,7 +121,7 @@ function convertMessages(messages: Message[]): Record<string, unknown>[] {
       });
       index += 1;
     }
-    if (parts.length > 0) output.push({ role: "user", parts });
+    pushUserParts(output, parts);
   }
 
   return output;
@@ -127,10 +134,13 @@ function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<stri
   };
   const format = request.responseFormat ?? structuredOutputFormat(model);
   const hasTools = request.tools.length > 0;
+  const combinedSystem = [request.system, request.systemDynamic?.trim()]
+    .filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+    .join("\n\n");
   const body: Record<string, unknown> = {
     contents: convertMessages(request.messages),
-    ...(request.system.length > 0
-      ? { systemInstruction: { parts: [{ text: request.system }] } }
+    ...(combinedSystem.length > 0
+      ? { systemInstruction: { parts: [{ text: combinedSystem }] } }
       : {}),
     tools: hasTools
       ? [
@@ -258,7 +268,11 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
       let callIndex = 0;
 
       try {
-        for await (const message of parseSse(response.body, signal)) {
+        for await (const message of parseSse(
+          response.body,
+          signal,
+          runtime.config.transport?.idleTimeoutMs,
+        )) {
           let chunk: GeminiChunk;
           try {
             chunk = JSON.parse(message.data) as GeminiChunk;
@@ -267,12 +281,16 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
           }
           if (chunk.error) {
             const classified = classifyStreamError(chunk, "provider stream error");
-            events.fail(classified.kind, classified.message);
+            events.fail(classified.kind, classified.message, {
+              providerCode: classified.providerCode,
+              status: classified.status,
+            });
           }
           if (chunk.promptFeedback?.blockReason) {
             events.fail(
               "safety",
               `Gemini blocked the request: ${chunk.promptFeedback.blockReason}`,
+              { providerCode: "content_policy_violation" },
             );
           }
           usage = mergeUsage(usage, chunk.usageMetadata);

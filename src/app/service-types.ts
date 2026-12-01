@@ -1,6 +1,11 @@
 import type { AccessMode, ActiveAccessMode } from "../../shared/access-mode";
 import type { ProjectTrust } from "../../shared/project-index.cjs";
 import type { UpdateSettings } from "../../shared/update-settings.cjs";
+import type {
+  WebSearchProviderId,
+  WebSearchProviderInfo,
+  WebSearchTestResult,
+} from "../../shared/web-search";
 import type { SlashEntry } from "../commands/custom";
 import type { HarnessConfig, ProviderConfig } from "../config/schema";
 import type { PromptStamp } from "../core/prompt";
@@ -32,6 +37,7 @@ export interface AppInfo {
   ui?: HarnessConfig["ui"];
   update: UpdateSettings;
   providers: ProviderView[];
+  webSearch?: { provider: WebSearchProviderId; providers: WebSearchProviderInfo[] };
   reasoning?: ReasoningEffort;
   variant?: string;
   cost?: number;
@@ -65,6 +71,7 @@ export interface AppInfo {
   /** Snapshots around shell commands: ready, still indexing, off in settings, or broken. */
   shellCheckpoints: ShellCheckpointState;
   telemetry?: import("../../shared/telemetry").TelemetryStatus;
+  onboardingRequired?: boolean;
 }
 
 export interface ShellCheckpointState {
@@ -186,6 +193,11 @@ export interface AppService {
     probe: ProbeResult;
   }>;
   probeModel(id: string, model: string): Promise<{ result: ProbeResult; info: AppInfo }>;
+  testWebSearch(input: {
+    providerId: WebSearchProviderId;
+    query?: string;
+    config?: unknown;
+  }): Promise<WebSearchTestResult>;
   /**
    * Marks runs the previous process left mid-way as interrupted and resumes them once
    * (sessions.autoResume). Called after the UI subscribed, so it sees the resumed runs.

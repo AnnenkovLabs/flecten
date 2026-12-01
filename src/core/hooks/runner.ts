@@ -23,6 +23,8 @@ const HookResponseSchema = z
     decision: z.enum(["allow", "deny"]).optional(),
     reason: z.string().optional(),
     additionalContext: z.string().optional(),
+    updatedInput: z.record(z.string(), z.unknown()).optional(),
+    updatedOutput: z.string().optional(),
   })
   .strict();
 
@@ -38,6 +40,8 @@ interface Completed {
   blocked: boolean;
   reason: string | undefined;
   context: string[];
+  updatedInput?: Record<string, unknown>;
+  updatedOutput?: string;
 }
 
 function parseResponse(stdout: string): ParsedResponse {
@@ -190,6 +194,10 @@ async function runOne(
     blocked,
     reason: reason ? scrub(reason, hook).slice(0, MAX_REPORTED_OUTPUT) : undefined,
     context: response?.additionalContext ? [scrub(response.additionalContext, hook)] : [],
+    ...(response?.updatedInput ? { updatedInput: response.updatedInput } : {}),
+    ...(response?.updatedOutput !== undefined
+      ? { updatedOutput: scrub(response.updatedOutput, hook) }
+      : {}),
   };
 }
 
@@ -269,6 +277,9 @@ export function createHookRunner(
           }
           combined.runs.push(completed.run);
           appendContext(completed.context);
+          if (completed.updatedInput) combined.updatedInput = completed.updatedInput;
+          if (completed.updatedOutput !== undefined)
+            combined.updatedOutput = completed.updatedOutput;
           if (completed.blocked) {
             combined.blocked = true;
             if (completed.reason) combined.reason = completed.reason;

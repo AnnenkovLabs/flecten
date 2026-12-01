@@ -2,6 +2,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { HarnessError } from "../errors";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 
 export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -44,7 +45,7 @@ async function writeCache(path: string, value: unknown): Promise<void> {
 }
 
 export function cachePath(cwd: string, name: string): string {
-  return join(cwd, ".flecten", "cache", name);
+  return join(projectPaths(cwd).flecten, "cache", name);
 }
 
 export interface CatalogLoadOptions {

@@ -4,10 +4,11 @@ export interface SplitAnswer {
   text: string;
   summary: string;
   started: boolean;
+  variant?: "status";
 }
 
 interface BlockTag {
-  name: "summary" | "complete";
+  name: "summary" | "complete" | "status";
   open: string;
   close: string;
 }
@@ -15,6 +16,7 @@ interface BlockTag {
 const BLOCK_TAGS: BlockTag[] = [
   { name: "summary", open: "<summary>", close: "</summary>" },
   { name: "complete", open: "<complete>", close: "</complete>" },
+  { name: "status", open: "<status>", close: "</status>" },
 ];
 
 interface Fence {
@@ -147,16 +149,18 @@ function findClose(source: string, bodyStart: number, tag: BlockTag): number | u
   return undefined;
 }
 
-function partialOpenStart(source: string): number {
+function partialOpenStart(source: string): { index: number; tag: BlockTag } | undefined {
   const open = source.lastIndexOf("<");
-  if (open < 0) return -1;
+  if (open < 0) return undefined;
   const tail = source.slice(open + 1).toLowerCase();
-  if (tail.length === 0) return -1;
-  if (tail.startsWith("/")) return -1;
+  if (tail.length === 0) return undefined;
+  if (tail.startsWith("/")) return undefined;
   for (const tag of BLOCK_TAGS) {
-    if (tag.open.slice(1).startsWith(tail) && tail.length < tag.open.length - 1) return open;
+    if (tag.open.slice(1).startsWith(tail) && tail.length < tag.open.length - 1) {
+      return { index: open, tag };
+    }
   }
-  return -1;
+  return undefined;
 }
 
 function partialCloseLength(summary: string, tag: BlockTag): number {
@@ -193,8 +197,13 @@ export function splitAnswerStream(source: string): SplitAnswer {
   const block = findOpenBlock(source);
   if (!block) {
     const partial = partialOpenStart(source);
-    if (partial >= 0) {
-      return { text: source.slice(0, partial).trimEnd(), summary: "", started: true };
+    if (partial) {
+      return {
+        text: source.slice(0, partial.index).trimEnd(),
+        summary: "",
+        started: true,
+        ...(partial.tag.name === "status" ? { variant: "status" as const } : {}),
+      };
     }
     return { text: source, summary: "", started: false };
   }
@@ -210,9 +219,17 @@ export function splitAnswerStream(source: string): SplitAnswer {
   const fenced = stripLeadingFence(summary);
   summary = fenced.fenced ? stripTrailingFence(fenced.value) : fenced.value;
 
+  const before = source.slice(0, block.start).trimEnd();
+  const after =
+    block.tag.name === "status" && close !== undefined
+      ? source.slice(close + block.tag.close.length).trim()
+      : "";
+  const text = before && after ? `${before}\n\n${after}` : before || after;
+
   return {
-    text: source.slice(0, block.start).trimEnd(),
+    text,
     summary,
     started: true,
+    ...(block.tag.name === "status" ? { variant: "status" as const } : {}),
   };
 }

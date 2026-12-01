@@ -23,4 +23,22 @@ export default {
   Redo: "Повторити дію",
   "Worker failed": "Помилка Worker",
   "Call interrupted; completion was not confirmed": "Виклик перервано; завершення не підтверджено",
+  "Twin model": "Модель Twin",
+  "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
+    "Перевіряє роботу, відповідає Worker і запам'ятовує ваші вподобання. Також використовується типово для навчання Twin.",
+  "Open panels": "Відкриті панелі",
+  "Open a panel": "Відкрити панель",
+  "Maximize panel": "Розгорнути панель",
+  "Restore panel size": "Повернути розмір панелі",
+  "Hide right panel": "Сховати праву панель",
+  "Show right panel": "Показати праву панель",
+  "Switch to tabbed view": "Перемкнути на вкладки",
+  Tabs: "Вкладки",
+  "Workspace panels": "Панелі робочої області",
+  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
+    "Відкривати термінал, зміни та історію як вкладки або праворуч поруч із чатом.",
+  "Twin details": "Деталі Twin",
+  "Twin model settings": "Налаштування моделі Twin",
+  "Open Twin": "Відкрити Twin",
+  "Configure Twin model": "Налаштувати модель Twin",
 } as const;

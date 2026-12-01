@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { HarnessConfig } from "../config/schema";
 import { CheckpointStore, ShellCheckpointService, WorkspaceSnapshots } from "../store/checkpoints";
+import { projectPaths } from "../store/paths";
 import type { ShellCheckpointState } from "./service-types";
 import { checkpointSettings } from "./session-config";
 
@@ -18,7 +19,7 @@ export function shellCheckpointsFor(
 ): ShellCheckpointService | undefined {
   const settings = checkpointSettings(config);
   if (!settings.shell) return undefined;
-  const snapshots = new WorkspaceSnapshots(cwd, join(cwd, ".flecten", "shadow"));
+  const snapshots = new WorkspaceSnapshots(cwd, join(projectPaths(cwd).flecten, "shadow"));
   void snapshots.warm().catch(() => undefined);
   return new ShellCheckpointService(snapshots, store, {
     maxFiles: settings.maxFiles,

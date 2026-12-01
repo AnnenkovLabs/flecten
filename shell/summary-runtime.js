@@ -20,6 +20,8 @@
   let contentSent = false;
   let lastHeight = -1;
   let scheduled = false;
+  let reportRaf = 0;
+  let reportTimer = 0;
   let finished = false;
   const scriptTypes = new WeakMap();
   const interactions = createSummaryInteractions(root);
@@ -35,8 +37,16 @@
   const report = () => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => {
+    const measure = () => {
       scheduled = false;
+      if (reportRaf) {
+        cancelAnimationFrame(reportRaf);
+        reportRaf = 0;
+      }
+      if (reportTimer) {
+        clearTimeout(reportTimer);
+        reportTimer = 0;
+      }
       const rectHeight =
         root.childNodes.length === 0
           ? 0
@@ -52,17 +62,20 @@
       if (height === lastHeight) return;
       lastHeight = height;
       post({ kind: "height", height });
-    });
+    };
+    reportRaf = requestAnimationFrame(measure);
+    reportTimer = setTimeout(measure, 16);
   };
   const reveal = (element) => {
     if (reduced || typeof element.animate !== "function") return;
     if (!ANIMATE.has(element.localName) || element.namespaceURI === SVG) return;
+    const compact = root.classList.contains("is-status");
     element.animate(
       [
-        { opacity: 0, transform: "translateY(9px)" },
+        { opacity: 0, transform: compact ? "translateY(1px)" : "translateY(3px)" },
         { opacity: 1, transform: "translateY(0)" },
       ],
-      { duration: 520, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", fill: "both" },
+      { duration: compact ? 160 : 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" },
     );
   };
   const tabContainer = (tab) =>
@@ -102,7 +115,9 @@
     if (link) {
       event.preventDefault();
       const payload = link.getAttribute("href") || "";
-      if (payload.length > 0 && payload.length <= 4000) post({ kind: "action", action: "navigate", payload });
+      if (payload.length > 0 && payload.length <= 4000) {
+        interactions.sendAction(event, "navigate", payload);
+      }
       return;
     }
     const tab = element.closest('[role="tab"]');
@@ -127,7 +142,7 @@
     const payload = action.getAttribute("data-summary-payload") || "";
     if (payload.length === 0 || payload.length > 4000) return;
     event.preventDefault();
-    post({ kind: "action", action: name, payload });
+    interactions.sendAction(event, name, payload);
   };
   const onKeydown = (event) => {
     const element = event.target instanceof Element ? event.target : null;
@@ -148,9 +163,29 @@
     const target = tabs[next];
     if (target) activateTab(container, target, true);
   };
-  const applyScale = (value) => {
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0.5 || value > 2) return;
-    root.style.setProperty("--summary-scale", String(value));
+  const applyScale = (value, textScale, codeFontSize, variant) => {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0.5 && value <= 2) {
+      root.style.setProperty("--summary-scale", String(value));
+    }
+    if (
+      typeof textScale === "number" &&
+      Number.isFinite(textScale) &&
+      textScale >= 0.5 &&
+      textScale <= 2
+    ) {
+      root.style.setProperty("--text-scale", String(textScale));
+    }
+    if (
+      typeof codeFontSize === "number" &&
+      Number.isFinite(codeFontSize) &&
+      codeFontSize >= 10 &&
+      codeFontSize <= 24
+    ) {
+      root.style.setProperty("--code-font-size", `${codeFontSize}px`);
+    }
+    if (variant === "status" || variant === "summary") {
+      root.classList.toggle("is-status", variant === "status");
+    }
     report();
   };
   const configure = (css) => {
@@ -258,6 +293,59 @@
     initTabs();
     report();
   };
+  const applyFind = (query, matchCase, activeOccurrence) => {
+    if (typeof CSS === "undefined" || !("highlights" in CSS) || typeof Highlight === "undefined") {
+      return;
+    }
+    const textQuery = typeof query === "string" ? query : "";
+    if (!textQuery || textQuery.trim().length === 0) {
+      CSS.highlights.delete("flecten-find");
+      CSS.highlights.delete("flecten-find-current");
+      return;
+    }
+    const needle = matchCase ? textQuery : textQuery.toLowerCase();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const ranges = [];
+    let currentNode = walker.nextNode();
+    while (currentNode) {
+      const parent = currentNode.parentElement;
+      if (
+        parent &&
+        !parent.closest("[hidden], script, style, template, .code-copy, [aria-hidden='true']")
+      ) {
+        const raw = currentNode.data;
+        const hay = matchCase ? raw : raw.toLowerCase();
+        if (hay.length === raw.length) {
+          let cursor = 0;
+          let found = hay.indexOf(needle, cursor);
+          while (found >= 0) {
+            const range = document.createRange();
+            range.setStart(currentNode, found);
+            range.setEnd(currentNode, found + needle.length);
+            ranges.push(range);
+            cursor = found + needle.length;
+            found = hay.indexOf(needle, cursor);
+          }
+        }
+      }
+      currentNode = walker.nextNode();
+    }
+    const index =
+      typeof activeOccurrence === "number" && activeOccurrence >= 0 && ranges.length > 0
+        ? Math.min(activeOccurrence, ranges.length - 1)
+        : -1;
+    const active = index >= 0 ? ranges[index] : null;
+    const passive = active ? ranges.filter((r) => r !== active) : ranges;
+    if (passive.length > 0) CSS.highlights.set("flecten-find", new Highlight(...passive));
+    else CSS.highlights.delete("flecten-find");
+    if (active) {
+      CSS.highlights.set("flecten-find-current", new Highlight(active));
+      const rect = active.getBoundingClientRect();
+      post({ kind: "find-rect", top: rect.top, bottom: rect.bottom });
+    } else {
+      CSS.highlights.delete("flecten-find-current");
+    }
+  };
 
   addEventListener("message", (event) => {
     if (!event.isTrusted || event.source !== parent) return;
@@ -265,12 +353,16 @@
     if (!data || data.type !== TYPE || data.version !== VERSION) return;
     if (data.kind === "config") {
       interactions.attach(event.ports[0]);
-      if (data.scale !== undefined) applyScale(data.scale);
+      applyScale(data.scale, data.textScale, data.codeFontSize, data.variant);
       configure(data.css);
       return;
     }
     if (data.kind === "scale") {
-      applyScale(data.scale);
+      applyScale(data.scale, data.textScale, data.codeFontSize, data.variant);
+      return;
+    }
+    if (data.kind === "find") {
+      applyFind(data.query, Boolean(data.matchCase), data.activeOccurrence);
       return;
     }
     if (data.kind === "reset") {

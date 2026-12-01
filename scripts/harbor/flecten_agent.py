@@ -1,0 +1,180 @@
+"""Harbor BaseInstalledAgent adapter for Flecten headless benchmark runs."""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+from pathlib import Path
+from typing import Any
+
+try:
+    from harbor.agents.installed.base import BaseInstalledAgent, ExecInput
+    from harbor.environments.base import BaseEnvironment
+    from harbor.models.agent.context import AgentContext
+    from harbor.models.trial.paths import EnvironmentPaths
+except ImportError:  # Allow standalone import/testing outside Harbor runtime.
+    class BaseInstalledAgent:  # type: ignore[no-redef]
+        def __init__(self, logs_dir: Path, model_name: str | None = None, **kwargs: Any) -> None:
+            self.logs_dir = logs_dir
+            self.model_name = model_name
+
+    class ExecInput:  # type: ignore[no-redef]
+        def __init__(
+            self,
+            command: str,
+            cwd: str | None = None,
+            env: dict[str, str] | None = None,
+            timeout_sec: int | None = None,
+        ) -> None:
+            self.command = command
+            self.cwd = cwd
+            self.env = env or {}
+            self.timeout_sec = timeout_sec
+
+    class BaseEnvironment:  # type: ignore[no-redef]
+        pass
+
+    class AgentContext:  # type: ignore[no-redef]
+        n_input_tokens: int | None = None
+        n_output_tokens: int | None = None
+        n_cache_tokens: int | None = None
+        cost_usd: float | None = None
+
+    class EnvironmentPaths:  # type: ignore[no-redef]
+        agent_dir = Path("/logs/agent")
+
+
+FORWARDED_ENV_VARS = (
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "MOONSHOT_API_KEY",
+    "ZHIPU_API_KEY",
+    "DASHSCOPE_API_KEY",
+    "GROQ_API_KEY",
+    "CEREBRAS_API_KEY",
+    "FLECTEN_BASE_URL",
+    "FLECTEN_API_KEY",
+    "FLECTEN_MODEL",
+    "FLECTEN_PROVIDER",
+    "FLECTEN_REASONING",
+)
+
+
+class FlectenAgent(BaseInstalledAgent):
+    """Harbor adapter invoking `flecten` in UX-free `--benchmark` mode with ATIF output."""
+
+    SUPPORTS_ATIF = True
+    STATE_DIR = "/tmp/flecten-state"
+    TRAJECTORY_FILENAME = "trajectory.json"
+    STDERR_FILENAME = "flecten.stderr.log"
+
+    def __init__(
+        self,
+        logs_dir: Path,
+        model_name: str | None = None,
+        max_turns: int | None = None,
+        timeout_ms: int | None = None,
+        reasoning: str | None = None,
+        base_url: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(logs_dir=logs_dir, model_name=model_name, **kwargs)
+        self._max_turns = max_turns
+        self._timeout_ms = timeout_ms
+        self._reasoning = reasoning or os.environ.get("FLECTEN_REASONING")
+        self._base_url = base_url or os.environ.get("FLECTEN_BASE_URL")
+
+    @staticmethod
+    def name() -> str:
+        return "flecten"
+
+    async def install(self, environment: BaseEnvironment) -> None:
+        install_cmd = (
+            "set -euo pipefail; "
+            "if ! command -v bun >/dev/null 2>&1; then "
+            "curl -fsSL https://bun.sh/install | bash && "
+            'export PATH="$HOME/.bun/bin:$PATH"; '
+            "fi; "
+            "if ! command -v flecten >/dev/null 2>&1; then "
+            "if [ -n \"${FLECTEN_REPO_DIR:-}\" ] && [ -d \"${FLECTEN_REPO_DIR}\" ]; then "
+            "cd \"${FLECTEN_REPO_DIR}\" && bun install --frozen-lockfile && bun link; "
+            "else "
+            "bun add -g flecten; "
+            "fi; "
+            "fi"
+        )
+        await environment.exec(command=f"bash -lc {shlex.quote(install_cmd)}")
+
+    def _build_env(self) -> dict[str, str]:
+        env: dict[str, str] = {}
+        for key in FORWARDED_ENV_VARS:
+            value = os.environ.get(key)
+            if value:
+                env[key] = value
+        return env
+
+    def create_run_agent_commands(self, instruction: str) -> list[ExecInput]:
+        agent_dir = Path(getattr(EnvironmentPaths, "agent_dir", "/logs/agent"))
+        trajectory_path = agent_dir / self.TRAJECTORY_FILENAME
+        stderr_path = agent_dir / self.STDERR_FILENAME
+
+        cmd_parts: list[str] = [
+            "flecten",
+            "-p",
+            instruction,
+            "--benchmark",
+            "--state-dir",
+            self.STATE_DIR,
+            "--output-format",
+            "atif",
+        ]
+        model = self.model_name or os.environ.get("FLECTEN_MODEL")
+        if model:
+            cmd_parts.extend(["--model", model])
+        if self._base_url:
+            cmd_parts.extend(["--base-url", self._base_url])
+        if self._reasoning:
+            cmd_parts.extend(["--reasoning", self._reasoning])
+        if self._max_turns is not None:
+            cmd_parts.extend(["--max-turns", str(self._max_turns)])
+        if self._timeout_ms is not None:
+            cmd_parts.extend(["--timeout", str(self._timeout_ms)])
+
+        quoted = " ".join(shlex.quote(part) for part in cmd_parts)
+        shell_cmd = (
+            'export PATH="$HOME/.bun/bin:$PATH"; '
+            f"mkdir -p {shlex.quote(str(agent_dir))} {shlex.quote(self.STATE_DIR)} && "
+            f"{quoted} > {shlex.quote(str(trajectory_path))} 2> {shlex.quote(str(stderr_path))}"
+        )
+        return [ExecInput(command=f"bash -lc {shlex.quote(shell_cmd)}", env=self._build_env())]
+
+    def populate_context_post_run(self, context: AgentContext) -> None:
+        trajectory_path = Path(self.logs_dir) / self.TRAJECTORY_FILENAME
+        if not trajectory_path.exists():
+            return
+        try:
+            data = json.loads(trajectory_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+
+        metrics = data.get("final_metrics")
+        if not isinstance(metrics, dict):
+            return
+
+        prompt_tokens = metrics.get("total_prompt_tokens")
+        completion_tokens = metrics.get("total_completion_tokens")
+        cached_tokens = metrics.get("total_cached_tokens")
+        cost_usd = metrics.get("total_cost_usd")
+
+        if isinstance(prompt_tokens, int):
+            context.n_input_tokens = prompt_tokens
+        if isinstance(completion_tokens, int):
+            context.n_output_tokens = completion_tokens
+        if isinstance(cached_tokens, int):
+            context.n_cache_tokens = cached_tokens
+        if isinstance(cost_usd, (int, float)):
+            context.cost_usd = float(cost_usd)

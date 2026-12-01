@@ -2,6 +2,7 @@ import { type HarnessConfig, PermissionsConfigSchema, SandboxConfigSchema } from
 import { detectSandbox } from "../security/os-sandbox";
 import { permissionPath } from "../security/permission-request-key";
 import { SandboxPolicy } from "../security/sandbox";
+import { defaultTempPermissionRules } from "../security/temp-paths";
 import type { PermissionRule } from "../security/types";
 import type { OsSandboxContext } from "../tools/types";
 import { SECRET_MASK, sanitize } from "./provider-secrets";
@@ -37,6 +38,7 @@ export function permissionRules(config: HarnessConfig): PermissionRule[] {
     { action: "mcp", policy: permissions.mcp },
     { action: "skill", policy: permissions.skill },
     { action: "external_path", policy: permissions.externalPath },
+    ...(permissions.externalPath === "deny" ? [] : defaultTempPermissionRules()),
     ...permissions.rules.map((rule) => ({
       action: rule.action,
       policy: rule.policy,

@@ -173,7 +173,7 @@ export const TwinDelegateInputSchema = z
     task: z.string().max(16000),
     directive: z.string().max(16000),
     result: z.string().max(24000).optional(),
-    evidence: z.array(z.string().max(4000)).max(12),
+    evidence: z.array(z.string().max(4000)).max(32),
     question: z.string().max(2000).optional(),
     images: z.array(TwinImageSchema).max(2).optional(),
   })

@@ -118,6 +118,7 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         ? { memory: readOnlyMemory(runtime.memory) }
         : {}),
       ...(runtime.dictionary ? { dictionary: runtime.dictionary } : {}),
+      ...(config.webSearch ? { webSearch: config.webSearch } : {}),
       cwd: runtime.cwd,
       secrets: () => configSecrets(runtime.config()),
       provider: childProvider,

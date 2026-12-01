@@ -98,4 +98,26 @@ export default {
   "Close search": "Закрити пошук",
   times: "раз",
   " {0} s": [" ", 0, " с"],
+  "Out of credits": "Закінчилися кошти",
+  "Authentication failed": "Помилка автентифікації",
+  "Your API key was rejected or is missing. Check the key in Providers.":
+    "API-ключ відхилено або не вказано. Перевірте ключ у розділі «Провайдери».",
+  "Access denied": "Доступ заборонено",
+  "This key does not have permission for the selected model or endpoint.":
+    "Цей ключ не має доступу до вибраної моделі або кінцевої точки.",
+  "Model not found": "Модель не знайдено",
+  "The provider could not find this model or endpoint. Choose another model in Providers.":
+    "Провайдер не знайшов цю модель або кінцеву точку. Виберіть іншу модель у розділі «Провайдери».",
+  "Blocked by safety policy": "Заблоковано політикою безпеки",
+  "The provider's safety filter blocked this request. Rephrase your prompt and try again.":
+    "Фільтр безпеки провайдера заблокував цей запит. Переформулюйте повідомлення і спробуйте знову.",
+  "Context window is full": "Контекстне вікно заповнене",
+  "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.":
+    "Розмова все ще перевищує ліміт моделі після поетапного стиснення. Стисніть історію або почніть нову задачу.",
+  "Invalid request": "Некоректний запит",
+  "The provider rejected the request parameters. Check your model settings or attachments.":
+    "Провайдер відхилив параметри запиту. Перевірте налаштування моделі або вкладення.",
+  "Usage limit reached": "Досягнуто ліміту використання",
+  "Open Providers": "Відкрити провайдери",
+  "Compact context": "Стиснути контекст",
 } as const;

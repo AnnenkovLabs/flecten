@@ -101,9 +101,12 @@ export function buildResponsesBody(
         },
       }
     : {};
+  const combinedSystem = [request.system, request.systemDynamic?.trim()]
+    .filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+    .join("\n\n");
   const body: Record<string, unknown> = {
     model: apiModel(request),
-    instructions: request.system,
+    instructions: combinedSystem,
     input: request.messages.flatMap(convertResponsesInput),
     tools: hasTools
       ? request.tools.map((tool) => {

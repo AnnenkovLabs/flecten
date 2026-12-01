@@ -58,7 +58,57 @@ describe("file preview", () => {
       await writeFile(join(cwd, "image.png"), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 1]));
       const image = await previewFile(cwd, "image.png");
       expect(image.binary).toBe(true);
+      expect(image.kind).toBe("image");
+      expect(image.mime).toBe("image/png");
       expect(image.text).toBe("");
+    });
+  });
+
+  test("identifies PDF, SQLite, video, audio, SVG, and CSV viewer kinds", async () => {
+    await withProject(async (cwd) => {
+      await writeFile(join(cwd, "manual.pdf"), "%PDF-1.7\n1 0 obj\n");
+      const pdf = await previewFile(cwd, "manual.pdf");
+      expect(pdf.binary).toBe(true);
+      expect(pdf.kind).toBe("pdf");
+      expect(pdf.mime).toBe("application/pdf");
+
+      await writeFile(join(cwd, "store.bin"), "SQLite format 3\0rest");
+      const db = await previewFile(cwd, "store.bin");
+      expect(db.binary).toBe(true);
+      expect(db.kind).toBe("sqlite");
+
+      await writeFile(join(cwd, "demo.mp4"), new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]));
+      const video = await previewFile(cwd, "demo.mp4");
+      expect(video.kind).toBe("video");
+      expect(video.mime).toBe("video/mp4");
+
+      await writeFile(join(cwd, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n');
+      const svg = await previewFile(cwd, "logo.svg");
+      expect(svg.binary).toBe(false);
+      expect(svg.kind).toBe("svg");
+      expect(svg.hash).toBeTruthy();
+
+      await writeFile(join(cwd, "rows.csv"), "a,b\n1,2\n");
+      const csv = await previewFile(cwd, "rows.csv");
+      expect(csv.binary).toBe(false);
+      expect(csv.kind).toBe("csv");
+      expect(csv.hash).toBeTruthy();
+    });
+  });
+
+  test("blocks internal secret and migration state files from IDE preview", async () => {
+    await withProject(async (cwd) => {
+      await mkdir(join(cwd, ".flecten"), { recursive: true });
+      await mkdir(join(cwd, ".flecten-migration/v1"), { recursive: true });
+      await writeFile(join(cwd, ".flecten/secrets.json"), '{"openai":"sk-secret"}');
+      await writeFile(join(cwd, ".flecten-migration/v1/state.json"), '{"token":"secret"}');
+
+      await expect(previewFile(cwd, ".flecten/secrets.json")).rejects.toThrow(
+        "protected file cannot be previewed",
+      );
+      await expect(previewFile(cwd, ".flecten-migration/v1/state.json")).rejects.toThrow(
+        "protected file cannot be previewed",
+      );
     });
   });
 });

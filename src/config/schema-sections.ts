@@ -186,9 +186,17 @@ export const UpdateConfigSchema = z
 export const TelemetryConfigSchema = z
   .object({
     enabled: z.boolean().default(true),
+    diagnostics: z.boolean().optional(),
+    usage: z.boolean().optional(),
     endpoint: z.string().min(1).optional(),
   })
   .default({ enabled: true })
+  .optional();
+
+export const OnboardingConfigSchema = z
+  .object({
+    completed: z.boolean().default(false),
+  })
   .optional();
 
 export const CommandsConfigSchema = z

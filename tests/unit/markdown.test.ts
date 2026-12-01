@@ -113,6 +113,17 @@ describe("renderMarkdown", () => {
     expect(html).toContain('target="_blank"');
   });
 
+  it("preserves local file citations with line ranges while still blocking unsafe schemes", () => {
+    const html = renderMarkdown(
+      "[readme](README.md:50-55) [nested](yandex/README.md:9,17) [bad](javascript:123)",
+    );
+    expect(html).toContain('href="README.md:50-55"');
+    expect(html).toContain('href="yandex/README.md:9,17"');
+    expect(html).not.toContain("javascript:123");
+    expect(markdownSource).toContain("openExternal(href)");
+    expect(markdownSource).toContain("fileViewer.open(ref.path, ref.line)");
+  });
+
   it("does not turn raw HTML into live markup", () => {
     const html = renderMarkdown('<img src=x onerror="alert(1)">');
     expect(html).not.toContain("<img");
@@ -297,10 +308,10 @@ describe("theme", () => {
     expect(themeCss).toContain(".markdown.summary");
   });
 
-  it("uses harness tokens and readable measure", () => {
+  it("uses harness tokens and fluid measure", () => {
     expect(themeCss).toContain("Manrope");
     expect(themeCss).toContain("--primary");
-    expect(themeCss).toContain("max-width: 65ch");
+    expect(themeCss).toContain("max-width: none");
     expect(themeCss).toContain("overflow-x: auto");
     expect(themeCss).toContain("@media (max-width: 640px)");
     expect(themeCss).toContain("box-sizing: border-box");
@@ -320,7 +331,9 @@ describe("theme", () => {
     const blocks = themeCss.match(/[^{}]+\{[^{}]*var\(--primary\)[^{}]*\}/g) ?? [];
     expect(blocks.length).toBeGreaterThan(0);
     for (const block of blocks) {
-      expect(block).toMatch(/focus-visible|aria-selected="true"/);
+      expect(block).toMatch(
+        /focus-visible|aria-selected="true"|::highlight\(flecten-find-current\)/,
+      );
     }
     expect(themeCss).not.toContain("var(--primary-hover)");
     expect(themeCss).not.toContain("accent-color: var(--primary)");
@@ -401,6 +414,14 @@ describe("theme", () => {
     expect(summarySource).not.toContain("allow-same-origin");
     expect(SUMMARY_CSP).toContain("font-src data:");
     expect(HARNESS_TOKENS["--font"]).toContain("Manrope");
+  });
+
+  it("renders HTML responses natively on the thread surface without a card wrapper", () => {
+    expect(summarySource).toContain("background: transparent;");
+    expect(summarySource).toContain("box-shadow: none;");
+    expect(summarySource).toContain("padding: 0;");
+    expect(summarySource).toContain("class:is-status={isStatus}");
+    expect(themeCss).toContain(".markdown.summary.is-status");
   });
 
   it("does not put a long dash into copy, diagram or summary UI", () => {

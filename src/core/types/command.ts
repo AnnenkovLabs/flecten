@@ -1,3 +1,4 @@
+import type { QuestionAnswer } from "../../../shared/question";
 import type { AttachmentSnapshot } from "../attachment-reference";
 import type { ContextReference } from "../context-reference";
 import type { QueueItemMode } from "../queue/types";
@@ -41,6 +42,7 @@ export type Command =
     }
   | { type: "queue.edit"; id: string; text: string }
   | { type: "queue.remove"; id: string }
+  | { type: "queue.send"; id: string }
   | {
       type: "approval.respond";
       id: string;
@@ -49,6 +51,8 @@ export type Command =
     }
   | { type: "approval.allowAll"; ids: string[] }
   | { type: "approval.denyAll"; ids: string[] }
+  | { type: "question.respond"; id: string; answers: QuestionAnswer[]; note?: string }
+  | { type: "question.dismiss"; id: string; note?: string }
   | { type: "checkpoint.list" }
   | { type: "checkpoint.diff"; id: string }
   | {

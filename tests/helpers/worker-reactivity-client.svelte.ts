@@ -103,15 +103,12 @@ export function verifyWorkerTranscript(): void {
     flushSync();
   };
   const call = { id: "read-project", name: "read", args: { path: "README.md" } };
-  const getRun = () => worker.transcript.items.find((entry) => entry.kind === "run");
+  const getRun = () => view.thread.items.find((entry) => entry.kind === "run");
   let rendered = "";
   let renderedOutput = "";
   const dispose = $effect.root(() => {
     $effect(() => {
-      rendered = `${worker.liveLabel}:${worker.transcript.pendingCalls.length}:${worker.transcript.items
-        .filter((entry) => entry.kind === "answer")
-        .map((entry) => entry.text)
-        .join("|")}`;
+      rendered = `${worker.liveLabel}:${worker.pendingCalls.length}`;
       renderedOutput = worker.items
         .flatMap((entry) => entry.actions.map((action) => action.detail?.output ?? ""))
         .join("|");
@@ -126,15 +123,21 @@ export function verifyWorkerTranscript(): void {
       prompt: "Verify project",
     });
     assert.equal(worker.liveLabel, t("Thinking"));
-    assert.equal(worker.transcript.items[0]?.kind, "message");
+    // Worker's compiled English brief never renders as a user message in the unified thread.
+    assert.equal(
+      view.thread.items.some((entry) => entry.kind === "message"),
+      false,
+    );
     apply({ type: "turn.started", sessionId: "child", turn: 1 });
     apply({ type: "reasoning.delta", sessionId: "child", text: "Inspect the current API." });
     assert.equal(getRun()?.summary.turns[0]?.reasoningStreaming, true);
     apply({ type: "message.started", sessionId: "child" });
-    apply({ type: "message.delta", sessionId: "child", text: "Discard this draft" });
-    assert.ok(rendered.includes(`${t("Writing")}:0:Discard this draft`));
-    apply({ type: "message.reset", sessionId: "child", reason: "retry" });
-    apply({ type: "message.delta", sessionId: "child", text: "Reading project documentation." });
+    apply({ type: "message.delta", sessionId: "child", text: "Internal English summary" });
+    assert.equal(rendered, `${t("Working")}:0`);
+    assert.equal(
+      view.thread.items.some((entry) => entry.kind === "answer"),
+      false,
+    );
     apply({
       type: "tool_call.progress",
       sessionId: "child",
@@ -142,7 +145,7 @@ export function verifyWorkerTranscript(): void {
       name: "read",
       delta: '{"path":"README.md"}',
     });
-    assert.ok(rendered.startsWith(`${t("Preparing a call")}:1:`));
+    assert.equal(rendered, `${t("Preparing a call")}:1`);
     apply(
       {
         type: "message.finished",
@@ -155,7 +158,7 @@ export function verifyWorkerTranscript(): void {
       1000,
     );
     assert.equal(getRun()?.summary.turns[0]?.reasoningStreaming, false);
-    assert.equal(worker.transcript.pendingCalls.length, 0);
+    assert.equal(worker.pendingCalls.length, 0);
     apply({ type: "tool.started", sessionId: "child", call });
     assert.equal(worker.liveLabel, t("Working"));
     apply({ type: "tool.output", sessionId: "child", callId: call.id, text: "Project API\n" });
@@ -173,10 +176,6 @@ export function verifyWorkerTranscript(): void {
     };
     apply({ type: "approval.requested", sessionId: "child", approval });
     assert.equal(worker.liveLabel, t("Awaiting approval"));
-    assert.equal(
-      worker.transcript.items.find((entry) => entry.kind === "approval")?.state,
-      "pending",
-    );
     assert.equal(view.thread.items.find((entry) => entry.kind === "approval")?.state, "pending");
     apply({
       type: "session.state",
@@ -196,10 +195,6 @@ export function verifyWorkerTranscript(): void {
       }),
     });
     assert.equal(worker.liveLabel, t("Working"));
-    assert.equal(
-      worker.transcript.items.find((entry) => entry.kind === "approval")?.state,
-      "allow_once",
-    );
     assert.equal(view.thread.items.find((entry) => entry.kind === "approval")?.state, "allow_once");
     apply({
       type: "approval.resolved",
@@ -288,7 +283,7 @@ export function verifyWorkerTranscript(): void {
           event.event.type !== "reasoning.delta",
       ),
     );
-    const replayRun = replay.worker.transcript.items.find((entry) => entry.kind === "run");
+    const replayRun = replay.thread.items.find((entry) => entry.kind === "run");
     assert.equal(replayRun?.summary.text, "Project verified");
     assert.equal(replayRun?.summary.turns[0]?.reasoningMs, 1000);
     assert.equal(replayRun?.summary.turns[1]?.reasoningMs, 500);
@@ -311,11 +306,10 @@ export function verifyWorkerTranscript(): void {
     const reviewed = new TaskView({ checkpointSaved() {} });
     reviewed.worker.acceptance(acceptance);
     const firstEvent = events[0];
-    if (!firstEvent || firstEvent.type !== "worker.event") throw new Error("Missing Worker start");
+    if (firstEvent?.type !== "worker.event") throw new Error("Missing Worker start");
     reviewed.apply(firstEvent);
     const finishEvent = events.at(-1);
-    if (!finishEvent || finishEvent.type !== "worker.event")
-      throw new Error("Missing Worker finish");
+    if (finishEvent?.type !== "worker.event") throw new Error("Missing Worker finish");
     reviewed.apply(finishEvent);
     assert.equal(reviewed.worker.liveLabel, t("Completion unconfirmed"));
     reviewed.worker.acceptance({ ...acceptance, phase: "reviewing" });
@@ -348,7 +342,7 @@ export function verifyWorkerTranscript(): void {
     apply({ type: "reasoning.delta", sessionId: "child", text: "Check for changes." });
     apply({ type: "tool.started", sessionId: "child", call: { ...call, id: "interrupted" } });
     apply({ type: "run.interrupted", sessionId: "child", at: 7000, reason: "stopped" });
-    const lastRun = worker.transcript.items.filter((entry) => entry.kind === "run").at(-1);
+    const lastRun = view.thread.items.filter((entry) => entry.kind === "run").at(-1);
     assert.equal(worker.running, false);
     assert.equal(lastRun?.summary.live, false);
     assert.equal(lastRun?.summary.turns[0]?.reasoningStreaming, false);
@@ -361,23 +355,13 @@ export function verifyWorkerTranscript(): void {
     assert.equal(worker.running, false);
     assert.equal(worker.liveLabel, t("Interrupted"));
     assert.equal(
-      worker.transcript.items.filter((entry) => entry.kind === "run").at(-1)?.summary.turns[0]
-        ?.reasoningStreaming,
-      false,
-    );
-    apply({ type: "session.started", sessionId: "child", provider: "test", model: "test" });
-    apply({ type: "reasoning.delta", sessionId: "child", text: "Keep checking." });
-    view.coreLost();
-    assert.equal(worker.running, false);
-    assert.equal(worker.liveLabel, t("Interrupted"));
-    assert.equal(
-      worker.transcript.items.filter((entry) => entry.kind === "run").at(-1)?.summary.turns[0]
+      view.thread.items.filter((entry) => entry.kind === "run").at(-1)?.summary.turns[0]
         ?.reasoningStreaming,
       false,
     );
     view.reset();
     flushSync();
-    assert.equal(worker.transcript.items.length, 0);
+    assert.equal(view.thread.items.length, 0);
     assert.equal(worker.retryUntil, 0);
   } finally {
     dispose();

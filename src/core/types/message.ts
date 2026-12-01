@@ -24,6 +24,8 @@ export interface UserMessage {
   memorySource?: string;
   /** Harness-injected notice, memory block or loop continuation, not a human turn. */
   synthetic?: boolean;
+  /** Per-turn injected context (e.g. dictionary) excluded from prompt cache breakpoints. */
+  ephemeral?: boolean;
   memoryReferences?: MemoryReference[];
   moduleReferences?: ModuleReference[];
   images?: ImagePart[];

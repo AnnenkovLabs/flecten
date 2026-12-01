@@ -1,7 +1,14 @@
 import type { ToolCall } from "../core/types";
 import { isObject, parseToolArgs } from "../util/json";
 import { anthropicThinkingConfig, buildAnthropicBody } from "./anthropic-body";
-import { apiModel, hasHeader, modelConfig, requestHeaders } from "./compat";
+import {
+  apiModel,
+  hasHeader,
+  modelConfig,
+  promptCacheEnabled,
+  promptCacheTtl,
+  requestHeaders,
+} from "./compat";
 import { endpoint, postStream } from "./http";
 import { structuredOutputFormat } from "./schema";
 import { classifyStreamError, parseSse, StreamEvents } from "./sse";
@@ -106,11 +113,14 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       const thinking = anthropicThinkingConfig(request, runtime);
       const format = request.responseFormat ?? structuredOutputFormat(model);
       const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
+      const extendedCache =
+        promptCacheEnabled(runtime, model) && promptCacheTtl(runtime, model) === "1h";
       const betas = [
         ...(typeof thinking.beta === "string" && model?.interleavedReasoning !== false
           ? [thinking.beta]
           : []),
         ...(format !== undefined || strictTools ? ["structured-outputs-2025-11-13"] : []),
+        ...(extendedCache ? ["extended-cache-ttl-2025-04-11"] : []),
       ];
       if (betas.length > 0) {
         const previous = headers["anthropic-beta"]?.split(",").map((entry) => entry.trim()) ?? [];
@@ -141,7 +151,11 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       let lastIndex = -1;
 
       try {
-        for await (const message of parseSse(response.body, signal)) {
+        for await (const message of parseSse(
+          response.body,
+          signal,
+          runtime.config.transport?.idleTimeoutMs,
+        )) {
           let event: Record<string, unknown>;
           try {
             const parsed = JSON.parse(message.data) as unknown;
@@ -154,7 +168,10 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
           const type = typeof event.type === "string" ? event.type : message.event;
           if (type === "error" || (type === "" && isObject(event.error))) {
             const classified = classifyStreamError(event, "provider stream error");
-            events.fail(classified.kind, classified.message);
+            events.fail(classified.kind, classified.message, {
+              providerCode: classified.providerCode,
+              status: classified.status,
+            });
           }
 
           if (type === "message_start") {

@@ -188,8 +188,8 @@
   }
 
   .tb-btn {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: 7px;
     transition:
       background var(--t-touch) var(--ease),
@@ -264,11 +264,11 @@
   }
 
   .win-btn {
-    width: 48px;
+    width: 46px;
     height: 100%;
     transition:
-      background var(--t-touch) var(--ease),
-      color var(--t-touch) var(--ease);
+      background 140ms var(--ease),
+      color 140ms var(--ease);
   }
 
   .win-btn:hover {

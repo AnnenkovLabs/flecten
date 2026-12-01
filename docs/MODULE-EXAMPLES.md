@@ -67,7 +67,7 @@ Capabilities follow the underlying MCP server or runtime API, OAuth credentials,
 
 A user can enable `studio-harness` as the persistent project shell while the agent activates `better-trailer` on demand for a trailer task, pulling in its instructions, tools, and timeline tab. Modules declare hard dependencies via `requires` and mutually exclusive packages via `conflicts`.
 
-Persistent UI shells, backend runtimes, and agent chat context have decoupled lifecycles: enabling a theme or shell neither triggers a model call nor injects agent instructions. Invoking a backend tool from a UI surface lazily activates its runtime for the active chat. In development mode, file edits hot-reload between calls while in-flight executions finish on their leased revision. Emergency UI recovery (**Restore native interface** or `Ctrl+Shift+F12`) strips module CSS and DOM placements immediately.
+Persistent UI shells, backend runtimes, and agent chat context have decoupled lifecycles: enabling a theme or shell neither triggers a model call nor injects agent instructions. Invoking a backend tool from a UI surface lazily activates its runtime for the active chat. In development mode, file edits hot-reload between calls while in-flight executions finish on their leased revision. Emergency UI recovery (`Ctrl+Shift+F12`) strips module CSS and DOM placements immediately, and pressing it again resumes them.
 
 System prompts and provider tool definitions stay immutable within each role; module activations append snapshots to conversation history so upstream prompt caches remain valid (subject to provider cache TTL).
 

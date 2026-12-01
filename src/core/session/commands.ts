@@ -1,3 +1,4 @@
+import { formatQuestionAnswers, formatQuestionDismissal } from "../../../shared/question";
 import { jobView } from "../../tools/jobs/view";
 import type { Command } from "../types";
 import { mapLoopEvent } from "./loop-events";
@@ -58,6 +59,12 @@ export async function dispatch(
       await runtime.saveQueue();
       return { item: cancelled, queue: queue.list() };
     }
+    case "queue.send": {
+      const item = queue.promote(command.id);
+      steering.push(item);
+      await runtime.saveQueue();
+      return { item, queue: queue.list() };
+    }
     case "approval.respond":
       return approvals.respond(command.id, command.decision, command.feedback);
     case "approval.allowAll":
@@ -68,6 +75,38 @@ export async function dispatch(
       return Promise.all(command.ids.map((id) => approvals.respond(id, "deny"))).then((results) =>
         results.flatMap((result) => result ?? []),
       );
+    case "question.respond": {
+      const pending = runtime.questions.get(command.id);
+      const resolution = runtime.questions.respond(command.id, command.answers, command.note);
+      if (resolution && pending?.background) {
+        const text = formatQuestionAnswers(
+          pending.questions,
+          resolution.answers,
+          resolution.note,
+          "Background question answered:",
+        );
+        if (runtime.busy()) {
+          const item = queue.add(text, runtime.active()?.summaryWake ? "queue" : "steer");
+          if (item.mode === "steer" && item.state === "pending") steering.push(item);
+          await runtime.saveQueue();
+        } else if (options.role !== "worker") {
+          queue.add(text, "queue");
+          await runtime.saveQueue();
+        }
+      }
+      return resolution;
+    }
+    case "question.dismiss": {
+      const pending = runtime.questions.get(command.id);
+      const resolution = runtime.questions.dismiss(command.id, command.note);
+      if (resolution && pending?.background && runtime.busy()) {
+        const text = formatQuestionDismissal(pending.questions, resolution.note);
+        const item = queue.add(text, runtime.active()?.summaryWake ? "queue" : "steer");
+        if (item.mode === "steer" && item.state === "pending") steering.push(item);
+        await runtime.saveQueue();
+      }
+      return resolution;
+    }
     case "tool.cancel":
       return { cancelled: runtime.calls.cancel(command.callId) };
     case "subagent.stop":
@@ -160,5 +199,42 @@ function status(runtime: SessionRuntime): Record<string, unknown> {
     approvals: ownApprovals(runtime),
     calls: runtime.calls.running(),
     jobs: runtime.terminals.listJobs().map((job) => jobView(job.snapshot())),
+  };
+}
+
+export function shouldWakeFromCommand(
+  runtime: SessionRuntime,
+  command: Exclude<Command, { type: "run" }>,
+): { mode: "steer" | "any"; clearHold: boolean; itemId?: string } | undefined {
+  if (
+    command.type === "queue.add" &&
+    (command.mode === "steer" || !runtime.busy()) &&
+    runtime.options.role === "talker"
+  ) {
+    return { mode: command.mode === "steer" ? "steer" : "any", clearHold: false };
+  }
+  if (command.type === "queue.send" && !runtime.busy()) {
+    return { mode: "any", clearHold: true, itemId: command.id };
+  }
+  if (
+    command.type === "question.respond" &&
+    !runtime.busy() &&
+    runtime.options.role !== "worker" &&
+    runtime.questions.get(command.id)?.background
+  ) {
+    return { mode: "any", clearHold: true };
+  }
+  return undefined;
+}
+
+export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
+  return {
+    ...(command.attachmentSnapshot ? { attachmentSnapshot: command.attachmentSnapshot } : {}),
+    ...(command.contexts ? { contexts: command.contexts } : {}),
+    ...(command.resumed ? { resumed: true } : {}),
+    ...(command.continuation ? { continuation: true } : {}),
+    ...(command.internal ? { internal: true } : {}),
+    ...(command.actor ? { actor: command.actor } : {}),
+    ...(command.summaryWake ? { summaryWake: true as const } : {}),
   };
 }

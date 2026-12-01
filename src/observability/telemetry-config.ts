@@ -20,6 +20,8 @@ const DistinctIdFileSchema = z.object({
 
 export interface ResolvedPostHogSettings {
   enabled: boolean;
+  diagnostics: boolean;
+  usage: boolean;
   disabledByEnv: boolean;
   configured: boolean;
   active: boolean;
@@ -79,6 +81,8 @@ export function resolvePostHogSettings(
   env: Record<string, string | undefined> = process.env,
 ): ResolvedPostHogSettings {
   const enabled = config.telemetry?.enabled ?? true;
+  const diagnostics = enabled && (config.telemetry?.diagnostics ?? true);
+  const usage = enabled && (config.telemetry?.usage ?? true);
   const disabledByEnv = isTelemetryDisabledByEnv(env);
   const apiKey =
     (productEnv("POSTHOG_API_KEY", env) ?? env.POSTHOG_API_KEY ?? "").trim() || BUILD_POSTHOG_KEY;
@@ -91,9 +95,11 @@ export function resolvePostHogSettings(
   const configured = apiKey.length > 0 && url.ok;
   return {
     enabled,
+    diagnostics,
+    usage,
     disabledByEnv,
     configured,
-    active: enabled && !disabledByEnv && configured,
+    active: enabled && (diagnostics || usage) && !disabledByEnv && configured,
     apiKey,
     host: url.host,
     batchUrl: url.ok ? url.batchUrl : undefined,

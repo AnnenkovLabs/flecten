@@ -4,6 +4,7 @@ import type { ToolResult } from "../../core/types";
 import { withoutPrefix } from "../../util/text";
 import { displayPath, resolveToolPath } from "../util/paths";
 import { enrichTopRankedBlocks, expandFileMatchIndices, findBm25LinesInFile } from "./bm25";
+import { NOISY_RIPGREP_GLOBS } from "./noise";
 import {
   filePathPenalty,
   type GrepBlock,
@@ -206,23 +207,26 @@ async function result(
 
   if (fileMode) {
     const entries = [...files.entries()].sort(([left], [right]) => left.localeCompare(right));
-    truncated = entries.length > limit;
-    for (const [path, entry] of entries.slice(0, limit)) {
+    const offset = args.offset ?? 0;
+    truncated = entries.length > offset + limit;
+    const shown = entries.slice(offset, offset + limit);
+    for (const [path, entry] of shown) {
       output.push(
         args.filesWithMatches ? path : `${path}:${entry.count}${entry.complete ? "" : "+"}`,
       );
     }
-    count = Math.min(entries.length, limit);
+    count = shown.length;
   } else {
     const ranked = rankGrepBlocks(blocks, args.pattern);
+    const hasCtx = Boolean(args.context || args.beforeContext || args.afterContext);
     const enriched = await attachEnclosingHeaders(
       ranked,
-      args.context ?? 0,
+      args.context ?? Math.max(args.beforeContext ?? 0, args.afterContext ?? 0),
       args.pattern,
       cwd,
       reads,
     );
-    const rendered = renderGrepBlocks(enriched, Boolean(args.context), limit);
+    const rendered = renderGrepBlocks(enriched, hasCtx, limit, args.offset ?? 0);
     output.push(...rendered.lines);
     count = rendered.count;
     truncated = rendered.truncated;
@@ -275,10 +279,16 @@ export async function runRipgrep(
   command.push("--glob", "!**/secrets.json");
   command.push("--glob", "!**/.env");
   command.push("--glob", "!**/.env.*");
+  if (!isFile && !args.glob) {
+    for (const pattern of NOISY_RIPGREP_GLOBS) command.push("--glob", pattern);
+  }
   if (!args.filesWithMatches && !args.count) {
     if (args.context) command.push("--context", String(args.context));
+    if (args.beforeContext !== undefined)
+      command.push("--before-context", String(args.beforeContext));
+    if (args.afterContext !== undefined) command.push("--after-context", String(args.afterContext));
     // One extra match is needed to report truncation in a single matching file.
-    command.push("--max-count", String(limit + 1));
+    command.push("--max-count", String((args.offset ?? 0) + limit + 1));
   } else if (args.filesWithMatches) {
     command.push("--max-count", "1");
   }
@@ -383,6 +393,9 @@ export async function runRipgrepBm25Fallback(
     command.push("--glob", "!**/secrets.json");
     command.push("--glob", "!**/.env");
     command.push("--glob", "!**/.env.*");
+    if (!args.glob) {
+      for (const pattern of NOISY_RIPGREP_GLOBS) command.push("--glob", pattern);
+    }
     command.push("--", safeTerms.join("|"), ".");
 
     const proc = Bun.spawn({

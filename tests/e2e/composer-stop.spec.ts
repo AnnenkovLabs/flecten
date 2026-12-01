@@ -207,7 +207,7 @@ test("three-part composer stays available with an idle Talker and a running Work
     const prompt = page.locator("#prompt:visible");
     await prompt.fill("Проверь проект, сохрани API");
     await prompt.press("Enter");
-    await expect(page.locator(".thread .tool-mirror")).toHaveCount(4);
+    await expect(page.locator(".thread .run")).toHaveCount(2);
     await expect(page.locator(".answer").last()).toContainText("Можем общаться во время работы.");
     const actions = page.getByRole("group", { name: "Действия агента" });
     await expect(actions.getByRole("button")).toHaveCount(1);

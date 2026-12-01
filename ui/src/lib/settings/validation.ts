@@ -6,6 +6,7 @@ import { cleanSettings, clone, contextIssue } from "../settings-utils";
 import type { HarnessSettings, ModelInfo, ProviderSettings } from "../types";
 import { hookEventLabel, hookIssue } from "./hooks";
 import { agentModelIssue } from "./model-defaults";
+import { webSearchIssue } from "./web-search";
 
 export function numberIssue(
   value: number | null | undefined,
@@ -31,6 +32,7 @@ export function settingsIssue(config: HarnessSettings): string {
   for (const [role, choice] of [
     [t("Talker model"), config.conversation?.talker],
     [t("Worker model"), config.conversation?.worker],
+    [t("Twin model"), config.twin?.model],
     ...Object.entries(config.subagents?.models ?? {}),
   ] as const) {
     const issue = agentModelIssue(config, choice);
@@ -42,6 +44,14 @@ export function settingsIssue(config: HarnessSettings): string {
     if (!model || model.disabled || !canDescribeImages(model))
       return t("Choose a model with image input.");
     if (config.vision.variant && !model.variants?.[config.vision.variant])
+      return t("Choose a variant available for this model.");
+  }
+  if (config.smallTasks?.model) {
+    const provider = config.providers[config.smallTasks.provider || config.provider];
+    const model = provider?.models[config.smallTasks.model];
+    if (!provider || (Object.keys(provider.models).length > 0 && !model) || model?.disabled)
+      return t("Choose an enabled model for small tasks.");
+    if (config.smallTasks.variant && !model?.variants?.[config.smallTasks.variant])
       return t("Choose a variant available for this model.");
   }
   const translation = config.translation;
@@ -72,6 +82,8 @@ export function settingsIssue(config: HarnessSettings): string {
     const issue = providerIssue(provider);
     if (issue) return `${provider.name || id}: ${issue}`;
   }
+  const searchIssue = webSearchIssue(config);
+  if (searchIssue) return searchIssue;
   for (const [id, server] of Object.entries(config.mcp?.servers ?? {})) {
     if ("url" in server) {
       try {

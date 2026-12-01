@@ -59,7 +59,7 @@ test("automatic refresh updates supplied facts while preserving manual fields an
   expect(current.model?.output).toBe(4_000);
 });
 
-test("automatic refresh preserves manual models and deletions, removes vanished automatic models", () => {
+test("automatic refresh preserves manual deletions and removes any model missing from the API", () => {
   const baseline: Record<string, ModelConfig> = {
     automatic: { name: "Automatic", tools: true },
     edited: { name: "Edited", tools: true },
@@ -78,9 +78,8 @@ test("automatic refresh preserves manual models and deletions, removes vanished 
     { baseline },
   );
 
-  expect(Object.keys(result.models).sort()).toEqual(["added", "edited", "manual"]);
-  expect(result.models.edited?.tools).toBe(false);
-  expect(result.removed).toEqual(["automatic"]);
+  expect(Object.keys(result.models).sort()).toEqual(["added"]);
+  expect(result.removed.sort()).toEqual(["automatic", "edited", "manual"]);
   expect(result.added).toEqual(["added"]);
 });
 

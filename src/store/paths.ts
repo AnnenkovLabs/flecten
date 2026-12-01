@@ -1,5 +1,17 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { canonicalPath } from "../util/canonical-path";
+
+export function resolveStateRoot(projectRoot: string): string {
+  const stateDir = process.env.FLECTEN_STATE_DIR?.trim();
+  if (stateDir) return resolve(stateDir);
+  return join(projectRoot, ".flecten");
+}
+
+export function scratchRoot(projectRoot: string): string {
+  const stateDir = process.env.FLECTEN_STATE_DIR?.trim();
+  if (stateDir) return join(resolve(stateDir), "scratch");
+  return join(projectRoot, ".flecten-scratch");
+}
 
 export interface ProjectPaths {
   flecten: string;
@@ -22,7 +34,7 @@ export interface SessionPaths {
 }
 
 export function projectPaths(root: string): ProjectPaths {
-  const flecten = join(root, ".flecten");
+  const flecten = resolveStateRoot(root);
   return {
     flecten,
     db: join(flecten, "flecten.db"),
@@ -34,7 +46,7 @@ export function projectPaths(root: string): ProjectPaths {
 
 export function sessionPaths(root: string, sessionId: string): SessionPaths {
   root = canonicalPath(root);
-  const session = join(root, ".flecten", "sessions", sessionId);
+  const session = join(resolveStateRoot(root), "sessions", sessionId);
   return {
     root,
     session,

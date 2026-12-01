@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseSummaryMessage } from "../../ui/src/lib/markdown/sanitize";
 import { parseSummaryDestination } from "../../ui/src/lib/markdown/summary-navigation";
 import { SETTINGS_SECTIONS } from "../../ui/src/lib/settings/sections";
@@ -66,4 +68,52 @@ test("the frame boundary rejects commands, unknown destinations and malformed fi
   ]) {
     expect(parseSummaryMessage({ ...envelope, payload }), payload).toBeNull();
   }
+});
+
+test("summary-interactions gates actions on trusted observed gestures over the MessageChannel port", () => {
+  const source = readFileSync(join(import.meta.dir, "../../shell/summary-interactions.js"), "utf8");
+  const listeners = new Map<string, (event: unknown) => void>();
+  const posted: unknown[] = [];
+  const fakeEventProto = {
+    get eventPhase() {
+      return (this as { phase?: number }).phase ?? 2;
+    },
+  };
+  const create = new Function(
+    "globalThis",
+    "navigator",
+    "Event",
+    `${source}; return createSummaryInteractions;`,
+  ) as (
+    g: Record<string, unknown>,
+    nav: unknown,
+    ev: unknown,
+  ) => (r: { addEventListener(name: string, fn: (event: unknown) => void): void }) => {
+    attach(port: { postMessage(msg: unknown): void }): void;
+    sendAction(event: unknown, action: string, payload: string): boolean;
+  };
+  const nav = {
+    userActivation: Object.create({
+      get isActive() {
+        return true;
+      },
+    }),
+  };
+  const mounted = create({}, nav, { prototype: fakeEventProto })({
+    addEventListener: (name, fn) => listeners.set(name, fn),
+  });
+  mounted.attach({ postMessage: (msg) => posted.push(msg) });
+
+  const synthetic = Object.create(fakeEventProto);
+  synthetic.isTrusted = false;
+  listeners.get("click")?.(synthetic);
+  expect(mounted.sendAction(synthetic, "navigate", "flecten://models")).toBe(false);
+  expect(posted).toEqual([]);
+
+  const trusted = Object.create(fakeEventProto);
+  trusted.isTrusted = true;
+  listeners.get("click")?.(trusted);
+  expect(mounted.sendAction(trusted, "navigate", "flecten://models")).toBe(true);
+  expect(mounted.sendAction(trusted, "navigate", "flecten://models")).toBe(false);
+  expect(posted).toEqual([{ kind: "action", action: "navigate", payload: "flecten://models" }]);
 });

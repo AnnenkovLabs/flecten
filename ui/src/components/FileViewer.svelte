@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
   import { formatBytes } from "../lib/composer/queue";
   import { lineNumbers, splitPath } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
+  import { toast } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
   import CopyButton from "./CopyButton.svelte";
 
@@ -56,6 +58,20 @@
           {#if wrap}<Icon name="check" size={13} />{/if} {t("Word wrap")} </button>
       {/if}
       <CopyButton text={shown} label={t("Copy path")} />
+      {#if shown}
+        <button
+          class="icon-btn"
+          type="button"
+          data-tooltip={t("Open in file manager")}
+          aria-label={t("Open in file manager")}
+          onclick={() =>
+            void revealPath(shown).catch((error) =>
+              toast.error(error instanceof Error ? error.message : String(error)),
+            )}
+        >
+          <Icon name="folder" size={15} />
+        </button>
+      {/if}
       <button
         class="icon-btn"
         type="button"

@@ -1,10 +1,11 @@
 import { i18n, t } from "./i18n.svelte";
-import type { IconName, TaskStatusKind } from "./types";
+import type { IconName, Project, TaskStatusKind } from "./types";
 
 export interface NewSessionProject {
   id: string;
   name: string;
   path?: string;
+  lastOpenedAt?: string;
 }
 
 export interface NewSessionTask {
@@ -75,6 +76,72 @@ export const RECENT_STATUS: Record<
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+export const RECENT_PROJECTS_WINDOW_DAYS = 30;
+const RECENT_PROJECTS_WINDOW_MS = RECENT_PROJECTS_WINDOW_DAYS * DAY;
+
+function projectOpenedAt(project: NewSessionProject): number {
+  if (!project.lastOpenedAt) return Number.NEGATIVE_INFINITY;
+  const time = Date.parse(project.lastOpenedAt);
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+}
+
+export function latestTaskUpdatedAt(
+  tasks?: ReadonlyArray<{ updatedAt?: string }>,
+): string | undefined {
+  if (!tasks?.length) return undefined;
+  let latestTime = Number.NEGATIVE_INFINITY;
+  let latestValue: string | undefined;
+  for (const task of tasks) {
+    if (!task.updatedAt) continue;
+    const time = Date.parse(task.updatedAt);
+    if (Number.isFinite(time) && time > latestTime) {
+      latestTime = time;
+      latestValue = task.updatedAt;
+    }
+  }
+  return latestValue;
+}
+
+export function filterRecentProjects(
+  projects: readonly NewSessionProject[],
+  currentId: string | null = null,
+  now: Date = new Date(),
+): NewSessionProject[] {
+  const cutoff = now.getTime() - RECENT_PROJECTS_WINDOW_MS;
+  const visible = projects.filter((project) => {
+    if (currentId !== null && project.id === currentId) return true;
+    return projectOpenedAt(project) >= cutoff;
+  });
+
+  return [...visible].sort((left, right) => {
+    const leftCurrent = currentId !== null && left.id === currentId;
+    const rightCurrent = currentId !== null && right.id === currentId;
+    if (leftCurrent !== rightCurrent) return leftCurrent ? -1 : 1;
+    const leftTime = projectOpenedAt(left);
+    const rightTime = projectOpenedAt(right);
+    if (leftTime === rightTime) return left.name.localeCompare(right.name);
+    return leftTime < rightTime ? 1 : -1;
+  });
+}
+
+export function recentSessionProjects(
+  projects: readonly Project[],
+  currentId: string | null = null,
+  now: Date = new Date(),
+): NewSessionProject[] {
+  const mapped: NewSessionProject[] = [];
+  for (const entry of projects) {
+    if (entry.projectRoot === null) continue;
+    const lastOpenedAt = entry.lastOpenedAt ?? latestTaskUpdatedAt(entry.tasks);
+    mapped.push({
+      id: entry.path ?? entry.id,
+      name: entry.name,
+      ...(entry.path ? { path: entry.path } : {}),
+      ...(lastOpenedAt ? { lastOpenedAt } : {}),
+    });
+  }
+  return filterRecentProjects(mapped, currentId, now);
+}
 export function taskAge(iso: string, now: Date = new Date()): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return "";

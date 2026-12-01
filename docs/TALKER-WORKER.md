@@ -1,6 +1,6 @@
 # Talker and Worker
 
-New chats run the dual-role **Talker + Worker** architecture by default, controlled by **Separate conversation from execution** under **Settings > Models** (toggling applies to newly created chats). Talker converses directly in the user's language, loads skills, answers questions or streams interim Markdown updates during execution, and renders an HTML `<summary>` exclusively for the final accepted task deliverable, eliminating separate translation calls. Worker receives structured assignments, executes tools, and reports results in plain Markdown.
+New chats run the dual-role **Talker + Worker** architecture by default, controlled by **Separate conversation from execution** under **Settings > Models** (toggling applies to newly created chats). Talker converses directly in the user's language, loads skills, answers questions or streams short HTML `<status>` updates during execution, and renders an HTML `<summary>` exclusively for the final accepted task deliverable, eliminating separate translation calls. Worker receives structured assignments, executes tools, and reports results in plain Markdown.
 
 **Settings > Models** configures the primary model (used in single-agent chats), dedicated **Talker** and **Worker** overrides, per-subagent-role models, and the **Vision** fallback model. In dual-role chats, the composer model picker sets Worker for that chat while Talker uses its configured model; an unset Worker inherits the primary model, and an unset Talker inherits Worker. Subagents resolve role-specific overrides first, then their agent definition, then the caller's model; Vision runs only when the active model lacks native image input.
 
@@ -34,21 +34,17 @@ Users can message Talker mid-stream: **Send** steers Talker at the next step bou
 
 Worker can call `ask_talker` (a single tool-free call to Talker's model with recent dialogue context, billed to the shared chat ledger) to clarify already stated user intent, or `ask` when genuine new user input is required. Each Talker turn occupies its own chronological slot between Worker tool cards without overwriting earlier commentary (`message.started` anchors position even if Worker starts another call mid-stream, and adjacent tool cards stack tightly while preserving 40 px hit targets).
 
-## Live Tool Cards (`[[w_<uuid>]]`)
+## Unified Agent Experience
 
-Every Worker tool call receives a random chat-scoped ID (`w_<uuid>`). Talker can embed live interactive cards directly in Markdown prose (outside code spans, URLs, and `<summary>` HTML):
+Although Talker and Worker run as two isolated sessions under the hood, the interface presents them as one cohesive agent:
 
-```text
-Running verification checks:
+- Talker speaks to the user in the first person without mentioning Worker, Talker, briefs, or internal handoffs.
+- Worker reasoning, real tool calls, live command output, file diffs, and errors project directly into Conversation's collapsible `RunGroup` activity trace (folding consecutive `read`/`grep`/`glob` streaks and showing changed file chips identically to single-agent mode), with no separate Worker tab in the workspace header.
+- Internal coordination tools (`worker`, `ask_talker`, `criterion`, `context`) are hidden from the user-facing activity trace and pending-call previews so execution plumbing never clutters the thread.
+- Every Worker tool call still receives a random chat-scoped ID (`w_<uuid>`) so any explicit `[[w_<uuid>]]` reference embedded in Markdown prose resolves to its live interactive card without duplication.
+- When Talker and Worker use the same provider and model, token usage merges into a single model row in the context popover; distinct role models remain itemized. Only Worker compacts (both automatic compaction and manual `/compact`); Talker always keeps its full uncompacted conversation history so user intent and dialogue stay intact, and the top-level context meter tracks Worker's compactable context once execution starts.
 
-[[w_example_id]]
-```
-
-Every Worker call renders automatically in the thread as soon as `worker.event` arrives, so fast calls between Talker turns are never hidden; if Talker explicitly references `[[w_<uuid>]]`, that reference claims the card's slot without duplicating it, while unknown IDs remain plain text.
-
-The **Worker Actions** workspace tab (alongside Changes, History, and Terminal, supporting split-pane layout, scroll preservation, and dedicated **Stop Worker**) projects the exact same underlying `worker.event` stream, streaming live redacted `bash`/PTY output without polling any model.
-
-Worker progress notifications to Talker coalesce to at most one automatic wake-up every 15 seconds (completion delivers immediately), passing status, call ID, and up to 8,000 characters of untrusted output while keeping raw logs out of Talker's context window and preserving the user's raw prompt history untouched.
+Worker progress notifications to Talker coalesce via `WorkerProgressScheduler` to at most one automatic wake-up every 2.5 minutes (completion delivers immediately), passing completed tool/milestone digests, mirrored call IDs, and bounded untrusted summaries while keeping raw logs out of Talker's context window and preserving the user's raw prompt history untouched.
 
 ## Persistence and Crash Recovery
 

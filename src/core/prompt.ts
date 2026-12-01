@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import bundledBase from "../../prompts/base.md" with { type: "text" };
 import contextPagesPrompt from "../../prompts/context-pages.md" with { type: "text" };
+import headlessBase from "../../prompts/headless-base.md" with { type: "text" };
 import memoryPrompt from "../../prompts/memory.md" with { type: "text" };
 import projectlessPrompt from "../../prompts/projectless.md" with { type: "text" };
 import responseSummary from "../../prompts/response-summary.md" with { type: "text" };
@@ -20,8 +21,11 @@ import {
   type PromptBudgetResult,
   type PromptTextPart,
   promptBudget,
+  splitSystemParts,
 } from "../context/prompt-budget";
 import { HarnessError } from "../errors";
+import { collectGitSnapshot, formatGitSnapshot } from "./git-context";
+import { buildStartupRepoMap } from "./repo-map";
 
 export interface PromptSection {
   readonly id?: string;
@@ -42,13 +46,21 @@ export interface BuildPromptOptions {
     parameters?: Record<string, unknown>;
   }[];
   /** Child roles return their declared schema without the user-facing HTML kit. */
-  readonly responseFormat?: "summary" | "structured";
+  readonly responseFormat?: "summary" | "structured" | "plain";
+  /** Headless CLI runs omit desktop UI/HTML directives and use a lean coding prompt. */
+  readonly headless?: boolean;
+  /** When true, includes a bounded startup workspace repo map in the cached prompt prefix. */
+  readonly repoMap?: boolean;
   readonly maxPromptTokens?: number;
   readonly instructions?: InstructionLocations;
 }
 
 export interface BuiltPrompt {
   readonly system: string;
+  /** Cache-stable static prefix of the system prompt (before dynamic environment/git blocks). */
+  readonly systemStatic: string;
+  /** Dynamic per-session suffix (cwd, date, git snapshot) placed after the static cache prefix. */
+  readonly systemDynamic: string;
   readonly systemParts: readonly PromptTextPart[];
   /** Version of the whole system text; whitespace-only edits keep it. */
   readonly version: string;
@@ -117,13 +129,14 @@ async function readBasePrompt(): Promise<string> {
   );
 }
 
-function environment(cwd: string): string {
+function environment(cwd: string, gitSummary?: string): string {
   return [
     "# Environment",
     "",
     `Working directory: ${cwd}`,
     `Platform: ${process.platform}`,
     `Date: ${new Date().toISOString().slice(0, 10)}`,
+    ...(gitSummary ? ["", gitSummary] : []),
   ].join("\n");
 }
 
@@ -173,25 +186,32 @@ export async function buildPrompt(
   cwd: string,
   options: BuildPromptOptions = {},
 ): Promise<BuiltPrompt> {
-  const [base, instructions] = await Promise.all([
+  const plain = options.headless === true || options.responseFormat === "plain";
+  const [base, instructions, git, repoMap] = await Promise.all([
     options.role === "talker"
       ? Promise.resolve(talkerBase)
       : options.role === "worker"
         ? Promise.resolve(workerBase)
-        : readBasePrompt(),
+        : plain
+          ? Promise.resolve(headlessBase)
+          : readBasePrompt(),
     loadInstructions(options.projectRoot ?? cwd, {
       ...options.instructions,
       ...(options.projectRoot === null ? { project: [], local: [], nested: false } : {}),
     }),
+    options.projectRoot === null ? Promise.resolve(undefined) : collectGitSnapshot(cwd),
+    options.repoMap === true && options.projectRoot !== null
+      ? buildStartupRepoMap(cwd)
+      : Promise.resolve(undefined),
   ]);
   const parts: PromptBudgetPart[] = [
     {
       id: "base",
       text: base.trim(),
       required: true,
-      ...(options.role || base === bundledBase ? { workingLanguage: "en" as const } : {}),
+      ...(options.role || base === bundledBase || plain ? { workingLanguage: "en" as const } : {}),
     },
-    ...(options.responseFormat === "structured"
+    ...(options.responseFormat === "structured" || plain
       ? []
       : [
           {
@@ -227,7 +247,6 @@ export async function buildPrompt(
     const part = sectionPart(section, index);
     if (part.text.trim().length > 0) parts.push(part);
   });
-  parts.push({ id: "environment", text: environment(cwd), required: true, workingLanguage: "en" });
   if (instructions.text.length > 0) {
     parts.push({
       id: "instructions",
@@ -236,6 +255,20 @@ export async function buildPrompt(
       ...(instructions.sources.length === 0 ? { workingLanguage: "en" as const } : {}),
     });
   }
+  if (repoMap) {
+    parts.push({
+      id: "repo-map",
+      text: repoMap,
+      workingLanguage: "en",
+    });
+  }
+  parts.push({
+    id: "environment",
+    text: environment(cwd, git ? formatGitSnapshot(git) : undefined),
+    required: true,
+    workingLanguage: "en",
+    dynamic: true,
+  });
   if (options.tools !== undefined && options.tools.length > 0) {
     parts.push({
       id: "tool-schemas",
@@ -249,9 +282,12 @@ export async function buildPrompt(
     parts,
     maxTokens: options.maxPromptTokens ?? configuredBudget(),
   });
+  const split = splitSystemParts(budget.text, budget.blocks);
   const schemas = options.tools === undefined ? "" : JSON.stringify(options.tools);
   return {
     system: budget.text,
+    systemStatic: split.staticText,
+    systemDynamic: split.dynamicText,
     systemParts: budget.blocks,
     version: promptVersion(budget.text),
     base: baseVersion(base),

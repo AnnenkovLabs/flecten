@@ -102,7 +102,30 @@ describe("config migrations", () => {
     expect((await loadConfig(cwd)).context.promptBudget).toBe(8000);
   });
 
-  test.each([undefined, 1, 2, 3])(
+  test("upgrades legacy pre-0.1.9 default telemetry opt-out while keeping explicit v4 opt-out", async () => {
+    const cwd = await tempDir();
+    const file = join(cwd, CONFIG_FILE);
+
+    await writeFile(file, JSON.stringify({ schemaVersion: 3, telemetry: { enabled: false } }));
+    expect((await loadConfig(cwd)).telemetry).toEqual({ enabled: true });
+
+    await writeFile(
+      file,
+      JSON.stringify({
+        schemaVersion: 3,
+        telemetry: { enabled: false, endpoint: "https://custom.example" },
+      }),
+    );
+    expect((await loadConfig(cwd)).telemetry).toEqual({
+      enabled: false,
+      endpoint: "https://custom.example",
+    });
+
+    await writeFile(file, JSON.stringify({ schemaVersion: 4, telemetry: { enabled: false } }));
+    expect((await loadConfig(cwd)).telemetry).toEqual({ enabled: false });
+  });
+
+  test.each([undefined, 1, 2, 3, 4])(
     "drops retired plugins and LSP from schema %s while preserving modules and explicit extensions",
     async (schemaVersion) => {
       const cwd = await tempDir();

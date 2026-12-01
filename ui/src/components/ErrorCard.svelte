@@ -1,58 +1,175 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
-  import { continueTask } from "../lib/run/intents";
-  import { canContinue, errorReason } from "../lib/run-errors";
+  import { compactContext, continueTask } from "../lib/run/intents";
+  import { classifyErrorCard } from "../lib/run-errors";
   import type { ErrorItem } from "../lib/run-errors";
+  import { settings } from "../lib/settings.svelte";
+  import ErrorMascot from "./ErrorMascot.svelte";
   import Icon from "./Icon.svelte";
 
   let { item, onRepeat }: { item: ErrorItem; onRepeat?: ((prompt?: string) => void) | undefined } = $props();
+
+  const card = $derived(classifyErrorCard(item));
+
+  function openProviders(): void {
+    void settings.openPanel("providers");
+  }
+
+  function compactHistory(): void {
+    compactContext();
+  }
 </script>
 
-  <div class="error-card" role="alert">
-    <div class="error-head">
-      <Icon name="x" size={15} stroke={2} />
-      <p>{errorReason(item)}</p>
+<div class="error-card" class:is-warn={card.tone === "warn"} data-error-kind={card.kind} role="alert">
+  <div class="error-layout">
+    <ErrorMascot kind={card.kind} />
+    <div class="error-body">
+      <div class="error-title-row">
+        <p class="error-title">{card.title}</p>
+        {#if card.badge}
+          <span class="error-badge">{card.badge}</span>
+        {/if}
+      </div>
+      <p class="error-desc">{card.description}</p>
+      <div class="error-actions">
+        {#if card.action === "providers"}
+          <button class="error-action is-primary" type="button" onclick={openProviders}>
+            <Icon name="settings" size={14} /> {t("Open Providers")}
+          </button>
+          {#if onRepeat}
+            <button class="error-action" type="button" onclick={() => onRepeat()}>
+              <Icon name="refresh" size={14} /> {t("Retry")}
+            </button>
+          {/if}
+        {:else if card.action === "compact"}
+          <button class="error-action is-primary" type="button" onclick={compactHistory}>
+            <Icon name="layers" size={14} /> {t("Compact context")}
+          </button>
+          {#if onRepeat}
+            <button class="error-action" type="button" onclick={continueTask}>
+              <Icon name="chevron-right" size={14} /> {t("Continue")}
+            </button>
+          {/if}
+        {:else if onRepeat && card.action === "continue"}
+          <button class="error-action" type="button" onclick={continueTask}>
+            <Icon name="chevron-right" size={14} /> {t("Continue")}
+          </button>
+        {:else if onRepeat}
+          <button class="error-action" type="button" onclick={() => onRepeat()}>
+            <Icon name="refresh" size={14} /> {t("Retry")}
+          </button>
+        {/if}
+      </div>
+      <details>
+        <summary>{t("Details")}</summary>
+        <pre>{item.text || t("No details")}</pre>
+      </details>
     </div>
-    <details>
-      <summary>{t("Details")}</summary>
-      <pre>{item.text || t("No details")}</pre>
-    </details>
-    {#if onRepeat}
-    {#if canContinue(item)}
-      <button class="error-retry" type="button" onclick={continueTask}>
-        <Icon name="chevron-right" size={14} /> {t("Continue")} </button>
-    {:else}
-      <button class="error-retry" type="button" onclick={() => onRepeat()}>
-        <Icon name="refresh" size={14} /> {t("Retry")} </button>
-    {/if}
-    {/if}
   </div>
+</div>
 
 <style>
   .error-card {
-    max-width: 68ch;
-    margin-top: 24px;
+    max-width: none;
+    margin-top: 16px;
     padding: 12px 14px;
     border-radius: 10px;
-    background: rgba(226, 162, 162, 0.07);
+    background: rgba(226, 162, 162, 0.06);
     box-shadow:
       inset 0 1px 0 rgba(240, 239, 237, 0.04),
-      0 0 0 1px rgba(226, 162, 162, 0.14);
+      0 0 0 1px rgba(226, 162, 162, 0.16);
   }
 
-  .error-head {
+  .error-card.is-warn {
+    background: rgba(211, 189, 145, 0.06);
+    box-shadow:
+      inset 0 1px 0 rgba(240, 239, 237, 0.04),
+      0 0 0 1px rgba(211, 189, 145, 0.18);
+  }
+
+  .error-layout {
     display: flex;
     align-items: flex-start;
+    gap: 14px;
+  }
+
+  .error-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .error-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
-    color: #d9a096;
-    font-size: 13.5px;
-    line-height: 1.55;
+  }
+
+  .error-title {
+    margin: 0;
+    color: var(--text);
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .error-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(240, 239, 237, 0.06);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .error-desc {
+    margin: 4px 0 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.5;
     text-wrap: pretty;
   }
 
-  .error-head :global(.icon) {
-    margin-top: 2px;
-    color: var(--error);
+  .error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .error-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 11px;
+    border-radius: 7px;
+    background: var(--raised);
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    transition:
+      background-color var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
+  }
+
+  .error-action:hover {
+    background: var(--raised-hover);
+    color: var(--text);
+  }
+
+  .error-action.is-primary {
+    background: rgba(183, 161, 232, 0.14);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px rgba(183, 161, 232, 0.24);
+  }
+
+  .error-action.is-primary:hover {
+    background: rgba(183, 161, 232, 0.22);
   }
 
   .error-card details {
@@ -64,16 +181,23 @@
   .error-card summary {
     display: flex;
     align-items: center;
-    min-height: 40px;
-    margin: -10px 0 0;
-    padding: 10px 0;
-    color: var(--text-2);
+    min-height: 32px;
+    padding: 4px 0;
+    color: var(--muted);
     cursor: pointer;
+  }
+
+  .error-card summary:hover {
+    color: var(--text-2);
   }
 
   .error-card pre {
     max-height: 200px;
-    margin: 0 0 4px;
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     overflow: auto;
     color: var(--muted);
     font-family: var(--mono);
@@ -81,26 +205,5 @@
     line-height: 1.5;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-  }
-
-  .error-retry {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 40px;
-    margin-top: 10px;
-    padding: 0 12px;
-    border-radius: 8px;
-    background: var(--raised);
-    color: var(--text-2);
-    font-size: 12.5px;
-    transition:
-      background 220ms var(--ease),
-      color 220ms var(--ease);
-  }
-
-  .error-retry:hover {
-    background: var(--raised-hover);
-    color: var(--text);
   }
 </style>

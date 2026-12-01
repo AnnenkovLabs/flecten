@@ -88,6 +88,35 @@ describe("splitAnswerStream", () => {
       started: true,
     });
   });
+
+  it("streams short intermediate status HTML blocks with status variant", () => {
+    expect(splitAnswerStream("<sta")).toEqual({
+      text: "",
+      summary: "",
+      started: true,
+      variant: "status",
+    });
+    expect(splitAnswerStream("<status><p>Checking tests")).toEqual({
+      text: "",
+      summary: "<p>Checking tests",
+      started: true,
+      variant: "status",
+    });
+    expect(splitAnswerStream("<status><p>Checking tests</p></stat")).toEqual({
+      text: "",
+      summary: "<p>Checking tests</p>",
+      started: true,
+      variant: "status",
+    });
+    expect(splitAnswerStream("<status><p>Checking tests</p></status>")).toEqual({
+      text: "",
+      summary: "<p>Checking tests</p>",
+      started: true,
+      variant: "status",
+    });
+    const fenced = "Example:\n```\n<status><p>x</p></status>\n```";
+    expect(splitAnswerStream(fenced)).toEqual({ text: fenced, summary: "", started: false });
+  });
 });
 
 describe("SummaryHtmlStream", () => {

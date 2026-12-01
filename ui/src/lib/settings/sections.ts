@@ -54,6 +54,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     get fields() {
       return [
         t("Interface scale"),
+        t("Workspace panels"),
+        t("Side by side"),
         t("Text scale"),
         t("HTML summary scale"),
         t("Chat width"),
@@ -73,8 +75,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Main model"),
         t("Talker and Worker"),
         t("Subagent models"),
+        t("Twin model"),
+        "Twin",
+        t("Small tasks"),
         t("Image understanding"),
         "reasoning",
+        "smallTasks",
         "vision",
       ];
     },
@@ -86,7 +92,21 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
     icon: "server",
     get fields() {
-      return [t("Provider"), t("Model"), "Base URL", t("Key"), t("Protocol")];
+      return [
+        t("Provider"),
+        t("Model"),
+        "Base URL",
+        t("Key"),
+        t("Protocol"),
+        t("Web search"),
+        t("AI search"),
+        "Tavily",
+        "Exa",
+        "Perplexity",
+        "Brave",
+        "SearXNG",
+        "DuckDuckGo",
+      ];
     },
   },
   {

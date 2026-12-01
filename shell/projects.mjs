@@ -1,8 +1,38 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 
 const { canonicalProjectPath, sameProjectPath, readProjectIndex, selectProject, removeProject } = createRequire(import.meta.url)("../shared/project-index.cjs");
+
+function isWithinRoot(root, target, platform = process.platform) {
+  if (sameProjectPath(root, target, platform)) return true;
+  const slash = platform === "win32" ? "\\" : sep;
+  const prefix = root.endsWith(slash) ? root : `${root}${slash}`;
+  if (platform === "win32") return target.toLowerCase().startsWith(prefix.toLowerCase());
+  return target.startsWith(prefix);
+}
+
+/** Validates and canonicalizes a path before revealing it in the OS file manager. */
+export function resolveRevealPath(rawPath, cwd, allowedRoots, platform = process.platform) {
+  if (typeof rawPath !== "string" || rawPath.trim().length === 0 || rawPath.length > 4096 || rawPath.includes("\0")) {
+    throw new Error("Invalid path");
+  }
+  const candidate = isAbsolute(rawPath) ? rawPath : resolve(cwd, rawPath);
+  const target = realpathSync.native(candidate);
+  const roots = [];
+  for (const root of allowedRoots) {
+    if (typeof root !== "string" || !root) continue;
+    try {
+      roots.push(realpathSync.native(root));
+    } catch {
+      /* Skip saved folders that no longer exist on disk. */
+    }
+  }
+  if (!roots.some((root) => isWithinRoot(root, target, platform))) {
+    throw new Error("Path is outside allowed project folders");
+  }
+  return { target, isDirectory: statSync(target).isDirectory() };
+}
 
 function usableLegacyCwd(legacyCwd, platform = process.platform, env = process.env, execPath = process.execPath) {
   if (!legacyCwd) return false;
@@ -29,12 +59,19 @@ export function projectSelection(profile, initial, legacyCwd) {
     selected = selectProject(profile, previous).selected;
   }
   if (selected) {
-    try { canonicalProjectPath(selected); }
+    try {
+      canonicalProjectPath(selected);
+      selected = selectProject(profile, selected).selected;
+    }
     catch { selected = selectProject(profile, null).selected; }
   }
   return {
     get cwd() { return selected ?? scratch; },
     get projectless() { return selected === null; },
+    roots() {
+      const saved = readProjectIndex(profile).projects.map((project) => project.path);
+      return [this.cwd, ...saved];
+    },
     select(path) {
       selected = selectProject(profile, path).selected;
       return this.cwd;
@@ -48,7 +85,7 @@ export function projectSelection(profile, initial, legacyCwd) {
   };
 }
 
-export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, isTrusted, selection, switchProject, refresh }) {
+export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTrusted, selection, switchProject, refresh }) {
   ipcMain.handle("flecten:choose-project", async (event) => {
     if (!isTrusted(event)) return null;
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -67,5 +104,15 @@ export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, isTrusted, 
     if (!isTrusted(event) || typeof path !== "string") throw new Error("Invalid project path");
     if (selection.remove(path)) switchProject(null);
     else refresh();
+  });
+  ipcMain.handle("flecten:reveal-path", async (event, path) => {
+    if (!isTrusted(event)) throw new Error("Untrusted window");
+    const resolved = resolveRevealPath(path, selection.cwd, selection.roots());
+    if (resolved.isDirectory) {
+      const error = await shell.openPath(resolved.target);
+      if (error) throw new Error(error);
+      return;
+    }
+    shell.showItemInFolder(resolved.target);
   });
 }

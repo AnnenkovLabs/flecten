@@ -31,16 +31,25 @@ export interface SessionActivity {
 
 const MAX_IDLE_HANDLES = 8;
 
-type ApprovalCommand = Extract<
+type WaiterCommand = Extract<
   Command,
-  { type: "approval.respond" | "approval.allowAll" | "approval.denyAll" }
+  {
+    type:
+      | "approval.respond"
+      | "approval.allowAll"
+      | "approval.denyAll"
+      | "question.respond"
+      | "question.dismiss";
+  }
 >;
 
-function isApproval(command: Command): command is ApprovalCommand {
+function isWaiterCommand(command: Command): command is WaiterCommand {
   return (
     command.type === "approval.respond" ||
     command.type === "approval.allowAll" ||
-    command.type === "approval.denyAll"
+    command.type === "approval.denyAll" ||
+    command.type === "question.respond" ||
+    command.type === "question.dismiss"
   );
 }
 
@@ -55,7 +64,7 @@ export class SessionPool implements SessionHandle {
   readonly #bus = createEventBus();
   readonly #stamped = new Set<StampedListener>();
   readonly #journal: EventJournal;
-  readonly #used = new Map<SessionHandle, number>();
+  readonly #used = new WeakMap<SessionHandle, number>();
   readonly #editing = new Set<SessionId>();
   readonly #summaryInteractions: SummaryInteractions;
   #summaryWake: ReturnType<typeof setImmediate> | undefined;
@@ -99,7 +108,7 @@ export class SessionPool implements SessionHandle {
     if (command.type === "run") return this.#run(command);
     if (command.type === "stop" && target && !command.target)
       this.#summaryInteractions.cancelPending(target);
-    if (command.sessionId === undefined && isApproval(command)) return this.#approve(command);
+    if (command.sessionId === undefined && isWaiterCommand(command)) return this.#approve(command);
     const handle = await this.#route(command.sessionId);
     if (handle.getSessionId() && this.#editing.has(handle.getSessionId() as string))
       throw new Error("Conversation history is changing");
@@ -274,9 +283,13 @@ export class SessionPool implements SessionHandle {
     return handle.send(command);
   }
 
-  /** An approval answered without a session goes to the task whose call waits for it. */
-  async #approve(command: ApprovalCommand): Promise<unknown> {
-    if (command.type === "approval.respond") {
+  /** An approval or question answered without a session goes to the task waiting for it. */
+  async #approve(command: WaiterCommand): Promise<unknown> {
+    if (
+      command.type === "approval.respond" ||
+      command.type === "question.respond" ||
+      command.type === "question.dismiss"
+    ) {
       const owner = this.#owner(command.id) ?? (await this.#route(undefined));
       return owner.send(command);
     }

@@ -1,5 +1,6 @@
 import { doneData, toolAction } from "../agent";
 import { nextId, nowIso } from "../run-helpers";
+import { applyToolExplanation } from "../tool-presentation";
 import type {
   AgentRunResult,
   AgentToolCall,
@@ -9,27 +10,29 @@ import type {
   NoticeItem,
   PendingToolCall,
   RunAction,
-  RunTurn,
   TerminalLine,
   ThreadItem,
 } from "../types";
+import { isInternalCoordinationTool } from "./internal-tools";
 import {
-  type AnswerItem,
+  appendAnswerText,
   appendTerminalOutput,
-  applyAnswerChunk,
-  applyAnswerText,
-  buildRunProgress,
-  type ContinuationSnapshot,
-  createAnswerItem,
-  createRunItem,
+  createAnswerTracker,
+  currentAnswer,
   hasCheckpoint,
   recordFileDiff,
+  resetAnswerTracker,
+  resetStreamingAnswer,
+  settleMainAnswer,
 } from "./thread-artifacts";
+import * as reasoningState from "./thread-reasoning";
+import type { ContinuationSnapshot, RunSegment, RunSource } from "./thread-segments";
+import * as seg from "./thread-segments";
 
 /**
- * The visible thread of the task on screen, built from its events: user messages, the run
- * with turns and tool calls, the answer, approval cards and notices. Live events and a
- * replayed log go through the same methods, using the original event times.
+ * The visible thread of the task on screen, built from its events: user messages, unified
+ * activity runs with turns and tool calls, answers, approval cards and notices. Live events
+ * and a replayed log go through the same methods, using the original event times.
  */
 export class ThreadView {
   items = $state<ThreadItem[]>([]);
@@ -44,29 +47,29 @@ export class ThreadView {
   }
   set restoring(value: boolean) {
     this.#restoring = value;
-    if (!value && this.#run()?.summary.live) this.#updateRun();
+    if (!value) seg.refreshLiveSegments(this.#segments);
   }
 
-  #answerIndex: number | null = null;
-  #answerFinished = false;
-  #runIndex: number | null = null;
-  #runStarted = 0;
-  #runElapsedMs = 0;
-  #turnOffset = 0;
-  #continuationSnapshot: ContinuationSnapshot | null = null;
-  #turnStartedAt = 0;
-  #thinkingStartedAt = 0;
-  #actions = new Map<string, RunAction>();
-  #actionTurns = new Map<string, RunTurn>();
-  #turns: RunTurn[] = [];
-  #currentTurn: RunTurn | null = null;
-  #files = new Map<string, DiffFile>();
-  #done: { summary: string; evidence: string[] } | null = null;
-  #answerRaw = "";
+  #answer = createAnswerTracker();
   #currentPrompt = "";
+  #runStarted = 0;
+  #runHasSegment = false;
+  #pendingTurn: Record<RunSource, { turn?: number | undefined; timestamp: number }> = {
+    main: { timestamp: 0 },
+    worker: { timestamp: 0 },
+  };
+  #reasoning = reasoningState.createReasoningTracker();
+  #activeSegment: RunSegment | null = null;
+  #segments: RunSegment[] = [];
+  #actionOwner = new Map<string, RunSegment>();
+  #allActions = new Map<string, RunAction>();
+  #explanations = new Map<string, string>();
+  #files = new Map<string, DiffFile>();
+  #ignoredCallIndices = new Set<number>();
+  #continuationSnapshot: ContinuationSnapshot | null = null;
 
   get hasAnswer(): boolean {
-    return this.#answerIndex !== null;
+    return this.#answer.index !== null;
   }
 
   clear(): void {
@@ -75,32 +78,31 @@ export class ThreadView {
     this.resetSession();
   }
 
-  resetRun(preservePrompt = false): void {
-    this.#answerIndex = null;
-    this.#answerFinished = false;
-    this.#runIndex = null;
-    this.#answerRaw = "";
-    this.#runStarted = 0;
-    this.#runElapsedMs = 0;
-    this.#turnOffset = 0;
+  resetRun(preservePrompt = false, preserveWorkerSegment = false): void {
+    resetAnswerTracker(this.#answer);
     this.#continuationSnapshot = null;
-    this.#turnStartedAt = 0;
-    this.#thinkingStartedAt = 0;
-    this.#actions = new Map();
-    this.#actionTurns = new Map();
-    this.#turns = [];
-    this.#currentTurn = null;
+    this.#runHasSegment = false;
+    this.#runStarted = 0;
+    this.#ignoredCallIndices.clear();
     this.pendingCalls = [];
+    this.#pendingTurn.main = { timestamp: 0 };
+    reasoningState.clearReasoningSource(this.#reasoning, "main");
+    if (!preserveWorkerSegment) {
+      this.#activeSegment = null;
+      this.#pendingTurn.worker = { timestamp: 0 };
+      reasoningState.clearReasoningSource(this.#reasoning, "worker");
+    }
     if (!preservePrompt) this.#currentPrompt = "";
-    this.#done = null;
   }
-
   resetSession(): void {
+    this.#segments = [];
+    this.#actionOwner.clear();
+    this.#allActions.clear();
+    this.#explanations.clear();
     this.resetRun();
     this.clearFiles();
     this.terminalLines = [];
   }
-
   clearFiles(): void {
     this.#files = new Map();
     this.changeFiles = [];
@@ -112,8 +114,9 @@ export class ThreadView {
     at?: string,
     timestamp = Date.now(),
     actor?: "user" | "twin",
+    preserveWorkerSegment = false,
   ): void {
-    this.resetRun(prompt === null);
+    this.resetRun(prompt === null, preserveWorkerSegment);
     this.#runStarted = timestamp;
     if (prompt !== null) {
       this.#currentPrompt = prompt;
@@ -128,42 +131,18 @@ export class ThreadView {
   }
 
   /** Continues the active run seamlessly without adding a user message to the thread. */
-  continueRun(timestamp = Date.now(), optimistic = false): void {
+  continueRun(timestamp = Date.now(), optimistic = false, source: RunSource = "main"): void {
     const last = this.items.at(-1);
-    if (
-      this.#runIndex !== null &&
-      this.#runIndex === this.items.length - 1 &&
-      last?.kind === "run"
-    ) {
-      this.#continuationSnapshot = optimistic
-        ? {
-            runIndex: this.#runIndex,
-            runStarted: this.#runStarted,
-            runElapsedMs: this.#runElapsedMs,
-            turnOffset: this.#turnOffset,
-            summary: last.summary,
-          }
-        : null;
-      this.#turnOffset = this.#turns.reduce(
-        (max, turn) => Math.max(max, turn.index),
-        this.#turnOffset,
-      );
-      this.#runStarted = timestamp - this.#runElapsedMs;
-      this.#answerIndex = null;
-      this.#answerFinished = false;
-      this.#answerRaw = "";
-      this.#turnStartedAt = 0;
-      this.#thinkingStartedAt = 0;
-      this.#currentTurn = null;
+    const segment =
+      last?.kind === "run" ? this.#segments.find((entry) => entry.item === last) : undefined;
+    if (segment) {
+      this.#continuationSnapshot = seg.reactivateSegment(segment, source, timestamp, optimistic);
+      this.#activeSegment = segment;
+      if (source === "main") this.#runHasSegment = true;
+      reasoningState.clearReasoningSource(this.#reasoning, source);
+      resetAnswerTracker(this.#answer);
+      this.#ignoredCallIndices.clear();
       this.pendingCalls = [];
-      this.#done = null;
-      last.summary = {
-        ...last.summary,
-        startedAt: this.#runStarted,
-        live: true,
-        failed: false,
-        stopped: false,
-      };
       return;
     }
     this.resetRun(true);
@@ -175,20 +154,18 @@ export class ThreadView {
     const snap = this.#continuationSnapshot;
     if (!snap) return;
     this.#continuationSnapshot = null;
-    this.#runIndex = snap.runIndex;
-    this.#runStarted = snap.runStarted;
-    this.#runElapsedMs = snap.runElapsedMs;
-    this.#turnOffset = snap.turnOffset;
-    const item = this.items[snap.runIndex];
-    if (item?.kind === "run") item.summary = snap.summary;
+    seg.restoreContinuationSnapshot(snap);
+    this.#activeSegment = snap.segment;
   }
 
   /** The core started the run this window sent: the message is already on screen. */
   startClock(timestamp = Date.now()): void {
     this.#continuationSnapshot = null;
-    this.#runStarted = timestamp - this.#runElapsedMs;
-    const run = this.#run();
-    if (run?.summary.live) run.summary = { ...run.summary, startedAt: this.#runStarted };
+    const segment = this.#activeSegment;
+    this.#runStarted = timestamp - (segment?.elapsedMs ?? 0);
+    if (!segment?.item.summary.live) return;
+    segment.startedAt = this.#runStarted;
+    segment.item.summary = { ...segment.item.summary, startedAt: segment.startedAt };
   }
 
   /** Only the latest notice offers to continue: a new run settles the older ones. */
@@ -203,61 +180,85 @@ export class ThreadView {
     if (stored?.kind === "notice" && stored.action) this.#actionNotices.push(stored);
   }
 
-  turnStarted(index: number, timestamp = Date.now()): void {
-    if (this.#currentTurn) this.#currentTurn.reasoningStreaming = false;
-    this.#turnStartedAt = timestamp;
-    this.#thinkingStartedAt = 0;
-    const turnIndex = this.#turnOffset + index;
-    // Compaction and hook notices can create this turn before its start event arrives.
-    const existing = this.#turns.find((turn) => turn.index === turnIndex);
-    this.#currentTurn = existing ?? {
-      index: turnIndex,
-      reasoning: "",
-      reasoningStreaming: false,
-      actions: [],
-    };
-    if (!existing) this.#turns.push(this.#currentTurn);
-    this.pendingCalls = [];
+  turnStarted(index: number, timestamp = Date.now(), source: RunSource = "main"): void {
+    if (source === "main") {
+      this.#ignoredCallIndices.clear();
+      this.pendingCalls = [];
+    }
+    reasoningState.clearReasoningSource(this.#reasoning, source);
+    const segment = this.#currentSegmentFor(source, true);
+    if (segment) {
+      seg.startSegmentTurn(segment, source, index, timestamp);
+      this.#pendingTurn[source] = { timestamp };
+    } else {
+      this.#pendingTurn[source] = { turn: index, timestamp };
+    }
   }
 
-  reasoningDelta(text: string, timestamp = Date.now()): void {
-    const turn = this.#ensureTurn();
-    if (this.#thinkingStartedAt === 0) this.#thinkingStartedAt = timestamp;
-    turn.reasoningStartedAt ??= this.#thinkingStartedAt;
-    turn.reasoning += text;
-    turn.reasoningStreaming = true;
-    this.#ensureRun();
-    this.#updateRun();
+  reasoningDelta(text: string, timestamp = Date.now(), source: RunSource = "main"): void {
+    const segment = reasoningState.appendTurnReasoning(
+      this.#reasoning,
+      source,
+      text,
+      timestamp,
+      (src, ts) => this.#ensureSegment(src, ts),
+    );
+    this.#refresh(segment, timestamp);
   }
 
-  progressToolCall(index: number, name?: string, delta?: string): void {
-    this.#endReasoning();
-    const existing = this.pendingCalls.find((call) => call.index === index);
-    this.pendingCalls = existing
-      ? this.pendingCalls.map((call) =>
-          call.index === index
-            ? { ...call, name: name ?? call.name, args: call.args + (delta ?? "") }
-            : call,
-        )
-      : [{ index, name: name ?? "", args: delta ?? "" }];
+  stopReasoning(timestamp?: number, source: RunSource = "main", persistentBoundary = false): void {
+    const result = reasoningState.endTurnReasoning(
+      this.#reasoning,
+      this.items,
+      source,
+      this.#currentSegmentFor(source, false),
+      this.restoring,
+      timestamp,
+      persistentBoundary,
+    );
+    if (result && !result.sealed) this.#refresh(result.segment, timestamp);
   }
 
-  appendText(text: string): void {
-    this.#endReasoning();
-    const item = this.#ensureAnswer();
-    this.#answerRaw += text;
-    applyAnswerChunk(item, this.#answerRaw);
+  progressToolCall(index: number, name?: string, delta?: string, timestamp?: number): boolean {
+    if (isInternalCoordinationTool(name)) {
+      this.#ignoredCallIndices.add(index);
+      return false;
+    }
+    if (this.#ignoredCallIndices.has(index)) return false;
+    this.stopReasoning(timestamp);
+    this.pendingCalls = seg.upsertPendingCall(this.pendingCalls, index, name, delta);
+    return true;
   }
 
-  messageReset(): void {
-    if (this.#answerFinished) return;
-    this.#answerRaw = "";
-    const item = this.#answer();
-    if (!item) return;
-    item.text = "";
-    delete item.summaryHtml;
-    item.complete = false;
-    item.streaming = true;
+  appendText(text: string, timestamp?: number): void {
+    this.stopReasoning(timestamp, "main", true);
+    appendAnswerText(this.items, this.#answer, text, (entry) => this.push(entry));
+  }
+
+  messageReset(source: RunSource = "main", reason?: string): void {
+    if (source === "main") {
+      this.#ignoredCallIndices.clear();
+      this.pendingCalls = [];
+      resetStreamingAnswer(this.items, this.#answer);
+    }
+    if (reason === "completion_deferred") return;
+    const reset = reasoningState.resetTurnReasoning(
+      this.#reasoning,
+      source,
+      this.#currentSegmentFor(source, false),
+    );
+    if (!reset) return;
+    if (!reset.empty) {
+      this.#refresh(reset.segment);
+      return;
+    }
+    this.#activeSegment = seg.removeRunSegment(
+      this.items,
+      this.#segments,
+      reset.segment,
+      this.#answer,
+      this.#activeSegment,
+    );
   }
 
   finishMessage(
@@ -267,85 +268,118 @@ export class ThreadView {
     summary?: string,
     timestamp?: number,
     reasoningStartedAt?: number,
+    source: RunSource = "main",
   ): void {
-    const turn = this.#ensureTurn();
-    if (reasoning.length > 0) turn.reasoning = reasoning;
-    turn.reasoningStreaming = false;
-    if (turn.reasoning.length > 0) {
-      const started =
-        reasoningStartedAt ?? (this.#thinkingStartedAt || this.#turnStartedAt || this.#runStarted);
-      if ((!this.restoring || timestamp !== undefined) && started > 0)
-        turn.reasoningMs = Math.max(0, (timestamp ?? Date.now()) - started);
+    const reasoned = reasoningState.finishTurnReasoning(
+      this.#reasoning,
+      this.items,
+      source,
+      reasoning,
+      this.restoring,
+      (src, ts) => this.#ensureSegment(src, ts),
+      timestamp,
+      reasoningStartedAt,
+    );
+    if (reasoned && !reasoned.sealed) this.#refresh(reasoned.segment, timestamp);
+    if (source === "main") {
+      settleMainAnswer(this.items, this.#answer, text, summary, (entry) => this.push(entry));
+      this.#ignoredCallIndices.clear();
+      this.pendingCalls = [];
     }
-    this.#thinkingStartedAt = 0;
-    if (text.length > 0 || summary !== undefined) this.#showAnswer(text, summary);
-    const answer = this.#answer();
-    if (answer) answer.streaming = false;
-    this.#answerFinished = true;
-    for (const call of toolCalls) {
-      if (this.#actions.has(call.id)) continue;
+    const missingCalls = toolCalls.filter(
+      (call) => !isInternalCoordinationTool(call.name) && !this.#allActions.has(call.id),
+    );
+    if (missingCalls.length === 0) return;
+    const segment = this.#ensureSegment(source, timestamp ?? Date.now());
+    for (const call of missingCalls) {
       const action = $state(toolAction(call));
-      this.#setAction(action);
+      this.#registerAction(segment, source, action);
     }
-    this.pendingCalls = [];
-    if (turn.reasoning.length > 0 || turn.actions.length > 0) {
-      this.#ensureRun();
-      this.#updateRun();
-    }
+    this.#refresh(segment, timestamp);
   }
 
-  startTool(call: AgentToolCall): RunAction {
-    this.#endReasoning();
-    let action = this.#actions.get(call.id);
-    if (action) action.running = true;
-    else {
-      const started = $state(Object.assign(toolAction(call), { running: true }));
-      this.#setAction(started);
-      action = started;
+  startTool(call: AgentToolCall, source: RunSource = "main", timestamp = Date.now()): RunAction {
+    this.stopReasoning(timestamp, source);
+    const existing = this.#allActions.get(call.id);
+    if (existing) {
+      existing.running = true;
+      const owner = this.#actionOwner.get(call.id);
+      if (owner) this.#refresh(owner, timestamp);
+      if (source === "main") this.pendingCalls = [];
+      return existing;
     }
-    this.pendingCalls = [];
-    this.#ensureRun();
-    this.#updateRun();
-    return action;
+    const segment = this.#ensureSegment(source, timestamp);
+    const explanation = this.#explanations.get(call.id);
+    const started = $state(
+      Object.assign(toolAction(call), { running: true, ...(explanation ? { explanation } : {}) }),
+    );
+    this.#registerAction(segment, source, started);
+    if (source === "main") this.pendingCalls = [];
+    this.#refresh(segment, timestamp);
+    return started;
+  }
+
+  explainTool(callId: string, explanation: string): void {
+    if (
+      !applyToolExplanation(this.#explanations, this.#allActions, this.items, callId, explanation)
+    )
+      return;
+    const owner = this.#actionOwner.get(callId);
+    if (owner) this.#refresh(owner);
   }
 
   toolOutput(callId: string, text: string): void {
-    const action = this.#actions.get(callId);
+    const action = this.#allActions.get(callId);
     if (!action) return;
-    action.detail = {
-      ...action.detail,
-      output: ((action.detail?.output ?? "") + text).slice(-64_000),
-    };
-    this.#updateRun();
+    seg.appendActionOutput(action, text);
+    const owner = this.#actionOwner.get(callId);
+    if (owner) this.#refresh(owner);
   }
 
   /** Returns the finished action; `checkpoint` says the call saved a checkpoint. */
   finishTool(
     call: AgentToolCall,
     result: AgentToolResult,
+    source: RunSource = "main",
+    timestamp = Date.now(),
   ): { action: RunAction; checkpoint: boolean } {
-    const action = $state(toolAction(call, result, result.durationMs ?? 0));
-    this.#setAction(action);
-    this.recordResult(result);
+    const owner = this.#actionOwner.get(call.id) ?? this.#ensureSegment(source, timestamp);
+    const explanation =
+      this.#explanations.get(call.id) ?? this.#allActions.get(call.id)?.explanation;
+    const action = $state(
+      Object.assign(
+        toolAction(call, result, result.durationMs ?? 0),
+        explanation ? { explanation } : {},
+      ),
+    );
+    this.#registerAction(owner, source, action);
+    this.recordResult(result, owner);
     const done = doneData(result);
-    if (done) this.#done = done;
-    this.#updateRun();
+    if (done) owner.done = done;
+    this.#refresh(owner, timestamp);
     return { action, checkpoint: hasCheckpoint(result) };
   }
 
-  recordResult(result: AgentToolResult): void {
+  recordResult(result: AgentToolResult, segment?: RunSegment): void {
     if (recordFileDiff(this.#files, result)) this.changeFiles = [...this.#files.values()];
+    if (segment) recordFileDiff(segment.files, result);
     const lines = appendTerminalOutput(this.terminalLines, result);
     if (lines) this.terminalLines = lines;
   }
 
   /** An inline lifecycle note inside the run, such as "Context compacted". */
-  note(icon: IconName, label: string, meta: string, output: string): void {
+  note(
+    icon: IconName,
+    label: string,
+    meta: string,
+    output: string,
+    source: RunSource = "main",
+  ): void {
     const action = $state<RunAction>({ id: nextId("note"), icon, label, meta, duration: "" });
     if (output) action.detail = { output };
-    this.#setAction(action);
-    this.#ensureRun();
-    this.#updateRun();
+    const segment = this.#ensureSegment(source);
+    this.#registerAction(segment, source, action);
+    this.#refresh(segment);
   }
 
   resolveApproval(
@@ -353,140 +387,102 @@ export class ThreadView {
     choice: "allow_once" | "allow_session" | "allow_always" | "deny",
     by: "user" | "timeout" | "aborted" | "policy" | "persistence",
   ): void {
-    for (const item of this.items) {
-      if (item.kind === "approval" && item.approval.id === id) {
-        item.state = choice;
-        item.by = by;
-      }
-    }
+    seg.resolveThreadApproval(this.items, id, choice, by);
   }
 
   interruptTools(): void {
-    for (const action of this.#actions.values()) {
-      if (action.running || action.state === "queued") action.state = "interrupted";
-      delete action.running;
-    }
-    const run = this.#run();
-    if (run) run.summary.live = false;
+    seg.interruptLiveSegments(this.#segments);
+  }
+
+  /** Settles Talker's active answer and reasoning while keeping a running Worker's trace live. */
+  finishTalkerTurn(timestamp?: number): void {
+    this.#answer.finished = true;
+    this.stopReasoning(timestamp, "main");
+    reasoningState.clearReasoningSource(this.#reasoning, "main");
+    seg.settleTalkerAnswer(
+      currentAnswer(this.items, this.#answer),
+      this.items,
+      this.#activeSegment,
+      this.restoring,
+      timestamp,
+    );
+    this.pendingCalls = [];
+    this.#ignoredCallIndices.clear();
+  }
+
+  /** Closes all live segments belonging to the execution engine without injecting prose answers. */
+  finishWorkerRun(stopReason: AgentRunResult["stopReason"], timestamp?: number): void {
+    seg.closeLiveSegments(this.#segments, { stopReason, restoring: this.restoring, timestamp });
+    this.#pendingTurn.worker = { timestamp: 0 };
+    reasoningState.clearReasoningSource(this.#reasoning, "worker");
   }
 
   finishRun(result: AgentRunResult, timestamp?: number): void {
-    const end = timestamp ?? Date.now();
-    this.#runElapsedMs = Math.max(0, end - (this.#runStarted || end));
     this.#continuationSnapshot = null;
-    for (const turn of this.#turns) {
-      if (turn.reasoningStreaming && (!this.restoring || timestamp !== undefined)) {
-        const started = this.#thinkingStartedAt || this.#turnStartedAt || this.#runStarted;
-        if (started > 0) turn.reasoningMs = Math.max(0, (timestamp ?? Date.now()) - started);
-      }
-      turn.reasoningStreaming = false;
-    }
-    this.#thinkingStartedAt = 0;
-    const failed = result.stopReason === "error";
-    const answer = this.#answer();
-    if (answer) {
-      answer.streaming = false;
-      if (answer.text.length === 0 && !failed && !answer.summaryHtml && result.summary.length > 0) {
-        answer.text = result.summary;
-      }
-    } else if (!failed && !this.#done && result.summary.length > 0) {
-      this.push({ kind: "answer", id: nextId("ans"), text: result.summary, at: nowIso() });
-    }
-    const run = this.#run();
-    if (run) {
-      run.summary = {
-        ...run.summary,
-        ...this.#progress(timestamp),
-        criteria: this.#done?.evidence.length ?? 0,
-        text: this.#done?.summary ?? "",
-        live: false,
-        failed: result.stopReason === "error" || result.stopReason === "max_turns",
-        stopped: result.stopReason === "stopped",
-      };
-      this.interruptTools();
-    }
-    this.#currentTurn = null;
+    reasoningState.clearAllReasoning(this.#reasoning);
+    seg.finalizeRunAnswer(
+      currentAnswer(this.items, this.#answer),
+      this.#activeSegment,
+      result.summary,
+      result.stopReason === "error",
+      (text) => this.push({ kind: "answer", id: nextId("ans"), text, at: nowIso() }),
+    );
+    seg.closeLiveSegments(this.#segments, {
+      stopReason: result.stopReason,
+      restoring: this.restoring,
+      timestamp,
+    });
+    this.#ignoredCallIndices.clear();
     this.pendingCalls = [];
   }
 
-  #showAnswer(text: string, summary: string | undefined): void {
-    this.#answerRaw = applyAnswerText(this.#ensureAnswer(), text, summary);
+  #currentSegmentFor(_source: RunSource, allowSplit: boolean): RunSegment | null {
+    const active = this.#activeSegment;
+    if (!active?.item.summary.live) return null;
+    if (allowSplit && seg.hasInterveningDialogue(this.items, active)) return null;
+    return active;
   }
 
-  #answer(): AnswerItem | undefined {
-    if (this.#answerIndex === null) return undefined;
-    const item = this.items[this.#answerIndex];
-    return item?.kind === "answer" ? item : undefined;
-  }
-
-  #run(): Extract<ThreadItem, { kind: "run" }> | undefined {
-    if (this.#runIndex === null) return undefined;
-    const item = this.items[this.#runIndex];
-    return item?.kind === "run" ? item : undefined;
-  }
-
-  #ensureTurn(): RunTurn {
-    if (this.#currentTurn) return this.#currentTurn;
-    const index =
-      this.#turns.reduce((max, turn) => Math.max(max, turn.index), this.#turnOffset) + 1;
-    const turn: RunTurn = { index, reasoning: "", reasoningStreaming: false, actions: [] };
-    this.#turns.push(turn);
-    this.#currentTurn = turn;
-    return turn;
-  }
-
-  #setAction(action: RunAction): void {
-    this.#actions.set(action.id, action);
-    const turn = this.#actionTurns.get(action.id) ?? this.#ensureTurn();
-    const index = turn.actions.findIndex((entry) => entry.id === action.id);
-    if (index >= 0) turn.actions[index] = action;
-    else turn.actions.push(action);
-    this.#actionTurns.set(action.id, turn);
-  }
-
-  #ensureAnswer(): AnswerItem {
-    const existing = this.#answer();
-    if (existing && !this.#answerFinished) return existing;
-    this.#answerRaw = "";
-    this.#answerFinished = false;
-    const item = createAnswerItem();
-    this.push(item);
-    this.#answerIndex = this.items.length - 1;
-    return item;
-  }
-
-  #endReasoning(timestamp = Date.now()): void {
-    const turn = this.#currentTurn;
-    if (!turn?.reasoningStreaming) return;
-    turn.reasoningStreaming = false;
-    const started =
-      turn.reasoningStartedAt ??
-      (this.#thinkingStartedAt || this.#turnStartedAt || this.#runStarted);
-    if (turn.reasoningMs === undefined && started > 0)
-      turn.reasoningMs = Math.max(0, timestamp - started);
-    this.#updateRun();
-  }
-
-  #progress(timestamp = Date.now()) {
-    return buildRunProgress(this.#runStarted, this.#actions, this.#turns, this.#files, timestamp);
-  }
-
-  #ensureRun(): void {
-    if (this.#runIndex !== null) return;
-    const item = createRunItem(this.#progress(), this.#currentPrompt);
-    if (this.#answerIndex !== null) {
-      this.#runIndex = this.#answerIndex;
-      this.items.splice(this.#answerIndex++, 0, item);
-    } else {
-      this.push(item);
-      this.#runIndex = this.items.length - 1;
+  #ensureSegment(source: RunSource, timestamp = Date.now()): RunSegment {
+    const current = this.#currentSegmentFor(source, true);
+    if (current) {
+      this.#flushPendingTurn(current, source);
+      return current;
     }
+    seg.sealIdleSegment(this.#activeSegment, this.restoring, timestamp);
+    const segment = seg.openRunSegment({
+      items: this.items,
+      segments: this.#segments,
+      source,
+      prompt: this.#currentPrompt,
+      runStarted: this.#runStarted,
+      runHasSegment: this.#runHasSegment,
+      pending: this.#pendingTurn[source],
+      answer: this.#answer,
+      timestamp,
+      push: (entry) => this.push(entry),
+    });
+    if (source === "main") this.#runHasSegment = true;
+    this.#activeSegment = segment;
+    this.#flushPendingTurn(segment, source);
+    return segment;
   }
 
-  #updateRun(): void {
-    // Replay publishes each completed run once and the live tail when restoration finishes.
+  #flushPendingTurn(segment: RunSegment, source: RunSource): void {
+    const pending = this.#pendingTurn[source];
+    if (pending.turn === undefined) return;
+    seg.startSegmentTurn(segment, source, pending.turn, pending.timestamp);
+    pending.turn = undefined;
+  }
+
+  #registerAction(segment: RunSegment, source: RunSource, action: RunAction): void {
+    this.#allActions.set(action.id, action);
+    this.#actionOwner.set(action.id, segment);
+    seg.setSegmentAction(segment, source, action);
+  }
+
+  #refresh(segment: RunSegment, timestamp?: number): void {
     if (this.restoring) return;
-    const run = this.#run();
-    if (run) run.summary = { ...run.summary, ...this.#progress(), live: true };
+    seg.refreshSegment(segment, segment.item.summary.live ?? true, timestamp);
   }
 }

@@ -10,8 +10,9 @@ export default {
     "Los servicios de la sesión se inician cuando el agente activa el módulo.",
   "Use module interface": "Usar interfaz del módulo",
   "Stop using module interface": "Dejar de usar la interfaz del módulo",
-  "Resume module interfaces": "Reanudar interfaces de módulos",
-  "Restore native interface": "Restaurar interfaz original",
+  "Native interface restored. Press Ctrl+Shift+F12 to resume module interfaces.":
+    "Interfaz original restaurada. Pulsa Ctrl+Shift+F12 para reanudar las interfaces de módulos.",
+  "Module interfaces resumed.": "Interfaces de módulos reanudadas.",
   "Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.":
     "Los módulos pueden reemplazar toda la interfaz. Ctrl+Shift+F12 restaura la interfaz original.",
 

@@ -73,8 +73,8 @@ export interface RetryDecision {
   delayMs: number;
   reason: string;
   kind: RetryFailureKind;
-  /** The provider said the request is too large: compact the context, then retry. */
-  compact?: boolean;
+  /** The provider said the request is too large: compact in stages ("half" then "deep") and retry. */
+  compact?: boolean | "half" | "deep";
 }
 
 export interface RetryPolicyOptions {

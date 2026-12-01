@@ -1,6 +1,39 @@
+import type { ImageTarget } from "../image-editor/types";
 import type { PickedFile } from "./attachments";
 import type { MentionSpan, PromptSnapshot } from "./prompt-document";
-import type { MentionItem } from "./types";
+import type { Attachment, MentionItem } from "./types";
+
+function fileNameFromPath(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1) || path;
+}
+
+export function imageTargetFromMention(path: string, label: string): ImageTarget {
+  return { path, label: label || fileNameFromPath(path), name: fileNameFromPath(path) };
+}
+
+export function imageTargetFromAttachment(attachment: Attachment): ImageTarget | null {
+  if (attachment.kind !== "image" || (!attachment.path && !attachment.previewUrl)) return null;
+  return {
+    attachmentId: attachment.id,
+    path: attachment.path,
+    previewUrl: attachment.previewUrl,
+    label: attachment.name,
+    name: attachment.name,
+  };
+}
+
+export function replaceImageAttachment(
+  attachments: readonly Attachment[],
+  target: ImageTarget,
+  saved: PickedFile,
+  previewUrl: string,
+): Attachment[] {
+  return attachments.map((entry) =>
+    entry.id === target.attachmentId
+      ? { ...entry, path: saved.path, size: saved.size, previewUrl }
+      : entry,
+  );
+}
 
 export function imageMentions(
   files: readonly PickedFile[],

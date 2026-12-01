@@ -1,117 +1,182 @@
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import { onMount, tick } from "svelte";
+  import { t } from "../lib/i18n.svelte";
+  import { macPlatform } from "../lib/platform";
   import Icon from "./Icon.svelte";
 
   interface Props {
     query: string;
     index: number;
     count: number;
+    matchCase: boolean;
     /** Changes when Ctrl+F is pressed again: the field takes focus and selects its text. */
     focusToken: number;
+    onQueryChange: (next: string) => void;
+    onToggleMatchCase: () => void;
+    onStep: (delta: number) => void;
     onClose: () => void;
   }
 
-  let { query = $bindable(), index = $bindable(), count, focusToken, onClose }: Props = $props();
-  let input = $state<HTMLInputElement | undefined>(undefined);
-  const label = $derived(count === 0 ? t("none") : t("{0} of {1}", [index + 1, count]));
+  let {
+    query = $bindable(),
+    index,
+    count,
+    matchCase = $bindable(),
+    focusToken,
+    onQueryChange,
+    onToggleMatchCase,
+    onStep,
+    onClose,
+  }: Props = $props();
 
-  function focus(): void {
+  let input = $state<HTMLInputElement | undefined>(undefined);
+  const hasQuery = $derived(query.trim().length > 0);
+  const label = $derived(
+    !hasQuery ? "" : count === 0 ? t("none") : t("{0} of {1}", [index + 1, count]),
+  );
+  const mod = macPlatform ? "⌘" : "Ctrl";
+
+  function focusInput(): void {
     void tick().then(() => {
       input?.focus();
       input?.select();
     });
   }
 
-  function step(delta: number): void {
-    if (count === 0) return;
-    index = (index + delta + count) % count;
-  }
-
   function onKeydown(event: KeyboardEvent): void {
-    if (event.isComposing || event.key !== "Enter") return;
-    event.preventDefault();
-    step(event.shiftKey ? -1 : 1);
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      onStep(event.shiftKey ? -1 : 1);
+    }
   }
 
-  onMount(focus);
+  onMount(focusInput);
 
   $effect(() => {
     focusToken;
-    focus();
+    focusInput();
   });
 </script>
 
-<div class="thread-search" role="search">
-  <Icon name="search" size={14} />
+<div class="thread-search" role="search" aria-label={t("Search conversation")}>
+  <span class="search-icon" aria-hidden="true">
+    <Icon name="search" size={14} />
+  </span>
   <input
     bind:this={input}
-    bind:value={query}
     type="text"
+    value={query}
     placeholder={t("Search conversation")}
     aria-label={t("Search conversation")}
-    oninput={() => (index = 0)}
+    oninput={(event) => onQueryChange(event.currentTarget.value)}
     onkeydown={onKeydown}
   />
-  <span class="search-count" aria-live="polite">{label}</span>
+  {#if label}
+    <span class="search-count" class:is-empty={hasQuery && count === 0} aria-live="polite">
+      {label}
+    </span>
+  {/if}
+  <span class="search-divider" aria-hidden="true"></span>
   <button
-    class="search-btn is-prev"
+    class="search-btn is-case"
+    type="button"
+    aria-pressed={matchCase}
+    aria-label={t("Match case")}
+    data-tooltip={t("Match case")}
+    onclick={onToggleMatchCase}
+  >
+    Aa
+  </button>
+  <button
+    class="search-btn"
     type="button"
     aria-label={t("Previous match")}
-    data-tooltip={t("Previous match")}
+    data-tooltip={`${t("Previous match")} (Shift+Enter)`}
     disabled={count === 0}
-    onclick={() => step(-1)}
+    onclick={() => onStep(-1)}
   >
-    <Icon name="chevron-right" size={14} />
+    <Icon name="arrow-up" size={14} />
   </button>
   <button
-    class="search-btn is-next"
+    class="search-btn"
     type="button"
     aria-label={t("Next match")}
-    data-tooltip={t("Next match")}
+    data-tooltip={`${t("Next match")} (Enter)`}
     disabled={count === 0}
-    onclick={() => step(1)}
+    onclick={() => onStep(1)}
   >
-    <Icon name="chevron-right" size={14} />
+    <Icon name="arrow-down" size={14} />
   </button>
-  <button class="search-btn" type="button" aria-label={t("Close search")} data-tooltip={t("Close search")} onclick={onClose}>
+  <button
+    class="search-btn"
+    type="button"
+    aria-label={t("Close search")}
+    data-tooltip={`${t("Close search")} (Esc · ${mod}+F)`}
+    onclick={onClose}
+  >
     <Icon name="x" size={14} />
   </button>
 </div>
 
 <style>
   .thread-search {
-    position: sticky;
-    top: 12px;
-    z-index: 5;
+    position: absolute;
+    top: 10px;
+    right: 18px;
+    z-index: 8;
     display: flex;
     align-items: center;
-    gap: 4px;
-    width: min(720px, calc(100% - 44px));
-    height: 48px;
-    margin: 12px auto -60px;
-    padding: 0 4px 0 12px;
-    border-radius: 12px;
-    background: var(--surface);
+    gap: 2px;
+    width: min(372px, calc(100% - 28px));
+    height: calc(var(--control-sm-h, 28px) + 10px);
+    padding: 0 5px 0 10px;
+    border-radius: 10px;
+    background: var(--raised);
     box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.07),
-      0 8px 24px rgba(0, 0, 0, 0.35),
+      0 0 0 1px var(--line-strong),
+      0 10px 28px rgba(0, 0, 0, 0.44),
       inset 0 1px 0 rgba(240, 239, 237, 0.06);
+    animation: search-enter 140ms var(--ease);
   }
 
-  .thread-search :global(.icon) {
+  .thread-search:focus-within {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent),
+      0 10px 28px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(240, 239, 237, 0.07);
+  }
+
+  @keyframes search-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .search-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin-right: 4px;
     color: var(--muted);
   }
 
   .thread-search input {
     flex: 1;
-    min-width: 0;
-    height: 40px;
+    min-width: 64px;
+    height: var(--control-sm-h, 28px);
+    padding: 0 4px 0 0;
     border: 0;
     outline: 0;
     background: none;
     color: var(--text);
     font-size: 13px;
+    line-height: 1.3;
   }
 
   .thread-search input::placeholder {
@@ -119,48 +184,70 @@
   }
 
   .search-count {
-    min-width: 44px;
+    flex: none;
+    padding: 0 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
-    text-align: right;
     white-space: nowrap;
+  }
+
+  .search-count.is-empty {
+    color: var(--error);
+  }
+
+  .search-divider {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 3px;
+    background: var(--line-strong);
   }
 
   .search-btn {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
     flex: none;
-    border-radius: 8px;
+    width: var(--control-sm-h, 28px);
+    height: var(--control-sm-h, 28px);
+    border-radius: 6px;
     color: var(--muted);
     transition:
-      background 220ms var(--ease),
-      color 220ms var(--ease);
+      background var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
+  }
+
+  .search-btn.is-case {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
 
   .search-btn:hover:not(:disabled) {
-    background: rgba(240, 239, 237, 0.05);
-    color: var(--text-2);
+    background: rgba(240, 239, 237, 0.07);
+    color: var(--text);
+  }
+
+  .search-btn[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
+  }
+
+  .search-btn[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+    color: var(--primary-hover);
   }
 
   .search-btn:disabled {
-    opacity: 0.35;
+    opacity: 0.32;
+    cursor: default;
   }
 
-  .search-btn.is-prev :global(.icon) {
-    transform: rotate(-90deg);
-  }
-
-  .search-btn.is-next :global(.icon) {
-    transform: rotate(90deg);
-  }
-
-  @media (max-width: 1220px) {
+  @media (prefers-reduced-motion: reduce) {
     .thread-search {
-      width: calc(100% - 44px);
+      animation: none;
     }
   }
 </style>

@@ -409,4 +409,44 @@ describe("provider failover integration", () => {
 
     expect(primaryCalls).toBe(3);
   });
+
+  test("refills retry budget on primary recovery and isolates route reasons per stream", async () => {
+    let failPrimary = true;
+    const primaryUrl = serve(() =>
+      failPrimary
+        ? errorResponse(429, { error: { message: "rate limited" } })
+        : textResponse("primary ok"),
+    );
+    const backupUrl = serve(() => textResponse("backup ok"));
+    const config = makeConfig({
+      primaryUrl,
+      backupUrl,
+      failover: {
+        retryBudget: 1,
+        failureThreshold: 10,
+        providers: [{ provider: "backup", model: "b-model" }],
+      },
+    });
+    const active = createProvider(config);
+    const first = await collect(active.provider.stream(request(), new AbortController().signal));
+    expect(first.some((ev) => ev.type === "text" && ev.delta === "backup ok")).toBe(true);
+    expect(first.find((ev) => ev.type === "route")).toMatchObject({
+      type: "route",
+      provider: "backup",
+      reason: "rate_limit",
+    });
+
+    failPrimary = false;
+    const second = await collect(active.provider.stream(request(), new AbortController().signal));
+    expect(second.some((ev) => ev.type === "text" && ev.delta === "primary ok")).toBe(true);
+
+    failPrimary = true;
+    const third = await collect(active.provider.stream(request(), new AbortController().signal));
+    expect(third.some((ev) => ev.type === "text" && ev.delta === "backup ok")).toBe(true);
+    expect(third.find((ev) => ev.type === "route")).toMatchObject({
+      type: "route",
+      provider: "backup",
+      reason: "rate_limit",
+    });
+  });
 });

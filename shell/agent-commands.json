@@ -25,6 +25,7 @@
   "files.read",
   "files.replace",
   "files.search",
+  "files.sqlite",
   "files.write",
   "hello",
   "hooks.test",
@@ -55,9 +56,12 @@
   "provider.draft",
   "provider.reauthorize",
   "provider.test",
+  "question.dismiss",
+  "question.respond",
   "queue.add",
   "queue.edit",
   "queue.remove",
+  "queue.send",
   "run",
   "sessions.branch",
   "sessions.delete",
@@ -99,5 +103,6 @@
   "voice.check",
   "voice.prepare",
   "voice.status",
-  "voice.transcribe"
+  "voice.transcribe",
+  "websearch.test"
 ]

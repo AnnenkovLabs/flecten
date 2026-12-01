@@ -12,6 +12,7 @@ import type { ApprovalWaiters } from "./approvals";
 import type { RunBudget } from "./budget";
 import type { SessionCompaction } from "./compaction";
 import type { SessionOptions } from "./options";
+import type { QuestionWaiters } from "./questions";
 
 export interface RunExtras {
   queueId?: string;
@@ -40,6 +41,7 @@ export interface SessionRuntime {
   readonly queue: RunQueue;
   readonly steering: SteeringController;
   readonly approvals: ApprovalWaiters;
+  readonly questions: QuestionWaiters;
   readonly compaction: SessionCompaction;
   readonly calls: ToolCalls;
   readonly subagents: SubagentTasks;

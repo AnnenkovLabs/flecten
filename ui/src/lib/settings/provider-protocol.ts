@@ -61,6 +61,13 @@ export type ProviderCommand =
     }
   | { type: "provider.draft"; requestId: string; provider: ProviderSettings; providerId?: string }
   | {
+      type: "websearch.test";
+      requestId: string;
+      providerId: import("../../../../shared/web-search").WebSearchProviderId;
+      query?: string;
+      config?: import("../../../../shared/web-search").WebSearchConfig;
+    }
+  | {
       type: "model.set";
       requestId: string;
       provider: string;

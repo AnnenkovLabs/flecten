@@ -150,7 +150,14 @@ describe("guarded tool execution", () => {
     ]);
     await writeFile(join(f.cwd, "source.txt"), "source");
     const result = await f.run([
-      { id: "move", name: "move", args: { from: "source.txt", to: "private/moved.txt" } },
+      {
+        id: "move",
+        name: "apply_patch",
+        args: {
+          patch:
+            "*** Begin Patch\n*** Update File: source.txt\n*** Move to: private/moved.txt\n*** End Patch",
+        },
+      },
       {
         id: "patch",
         name: "apply_patch",
@@ -258,11 +265,11 @@ describe("guarded tool execution", () => {
     expect(f.engine.pending()).toEqual([]);
   });
 
-  test("removed Git and LSP calls are unknown and never request permission", async () => {
+  test("removed Git and unknown calls are unknown and never request permission", async () => {
     const f = await fixture([{ action: "read", policy: "allow" }]);
     const results = await f.run([
       { id: "removed-git", name: "git", args: { operation: "diff", path: "." } },
-      { id: "removed-lsp", name: "lsp", args: { operation: "diagnostics", path: "file.ts" } },
+      { id: "unknown-tool", name: "nonexistent_tool", args: { path: "file.ts" } },
     ]);
     expect(results).toHaveLength(2);
     for (const result of results) {

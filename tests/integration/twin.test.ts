@@ -364,7 +364,15 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
     actor: "twin",
   });
 
-  // Final summary review barge-in
+  // Final summary review barge-in: identical message.finished + result.summary must not duplicate
+  const finalText = "Сделал чекаут в пять шагов с обязательной регистрацией.";
+  driver.note({
+    type: "message.finished",
+    sessionId: "s_live",
+    text: finalText,
+    reasoning: "",
+    toolCalls: [],
+  });
   driver.note({
     type: "session.finished",
     sessionId: "s_live",
@@ -372,7 +380,7 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
       sessionId: "s_live",
       pass: true,
       stopReason: "done",
-      summary: "Сделал чекаут в пять шагов с обязательной регистрацией.",
+      summary: finalText,
       turns: 2,
       usage: { input: 100, output: 50, cached: 0 },
     },
@@ -384,9 +392,13 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
 
   expect(chatCommands[1]).toMatchObject({
     type: "run",
+    sessionId: "s_live",
     actor: "twin",
   });
   expect((chatCommands[1] as Extract<Command, { type: "run" }>).prompt).toContain("Блядь");
+  const finalDelegateReq = JSON.stringify(f.requests.at(-1));
+  expect(finalDelegateReq.split(finalText).length - 1).toBe(1);
+  expect(finalDelegateReq).toContain("NEVER refer to");
   expect(emitted.some((e) => e.type === "twin.activity")).toBe(true);
   driver.dispose();
 });

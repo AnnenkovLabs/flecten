@@ -67,6 +67,7 @@ type AgentLeafEvent =
   | import("../../../shared/message-branches").HistoryEdited
   | import("../../../shared/message-branches").HistorySelected
   | import("../../../shared/twin-activity").TwinActivityEvent
+  | import("../../../shared/question").QuestionEvent
   | {
       type: "worker.acceptance";
       sessionId: string;
@@ -147,6 +148,8 @@ type AgentLeafEvent =
     }
   | { type: "tool.output"; sessionId: string; callId: string; text: string }
   | { type: "tool.started"; sessionId: string; call: AgentToolCall }
+  | { type: "tool.explained"; sessionId: string; callId: string; explanation: string }
+  | { type: "session.titled"; sessionId: string; title: string; source: "auto" | "user" }
   | { type: "tool.finished"; sessionId: string; call: AgentToolCall; result: AgentToolResult }
   | {
       type: "steer.applied";
@@ -175,7 +178,7 @@ type AgentLeafEvent =
       usage: AgentUsage;
       provider?: string;
       model?: string;
-      purpose?: "translation" | "vision" | "compaction";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
     }
   | ({ type: "context.usage"; sessionId: string } & ContextUsage)
   | { type: "hook.finished"; sessionId: string; hook: import("../../../shared/hooks").HookRun }
@@ -186,6 +189,9 @@ type AgentLeafEvent =
       sessionId?: string;
       code: string;
       message: string;
+      reason?: string;
+      status?: number;
+      providerCode?: string;
       limit?: LimitKind;
       resetAt?: number;
     }
@@ -230,9 +236,11 @@ type AgentLeafEvent =
         | ProbeResult
         | ProviderActualizeResult
         | { draftToken: string }
-        | ModelMetadataResult;
+        | ModelMetadataResult
+        | import("../../../shared/web-search").WebSearchTestResult;
       files?: string[];
       file?: AgentFilePreview;
+      sqlite?: import("../../../shared/file-preview").SqliteResult;
       commands?: CustomCommandInfo[];
       context?: ContextUsage;
       /** context.compact: applied now (idle) or scheduled before the next request (busy). */
@@ -249,7 +257,6 @@ type AgentLeafEvent =
       restore?: AgentRestoreResult;
       jobs?: AgentJob[];
       job?: AgentJob | null;
-      /** status with a sessionId: that task's run, queue, approvals and jobs. */
       state?: AgentInfo;
       approval?: { id: string; choice: "allow_once" | "allow_session" | "allow_always" | "deny" };
     })
@@ -266,6 +273,7 @@ export type AgentCommand =
   | ModuleCommand
   | ProviderCommand
   | import("../../../shared/twin-protocol").TwinCommand
+  | import("../../../shared/question").QuestionCommand
   | import("../../../shared/summary-interaction").SummaryInteractionCommand
   | { type: "dictionary.list" | "dictionary.sync"; requestId: string }
   | {
@@ -366,6 +374,7 @@ export type AgentCommand =
     }
   | { type: "queue.edit"; requestId: string; sessionId?: string; id: string; text: string }
   | { type: "queue.remove"; requestId: string; sessionId?: string; id: string }
+  | { type: "queue.send"; requestId: string; sessionId?: string; id: string }
   | {
       type: "approval.respond";
       requestId: string;
@@ -421,6 +430,7 @@ export type AgentCommand =
     }
   | { type: "files.list"; requestId: string }
   | { type: "files.read"; requestId: string; path: string }
+  | import("../../../shared/file-preview").FilesSqliteCommand
   | { type: "files.write"; requestId: string; path: string; text: string; expectedHash: string }
   | { type: "commands.list"; requestId: string }
   | { type: "context.pull-request"; requestId: string; url: string }
@@ -437,20 +447,8 @@ export type AgentCommand =
       paths?: string[];
     }
   | { type: "hello" }
-  | {
-      type: "sessions.list";
-      requestId: string;
-      query?: string;
-      limit?: number;
-      offset?: number;
-    }
-  | {
-      type: "sessions.search";
-      requestId: string;
-      query: string;
-      limit?: number;
-      offset?: number;
-    }
+  | { type: "sessions.list"; requestId: string; query?: string; limit?: number; offset?: number }
+  | { type: "sessions.search"; requestId: string; query: string; limit?: number; offset?: number }
   | { type: "sessions.get"; requestId: string; id: string }
   | {
       type: "sessions.edit";
@@ -467,13 +465,7 @@ export type AgentCommand =
   | { type: "sessions.rename"; requestId: string; id: string; title: string }
   | { type: "sessions.delete"; requestId: string; id: string; confirm: true }
   | { type: "sessions.export"; requestId: string; id: string }
-  | {
-      type: "sessions.fork";
-      requestId: string;
-      id: string;
-      sequence?: number;
-      turn?: number;
-    }
+  | { type: "sessions.fork"; requestId: string; id: string; sequence?: number; turn?: number }
   | { type: "settings.get"; requestId: string }
   | { type: "projects.list"; requestId: string }
   | { type: "trust.accept" | "trust.reject"; requestId: string }

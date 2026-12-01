@@ -123,12 +123,14 @@
     }
   }
   function keydown(event: KeyboardEvent): void {
-    if (!active || event.defaultPrevented || window.document.querySelector("dialog[open], :popover-open")) return;
+    if (!active || event.defaultPrevented || window.document.querySelector('dialog[open], :popover-open:not([role="tooltip"])')) return;
     const command = commandShortcut(event);
     if (!command) return;
     // Never hijack native shell keybindings (Ctrl+P, Ctrl+W, Ctrl+N, Ctrl+B, Ctrl+R, etc.) while typing in a terminal.
     if (isTerminalFocused(event.target) && !["toggle-terminal", "new-terminal", "palette"].includes(command)) return;
-    event.preventDefault(); event.stopPropagation(); execute(command);
+    event.preventDefault(); event.stopPropagation();
+    if (event.repeat && (command === "toggle-terminal" || command === "new-terminal")) return;
+    execute(command);
   }
   function cursor(nextLine: number, nextColumn: number, detail?: CursorDetail): void {
     line = nextLine; column = nextColumn; selectedChars = detail?.selectedChars ?? 0; cursors = detail?.cursors ?? 1;

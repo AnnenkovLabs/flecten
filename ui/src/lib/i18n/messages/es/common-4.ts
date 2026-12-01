@@ -24,4 +24,22 @@ export default {
   "Worker failed": "Worker falló",
   "Call interrupted; completion was not confirmed":
     "Llamada interrumpida; no se confirmó que se completara",
+  "Twin model": "Modelo de Twin",
+  "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
+    "Revisa el trabajo, responde al Worker y aprende tus preferencias. También se usa por defecto para entrenar a Twin.",
+  "Open panels": "Paneles abiertos",
+  "Open a panel": "Abrir un panel",
+  "Maximize panel": "Maximizar panel",
+  "Restore panel size": "Restaurar tamaño del panel",
+  "Hide right panel": "Ocultar panel derecho",
+  "Show right panel": "Mostrar panel derecho",
+  "Switch to tabbed view": "Cambiar a vista de pestañas",
+  Tabs: "Pestañas",
+  "Workspace panels": "Paneles del espacio de trabajo",
+  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
+    "Abre Terminal, Cambios e Historial como pestañas o en un panel lateral derecho.",
+  "Twin details": "Detalles de Twin",
+  "Twin model settings": "Ajustes del modelo de Twin",
+  "Open Twin": "Abrir Twin",
+  "Configure Twin model": "Configurar modelo de Twin",
 } as const;

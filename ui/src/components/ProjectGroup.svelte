@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { copyText } from "../lib/clipboard.svelte";
+  import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
+  import { toast } from "../lib/toast.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
@@ -89,7 +92,7 @@
     <button class="project-select" type="button" data-tooltip={project.path ?? project.name}
       aria-expanded={expanded} aria-controls={tasksId} disabled={searching}
       {draggable} ondragstart={onDragStart} ondragend={onDragEnd} onclick={onToggle}>
-      <MorphIcon name={expanded ? "folder-open" : "folder"} size={16} />
+      <span class="project-icon" aria-hidden="true"><MorphIcon name={expanded ? "folder-open" : "folder"} size={15} /></span>
       <span>{project.name}</span>
       {#if project.age}
         <span class="project-time">{project.age}</span>
@@ -108,6 +111,13 @@
   <div class="project-menu" id={menuId} bind:this={menu} popover="auto" style:top={`${top}px`} style:left={`${left}px`}
     ontoggle={(event) => { if (event.newState === "open") position(); }}>
     <p data-tooltip={project.path}>{project.path}</p>
+    {#if project.path}
+      <button type="button" onclick={() => {
+        menu.hidePopover();
+        void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+      }}>{t("Open in file manager")}</button>
+      <button type="button" onclick={() => { menu.hidePopover(); void copyText(project.path!); }}>{t("Copy path")}</button>
+    {/if}
     {#if onMoveUp}<button type="button" onclick={() => move(onMoveUp!)}>{t("Move up")}</button>{/if}
     {#if onMoveDown}<button type="button" onclick={() => move(onMoveDown!)}>{t("Move down")}</button>{/if}
     <button type="button" onclick={() => { menu.hidePopover(); onProjectTrust?.(project); }}>{t("Change project trust")}</button>
@@ -156,6 +166,7 @@
   .project-select[draggable="true"] { cursor: grab; }
   .project-select[draggable="true"]:active { cursor: grabbing; }
   .project-select :global(.icon) { flex: none; }
+  .project-icon { display: grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--muted); }
   .project-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .project-action { display: grid; place-items: center; width: var(--control-sm-h); height: var(--control-sm-h); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
   @media (hover: hover) {
@@ -179,7 +190,7 @@
     align-items: center;
     gap: 2px;
     width: 100%;
-    height: var(--control-sm-h);
+    height: var(--side-row-h, 30px);
     padding-inline: 0 4px;
     border-radius: 6px;
     color: var(--text-2);
@@ -187,8 +198,8 @@
     font-weight: 500;
     text-align: left;
     transition:
-      background var(--t-touch) var(--ease),
-      color var(--t-touch) var(--ease);
+      background 140ms var(--ease),
+      color 140ms var(--ease);
   }
 
   .project-row.is-current {
@@ -198,18 +209,20 @@
   .project-time {
     margin-left: auto;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .project-tasks {
-    --task-row-height: calc((var(--control-h) + var(--control-sm-h)) / 2);
+    --task-row-height: var(--side-row-h, 30px);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1px;
-    margin: 2px 0 4px 16px;
+    margin: 2px 0 4px 12px;
+    padding-left: 8px;
+    border-left: 1px solid var(--line);
   }
 
   .task-pagination {

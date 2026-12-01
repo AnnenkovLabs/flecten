@@ -31,8 +31,10 @@ import {
 } from "./server-session-handlers";
 import type { AppService } from "./service";
 import { exportSession } from "./session-export";
+import { inspectSqliteFile } from "./sqlite-viewer";
 import { STORAGE_COMMANDS, type StorageCommandType } from "./storage-bootstrap";
 import { TWIN_COMMANDS, type TwinCommandType, twinHandlers } from "./twin-handlers";
+import { parseWebSearchTestCommand } from "./web-search-ops";
 import { listWorkspaceFiles } from "./workspace";
 import { changeWorkspaceFile } from "./workspace-files";
 import { workspaceGit } from "./workspace-git";
@@ -59,6 +61,7 @@ const APP_COMMANDS = [
   "commands.list",
   "files.list",
   "files.read",
+  "files.sqlite",
   "files.write",
   "files.change",
   "files.search",
@@ -95,6 +98,7 @@ const APP_COMMANDS = [
   "voice.cancel",
   "voice.check",
   "voice.prepare",
+  "websearch.test",
 ] as const;
 
 /** Every command the sidecar accepts. shell/agent-commands.json must list the same names. */
@@ -125,6 +129,7 @@ export const REFRESH_AFTER: ReadonlySet<string> = new Set([
   "settings.save",
   "model.set",
   "access.set",
+  "provider.actualize",
 ]);
 
 export function isCommandType(type: string): type is ProtocolCommandType {
@@ -373,6 +378,9 @@ function appHandlers(
     "files.read": async (command) => ({
       file: await previewFile(app.info().cwd, required(command, "path", "path is required")),
     }),
+    "files.sqlite": async (command) => ({
+      sqlite: await inspectSqliteFile(app.info().cwd, command),
+    }),
     "files.write": async (command) => ({ file: await saveProjectFile(app.info().cwd, command) }),
     "commands.list": async () => ({ commands: await app.listCommands() }),
     "voice.status": async () => ({ voice: await app.voice.status() }),
@@ -383,5 +391,8 @@ function appHandlers(
       app.voice.cancel(required(command, "id"));
       return {};
     },
+    "websearch.test": async (command) => ({
+      result: await app.testWebSearch(parseWebSearchTestCommand(command)),
+    }),
   };
 }

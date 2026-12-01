@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
-import { registerAttachmentIpc } from "./attachments.mjs";
+import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
 import { watchAgentOutput } from "./agent-output.mjs";
-import { resolveAgentLaunch, terminateChildProcess } from "./agent-process.mjs";
+import { resolveAgentLaunch, stopChildProcessGracefully, terminateChildProcess } from "./agent-process.mjs";
 import { AgentStartup } from "./agent-startup.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
 import { MODULE_FRAME_DOCUMENT } from "./module-frame.mjs";
@@ -20,6 +20,7 @@ import { projectSelection, registerProjectIpc } from "./projects.mjs";
 import { installUpdateRuntime } from "./update-runtime.mjs";
 import { migrateRendererPreferences, preferenceMigrationDocument } from "./renderer-preferences.mjs";
 import { createShellTelemetry } from "./telemetry.mjs";
+import { handleWorkspaceMedia } from "./workspace-media.mjs";
 import {
   claimSingleInstance,
   DEFAULT_BOUNDS,
@@ -65,18 +66,10 @@ function isTrustedIpcSender(event) {
 }
 
 protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "liquid",
-    privileges: { standard: true, secure: true, supportFetchAPI: true },
-  },
-  {
-    scheme: "flecten",
-    privileges: { standard: true, secure: true, supportFetchAPI: true },
-  },
-  {
-    scheme: "flecten-summary",
-    privileges: { standard: true, secure: true, supportFetchAPI: true },
-  },
+  { scheme: "liquid", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "flecten", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "flecten-summary", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "flecten-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
 nativeTheme.themeSource = "dark";
@@ -172,14 +165,13 @@ const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { 
   switchProject(path);
   return true;
 } });
+let switchGen = 0;
 function switchProject(path, sessionId) {
   agentCwd = selection.select(path);
   pendingSession = sessionId ?? null;
-  stopAgent();
-  if (mainWindow) {
-    sendToRenderer({ type: "project.changed", cwd: agentCwd });
-    startAgent();
-  }
+  const gen = ++switchGen;
+  void stopAgent(true).then(() => { if (mainWindow && gen === switchGen) startAgent(); });
+  if (mainWindow) sendToRenderer({ type: "project.changed", cwd: agentCwd });
   return agentCwd;
 }
 
@@ -253,14 +245,16 @@ function startAgent() {
   }
 }
 
-function stopAgent() {
+function stopAgent(graceful = false) {
   agentStartup.reset();
   queued.length = 0;
   closeAgentOutput?.();
   closeAgentOutput = null;
   const child = agent;
   agent = null;
+  if (graceful) return stopChildProcessGracefully(child);
   terminateChildProcess(child);
+  return Promise.resolve();
 }
 
 function sendToAgent(command) {
@@ -421,7 +415,7 @@ ipcMain.handle("flecten:find-in-page", (event, text) => {
   });
 });
 
-registerProjectIpc({ ipcMain, dialog, BrowserWindow, isTrusted: isTrustedIpcSender, selection, switchProject,
+registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTrusted: isTrustedIpcSender, selection, switchProject,
   refresh: () => sendToRenderer({ type: "projects.changed" }) });
 
 registerLocaleIpc(ipcMain, isTrustedIpcSender, (locale) => { interfaceLocale = locale; });
@@ -459,6 +453,7 @@ app.whenReady().then(async () => {
   if (!primary) return;
   protocol.handle("flecten", handleProtocol);
   protocol.handle("flecten-summary", handleSummaryProtocol);
+  protocol.handle("flecten-media", (request) => handleWorkspaceMedia(request, () => agentCwd));
   protocol.handle("liquid", preferenceMigrationDocument);
   await migrateRendererPreferences(WebContentsView, app.getPath("userData")).catch((error) => {
     console.error("[profile] Could not migrate renderer preferences:", error);
@@ -489,10 +484,14 @@ app.whenReady().then(async () => {
   });
 });
 
-app.on("before-quit", () => {
-  if (updateRuntime) {
-    updateRuntime.dispose();
-    updateRuntime = null;
-  }
-  stopAgent();
+let quitting = false;
+app.on("before-quit", (event) => {
+  if (quitting) return;
+  quitting = true;
+  cleanupAttachmentTempDirs();
+  updateRuntime?.dispose();
+  updateRuntime = null;
+  if (!agent) return;
+  event.preventDefault();
+  void stopAgent(true).finally(() => app.quit());
 });

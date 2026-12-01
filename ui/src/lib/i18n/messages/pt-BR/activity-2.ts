@@ -101,4 +101,26 @@ export default {
   "Close search": "Fechar busca",
   times: "vez",
   " {0} s": [" ", 0, " s"],
+  "Out of credits": "Sem créditos",
+  "Authentication failed": "Falha na autenticação",
+  "Your API key was rejected or is missing. Check the key in Providers.":
+    "Sua chave de API foi rejeitada ou está ausente. Verifique a chave em Provedores.",
+  "Access denied": "Acesso negado",
+  "This key does not have permission for the selected model or endpoint.":
+    "Esta chave não tem permissão para o modelo ou endpoint selecionado.",
+  "Model not found": "Modelo não encontrado",
+  "The provider could not find this model or endpoint. Choose another model in Providers.":
+    "O provedor não encontrou este modelo ou endpoint. Escolha outro modelo em Provedores.",
+  "Blocked by safety policy": "Bloqueado pela política de segurança",
+  "The provider's safety filter blocked this request. Rephrase your prompt and try again.":
+    "O filtro de segurança do provedor bloqueou esta solicitação. Reformule sua mensagem e tente novamente.",
+  "Context window is full": "Janela de contexto cheia",
+  "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.":
+    "A conversa ainda excede o limite do modelo após a compactação em etapas. Compacte o histórico ou inicie uma nova tarefa.",
+  "Invalid request": "Solicitação inválida",
+  "The provider rejected the request parameters. Check your model settings or attachments.":
+    "O provedor rejeitou os parâmetros da solicitação. Verifique as configurações do modelo ou os anexos.",
+  "Usage limit reached": "Limite de uso atingido",
+  "Open Providers": "Abrir Provedores",
+  "Compact context": "Compactar contexto",
 } as const;

@@ -256,16 +256,23 @@ describe("retry policy", () => {
     });
   });
 
-  test("compacts once on context overflow, then gives up", () => {
+  test("compacts half then deep on context overflow, then gives up", () => {
     const failure = classifyFailure({ kind: "context", status: 400 });
     expect(failure.kind).toBe("context");
     const policy = makePolicy();
     expect(policy.decide(failure)).toEqual({
       retry: true,
       delayMs: 0,
-      reason: "context overflow, compact and retry",
+      reason: "context overflow, compacting older half and retrying",
       kind: "context",
-      compact: true,
+      compact: "half",
+    });
+    expect(policy.decide(failure)).toEqual({
+      retry: true,
+      delayMs: 0,
+      reason: "context still full, compacting remaining history and retrying",
+      kind: "context",
+      compact: "deep",
     });
     expect(policy.decide(failure)).toEqual({
       retry: false,

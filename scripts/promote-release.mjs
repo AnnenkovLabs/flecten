@@ -131,7 +131,7 @@ export async function promoteRelease(directory) {
         "-f",
         `tag_name=${tag}`,
         "-f",
-        `name=Flecten ${version} Alpha`,
+        `name=Flecten ${version} Beta`,
         "-f",
         `body=${notes}`,
         "-F",
@@ -170,7 +170,7 @@ export async function promoteRelease(directory) {
       "--draft=false",
       "--prerelease",
       "--title",
-      `Flecten ${version} Alpha`,
+      `Flecten ${version} Beta`,
       "--notes-file",
       notesFile,
     ]);

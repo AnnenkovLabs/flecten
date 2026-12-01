@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { toolAction } from "../../ui/src/lib/agent";
-import { lineNumbers, splitPath } from "../../ui/src/lib/file-text";
+import { lineNumbers, parseFileReference, splitPath } from "../../ui/src/lib/file-text";
 
 describe("file viewer", () => {
   test("numbers every line once, with or without a final break", () => {
@@ -31,5 +31,35 @@ describe("file viewer", () => {
     );
     expect(bash.detail?.file).toBeUndefined();
     expect(bash.detail?.fullOutputPath).toBe("/p/.flecten/sessions/s/logs/bash.log");
+  });
+
+  test("parses file citations with line numbers, ranges, and anchors without breaking Windows paths", () => {
+    expect(parseFileReference("yandex/README.md:50-55")).toEqual({
+      path: "yandex/README.md",
+      line: 50,
+    });
+    expect(parseFileReference("impl/requests/port.md:9,17")).toEqual({
+      path: "impl/requests/port.md",
+      line: 9,
+    });
+    expect(parseFileReference("src/app.ts:42:8")).toEqual({
+      path: "src/app.ts",
+      line: 42,
+    });
+    expect(parseFileReference("src/app.ts#L120-L140")).toEqual({
+      path: "src/app.ts",
+      line: 120,
+    });
+    expect(parseFileReference("docs/my%20file.md:7")).toEqual({
+      path: "docs/my file.md",
+      line: 7,
+    });
+    expect(parseFileReference("C:/work/file.ts:15")).toEqual({
+      path: "C:/work/file.ts",
+      line: 15,
+    });
+    expect(parseFileReference("C:/work/file.ts")).toEqual({
+      path: "C:/work/file.ts",
+    });
   });
 });

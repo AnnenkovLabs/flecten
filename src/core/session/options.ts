@@ -48,7 +48,13 @@ export interface SessionOptions {
   reasoning?: ReasoningEffort | undefined;
   variant?: string | undefined;
   context: { window: number; reserve: number; workingSetTokens?: number };
-  loop: { maxTurns: number; continuations: number; parallelTools: boolean };
+  loop: {
+    maxTurns: number;
+    continuations: number;
+    parallelTools: boolean;
+    stepReflection?: boolean | undefined;
+    reasoningSandwich?: boolean | undefined;
+  };
   goal?: GoalBudget;
   /** Token, cost and wall-clock limits of every run. */
   budgets?: BudgetLimits;
@@ -66,6 +72,7 @@ export interface SessionOptions {
   inheritedApprovals?: import("../../security/types").ApprovalGate;
   approvalSessionId?: string;
   reads?: import("../../tools/util/read-tracker").ReadTracker;
+  diagnostics?: ToolContext["diagnostics"];
   permissionActor?: string;
   permissionIntent?: ToolContext["permissionIntent"];
   sandbox?: SandboxPolicy | undefined;
@@ -120,4 +127,5 @@ export interface SessionOptions {
   onEvent?(event: Event): void | Promise<void>;
   /** Current credentials are used only by log redactors, never appended to model context. */
   secrets?(): readonly string[];
+  webSearch?: ToolContext["webSearch"];
 }

@@ -61,8 +61,12 @@ export const ChatChunkSchema = z.looseObject({
       output_tokens: tokenCount,
       completion_tokens_details: tokenDetails,
       output_tokens_details: tokenDetails,
-      prompt_tokens_details: z.looseObject({ cached_tokens: tokenCount }).nullable().optional(),
+      prompt_tokens_details: z
+        .looseObject({ cached_tokens: tokenCount, cache_write_tokens: tokenCount })
+        .nullable()
+        .optional(),
       prompt_cache_hit_tokens: tokenCount,
+      cache_creation_input_tokens: tokenCount,
     })
     .nullable()
     .optional(),

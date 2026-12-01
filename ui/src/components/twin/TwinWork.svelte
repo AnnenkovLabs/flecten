@@ -1,64 +1,333 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { TwinActivity } from "../../../../shared/twin-activity";
-  import type { TwinView } from "../../lib/run/twin-view.svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
+  import type { TwinView } from "../../lib/run/twin-view.svelte";
+  import type { TwinEmotion, TwinState } from "../../lib/twin/pose";
+  import { twinPrivacy } from "../../lib/twin/privacy.svelte";
   import Icon from "../Icon.svelte";
   import TwinCharacter from "./TwinCharacter.svelte";
-  let { view }: { view: TwinView } = $props();
+  import "./twin-work.css";
+
+  interface Props {
+    view: TwinView;
+    enabled?: boolean;
+    hidden?: boolean;
+    onOpenTwin?: (() => void) | undefined;
+    onOpenModels?: (() => void) | undefined;
+  }
+
+  let { view, enabled = false, hidden = false, onOpenTwin, onOpenModels }: Props = $props();
+
+  let open = $state(false);
+  let hovered = $state(false);
+  let rootEl = $state<HTMLDivElement | null>(null);
+  let triggerEl = $state<HTMLButtonElement | null>(null);
+  let dialogueEl = $state<HTMLDivElement | null>(null);
+  let character = $state<TwinCharacter | undefined>(undefined);
+
   const latest = $derived(view.latest);
-  function state(activity: TwinActivity): string {
+  const visible = $derived(!hidden && (Boolean(latest) || enabled));
+
+  function stateLabel(activity: TwinActivity | undefined): string {
+    if (!activity) return t("Ready to represent you");
     switch (activity.state) {
-      case "disabled": return t("Twin paused");
-      case "running": return activity.phase === "question" ? t("Twin is checking your standards") : t("Twin is checking your standards");
-      case "pass": return activity.phase === "final" ? t("Twin accepted the result") : t("Ready to represent you");
-      case "revise": return activity.phase === "prepare" ? t("Ready to represent you") : t("Twin asked for a revision");
-      case "ask_user": return t("Twin needs your decision");
-      case "exhausted": return activity.corrections >= 4 ? t("Twin could not confirm the result") : t("Twin could not confirm the result");
-      case "cancelled": return t("Twin paused");
-      case "error": return t("Twin could not confirm the result");
+      case "disabled":
+      case "cancelled":
+        return t("Twin paused");
+      case "running":
+        return t("Twin is checking your standards");
+      case "pass":
+        return activity.phase === "final"
+          ? t("Twin accepted the result")
+          : t("Ready to represent you");
+      case "revise":
+        return activity.phase === "prepare"
+          ? t("Ready to represent you")
+          : t("Twin asked for a revision");
+      case "ask_user":
+        return t("Twin needs your decision");
+      case "exhausted":
+        return t("Twin stopped a repeating loop");
+      case "error":
+        return t("Twin could not confirm the result");
     }
   }
-  function phase(activity: TwinActivity): string {
+
+  function phaseLabel(activity: TwinActivity): string {
     switch (activity.phase) {
-      case "prepare": return t("Before work");
-      case "checkpoint": return t("At a checkpoint");
-      case "final": return t("Before delivery");
-      case "question": return t("Answer to Worker");
+      case "prepare":
+        return t("Before work");
+      case "checkpoint":
+        return t("At a checkpoint");
+      case "final":
+        return t("Before delivery");
+      case "question":
+        return t("Answer to Worker");
     }
   }
+
+  const characterState = $derived.by<TwinState>(() => {
+    if (!latest) return "idle";
+    switch (latest.state) {
+      case "running":
+        return "learning";
+      case "pass":
+        return "ready";
+      case "revise":
+      case "ask_user":
+        return "answer";
+      default:
+        return "idle";
+    }
+  });
+
+  const characterEmotion = $derived.by<TwinEmotion>(() => {
+    if (!latest) return "calm";
+    if (latest.state === "error" || latest.state === "exhausted") return "worried";
+    if (latest.state === "pass") return "pleased";
+    if (latest.state === "revise") {
+      return latest.emotion === "furious" ? "furious" : "angry";
+    }
+    return latest.emotion;
+  });
+
+  const statusText = $derived(stateLabel(latest));
+  const tooltipText = $derived(
+    latest && latest.corrections > 0
+      ? `Twin · ${statusText} · ${t("Corrections: {0}", [latest.corrections])}`
+      : `Twin · ${statusText}`,
+  );
+  const tone = $derived(
+    latest?.state === "error" || latest?.state === "exhausted"
+      ? "error"
+      : latest?.state === "revise"
+        ? "warn"
+        : latest?.state === "pass"
+          ? "ok"
+          : latest?.state === "running"
+            ? "live"
+            : "idle",
+  );
+
+  function closePopover(restoreFocus = false): void {
+    if (!open) return;
+    open = false;
+    if (restoreFocus) triggerEl?.focus({ preventScroll: true });
+  }
+
+  $effect(() => {
+    if (!visible && open) open = false;
+  });
+
+  $effect(() => {
+    if (!open || !dialogueEl) return;
+    void view.items.length;
+    dialogueEl.scrollTop = dialogueEl.scrollHeight;
+  });
+
+  onMount(() => {
+    let lastLook = 0;
+    const onPointerMove = (event: PointerEvent): void => {
+      if (!visible) return;
+      const now = performance.now();
+      if (now - lastLook < 33) return;
+      lastLook = now;
+      character?.lookAt(event.clientX, event.clientY);
+    };
+    const onPointerOut = (event: MouseEvent): void => {
+      if (event.relatedTarget === null) character?.resetLook();
+    };
+    const onBlur = (): void => {
+      hovered = false;
+      character?.resetLook();
+    };
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!open || !rootEl) return;
+      if (event.target instanceof Node && rootEl.contains(event.target)) return;
+      closePopover(false);
+    };
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (!open || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closePopover(true);
+    };
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("mouseout", onPointerOut, { passive: true });
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeydown, true);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("mouseout", onPointerOut);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeydown, true);
+    };
+  });
 </script>
 
-{#if latest}
-  <details class="twin-work" data-testid="twin-work" data-state={latest.state}>
-    <summary><div class="work-character"><TwinCharacter state={latest.state === "running" ? "learning" : "answer"} emotion={latest.emotion} size={64} /></div><div class="work-label"><span><strong>Twin</strong><span class="work-status" role="status">{state(latest)}</span></span><p>{latest.voice || latest.instructions || t("Representing your intent to the Worker")}</p></div><span class="work-round">{t("Corrections: {0} / 4", [latest.corrections])}</span><Icon name="chevron-down" size={16} /></summary>
-    <div class="work-dialogue" aria-label={t("Twin and Worker conversation")}>
-      {#each view.items as activity, index (index)}
-        <article><header><strong>{phase(activity)}</strong><span>{state(activity)}</span></header>{#if activity.voice}<blockquote>{activity.voice}</blockquote>{/if}{#if activity.instructions}<details><summary>{t("Instructions to Worker")}</summary><p>{activity.instructions}</p></details>{/if}{#if activity.usage}<p class="work-meta">{activity.provider} / {activity.model} · {t("Input: {0} tokens · Output: {1} tokens", [activity.usage.input.toLocaleString(i18n.locale), activity.usage.output.toLocaleString(i18n.locale)])}</p>{/if}</article>
-      {/each}
-    </div>
-  </details>
-{/if}
+{#if visible}
+  <div
+    class="twin-perch"
+    data-testid="twin-work"
+    data-state={latest?.state ?? "idle"}
+    data-privacy={twinPrivacy.mode}
+    data-open={open ? "true" : undefined}
+    bind:this={rootEl}
+  >
+    {#if open}
+      <div
+        class="twin-popover"
+        role="dialog"
+        aria-label={t("Twin details")}
+        data-testid="twin-popover"
+      >
+        <header class="twin-popover-head">
+          <div class="twin-popover-title">
+            <strong>Twin</strong>
+            <span class="work-status" data-tone={tone} role="status">{statusText}</span>
+          </div>
+          <div class="twin-popover-actions">
+            {#if latest}
+              <span class="work-round">{t("Corrections: {0}", [latest.corrections])}</span>
+            {/if}
+            {#if onOpenModels}
+              <button
+                class="popover-icon-btn"
+                type="button"
+                aria-label={t("Twin model settings")}
+                data-tooltip={t("Twin model settings")}
+                onclick={() => {
+                  closePopover(false);
+                  onOpenModels();
+                }}
+              >
+                <Icon name="settings" size={14} />
+              </button>
+            {/if}
+            {#if onOpenTwin}
+              <button
+                class="popover-icon-btn"
+                type="button"
+                aria-label={t("Open Twin")}
+                data-tooltip={t("Open Twin")}
+                onclick={() => {
+                  closePopover(false);
+                  onOpenTwin();
+                }}
+              >
+                <Icon name="spark" size={14} />
+              </button>
+            {/if}
+            <button
+              class="popover-icon-btn"
+              type="button"
+              aria-label={t("Close")}
+              onclick={() => closePopover(true)}
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        </header>
 
-<style>
-  .twin-work { flex: none; color: var(--text); border-bottom: 1px solid var(--line); background: var(--surface); }
-  .twin-work > summary { display: flex; gap: var(--space-3); align-items: center; min-height: 66px; padding: 4px 28px 4px 16px; cursor: pointer; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  .work-character { width: 52px; height: 56px; flex: none; display: grid; place-items: center; }
-  .work-label { min-width: 0; flex: 1; }
-  .work-label > span { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; font-size: 13px; }
-  .work-label strong { font-weight: 600; }
-  .work-status, .work-round { font-size: 12px; color: var(--text-2); }
-  .work-round { flex: none; font-variant-numeric: tabular-nums; }
-  .work-label p { margin: 4px 0 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .work-dialogue { max-height: 40vh; overflow: auto; padding: 0 28px 12px 80px; }
-  article { padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-  article header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--text-2); font-size: 12px; }
-  article strong { font-weight: 500; }
-  blockquote { margin: 12px 0; padding: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
-  article details { font-size: 12px; color: var(--text-2); }
-  article summary { cursor: pointer; min-height: 32px; }
-  article details p { white-space: pre-wrap; line-height: 1.6; margin: 8px 0; }
-  .work-meta { margin: 12px 0 0; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-  summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-  @media (max-width: 700px) { .work-round { display: none; } .twin-work > summary { padding-inline: 8px 16px; gap: 8px; } .work-dialogue { padding-inline: 16px; } article header { flex-wrap: wrap; } }
-</style>
+        {#if view.items.length === 0}
+          <div class="twin-popover-empty">
+            <p>{t("Representing your intent to the Worker")}</p>
+            {#if onOpenModels}
+              <button
+                class="popover-action-btn"
+                type="button"
+                onclick={() => {
+                  closePopover(false);
+                  onOpenModels();
+                }}
+              >
+                {t("Configure Twin model")}
+              </button>
+            {/if}
+          </div>
+        {:else}
+          <div
+            class="work-dialogue"
+            aria-label={t("Twin and Worker conversation")}
+            bind:this={dialogueEl}
+          >
+            {#each view.items as activity, index (index)}
+              <article class:is-error={activity.state === "error"}>
+                <header>
+                  <strong>{phaseLabel(activity)}</strong>
+                  <span>{stateLabel(activity)}</span>
+                </header>
+                {#if activity.voice}
+                  <blockquote>{activity.voice}</blockquote>
+                {/if}
+                {#if activity.state === "error" && onOpenModels}
+                  <div class="work-error-actions">
+                    <button
+                      class="popover-action-btn"
+                      type="button"
+                      onclick={() => {
+                        closePopover(false);
+                        onOpenModels();
+                      }}
+                    >
+                      {t("Configure Twin model")}
+                    </button>
+                  </div>
+                {/if}
+                {#if activity.instructions}
+                  <details>
+                    <summary>{t("Instructions to Worker")}</summary>
+                    <p>{activity.instructions}</p>
+                  </details>
+                {/if}
+                {#if activity.usage}
+                  <p class="work-meta">
+                    {activity.provider} / {activity.model} · {t("Input: {0} tokens · Output: {1} tokens", [
+                      activity.usage.input.toLocaleString(i18n.locale),
+                      activity.usage.output.toLocaleString(i18n.locale),
+                    ])}
+                  </p>
+                {/if}
+              </article>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    <button
+      class="twin-perch-trigger"
+      class:is-open={open}
+      type="button"
+      bind:this={triggerEl}
+      aria-label={tooltipText}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-tooltip={open ? undefined : tooltipText}
+      onpointerenter={() => (hovered = true)}
+      onpointerleave={() => (hovered = false)}
+      onclick={() => {
+        character?.poke();
+        open = !open;
+      }}
+    >
+      <span class="twin-perch-figure">
+        <TwinCharacter
+          bind:this={character}
+          state={characterState}
+          emotion={characterEmotion}
+          privacy={twinPrivacy.mode}
+          animated={true}
+          seated={true}
+          {hovered}
+          ignorePower={Boolean(latest)}
+          size={96}
+          controls={false}
+        />
+      </span>
+    </button>
+  </div>
+{/if}

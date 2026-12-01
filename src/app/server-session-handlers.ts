@@ -1,3 +1,4 @@
+import { QuestionAnswerSchema } from "../../shared/question";
 import { SummaryInteractionSchema } from "../../shared/summary-interaction";
 import { ContextReferencesSchema } from "../core/context-reference";
 import type { RoutedCommand } from "../core/types";
@@ -20,9 +21,12 @@ export const SESSION_COMMANDS = [
   "events.replay",
   "jobs.list",
   "jobs.stop",
+  "question.dismiss",
+  "question.respond",
   "queue.add",
   "queue.edit",
   "queue.remove",
+  "queue.send",
   "run",
   "steer",
   "stop",
@@ -104,6 +108,7 @@ export function sessionHandlers(
       return send(input, { type: "queue.edit", id: required(input, "id"), text: input.text });
     },
     "queue.remove": (input) => send(input, { type: "queue.remove", id: required(input, "id") }),
+    "queue.send": (input) => send(input, { type: "queue.send", id: required(input, "id") }),
     "approval.respond": (input) => {
       const decision = input.decision;
       if (
@@ -128,6 +133,36 @@ export function sessionHandlers(
     },
     "approval.allowAll": (input) => send(input, { type: "approval.allowAll", ids: ids(input) }),
     "approval.denyAll": (input) => send(input, { type: "approval.denyAll", ids: ids(input) }),
+    "question.respond": (input) => {
+      const answers = QuestionAnswerSchema.array()
+        .max(6)
+        .parse(input.answers ?? []);
+      if (
+        input.note !== undefined &&
+        (typeof input.note !== "string" || input.note.length > 4000)
+      ) {
+        throw new Error("note must be a string up to 4000 characters");
+      }
+      return send(input, {
+        type: "question.respond",
+        id: required(input, "id"),
+        answers,
+        ...(typeof input.note === "string" ? { note: input.note } : {}),
+      });
+    },
+    "question.dismiss": (input) => {
+      if (
+        input.note !== undefined &&
+        (typeof input.note !== "string" || input.note.length > 4000)
+      ) {
+        throw new Error("note must be a string up to 4000 characters");
+      }
+      return send(input, {
+        type: "question.dismiss",
+        id: required(input, "id"),
+        ...(typeof input.note === "string" ? { note: input.note } : {}),
+      });
+    },
     "checkpoint.list": async (input) => ({
       checkpoints: (await call(input, { type: "checkpoint.list" })) ?? [],
     }),

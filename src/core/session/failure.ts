@@ -1,5 +1,7 @@
 import { HarnessError, LimitError, MissingKeyError } from "../../errors";
+import { ProviderFailure } from "../../providers/failover";
 import { ProviderResponseError } from "../../providers/response";
+import { StreamError } from "../../providers/sse";
 import { TransportError } from "../../providers/transport";
 import { RetryPolicy } from "../goal/retry";
 import type { Event, SessionId } from "../types";
@@ -16,29 +18,52 @@ export function sessionRetryPolicy(): RetryPolicy {
   return new RetryPolicy({ maxAttempts: 8, baseDelayMs: 1_000, circuitBreakerThreshold: 9 });
 }
 
+function errorMetadata(error: unknown, depth = 0): { status?: number; providerCode?: string } {
+  if (depth > 4 || typeof error !== "object" || error === null) return {};
+  const record = error as Record<string, unknown>;
+  const status = typeof record.status === "number" ? record.status : undefined;
+  const providerCode =
+    typeof record.providerCode === "string" && record.providerCode.length > 0
+      ? record.providerCode
+      : undefined;
+  if (status !== undefined && providerCode !== undefined) return { status, providerCode };
+  const nested = "cause" in record ? errorMetadata(record.cause, depth + 1) : {};
+  return {
+    ...(status !== undefined
+      ? { status }
+      : nested.status !== undefined
+        ? { status: nested.status }
+        : {}),
+    ...(providerCode !== undefined
+      ? { providerCode }
+      : nested.providerCode !== undefined
+        ? { providerCode: nested.providerCode }
+        : {}),
+  };
+}
+
 function errorReason(error: unknown): {
   reason?: string;
   status?: number;
   providerCode?: string;
 } {
-  if (error instanceof MissingKeyError) return { reason: "missing_api_key" };
-  if (error instanceof LimitError) return { reason: `limit_${error.limit}` };
+  const meta = errorMetadata(error);
+  if (error instanceof MissingKeyError) return { reason: "missing_api_key", ...meta };
+  if (error instanceof LimitError) return { reason: `limit_${error.limit}`, ...meta };
+  if (error instanceof ProviderFailure) return { reason: `provider_${error.kind}`, ...meta };
   if (error instanceof ProviderResponseError) {
-    return { reason: `stream_${error.response.outcome}` };
+    return { reason: `stream_${error.response.outcome}`, ...meta };
   }
+  if (error instanceof StreamError) return { reason: `stream_${error.kind}`, ...meta };
   if (error instanceof TransportError) {
-    return {
-      reason: `transport_${error.reason}`,
-      ...(typeof error.status === "number" ? { status: error.status } : {}),
-      ...(error.providerCode ? { providerCode: error.providerCode } : {}),
-    };
+    return { reason: `transport_${error.reason}`, ...meta };
   }
-  if (error instanceof HarnessError) return { reason: error.code };
+  if (error instanceof HarnessError) return { reason: error.code, ...meta };
   if (error instanceof Error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (typeof code === "string" && code.length > 0) return { reason: `os_${code}` };
+    if (typeof code === "string" && code.length > 0) return { reason: `os_${code}`, ...meta };
   }
-  return {};
+  return meta;
 }
 
 /** The error event of a failed run; a provider limit carries its kind and reset time. */

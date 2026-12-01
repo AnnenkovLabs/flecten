@@ -32,11 +32,27 @@
   });
 
   let root: HTMLDivElement;
+  let moreBtn = $state<HTMLButtonElement | undefined>(undefined);
   let input = $state<HTMLInputElement | undefined>(undefined);
   let editing = $state(false);
   let confirming = $state(false);
   let menuOpen = $state(false);
+  let menuTop = $state(0);
+  let menuLeft = $state(0);
   let draft = $state("");
+
+  function toggleMenu(): void {
+    if (menuOpen) {
+      menuOpen = false;
+      return;
+    }
+    const rect = (moreBtn ?? root)?.getBoundingClientRect();
+    if (rect) {
+      menuTop = Math.min(rect.bottom + 4, window.innerHeight - 168);
+      menuLeft = Math.max(8, Math.min(rect.right - 188, window.innerWidth - 196));
+    }
+    menuOpen = true;
+  }
 
   const meta = $derived(STATUS[task.status]);
   const rowTitle = $derived(
@@ -162,19 +178,20 @@
     </button>
     {#if actions}<button
       class="task-more"
+      bind:this={moreBtn}
       type="button"
       aria-label={t("Actions: {0}", [task.title])}
       data-tooltip={t("Actions")}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
-      onclick={() => (menuOpen = !menuOpen)}
+      onclick={toggleMenu}
     >
-      <Icon name="more" size={15} />
+      <Icon name="more" size={14} />
     </button>{/if}
   {/if}
 
   {#if menuOpen}
-    <div class="task-menu" role="menu">
+    <div class="task-menu" role="menu" style:top={`${menuTop}px`} style:left={`${menuLeft}px`}>
       <button class="task-menu-row" type="button" role="menuitem" onclick={startRename}>
         <Icon name="edit" size={14} /> {t("Rename")} </button>
       <button class="task-menu-row" type="button" role="menuitem" onclick={startFork}>
@@ -207,22 +224,22 @@
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
-    height: var(--task-row-height, var(--control-h));
-    padding: 0 4px 0 8px;
-    border-radius: 7px;
+    height: var(--task-row-height, var(--side-row-h, 30px));
+    padding: 0 4px 0 6px;
+    border-radius: 6px;
     background: transparent;
     color: var(--text-2);
     font-size: 13px;
     text-align: left;
     transition:
-      background 220ms var(--ease),
-      color var(--t-touch) var(--ease);
+      background 140ms var(--ease),
+      color 140ms var(--ease);
   }
 
   .task-row:hover {
-    background: rgba(240, 239, 237, 0.035);
+    background: rgba(240, 239, 237, 0.04);
     color: var(--text);
   }
 
@@ -240,12 +257,14 @@
   }
 
   .task-status {
-    display: inline-flex;
-    align-items: center;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
     flex: none;
     font-size: 12px;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1;
     white-space: nowrap;
   }
 
@@ -353,24 +372,27 @@
   }
 
   .task-menu {
+    position: fixed;
+    z-index: 40;
     display: grid;
-    grid-column: 1 / -1;
-    gap: 2px;
+    gap: 1px;
+    width: 188px;
     padding: 4px;
     border-radius: 11px;
-    background: var(--surface);
+    background: #1d1d1d;
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),
-      inset 0 1px 0 rgba(240, 239, 237, 0.06);
+      0 12px 32px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(240, 239, 237, 0.07);
   }
 
   .task-menu-row {
     display: flex;
     align-items: center;
-    gap: 6px;
-    min-height: var(--control-h);
+    gap: 8px;
+    min-height: 30px;
     padding: 0 8px;
-    border-radius: 7px;
+    border-radius: 6px;
     color: var(--text-2);
     font-size: 12.5px;
     text-align: left;

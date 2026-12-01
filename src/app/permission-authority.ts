@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { HarnessConfig } from "../config/schema";
 import { permissionPolicyKey } from "../security/permission-request-key";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 import { permissionRules } from "./service-policy";
 import { destructivePolicy } from "./session-config";
@@ -14,7 +15,7 @@ const PolicyRevisionSchema = z
 export async function permissionAuthority(cwd: string, config: HarnessConfig) {
   const policy = { rules: permissionRules(config), destructive: destructivePolicy(config) };
   const fingerprint = permissionPolicyKey(policy);
-  const path = join(cwd, ".flecten", "permission-policy.json");
+  const path = join(projectPaths(cwd).flecten, "permission-policy.json");
   const file = Bun.file(path);
   const stored = (await file.exists())
     ? PolicyRevisionSchema.safeParse(await file.json())

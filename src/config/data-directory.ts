@@ -15,6 +15,7 @@ function present(path: string): boolean {
 
 /** Move existing data intact; old journal and installed-module paths keep resolving. */
 export function migrateDataDirectory(root: string): void {
+  if (process.env.FLECTEN_STATE_DIR?.trim()) return;
   const legacy = resolve(root, ".liquid");
   const current = join(resolve(root), ".flecten");
   if (!present(legacy)) {

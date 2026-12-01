@@ -24,4 +24,22 @@ export default {
   "Worker failed": "Worker failed",
   "Call interrupted; completion was not confirmed":
     "Call interrupted; completion was not confirmed",
+  "Twin model": "Twin model",
+  "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
+    "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.",
+  "Open panels": "Open panels",
+  "Open a panel": "Open a panel",
+  "Maximize panel": "Maximize panel",
+  "Restore panel size": "Restore panel size",
+  "Hide right panel": "Hide right panel",
+  "Show right panel": "Show right panel",
+  "Switch to tabbed view": "Switch to tabbed view",
+  Tabs: "Tabs",
+  "Workspace panels": "Workspace panels",
+  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
+    "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.",
+  "Twin details": "Twin details",
+  "Twin model settings": "Twin model settings",
+  "Open Twin": "Open Twin",
+  "Configure Twin model": "Configure Twin model",
 } as const;

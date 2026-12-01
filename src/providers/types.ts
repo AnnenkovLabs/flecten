@@ -9,11 +9,15 @@ export interface ToolSchema {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** Anthropic native deferred tool loading to preserve static tool prefix cache. */
+  deferLoading?: boolean;
 }
 
 export interface ModelRequest {
   model: string;
   system: string;
+  /** Optional dynamic system suffix kept outside the static prompt cache breakpoint. */
+  systemDynamic?: string;
   messages: Message[];
   tools: ToolSchema[];
   maxTokens: number;
@@ -25,6 +29,8 @@ export interface ModelRequest {
   parallelToolCalls?: boolean;
   promptCacheKey?: string;
   responseFormat?: StructuredOutputFormat;
+  /** Maps model-emitted tool alias names to canonical tool names in `tools`. */
+  toolAliases?: Readonly<Record<string, string>>;
 }
 
 export type ModelEvent =

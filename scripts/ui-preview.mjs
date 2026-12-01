@@ -94,13 +94,25 @@ writeFileSync(
   ).replaceAll("$MOCK_URL", mock.url),
 );
 
+const profileDir = join(home, "profile");
+mkdirSync(profileDir, { recursive: true });
 const executablePath = createRequire(import.meta.url)("electron");
-const env = { ...process.env, FLECTEN_CWD: cwd, FLECTEN_CONFIG: configPath, HOME: home };
+const env = {
+  ...process.env,
+  FLECTEN_CWD: cwd,
+  FLECTEN_CONFIG: configPath,
+  FLECTEN_PROFILE: profileDir,
+  HOME: home,
+  XDG_CONFIG_HOME: join(home, "config"),
+  XDG_CACHE_HOME: join(home, "cache"),
+  XDG_DATA_HOME: join(home, "data"),
+};
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.FLECTEN_DEV_URL;
 const app = await electron.launch({
   executablePath,
   args: [
+    `--user-data-dir=${profileDir}`,
     "--ozone-platform=headless",
     "--ozone-override-screen-size=1920,1200",
     "--use-angle=swiftshader",

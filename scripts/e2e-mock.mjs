@@ -127,7 +127,7 @@ const server = Bun.serve({
           `${event({ content: `\`\`\`json\n${JSON.stringify({ answer: profile[0]?.content ?? "Unknown preference", abstained: !profile.length, entryIds: profile.slice(0, 1).map((entry) => entry.id) })}\n\`\`\`` }, "stop")}data: [DONE]\n\n`,
         );
       }
-      if (system.startsWith("# Twin: represent")) {
+      if (system.startsWith("# Twin: represent") || system.startsWith("# Twin: act as the user")) {
         return sse(
           `${event({ content: twinResponseOverride?.includes('"verdict"') ? twinResponseOverride : JSON.stringify({ verdict: "pass", voice: "Ок.", instructions: "", entryIds: [], emotion: "calm" }) }, "stop")}data: [DONE]\n\n`,
         );

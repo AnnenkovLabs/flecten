@@ -7,9 +7,28 @@
   --action-size: 32px;
   justify-content: space-between;
   gap: var(--space-2);
+  flex-wrap: nowrap;
   user-select: none;
 }
-.composer-left { gap: var(--space-1); min-width: 0; flex-wrap: wrap; }
+.composer-left {
+  flex: 1 1 0;
+  gap: var(--space-1);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.composer-left .model-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.composer-left .model-picker .model-button {
+  height: var(--action-size);
+  min-width: 0;
+}
+.composer-left .composer-select {
+  flex: 0 2 auto;
+  min-width: 44px;
+  height: var(--action-size);
+}
 .composer-right { gap: var(--space-1); flex: none; margin-left: auto; align-self: center; }
 .composer-bar .attach, .composer-bar .voice, .composer-bar .voice-cancel,
 .composer-action-set button {
@@ -114,7 +133,7 @@
   margin-inline-end: 0;
   transition-duration: 220ms;
 }
-@container composer (max-width: 520px) {
+@container composer (max-width: 260px) {
   .composer-bar { flex-wrap: wrap; }
   .composer-left { flex: 1 0 100%; }
 }

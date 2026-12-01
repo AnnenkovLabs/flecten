@@ -29,6 +29,8 @@ export type ProviderResponse = z.infer<typeof ProviderResponseSchema>;
 export class ProviderResponseError extends HarnessError {
   readonly kind: "bad_request" | "network" | "rate_limit" | "server";
   readonly retryable: boolean;
+  readonly providerCode: string | undefined;
+  readonly status: number | undefined;
 
   constructor(
     readonly response: ProviderResponse,
@@ -39,7 +41,11 @@ export class ProviderResponseError extends HarnessError {
       response.outcome === "provider_error" && causeMessage
         ? causeMessage
         : `provider stream contract failed: ${response.outcome}${response.outcome === "incomplete" ? "; missing [DONE]" : ""}`;
-    super("provider_failed", message, cause === undefined ? undefined : { cause });
+    const causeCode =
+      cause instanceof HarnessError && cause.code === "context_overflow"
+        ? "context_overflow"
+        : "provider_failed";
+    super(causeCode, message, cause === undefined ? undefined : { cause });
     this.name = "ProviderResponseError";
     const kind =
       typeof cause === "object" && cause !== null && "kind" in cause ? cause.kind : undefined;
@@ -50,6 +56,20 @@ export class ProviderResponseError extends HarnessError {
         ? Boolean(cause.retryable)
         : undefined;
     this.retryable = causeRetryable ?? this.kind !== "bad_request";
+    this.providerCode =
+      typeof cause === "object" &&
+      cause !== null &&
+      "providerCode" in cause &&
+      typeof cause.providerCode === "string"
+        ? cause.providerCode
+        : undefined;
+    this.status =
+      typeof cause === "object" &&
+      cause !== null &&
+      "status" in cause &&
+      typeof cause.status === "number"
+        ? cause.status
+        : undefined;
   }
 }
 

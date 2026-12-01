@@ -17,6 +17,7 @@ interface ModelRoleConfig {
   >;
   conversation?: { talker?: ModelChoice | undefined; worker?: ModelChoice | undefined } | undefined;
   subagents?: { models?: Record<string, ModelChoice> | undefined } | undefined;
+  twin?: { model?: ModelChoice | undefined } | undefined;
 }
 
 export const ConversationConfigSchema = z
@@ -45,6 +46,7 @@ export function validateRoleModels(config: ModelRoleConfig, context: z.Refinemen
   const choices = [
     { path: ["conversation", "talker"], choice: config.conversation?.talker },
     { path: ["conversation", "worker"], choice: config.conversation?.worker },
+    { path: ["twin", "model"], choice: config.twin?.model },
     ...Object.entries(config.subagents?.models ?? {}).map(([id, choice]) => ({
       path: ["subagents", "models", id],
       choice,

@@ -61,6 +61,7 @@ export default {
   "Message queue": "Message queue",
   "Message text": "Message text",
   Save: "Save",
+  "Send now": "Send now",
   "Edit message": "Edit message",
   "Delete message": "Delete message",
   Image: "Image",

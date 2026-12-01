@@ -14,6 +14,13 @@ export const CatalogCommandSchema = z.discriminatedUnion("operation", [
     .strict(),
   z
     .object({
+      operation: z.literal("search"),
+      query: z.string().trim().min(1).max(256),
+      limit: z.number().int().min(1).max(50).optional(),
+    })
+    .strict(),
+  z
+    .object({
       operation: z.literal("activate"),
       names: z.array(z.string().min(1).max(256)).min(1).max(128),
     })
@@ -46,6 +53,18 @@ export function restoredMcpSelection(messages: readonly Message[]): string[] {
   return [...names];
 }
 
+function scoreToolQuery(tool: Tool, terms: readonly string[]): number {
+  const name = tool.name.toLowerCase();
+  const desc = tool.description.toLowerCase();
+  let score = 0;
+  for (const term of terms) {
+    if (name === term) score += 10;
+    else if (name.includes(term)) score += 5;
+    else if (desc.includes(term)) score += 2;
+  }
+  return score;
+}
+
 /** The registry owns activation; execution and authorization of external tools stay unchanged. */
 export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
   return defineTool({
@@ -53,7 +72,8 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
     description: description.trim(),
     schema: z
       .object({
-        operation: z.enum(["list", "activate"]),
+        operation: z.enum(["list", "search", "activate"]),
+        query: z.string().trim().min(1).max(256).optional(),
         names: z.array(z.string().min(1).max(256)).min(1).max(128).optional(),
         offset: z.number().int().nonnegative().optional(),
         limit: z.number().int().min(1).max(50).optional(),
@@ -62,6 +82,36 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
     async execute(input) {
       const parsed = CatalogCommandSchema.safeParse(input);
       if (!parsed.success) return { ok: false, output: "", error: parsed.error.message };
+      if (parsed.data.operation === "search") {
+        const terms = parsed.data.query
+          .toLowerCase()
+          .split(" ")
+          .map((t) => t.trim())
+          .filter((t) => t.length > 0);
+        const limit = parsed.data.limit ?? 20;
+        const ranked = tools
+          .map((tool) => ({ tool, score: scoreToolQuery(tool, terms) }))
+          .filter((entry) => entry.score > 0)
+          .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
+          .slice(0, limit)
+          .map((entry) => entry.tool);
+        return {
+          ok: true,
+          output:
+            ranked
+              .map(
+                (tool) =>
+                  `## ${tool.name}\n${tool.description}\nStatus: ${active.has(tool.name) ? "active" : "available"}`,
+              )
+              .join("\n\n") || `No external tools matched "${parsed.data.query}".`,
+          data: {
+            kind: "tool_catalog",
+            total: tools.length,
+            matched: ranked.length,
+            active: [...active],
+          },
+        };
+      }
       if (parsed.data.operation === "activate") {
         const names = parsed.data.names;
         if (names.some((name) => !tools.some((tool) => tool.name === name)))

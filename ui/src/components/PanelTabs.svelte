@@ -12,10 +12,10 @@
 </script>
 
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import { onMount, tick } from "svelte";
-  import SubagentAvatar from "./SubagentAvatar.svelte";
+  import { t } from "../lib/i18n.svelte";
   import Icon from "./Icon.svelte";
+  import SubagentAvatar from "./SubagentAvatar.svelte";
 
   interface Props {
     tabs: PanelTab[];
@@ -69,7 +69,7 @@
     const tab = tabs[next];
     if (!tab) return;
     onSelectTab(tab.id);
-    tick().then(() => {
+    void tick().then(() => {
       tabList.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
     });
   }
@@ -107,11 +107,13 @@
         onkeydown={(event) => onKeydown(event, index)}
       >
         <span class="tab-label">
-          {#if tab.avatar !== undefined}<SubagentAvatar variant={tab.avatar} size={26} />{/if}
+          {#if tab.avatar !== undefined}<SubagentAvatar variant={tab.avatar} size={18} />{/if}
           {tab.label}
-          {#if tab.status}<span class="tab-status" aria-label={tab.status} data-state={tab.state}>
-            {#if tab.state === "succeeded"}<Icon name="check" size={12} />{:else if tab.state === "failed" || tab.state === "interrupted"}<Icon name="x" size={12} />{:else if tab.state === "stopped"}<Icon name="stop" size={10} />{:else}·{/if}
-          </span>{/if}
+          {#if tab.status}
+            <span class="tab-status" aria-label={tab.status} data-state={tab.state}>
+              {#if tab.state === "succeeded"}<Icon name="check" size={11} />{:else if tab.state === "failed" || tab.state === "interrupted"}<Icon name="x" size={11} />{:else if tab.state === "stopped"}<Icon name="stop" size={9} />{:else}·{/if}
+            </span>
+          {/if}
           {#if tab.count !== undefined && tab.count > 0}
             <span class="tab-count">{tab.count}</span>
           {/if}
@@ -125,11 +127,8 @@
   .panel-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: calc(var(--control-h) + 8px);
-    flex: 1;
+    gap: 4px;
     min-width: 0;
-    padding: 0;
     overflow-x: auto;
     scrollbar-width: none;
     user-select: none;
@@ -138,9 +137,9 @@
   .panel-tabs {
     position: relative;
     display: flex;
-    align-items: stretch;
-    gap: var(--space-1);
-    min-height: calc(var(--control-h) + 8px);
+    align-items: center;
+    gap: 2px;
+    min-height: var(--control-sm-h);
   }
 
   .tab-goo {
@@ -150,7 +149,7 @@
     opacity: 0;
     pointer-events: none;
     filter: url(#goo);
-    transition: opacity 240ms var(--ease);
+    transition: opacity 220ms var(--ease);
   }
 
   .tab-goo.is-ready {
@@ -173,48 +172,42 @@
     border-radius: 999px;
     background: var(--raised);
     transition:
-      left 480ms var(--ease-jelly),
-      width 480ms var(--ease-jelly);
+      left 420ms var(--ease-jelly),
+      width 420ms var(--ease-jelly);
   }
 
   .tab-goo-trail {
     transition:
-      left 720ms var(--ease-goo),
-      width 720ms var(--ease-goo);
+      left 640ms var(--ease-goo),
+      width 640ms var(--ease-goo);
   }
 
   .panel-tab {
     position: relative;
     z-index: 1;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    min-height: calc(var(--control-h) + 8px);
-    padding: 0 var(--space-3);
+    height: var(--control-sm-h);
+    padding: 0 11px;
+    border-radius: 999px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;
-    transition: color 320ms var(--ease);
+    transition: color 260ms var(--ease);
   }
 
   .tab-label {
-    position: relative;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 0;
-    border-radius: 4px;
+    gap: 5px;
   }
 
   .panel-tab:focus-visible {
-    outline: none;
-  }
-
-  .panel-tab:focus-visible .tab-label {
     outline: 2px solid var(--primary);
-    outline-offset: 2px;
+    outline-offset: -1px;
   }
 
   .panel-tab:hover {
@@ -230,16 +223,29 @@
     flex: none;
     min-width: 1ch;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 400;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
 
-  .tab-status { color: var(--primary); font-weight: 800; }
-  .tab-status[data-state="failed"], .tab-status[data-state="interrupted"] { color: var(--error); }
-  .tab-status[data-state="stopped"] { color: var(--muted); }
-  .tab-status[data-state="succeeded"] { color: var(--success); }
+  .tab-status {
+    color: var(--primary);
+    font-weight: 800;
+  }
+
+  .tab-status[data-state="failed"],
+  .tab-status[data-state="interrupted"] {
+    color: var(--error);
+  }
+
+  .tab-status[data-state="stopped"] {
+    color: var(--muted);
+  }
+
+  .tab-status[data-state="succeeded"] {
+    color: var(--success);
+  }
 
   .panel-tab.is-active .tab-count {
     color: var(--primary);

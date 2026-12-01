@@ -36,7 +36,12 @@
       .filter((entry) => Object.keys(entry.models).length > 0),
   );
   const choice = $derived<ModelChoice | undefined>(
-    snapshot?.trainingModel ?? (defaultProvider && defaultModel ? { provider: defaultProvider, model: defaultModel } : undefined),
+    snapshot?.trainingModel ??
+      (snapshot?.training.provider && snapshot?.training.model
+        ? { provider: snapshot.training.provider, model: snapshot.training.model }
+        : defaultProvider && defaultModel
+          ? { provider: defaultProvider, model: defaultModel }
+          : undefined),
   );
   const activeModel = $derived(
     choice ? usableProviders.find((entry) => entry.id === choice.provider)?.models[choice.model] : undefined,

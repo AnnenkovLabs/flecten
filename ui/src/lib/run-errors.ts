@@ -8,11 +8,53 @@ export interface ErrorItem {
   id: string;
   text: string;
   code?: string;
+  reason?: string;
+  status?: number;
+  providerCode?: string;
   at?: string;
   /** Provider limit that ended the run and, when known, its reset time (epoch ms). */
   limit?: LimitKind;
   resetAt?: number;
 }
+
+export type ErrorCardKind =
+  | "billing"
+  | "auth"
+  | "permission"
+  | "not_found"
+  | "content_policy"
+  | "invalid_request"
+  | "context_length"
+  | "rate_limit"
+  | "generic";
+
+export interface ErrorCardView {
+  kind: ErrorCardKind;
+  title: string;
+  description: string;
+  tone: "warn" | "error";
+  action: "providers" | "compact" | "continue" | "retry";
+  badge?: string;
+}
+
+const BILLING_CODES = new Set([
+  "insufficient_quota",
+  "insufficient_credits",
+  "billing_hard_limit_reached",
+  "billing_not_active",
+  "payment_required",
+]);
+
+const CONTEXT_CODES = new Set([
+  "context_length_exceeded",
+  "context_window_exceeded",
+  "token_limit_exceeded",
+  "max_tokens_exceeded",
+  "request_too_large",
+  "string_above_max_length",
+]);
+
+const INVALID_REQUEST_CODES = new Set(["invalid_request", "invalid_request_error", "bad_request"]);
 
 const ERROR_REASONS: Record<string, string> = {
   get invalid_input() {
@@ -94,7 +136,134 @@ export function errorReason(item: ErrorItem, now: number = Date.now()): string {
 }
 
 export function canContinue(item: ErrorItem): boolean {
-  return item.limit !== "billing" && RESUMABLE.has(item.code ?? "provider_failed");
+  const providerCode = item.providerCode?.trim().toLowerCase() ?? "";
+  if (
+    item.limit === "billing" ||
+    BILLING_CODES.has(providerCode) ||
+    providerCode === "authentication_error" ||
+    providerCode === "permission_error" ||
+    providerCode === "not_found_error" ||
+    providerCode === "content_policy_violation" ||
+    INVALID_REQUEST_CODES.has(providerCode)
+  ) {
+    return false;
+  }
+  return RESUMABLE.has(item.code ?? "provider_failed");
+}
+
+/** Deterministic per-error presentation driven strictly by typed codes and HTTP status. */
+export function classifyErrorCard(item: ErrorItem, now: number = Date.now()): ErrorCardView {
+  const providerCode = item.providerCode?.trim().toLowerCase() ?? "";
+  const badge = providerCode || (item.status !== undefined ? `HTTP ${item.status}` : undefined);
+
+  if (item.limit === "billing" || BILLING_CODES.has(providerCode) || item.status === 402) {
+    return {
+      kind: "billing",
+      title: t("Out of credits"),
+      description: t(
+        "Your provider account has run out of funds. Add funds or use a different key.",
+      ),
+      tone: "warn",
+      action: "providers",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (
+    providerCode === "authentication_error" ||
+    item.reason === "missing_api_key" ||
+    item.status === 401 ||
+    item.code === "config"
+  ) {
+    return {
+      kind: "auth",
+      title: t("Authentication failed"),
+      description: t("Your API key was rejected or is missing. Check the key in Providers."),
+      tone: "warn",
+      action: "providers",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (providerCode === "permission_error" || item.status === 403) {
+    return {
+      kind: "permission",
+      title: t("Access denied"),
+      description: t("This key does not have permission for the selected model or endpoint."),
+      tone: "error",
+      action: "providers",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (providerCode === "not_found_error" || item.status === 404) {
+    return {
+      kind: "not_found",
+      title: t("Model not found"),
+      description: t(
+        "The provider could not find this model or endpoint. Choose another model in Providers.",
+      ),
+      tone: "warn",
+      action: "providers",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (providerCode === "content_policy_violation") {
+    return {
+      kind: "content_policy",
+      title: t("Blocked by safety policy"),
+      description: t(
+        "The provider's safety filter blocked this request. Rephrase your prompt and try again.",
+      ),
+      tone: "error",
+      action: "retry",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (CONTEXT_CODES.has(providerCode) || item.code === "context_overflow" || item.status === 413) {
+    return {
+      kind: "context_length",
+      title: t("Context window is full"),
+      description: t(
+        "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.",
+      ),
+      tone: "warn",
+      action: "compact",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (
+    INVALID_REQUEST_CODES.has(providerCode) ||
+    item.status === 400 ||
+    item.status === 422 ||
+    item.code === "invalid_input"
+  ) {
+    return {
+      kind: "invalid_request",
+      title: t("Invalid request"),
+      description: t(
+        "The provider rejected the request parameters. Check your model settings or attachments.",
+      ),
+      tone: "error",
+      action: "retry",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  if (item.limit) {
+    return {
+      kind: "rate_limit",
+      title: t("Usage limit reached"),
+      description: errorReason(item, now),
+      tone: "warn",
+      action: "continue",
+      ...(badge ? { badge } : {}),
+    };
+  }
+  return {
+    kind: "generic",
+    title: t("Run stopped"),
+    description: errorReason(item, now),
+    tone: "error",
+    action: canContinue(item) ? "continue" : "retry",
+    ...(badge ? { badge } : {}),
+  };
 }
 
 const RETRY_LABELS: Record<string, string> = {

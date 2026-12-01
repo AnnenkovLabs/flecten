@@ -15,11 +15,14 @@
   let { current, recent, onSelect, onChooseFolder, onChooseProjectless }: Props = $props();
 
   let open = $state(false);
-  let root: HTMLDetailsElement;
-  let trigger: HTMLElement;
+  let root: HTMLDivElement;
+  let trigger: HTMLButtonElement;
 
   const currentName = $derived(current?.name ?? t("No project selected"));
-  const currentPath = $derived(current?.path ?? t("Select a project folder"));
+
+  function toggle(): void {
+    open = !open;
+  }
 
   function select(id: string): void {
     open = false;
@@ -29,6 +32,11 @@
   function chooseFolder(): void {
     open = false;
     onChooseFolder();
+  }
+
+  function chooseProjectless(): void {
+    open = false;
+    onChooseProjectless();
   }
 
   function onDocumentClick(event: MouseEvent): void {
@@ -48,18 +56,25 @@
 
 <svelte:document onclick={onDocumentClick} onkeydown={onDocumentKeydown} />
 
-<details class="ns-picker" bind:this={root} bind:open={open}>
-  <summary class="ns-picker-trigger" bind:this={trigger} data-tooltip={currentPath}>
-    <Icon name="folder" size={16} />
-    <span class="ns-picker-text">
-      <span class="ns-picker-name" data-tooltip={currentName}>{currentName}</span>
+<div class="ns-picker" class:is-open={open} bind:this={root}>
+  <button
+    class="ns-picker-trigger"
+    type="button"
+    bind:this={trigger}
+    aria-haspopup="true"
+    aria-expanded={open}
+    onclick={toggle}
+  >
+    <span class="ns-picker-icon" aria-hidden="true">
+      <Icon name="folder" size={15} />
     </span>
+    <span class="ns-picker-name" data-tooltip={currentName}>{currentName}</span>
     <span class="ns-picker-chevron" aria-hidden="true">
-      <Icon name="chevron-down" size={13} />
+      <Icon name="chevron-down" size={12} />
     </span>
-  </summary>
+  </button>
 
-  <div class="ns-picker-menu">
+  <div class="ns-picker-menu" class:is-open={open} inert={!open}>
     {#if recent.length > 1}<div class="ns-picker-head">{t("Recent projects")}</div>{/if}
     {#if recent.length > 0}
       <div class="ns-picker-list">
@@ -71,15 +86,12 @@
             aria-current={project.id === current?.id ? "true" : undefined}
             onclick={() => select(project.id)}
           >
-            <Icon name="folder" size={15} />
-            <span class="ns-picker-row-text">
-              <span class="ns-picker-row-name" data-tooltip={project.name}>{project.name}</span>
-              {#if project.path}
-                <span class="ns-picker-row-path" data-tooltip={project.path}>{project.path}</span>
-              {/if}
-            </span>
+            <Icon name="folder" size={14} />
+            <span class="ns-picker-row-name" data-tooltip={project.name}>{project.name}</span>
             {#if project.id === current?.id}
-              <Icon name="check" size={13} />
+              <span class="ns-picker-check" aria-hidden="true">
+                <Icon name="check" size={12} />
+              </span>
             {/if}
           </button>
         {/each}
@@ -87,15 +99,16 @@
     {:else}
       <p class="ns-picker-empty">{t("No other projects yet")}</p>
     {/if}
+    <div class="ns-picker-sep" role="separator"></div>
     <button class="ns-picker-choose" type="button" onclick={chooseFolder}>
-      <Icon name="folder-plus" size={15} />
+      <Icon name="folder-plus" size={14} />
       <span>{t("Select folder")}</span>
     </button>
     {#if current}
-      <button class="ns-picker-row" type="button" onclick={() => { open = false; onChooseProjectless(); }}>
-        <Icon name="x" size={15} />
+      <button class="ns-picker-row ns-picker-clear" type="button" onclick={chooseProjectless}>
+        <Icon name="x" size={14} />
         <span>{t("Without a project")}</span>
       </button>
     {/if}
   </div>
-</details>
+</div>

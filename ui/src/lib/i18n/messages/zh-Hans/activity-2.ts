@@ -91,4 +91,26 @@ export default {
   "Close search": "关闭搜索",
   times: "次",
   " {0} s": [" ", 0, " 秒"],
+  "Out of credits": "余额不足",
+  "Authentication failed": "身份验证失败",
+  "Your API key was rejected or is missing. Check the key in Providers.":
+    "API 密钥被拒绝或缺失。请在「提供商」中检查密钥。",
+  "Access denied": "拒绝访问",
+  "This key does not have permission for the selected model or endpoint.":
+    "此密钥无权访问所选模型或接口地址。",
+  "Model not found": "未找到模型",
+  "The provider could not find this model or endpoint. Choose another model in Providers.":
+    "提供商找不到此模型或接口地址。请在「提供商」中选择其他模型。",
+  "Blocked by safety policy": "已被安全策略拦截",
+  "The provider's safety filter blocked this request. Rephrase your prompt and try again.":
+    "提供商的安全过滤器拦截了此请求。请调整表述后重试。",
+  "Context window is full": "上下文窗口已满",
+  "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.":
+    "分段压缩后对话仍超过模型上限。请手动压缩历史记录或开始新任务。",
+  "Invalid request": "无效请求",
+  "The provider rejected the request parameters. Check your model settings or attachments.":
+    "提供商拒绝了请求参数。请检查模型设置或附件。",
+  "Usage limit reached": "已达到使用上限",
+  "Open Providers": "打开提供商",
+  "Compact context": "压缩上下文",
 } as const;

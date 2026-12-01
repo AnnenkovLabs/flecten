@@ -19,7 +19,7 @@ export const TwinActivitySchema = z.object({
   voice: z.string().max(4000),
   instructions: z.string().max(8000),
   entryIds: z.array(z.string()).max(32),
-  corrections: z.number().int().min(0).max(4),
+  corrections: z.number().int().min(0),
   provider: z.string(),
   model: z.string(),
   usage: TwinUsageSchema.optional(),

@@ -46,3 +46,40 @@ export function pageTranscript(messages: readonly ContextMessage[], maxChars: nu
     .join("\n\n")
     .slice(0, maxChars);
 }
+
+/**
+ * Splits a long message span into chronological chunks that each fit within `maxChars` so the
+ * summarizer can roll them up iteratively instead of truncating every message in one shot.
+ */
+export function splitSummaryChunks(
+  messages: readonly ContextMessage[],
+  maxChars: number,
+  maxChunks = 4,
+): ContextMessage[][] {
+  if (messages.length === 0 || maxChars <= 0) return [];
+  const rendered = messages.map(messageText);
+  const fullLength = rendered.reduce((sum, text, i) => sum + text.length + (i > 0 ? 2 : 0), 0);
+  if (fullLength <= maxChars || messages.length === 1 || maxChunks <= 1) {
+    return [messages.slice()];
+  }
+  const chunks: ContextMessage[][] = [];
+  let current: ContextMessage[] = [];
+  let currentChars = 0;
+  for (let i = 0; i < messages.length; i += 1) {
+    const message = messages[i];
+    const length = (rendered[i]?.length ?? 0) + (current.length > 0 ? 2 : 0);
+    // Keep tool results attached to their preceding assistant turn when starting a new chunk.
+    const canBreak = current.length > 0 && message?.role !== "tool";
+    if (canBreak && currentChars + length > maxChars && chunks.length < maxChunks - 1) {
+      chunks.push(current);
+      current = [];
+      currentChars = 0;
+    }
+    if (message) {
+      current.push(message);
+      currentChars += length;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}

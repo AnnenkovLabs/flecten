@@ -40,7 +40,7 @@ function modelsServer(ids: string[]): string {
 }
 
 describe("provider actualize through the app service", () => {
-  test("keeps user overrides, reports the diff and never drops the active model silently", async () => {
+  test("keeps user overrides, removes missing active/stale models and switches to a working fallback", async () => {
     const dir = await mkdtemp(join(tmpdir(), "flecten-actualize-"));
     dirs.push(dir);
     const baseUrl = modelsServer(["kept-model", "new-model"]);
@@ -50,6 +50,11 @@ describe("provider actualize through the app service", () => {
         useDefaults: false,
         provider: "local",
         model: "active-gone",
+        conversation: {
+          enabled: true,
+          talker: { provider: "local", model: "stale-model" },
+        },
+        smallTasks: { provider: "local", model: "active-gone" },
         providers: {
           local: {
             protocol: "openai-chat",
@@ -82,16 +87,21 @@ describe("provider actualize through the app service", () => {
       const result = await service.actualizeProvider("local");
 
       expect(result.added).toEqual(["new-model"]);
-      expect(result.removed).toEqual(["stale-model"]);
+      expect(result.removed).toEqual(["active-gone", "stale-model"]);
       expect(result.updated).toEqual(["kept-model"]);
-      expect(result.warnings.some((line) => line.includes("active-gone"))).toBe(true);
+      expect(result.probedModel).toBe("kept-model");
+      expect(
+        result.warnings.some((line) => line.includes("active-gone") && line.includes("kept-model")),
+      ).toBe(true);
 
       const saved = JSON.parse(await readFile(join(dir, "flecten.config.json"), "utf8"));
       const models = saved.providers.local.models;
-      expect(saved.model).toBe("active-gone");
+      expect(saved.model).toBe("kept-model");
+      expect(saved.conversation?.talker).toBeUndefined();
+      expect(saved.smallTasks?.model).toBe("");
       expect(models["kept-model"].name).toBe("My renamed model");
       expect(models["kept-model"].context).toBe(64_000);
-      expect(models["active-gone"].name).toBe("Active model");
+      expect(models["active-gone"]).toBeUndefined();
       expect(models["stale-model"]).toBeUndefined();
       expect(models["new-model"]).toBeDefined();
     } finally {

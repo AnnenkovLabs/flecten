@@ -246,7 +246,7 @@
   .standalone-toggle:enabled:hover { background: var(--raised); color: var(--text); }
   .standalone-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
   .standalone-toggle :global(.icon) { flex: none; color: var(--muted); }
-  .standalone-tasks { --task-row-height: var(--control-sm-h); }
+  .standalone-tasks { --task-row-height: var(--side-row-h, 30px); }
 
   .task-goo {
     position: absolute;
@@ -255,7 +255,7 @@
     opacity: 0;
     pointer-events: none;
     filter: url(#goo);
-    transition: opacity 240ms var(--ease);
+    transition: opacity 220ms var(--ease);
   }
 
   .task-goo.is-ready {
@@ -282,15 +282,15 @@
     border-radius: 7px;
     background: var(--raised);
     transition:
-      translate 520ms var(--ease-jelly),
-      width 520ms var(--ease-jelly),
-      height 520ms var(--ease-jelly);
+      translate 440ms var(--ease-jelly),
+      width 440ms var(--ease-jelly),
+      height 440ms var(--ease-jelly);
   }
 
   .task-goo-trail {
     transition:
-      translate 760ms var(--ease-goo),
-      width 760ms var(--ease-goo),
-      height 760ms var(--ease-goo);
+      translate 660ms var(--ease-goo),
+      width 660ms var(--ease-goo),
+      height 660ms var(--ease-goo);
   }
 </style>

@@ -1,5 +1,6 @@
 import { ACCESS_MODES } from "../../../shared/access-mode";
 import { t } from "./i18n.svelte";
+import { cleanWebSearchSettings } from "./settings/web-search";
 import type { CatalogSummary, HarnessSettings, ProviderProtocol, ProviderSettings } from "./types";
 
 export interface ProtocolInfo {
@@ -134,6 +135,7 @@ export function hostName(baseUrl: string): string {
 export function cleanSettings(input: HarnessSettings): HarnessSettings {
   const cleaned = clone(input);
   if (cleaned.telemetry && cleaned.telemetry.endpoint === "") delete cleaned.telemetry.endpoint;
+  cleanWebSearchSettings(cleaned.webSearch);
   for (const provider of Object.values(cleaned.providers)) {
     if (provider.name === "") delete provider.name;
     if (provider.apiKey === "") delete provider.apiKey;

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { copyText, COPY_FEEDBACK_MS } from "../lib/clipboard.svelte";
+  import { openExternal } from "../lib/desktop";
+  import { parseFileReference } from "../lib/file-text";
+  import { fileViewer } from "../lib/file-viewer.svelte";
   import { renderMarkdown } from "../lib/markdown/render";
   import { renderMermaid } from "../lib/markdown/mermaid";
   import { themeCss } from "../lib/markdown/theme";
@@ -102,9 +105,23 @@
       const target = event.target;
       if (!(target instanceof Element)) return;
       const button = target.closest("button.code-copy");
-      if (!(button instanceof HTMLButtonElement) || !element.contains(button)) return;
+      if (button instanceof HTMLButtonElement && element.contains(button)) {
+        event.preventDefault();
+        void copyCode(button);
+        return;
+      }
+      const link = target.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || !element.contains(link)) return;
+      const href = link.getAttribute("href")?.trim() ?? "";
+      const lower = href.toLowerCase();
+      if (!href || href.startsWith("#") || lower.startsWith("mailto:") || lower.startsWith("tel:")) return;
       event.preventDefault();
-      void copyCode(button);
+      if (lower.startsWith("http://") || lower.startsWith("https://")) {
+        void openExternal(href).catch(() => undefined);
+        return;
+      }
+      const ref = parseFileReference(href);
+      if (ref.path) void fileViewer.open(ref.path, ref.line);
     };
     element.addEventListener("click", onClick);
     return () => element.removeEventListener("click", onClick);

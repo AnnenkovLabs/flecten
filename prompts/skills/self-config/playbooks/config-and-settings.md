@@ -40,7 +40,7 @@ Use these exact deep links inside HTML `<summary>` answers so users can click st
 
 Other valid `flecten://` links in HTML summaries:
 - `flecten://models` - opens the composer model picker.
-- `flecten://panel/thread`, `flecten://panel/changes`, `flecten://panel/history`, `flecten://panel/terminal`, `flecten://panel/worker`.
+- `flecten://panel/thread`, `flecten://panel/changes`, `flecten://panel/history`, `flecten://panel/terminal`.
 - `flecten://file?path=src/index.ts&amp;line=42` - opens a real project file in the built-in IDE at that line.
 
 ## 3. Complete `flecten.config.json` Reference (Non-Provider Sections)

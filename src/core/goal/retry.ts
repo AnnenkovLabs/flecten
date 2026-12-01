@@ -117,16 +117,50 @@ const LIMIT_KINDS: Record<string, RetryFailureKind> = {
 };
 
 /** Provider error codes that mean the request does not fit the context window. */
-const CONTEXT_CODES = new Set(["context_length_exceeded", "request_too_large"]);
+const CONTEXT_CODES = new Set([
+  "context_length_exceeded",
+  "context_window_exceeded",
+  "token_limit_exceeded",
+  "max_tokens_exceeded",
+  "request_too_large",
+  "string_above_max_length",
+]);
+
+const BILLING_CODES = new Set([
+  "insufficient_quota",
+  "insufficient_credits",
+  "billing_hard_limit_reached",
+  "billing_not_active",
+  "payment_required",
+]);
+
+const AUTH_CODES = new Set(["authentication_error", "permission_error"]);
+
+const BAD_REQUEST_CODES = new Set([
+  "invalid_request",
+  "invalid_request_error",
+  "bad_request",
+  "not_found_error",
+  "content_policy_violation",
+]);
 
 function limitKindOf(value: unknown): RetryFailureKind | undefined {
   return typeof value === "string" ? LIMIT_KINDS[value] : undefined;
 }
 
+function providerCodeKind(value: unknown): RetryFailureKind | undefined {
+  if (typeof value !== "string") return undefined;
+  const code = value.trim().toLowerCase();
+  if (CONTEXT_CODES.has(code)) return "context";
+  if (BILLING_CODES.has(code)) return "billing";
+  if (AUTH_CODES.has(code)) return "auth";
+  if (BAD_REQUEST_CODES.has(code)) return "bad_request";
+  return undefined;
+}
+
 function transportKind(error: Record<string, unknown>): RetryFailureKind | undefined {
-  if (typeof error.providerCode === "string" && CONTEXT_CODES.has(error.providerCode)) {
-    return "context";
-  }
+  const fromCode = providerCodeKind(error.providerCode);
+  if (fromCode) return fromCode;
   // A stream that went silent or a dropped connection: the transport reason says so.
   if (error.reason === "timeout" || error.reason === "network") return "network";
   return undefined;
@@ -156,8 +190,12 @@ export function classifyFailure(error: unknown): RetryFailure {
   const retryAfterMs = retryAfterMsOf(error, now);
   const resetAt = resetAtOf(error);
   const explicitKind = isFailureKind(error.kind) ? error.kind : undefined;
+  const codeKind = providerCodeKind(error.providerCode);
+  const overflowCode = error.code === "context_overflow" ? ("context" as const) : undefined;
   const networkCode = isNetworkCode(error.code);
   const kind =
+    codeKind ??
+    overflowCode ??
     explicitKind ??
     limitKindOf(error.limitKind) ??
     transportKind(error) ??
@@ -276,16 +314,20 @@ export class RetryPolicy {
       return { retry: false, delayMs: 0, reason: `${kind} failures are not retryable`, kind };
     }
     if (kind === "context") {
-      if (this.compactions >= 1) {
+      if (this.compactions >= 2) {
         return { retry: false, delayMs: 0, reason: "context failures are not retryable", kind };
       }
+      const stage = this.compactions === 0 ? "half" : "deep";
       this.compactions += 1;
       return {
         retry: true,
         delayMs: 0,
-        reason: "context overflow, compact and retry",
+        reason:
+          stage === "half"
+            ? "context overflow, compacting older half and retrying"
+            : "context still full, compacting remaining history and retrying",
         kind,
-        compact: true,
+        compact: stage,
       };
     }
     if (isLimit(kind)) return this.#limitDecision(failure);

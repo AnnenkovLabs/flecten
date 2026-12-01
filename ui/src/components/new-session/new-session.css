@@ -18,8 +18,7 @@
   padding: clamp(28px, 6vh, 64px) 32px clamp(32px, 7vh, 72px);
 }
 
-.ns-project-context { display: flex; align-items: center; gap: 18px; margin-bottom: 36px; }
-.ns-project-context .ns-picker { flex: 1; }
+.ns-project-context { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 
 .ns-intro { margin-bottom: 22px; }
 

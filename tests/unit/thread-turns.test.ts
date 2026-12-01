@@ -67,3 +67,57 @@ test("repeating a real write preserves the last changed diff and later edits rep
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("single-agent intermediate HTML status blocks split run segments chronologically without marking completion", () => {
+  const thread = new ThreadView();
+  thread.beginRun("Update the renderer");
+
+  thread.turnStarted(1);
+  thread.appendText("<status><p>Reading config</p></status>");
+  const readCall = { id: "call-read", name: "read", args: { path: "README.md" } };
+  thread.finishMessage("<status><p>Reading config</p></status>", "", [readCall]);
+  thread.startTool(readCall);
+  thread.finishTool(readCall, { ok: true, output: "ok" });
+
+  thread.turnStarted(2);
+  thread.appendText("<status><p>Updating styles</p></status>");
+  const editCall = { id: "call-edit", name: "edit", args: { path: "ui/src/app.css" } };
+  thread.finishMessage("<status><p>Updating styles</p></status>", "", [editCall]);
+  thread.startTool(editCall);
+  thread.finishTool(editCall, { ok: true, output: "ok" });
+
+  thread.turnStarted(3);
+  thread.appendText("<summary><p>All updated.</p></summary>");
+  thread.finishMessage("", "", [], "<p>All updated.</p>");
+
+  const kinds = thread.items.map((item) => item.kind);
+  expect(kinds).toEqual(["message", "answer", "run", "answer", "run", "answer"]);
+
+  const firstStatus = thread.items[1];
+  const secondStatus = thread.items[3];
+  const finalAnswer = thread.items[5];
+  expect(firstStatus).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>Reading config</p>",
+    summaryVariant: "status",
+    summaryComplete: true,
+    complete: false,
+  });
+  expect(secondStatus).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>Updating styles</p>",
+    summaryVariant: "status",
+    summaryComplete: true,
+    complete: false,
+  });
+  expect(finalAnswer).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>All updated.</p>",
+    summaryVariant: "summary",
+    summaryComplete: true,
+    complete: true,
+  });
+});

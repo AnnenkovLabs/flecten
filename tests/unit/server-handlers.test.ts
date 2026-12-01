@@ -6,6 +6,7 @@ import {
   createHandlers,
   isCommandType,
   isSessionId,
+  REFRESH_AFTER,
 } from "../../src/app/server-handlers";
 import type { AppService } from "../../src/app/service";
 import type { Command } from "../../src/core/types";
@@ -110,4 +111,8 @@ test("Worker stop target is explicit and validated at the protocol boundary", as
   );
   await handlers.stop({ type: "stop", target: "worker", mode: "force" });
   expect(sent[0]).toEqual({ type: "stop", target: "worker", mode: "force" });
+});
+
+test("provider.actualize triggers a status broadcast so composer model pickers update immediately", () => {
+  expect(REFRESH_AFTER.has("provider.actualize")).toBe(true);
 });

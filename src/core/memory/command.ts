@@ -92,6 +92,30 @@ export const MemoryCommandSchema = z.discriminatedUnion("operation", [
     .strict(),
 ]);
 
+export const MemoryCandidateParameterSchema = z
+  .object({
+    key: z.string(),
+    kind: z.string(),
+    summary: z.string(),
+    content: z.string(),
+    reason: z.string(),
+    cues: z.array(z.string()).optional(),
+    topics: z.array(z.string()).optional(),
+    appliesWhen: z.string().optional(),
+    priority: z.enum(["normal", "critical"]),
+    expiresAt: z.string().optional(),
+    expectedRevision: z.number(),
+    evidence: z.array(
+      z
+        .object({
+          role: z.enum(["user", "tool"]),
+          quote: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export type MemoryCandidate = z.infer<typeof MemoryCandidateSchema>;
 export type MemoryCommand = z.infer<typeof MemoryCommandSchema>;
 

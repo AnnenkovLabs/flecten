@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { realpathSync, type Stats } from "node:fs";
+import type { Stats } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   legacyMemoryFileSchema,
   MEMORY_ACTIVE_LIMIT,
@@ -18,9 +18,11 @@ import type {
   MemoryWrite,
 } from "../core/memory/types";
 import { atomicWrite } from "../util/atomic";
+import { canonicalPath } from "../util/canonical-path";
 import { Mutex } from "../util/mutex";
 import { redactKnown } from "../util/redact";
 import { memoryReconciliationSchema, reconcileMemory } from "./memory-mutations";
+import { projectPaths } from "./paths";
 
 export interface MemoryStoreOptions {
   cwd?: string;
@@ -34,17 +36,6 @@ const mutexes = new Map<string, Mutex>();
 
 function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === "ENOENT";
-}
-
-function canonicalPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-    const parent = dirname(path);
-    if (parent === path) throw error;
-    return join(canonicalPath(parent), basename(path));
-  }
 }
 
 function fingerprint(metadata: Stats): string {
@@ -103,7 +94,9 @@ export class MemoryStore implements MemoryPort {
 
   constructor(options: MemoryStoreOptions = {}) {
     this.cwd = canonicalPath(resolve(options.cwd ?? process.cwd()));
-    this.path = canonicalPath(resolve(this.cwd, options.file ?? ".flecten/memory.json"));
+    this.path = canonicalPath(
+      resolve(this.cwd, options.file ?? join(projectPaths(this.cwd).flecten, "memory.json")),
+    );
     this.#maxRecords = options.maxRecords ?? MEMORY_ACTIVE_LIMIT;
     if (
       !Number.isInteger(this.#maxRecords) ||

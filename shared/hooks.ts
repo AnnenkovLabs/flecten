@@ -28,6 +28,12 @@ export const HOOK_EVENTS = {
     blocking: false,
     fields: ["tool", "path", "command"] as const,
   },
+  postToolUseFailure: {
+    label: "After tool failure",
+    description: "After a tool call fails with an error.",
+    blocking: false,
+    fields: ["tool", "path", "command"] as const,
+  },
   stop: {
     label: "Stop",
     description: "After a run completes, except cancellation or error.",
@@ -51,6 +57,12 @@ export const HOOK_EVENTS = {
     label: "Context compaction",
     description: "After a summary is generated, before it replaces context.",
     blocking: true,
+    fields: [] as const,
+  },
+  postCompact: {
+    label: "After context compaction",
+    description: "After compacted context replaces history, with tokensBefore and tokensAfter.",
+    blocking: false,
     fields: [] as const,
   },
   notification: {

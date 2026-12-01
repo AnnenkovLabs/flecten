@@ -1,43 +1,17 @@
 import { t } from "../i18n.svelte";
-import { toolReferences } from "../markdown/tool-references";
 import type { PendingToolCall, RunAction, ThreadItem } from "../types";
 
-export interface WorkerReasoning {
-  id: string;
-  turn: number;
-  text: string;
-  streaming: boolean;
-  startedAt?: number;
-  reasoningMs?: number;
-}
-
+/** Maps every recorded execution tool call ID to its live reactive action for optional prose embeds. */
 export function workerMirrors(items: readonly ThreadItem[]): ReadonlyMap<string, RunAction> {
-  return new Map(
-    items.flatMap((item) =>
-      item.kind === "worker" ? item.actions.map((action) => [action.id, action] as const) : [],
-    ),
-  );
-}
-
-export function workerThoughtMirrors(
-  items: readonly ThreadItem[],
-): ReadonlyMap<string, WorkerReasoning> {
-  return new Map(
-    items.flatMap((item) =>
-      item.kind === "worker"
-        ? (item.thoughts ?? []).map((thought) => [thought.id, thought] as const)
-        : [],
-    ),
-  );
-}
-
-export function isTalkerThinking(items: readonly ThreadItem[]): boolean {
-  return items.some(
-    (item) =>
-      item.kind === "run" &&
-      item.summary.live === true &&
-      item.summary.turns.some((turn) => turn.reasoningStreaming === true),
-  );
+  const map = new Map<string, RunAction>();
+  for (const item of items) {
+    if (item.kind === "worker") {
+      for (const action of item.actions) map.set(action.id, action);
+    } else if (item.kind === "run") {
+      for (const action of item.summary.list) map.set(action.id, action);
+    }
+  }
+  return map;
 }
 
 /** Last non-empty line of streamed reasoning, used as a compact single-line live preview. */
@@ -66,7 +40,7 @@ export function conversationLiveState(view: {
     running: boolean;
     liveLabel: string;
     retryUntil: number;
-    transcript: { pendingCalls: PendingToolCall[] };
+    pendingCalls: PendingToolCall[];
   };
 }): ConversationLiveSnapshot {
   if (view.live) {
@@ -82,7 +56,7 @@ export function conversationLiveState(view: {
       live: true,
       liveLabel: view.stopping ? t("Waiting for the step to finish") : view.worker.liveLabel,
       retryUntil: view.worker.retryUntil || undefined,
-      pendingCalls: view.worker.transcript.pendingCalls,
+      pendingCalls: view.worker.pendingCalls,
     };
   }
   return {
@@ -93,35 +67,7 @@ export function conversationLiveState(view: {
   };
 }
 
-/**
- * Each Worker call and thought mirrors into Conversation chronologically; explicit prose
- * tool references replace automatic tool mirrors, and live Worker thinking yields while
- * Talker itself is actively thinking.
- */
-export function conversationItems(
-  items: readonly ThreadItem[],
-  tools: ReadonlyMap<string, RunAction>,
-  thoughts?: ReadonlyMap<string, WorkerReasoning>,
-  talkerThinking = false,
-): ThreadItem[] {
-  const known = new Set(tools.keys());
-  const referenced = new Set(
-    items.flatMap((item) =>
-      item.kind === "answer"
-        ? toolReferences(item.text, known).flatMap((part) =>
-            part.kind === "tool" ? [part.id] : [],
-          )
-        : [],
-    ),
-  );
-  return items.filter((item) => {
-    if (item.kind === "worker") return false;
-    if (item.kind === "worker-tool") return !referenced.has(item.reference);
-    if (item.kind === "worker-reasoning") {
-      const thought = thoughts?.get(item.reference);
-      if (!thought || thought.text.length === 0) return false;
-      if (talkerThinking && thought.streaming) return false;
-    }
-    return true;
-  });
+/** Filters internal non-visual bookkeeping items out of the rendered thread. */
+export function conversationItems(items: readonly ThreadItem[]): ThreadItem[] {
+  return items.filter((item) => item.kind !== "worker");
 }

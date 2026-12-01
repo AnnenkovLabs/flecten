@@ -90,15 +90,14 @@ describe("harness engineering wave 3 & 4", () => {
     }
   });
 
-  test("todo op=set replaces checklist items in a single batch call", async () => {
+  test("todo replaces checklist items in a single stateless call", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "flecten-todo-set-"));
     try {
       const todoRes = await runTodo(
         {
-          op: "set",
           items: [
             { content: "inspect codebase", status: "completed" },
-            { content: "apply multi-file patch", status: "in_progress", priority: "high" },
+            { content: "apply multi-file patch", status: "in_progress" },
           ],
         },
         {
@@ -111,9 +110,9 @@ describe("harness engineering wave 3 & 4", () => {
         },
       );
       expect(todoRes.ok).toBe(true);
-      expect(todoRes.output).toContain("# Todos (2)");
-      expect(todoRes.output).toContain("[completed]");
-      expect(todoRes.output).toContain("[in_progress] (high)");
+      expect(todoRes.output).toContain("Checklist updated (1/2 completed");
+      expect(todoRes.output).toContain("[x] inspect codebase");
+      expect(todoRes.output).toContain("[~] apply multi-file patch");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

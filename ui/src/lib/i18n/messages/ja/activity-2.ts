@@ -100,4 +100,26 @@ export default {
   "Close search": "検索を閉じる",
   times: "回",
   " {0} s": [" ", 0, "秒"],
+  "Out of credits": "残高不足",
+  "Authentication failed": "認証に失敗しました",
+  "Your API key was rejected or is missing. Check the key in Providers.":
+    "APIキーが拒否されたか未設定です。プロバイダー設定でキーを確認してください。",
+  "Access denied": "アクセスが拒否されました",
+  "This key does not have permission for the selected model or endpoint.":
+    "このキーには選択したモデルまたはエンドポイントへの権限がありません。",
+  "Model not found": "モデルが見つかりません",
+  "The provider could not find this model or endpoint. Choose another model in Providers.":
+    "プロバイダーでこのモデルまたはエンドポイントが見つかりませんでした。プロバイダー設定で別のモデルを選んでください。",
+  "Blocked by safety policy": "安全ポリシーによりブロックされました",
+  "The provider's safety filter blocked this request. Rephrase your prompt and try again.":
+    "プロバイダーの安全フィルターがこのリクエストをブロックしました。表現を変えて再試行してください。",
+  "Context window is full": "コンテキストウィンドウがいっぱいです",
+  "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.":
+    "分割圧縮後も会話がモデルの上限を超えています。履歴を圧縮するか新しいタスクを開始してください。",
+  "Invalid request": "無効なリクエスト",
+  "The provider rejected the request parameters. Check your model settings or attachments.":
+    "プロバイダーがリクエストパラメータを拒否しました。モデル設定や添付ファイルを確認してください。",
+  "Usage limit reached": "利用上限に達しました",
+  "Open Providers": "プロバイダーを開く",
+  "Compact context": "コンテキストを圧縮",
 } as const;

@@ -15,6 +15,7 @@ export const MAX_LINES = 500;
 // Product entry points plus the documented diagnostics CLI (docs/PRIVACY.md).
 const ENTRIES = [
   "src/app/server.ts",
+  "src/cli/index.ts",
   "src/connectors/x/server.ts",
   "ui/src/main.ts",
   "shell/main.mjs",

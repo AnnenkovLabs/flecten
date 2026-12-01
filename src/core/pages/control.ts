@@ -19,19 +19,55 @@ export const PageReportSchema = z
     result: z.string().trim().min(1).max(100000).optional(),
   })
   .strict();
-const compactOp = z.enum(["compact", "complete"]);
+const compactBase = z
+  .object({
+    op: z.literal("compact"),
+    focus: z.string().trim().min(1).max(2000).optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    summary: PageReportSchema.shape.summary.optional(),
+    evidence: PageReportSchema.shape.evidence.optional(),
+    next: PageReportSchema.shape.next.optional(),
+    findings: PageReportSchema.shape.findings,
+    openRisks: PageReportSchema.shape.openRisks,
+    result: PageReportSchema.shape.result,
+    finalResult: z.string().trim().min(1).max(100000).optional(),
+  })
+  .strict();
 
-const compact = PageReportSchema.extend({
-  op: compactOp,
+const compact = compactBase.refine(
+  (value) => {
+    const hasAny =
+      value.summary !== undefined || value.evidence !== undefined || value.next !== undefined;
+    const hasAll =
+      value.summary !== undefined && value.evidence !== undefined && value.next !== undefined;
+    return !hasAny || hasAll;
+  },
+  {
+    message:
+      "Supply either no report fields (to summarize in-context) or all of summary, evidence, and next.",
+  },
+);
+const complete = PageReportSchema.extend({
+  op: z.literal("complete"),
   title: z.string().trim().min(1).max(200).optional(),
   finalResult: z.string().trim().min(1).max(100000).optional(),
 });
 const block = PageReportSchema.extend({ op: z.literal("block") });
+const rewind = z
+  .object({
+    op: z.literal("rewind"),
+    summary: PageReportSchema.shape.summary,
+    next: PageReportSchema.shape.next,
+    focus: z.string().trim().min(1).max(2000).optional(),
+  })
+  .strict();
 
 export const PageCommandSchema = z.discriminatedUnion("op", [
   begin,
   compact,
+  complete,
   block,
+  rewind,
   z.object({ op: z.literal("list") }).strict(),
   PageReadSchema.extend({ op: z.literal("read") }),
   PageSearchSchema.extend({ op: z.literal("search") }),
@@ -43,8 +79,14 @@ export function parsePageCommand(value: unknown) {
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (entry !== null && entry !== undefined) cleaned[key] = entry;
     }
-    if (!("op" in cleaned) && typeof cleaned.summary === "string") {
-      cleaned.op = "compact";
+    if (!("op" in cleaned)) {
+      const keys = Object.keys(cleaned);
+      if (
+        typeof cleaned.summary === "string" ||
+        keys.every((key) => key === "focus" || key === "title")
+      ) {
+        cleaned.op = "compact";
+      }
     }
     return PageCommandSchema.safeParse(cleaned);
   }
@@ -54,9 +96,11 @@ export function parsePageCommand(value: unknown) {
 // Provider schemas require an object root; the runtime validates each operation separately.
 export const PageToolSchema = z
   .object({
-    op: z.enum(["compact", "complete", "begin", "block", "list", "read", "search"]).optional(),
+    op: z
+      .enum(["compact", "complete", "begin", "block", "rewind", "list", "read", "search"])
+      .optional(),
     ...ActivePageSchema.partial().shape,
-    ...compact.omit({ op: true }).partial().shape,
+    ...compactBase.omit({ op: true }).partial().shape,
     ...PageReadSchema.partial().shape,
     query: PageSearchSchema.shape.query.optional(),
   })
@@ -65,3 +109,15 @@ export const PageToolSchema = z
 export type ActivePage = z.infer<typeof ActivePageSchema>;
 export type PageReport = z.infer<typeof PageReportSchema>;
 export type PageCommand = z.infer<typeof PageCommandSchema>;
+
+export type InlinePageReportCommand =
+  | (Extract<PageCommand, { op: "compact" }> & PageReport)
+  | Extract<PageCommand, { op: "complete" | "block" }>;
+
+export function hasInlinePageReport(command: PageCommand): command is InlinePageReportCommand {
+  if (command.op === "complete" || command.op === "block") return true;
+  if (command.op !== "compact") return false;
+  return (
+    command.summary !== undefined && command.evidence !== undefined && command.next !== undefined
+  );
+}

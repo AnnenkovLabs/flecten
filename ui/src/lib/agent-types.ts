@@ -85,6 +85,10 @@ export interface AgentInfo {
     installOnQuit: boolean;
   };
   providers: ProviderInfo[];
+  webSearch?: {
+    provider: import("../../../shared/web-search").WebSearchProviderId;
+    providers: import("../../../shared/web-search").WebSearchProviderInfo[];
+  };
   reasoning?: ReasoningEffort;
   variant?: string;
   cost?: number;
@@ -118,6 +122,7 @@ export interface AgentInfo {
   system?: AgentPromptStamp;
   shellCheckpoints?: { state: "ready" | "indexing" | "off" | "unavailable"; reason?: string };
   telemetry?: import("../../../shared/telemetry").TelemetryStatus;
+  onboardingRequired?: boolean;
   budget?: AgentBudget;
   taskBudget?: AgentBudget;
   jobs?: AgentJob[];
@@ -245,6 +250,8 @@ export interface AgentFilePreview {
   text: string;
   truncated: boolean;
   binary: boolean;
+  kind?: import("../../../shared/file-preview").PreviewKind;
+  mime?: string;
   hash?: string;
   readOnlyReason?: string;
 }

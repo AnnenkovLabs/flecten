@@ -15,16 +15,19 @@ import {
 } from "../core/prompt";
 import type { BudgetLimits, UsagePrice } from "../core/session/budget";
 import type { Usage } from "../core/types";
-import type { TerminalSettingsInput } from "../terminal/settings";
+import { fullTerminalEnvAllowlist, type TerminalSettingsInput } from "../terminal/settings";
 import type { ToolRegistry } from "../tools/registry";
 import { costOf, modelOf } from "./provider-state";
 
 /** Terminal settings from the config: shell, env, scrollback, timeouts, ANSI, notifications, limits. */
 export function terminalSettings(config: HarnessConfig): TerminalSettingsInput {
   const terminal = config.terminal ?? TerminalConfigSchema.unwrap().parse({});
+  const envAllowlist =
+    terminal.envAllowlist ??
+    (config.sandbox?.enabled === false ? fullTerminalEnvAllowlist() : undefined);
   return {
     ...(terminal.shell ? { shell: terminal.shell } : {}),
-    ...(terminal.envAllowlist ? { envAllowlist: terminal.envAllowlist } : {}),
+    ...(envAllowlist ? { envAllowlist } : {}),
     scrollback: terminal.scrollback,
     timeouts: {
       commandMs: terminal.commandTimeoutMs,
@@ -58,6 +61,7 @@ export function usagePrice(config: HarnessConfig): UsagePrice {
 }
 
 export function approvalTimeout(config: HarnessConfig): number {
+  if (process.env.FLECTEN_CLI_HEADLESS === "1") return 0;
   return (config.permissions ?? PermissionsConfigSchema.parse({})).approvalTimeoutMs;
 }
 
@@ -87,14 +91,25 @@ export async function systemPrompt(
   tools: ToolRegistry,
   role?: "talker" | "worker",
   projectRoot?: string | null,
+  options?: { headless?: boolean; responseFormat?: "summary" | "structured" | "plain" },
 ): Promise<SystemPrompt> {
+  const headless = options?.headless ?? process.env.FLECTEN_CLI_HEADLESS === "1";
+  const noMemory = process.env.FLECTEN_NO_MEMORY === "1";
+  const effectiveTools = noMemory ? tools.without(new Set(["memory"])) : tools;
+  const specs = headless
+    ? effectiveTools.specs().filter((spec) => spec.name !== "ask")
+    : effectiveTools.specs();
   const maxPromptTokens = config.context.promptBudget ?? configuredBudget();
   const built = await buildPrompt(cwd, {
     sections,
-    tools: tools.specs(),
+    tools: specs,
     maxPromptTokens,
     ...(projectRoot === undefined ? {} : { projectRoot }),
     ...(role ? { role } : {}),
+    ...(role !== "talker" && process.env.FLECTEN_NO_REPO_MAP !== "1" ? { repoMap: true } : {}),
+    ...(headless && !role
+      ? { headless: true, responseFormat: options?.responseFormat ?? "plain" }
+      : {}),
   });
   return {
     system: built.system,

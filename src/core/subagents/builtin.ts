@@ -44,7 +44,7 @@ export const exploreSubagent: SubagentSpec = {
   name: "Explore",
   description: "Read-only investigation of questions, sources and existing work, including code.",
   systemPrompt: explorePrompt.trim(),
-  allowedTools: ["read", "grep", "glob", "web_fetch"],
+  allowedTools: ["read", "grep", "glob", "lsp", "web_fetch"],
   permissions: [
     { action: "read", policy: "allow" },
     { action: "network", policy: "allow", note: "web_fetch only" },
@@ -65,11 +65,10 @@ export const implementSubagent: SubagentSpec = {
     "read",
     "grep",
     "glob",
+    "lsp",
     "write",
     "edit",
     "apply_patch",
-    "delete",
-    "move",
     "bash",
     "terminal",
     "jobs",
@@ -91,7 +90,7 @@ export const reviewSubagent: SubagentSpec = {
   description:
     "Read-only review of a result, artifact or change against its requirements and evidence.",
   systemPrompt: reviewPrompt.trim(),
-  allowedTools: ["read", "grep", "glob"],
+  allowedTools: ["read", "grep", "glob", "lsp"],
   permissions: [
     { action: "read", policy: "allow" },
     { action: "shell", policy: "deny" },

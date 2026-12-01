@@ -2,6 +2,40 @@ import { z } from "zod";
 import description from "../../../prompts/tool-description-done.md" with { type: "text" };
 import { MemoryCandidateSchema } from "../../core/memory/command";
 
+export const doneWithoutMemoryParametersSchema = z
+  .object({
+    summary: z.string(),
+    evidence: z.array(z.string()),
+  })
+  .strict();
+
+const DoneMemoryCandidateSchema = z
+  .object({
+    key: z.string(),
+    kind: z.string(),
+    summary: z.string(),
+    content: z.string(),
+    reason: z.string(),
+    cues: z.array(z.string()).optional(),
+    priority: z.enum(["normal", "critical"]),
+    expectedRevision: z.number(),
+    evidence: z.array(
+      z
+        .object({
+          role: z.enum(["user", "tool"]),
+          quote: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+export const doneParametersSchema = doneWithoutMemoryParametersSchema
+  .extend({
+    memoryCandidates: DoneMemoryCandidateSchema.array().optional(),
+  })
+  .strict();
+
 export const doneSpec = {
   name: "done",
   description: description.trim(),
@@ -13,6 +47,7 @@ export const doneSpec = {
       memoryCandidates: MemoryCandidateSchema.omit({ dictionary: true }).array().max(3).optional(),
     })
     .strict(),
+  parametersSchema: doneParametersSchema,
 };
 
 // Completion is authoritative; optional memory validates inside the protected capture branch.

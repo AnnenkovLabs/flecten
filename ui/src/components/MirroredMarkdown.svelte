@@ -16,5 +16,9 @@
 {/each}
 
 <style>
-  .tool-mirror { margin-block: 2px; font-size: 12.5px; text-wrap: wrap; }
+  .tool-mirror {
+    margin: 4px 0 4px -6px;
+    font-size: 13px;
+    text-wrap: wrap;
+  }
 </style>

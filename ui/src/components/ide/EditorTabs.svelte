@@ -1,10 +1,13 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { copyText } from "../../lib/clipboard.svelte";
+  import { revealPath } from "../../lib/desktop";
   import { splitPath } from "../../lib/file-text";
   import { t } from "../../lib/i18n.svelte";
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { isDirty } from "../../lib/ide-document";
   import { fileIcon } from "../../lib/ide/editor";
+  import { toast } from "../../lib/toast.svelte";
   import Icon from "../Icon.svelte";
 
   let {
@@ -147,6 +150,26 @@
 </div>
 
 <div popover="auto" class="tab-menu" bind:this={menu} style:top={`${top}px`} style:left={`${left}px`}>
+  <button
+    type="button"
+    onclick={() => {
+      menu.hidePopover();
+      void copyText(contextPath);
+    }}
+  >
+    {t("Copy path")}
+  </button>
+  <button
+    type="button"
+    onclick={() => {
+      menu.hidePopover();
+      void revealPath(contextPath).catch((error) =>
+        toast.error(error instanceof Error ? error.message : String(error)),
+      );
+    }}
+  >
+    {t("Open in file manager")}
+  </button>
   <button
     type="button"
     onclick={() => {

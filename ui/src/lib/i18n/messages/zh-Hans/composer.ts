@@ -59,6 +59,7 @@ export default {
   "Message queue": "消息队列",
   "Message text": "消息内容",
   Save: "保存",
+  "Send now": "立即发送",
   "Edit message": "编辑消息",
   "Delete message": "删除消息",
   Image: "图片",

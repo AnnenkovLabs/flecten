@@ -235,7 +235,7 @@ await flecten.harness.request({
 });
 ```
 
-**Restore native interface** or `Ctrl+Shift+F12` (supported both inside and outside iframes, and persisted across restarts until **Resume module interfaces**) detaches all module CSS and placements without interrupting active chats or jobs.
+`Ctrl+Shift+F12` (or `Cmd+Shift+F12` on macOS, supported both inside and outside iframes, and persisted across restarts until pressed again) toggles between module interfaces and the native interface, detaching all module CSS and placements without interrupting active chats or jobs.
 
 Every surface iframe also receives theme tokens and a scoped tool/resource bridge:
 

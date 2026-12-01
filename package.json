@@ -1,10 +1,11 @@
 {
   "name": "flecten",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "connector:x": "bun --env-file=connectors/x-chatgpt/.env src/connectors/x/server.ts",
+    "cli": "bun src/cli/index.ts",
     "app": "bun run build:ui && bun run build:agent && bun scripts/launch-electron.mjs",
     "app:dev": "bun scripts/dev-desktop.mjs",
     "app:shot": "bun run build:ui && bun run build:agent && bun scripts/launch-electron.mjs --shot",
@@ -33,6 +34,7 @@
     "@playwright/test": "^1.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/bun": "^1.4.4",
+    "@types/jpeg-js": "^0.3.7",
     "@typescript/native": "npm:typescript@^7.0.2",
     "electron": "^45.3.4",
     "electron-builder": "^26.18.1",
@@ -53,6 +55,7 @@
     "@xterm/xterm": "^6.0.0",
     "dompurify": "^3.4.18",
     "electron-updater": "^6.8.12",
+    "jpeg-js": "^0.4.4",
     "marked": "^18.2.1",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
@@ -72,6 +75,9 @@
   "license": "AGPL-3.0-only",
   "author": "Flecten contributors",
   "main": "shell/main.mjs",
+  "bin": {
+    "flecten": "./src/cli/index.ts"
+  },
   "packageManager": "bun@1.4.4",
   "engines": {
     "bun": ">=1.4.4",

@@ -29,15 +29,16 @@
   .file-change {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 10px 0 8px;
-    border-radius: 8px;
+    gap: 6px;
+    height: 26px;
+    padding: 0 9px 0 7px;
+    border-radius: 7px;
+    background: rgba(240, 239, 237, 0.02);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      inset 0 1px 0 rgba(255, 255, 255, 0.055);
     color: var(--text-2);
-    font-size: 13px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     transition:
       background var(--t-touch) var(--ease),
@@ -45,9 +46,9 @@
   }
 
   .file-change:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: rgba(240, 239, 237, 0.045);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      inset 0 1px 0 rgba(255, 255, 255, 0.07);
   }
 </style>

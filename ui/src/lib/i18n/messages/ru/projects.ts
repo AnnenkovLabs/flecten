@@ -10,6 +10,7 @@ export default {
   "Show Less": "Показать меньше",
   "New task in {0}": ["Новая задача в проекте «", 0, "»"],
   "Remove from sidebar": "Убрать из боковой панели",
+  "Open in file manager": "Открыть в файловом менеджере",
   "Change project trust": "Изменить доверие к проекту",
   "Project access": "Доступ к проекту",
   "Continue without trusting this folder?": "Продолжить без доверия к папке?",

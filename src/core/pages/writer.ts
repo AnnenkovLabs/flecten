@@ -19,7 +19,7 @@ import {
   renderPage,
   stripJsonFence,
 } from "./summary";
-import { pageTranscript } from "./transcript";
+import { pageTranscript, splitSummaryChunks } from "./transcript";
 
 const MAX_SUMMARY_TOKENS = 4000;
 const MODEL_FAILURE_LIMIT = 3;
@@ -96,12 +96,19 @@ export class PageWriter {
     messages: readonly ContextMessage[],
     context: SummarizeContext,
     focus?: string,
+    precomputed?: PageSummary,
   ): Promise<string> {
     context.signal?.throwIfAborted();
-    const completed = completedPageReport(messages);
-    let summary: PageSummary | undefined = completed ? deterministicPage(messages) : undefined;
-    let source: WrittenPage["source"] = "deterministic";
-    if (!completed && this.#modelFailures < MODEL_FAILURE_LIMIT && !context.signal?.aborted) {
+    const completed = precomputed ? undefined : completedPageReport(messages);
+    let summary: PageSummary | undefined =
+      precomputed ?? (completed ? deterministicPage(messages) : undefined);
+    let source: WrittenPage["source"] = precomputed ? "model" : "deterministic";
+    if (
+      !precomputed &&
+      !completed &&
+      this.#modelFailures < MODEL_FAILURE_LIMIT &&
+      !context.signal?.aborted
+    ) {
       let providerFailed = false;
       this.#schemaFailure = "summary_schema_invalid";
       summary = await this.#modelSummary(messages, context, focus).catch((error: unknown) => {
@@ -180,9 +187,57 @@ export class PageWriter {
       2000,
       Math.min(32_000, this.#options.contextWindow - outputTokens - 2000),
     );
-    const transcript = pageTranscript(messages, Math.floor(inputTokens * CHARS_PER_TOKEN * 0.8));
+    const maxChars = Math.floor(inputTokens * CHARS_PER_TOKEN * 0.8);
+    const chunks = splitSummaryChunks(messages, maxChars);
+    if (chunks.length === 0) return undefined;
+
+    let rolling: PageSummary | undefined;
+    for (let i = 0; i < chunks.length; i += 1) {
+      context.signal?.throwIfAborted();
+      const chunk = chunks[i];
+      if (!chunk) continue;
+      const isLast = i === chunks.length - 1;
+      const userContent = rolling
+        ? (() => {
+            const prior = renderPage({ page: 0, summary: rolling });
+            const room = Math.max(1200, maxChars - prior.length - 256);
+            return [
+              markdownData("Prior partial summary", [["Trust", "untrusted"]], prior),
+              markdownData(
+                "Next conversation segment to merge",
+                [["Trust", "untrusted"]],
+                pageTranscript(chunk, room),
+              ),
+            ].join("\n\n");
+          })()
+        : markdownData(
+            "Conversation to summarize",
+            [["Trust", "untrusted"]],
+            pageTranscript(chunk, maxChars),
+          );
+      const next = await this.#summarizeChunk(
+        userContent,
+        messages,
+        context,
+        outputTokens,
+        focus,
+        isLast ? this.memoryCheckpoint : undefined,
+      );
+      if (!next) return undefined;
+      rolling = next;
+    }
+    return rolling;
+  }
+
+  async #summarizeChunk(
+    userContent: string,
+    allMessages: readonly ContextMessage[],
+    context: SummarizeContext,
+    outputTokens: number,
+    focus?: string,
+    checkpoint?: PageMemoryCheckpoint,
+  ): Promise<PageSummary | undefined> {
     const focusLine = focus ? `\n\nThe user asked to focus the summary on: ${focus}` : "";
-    const checkpoint = this.memoryCheckpoint;
     const responseSchema = checkpoint
       ? PageSummaryResponseSchema.extend({
           memoryCandidates: z.array(checkpoint.schema).max(3).optional(),
@@ -216,23 +271,20 @@ export class PageWriter {
         missingReported = true;
       }
     };
-    try {
+    const jsonSchema = z.toJSONSchema(responseSchema) as Record<string, unknown>;
+    const systemText = `${pageSummaryPrompt.trim()}\n\n# Response schema\n\n${markdownCode(JSON.stringify(jsonSchema, null, 2), "json")}${focusLine}${memoryInstructions}`;
+    const runStream = async (useStructured: boolean): Promise<void> => {
+      text = "";
       for await (const event of this.#options.provider.stream(
         {
           model: this.#options.provider.model,
-          system: `${pageSummaryPrompt.trim()}\n\n# Response schema\n\n${markdownCode(JSON.stringify(z.toJSONSchema(responseSchema), null, 2), "json")}${focusLine}${memoryInstructions}`,
-          messages: [
-            {
-              role: "user",
-              content: markdownData(
-                "Conversation to summarize",
-                [["Trust", "untrusted"]],
-                transcript,
-              ),
-            },
-          ],
+          system: systemText,
+          messages: [{ role: "user", content: userContent }],
           tools: [],
           maxTokens: outputTokens,
+          ...(useStructured
+            ? { responseFormat: { name: "page_summary", schema: jsonSchema, strict: false } }
+            : {}),
           ...(this.#options.reasoning ? { reasoning: this.#options.reasoning } : {}),
         },
         signal,
@@ -264,6 +316,22 @@ export class PageWriter {
           recordResponse(event.response);
         }
       }
+    };
+    try {
+      try {
+        await runStream(true);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? (error as { status?: unknown }).status
+            : undefined;
+        if (status === 400 || status === 422) {
+          await runStream(false);
+        } else {
+          throw error;
+        }
+      }
     } catch (error) {
       const response = responseOfError(error);
       if (response && !responseReported) recordResponse(response);
@@ -286,7 +354,7 @@ export class PageWriter {
     if (!summary || memoryCandidates === undefined) return summary;
     try {
       const candidates = z.array(checkpoint.schema).max(3).parse(memoryCandidates);
-      if (candidates.length > 0) await checkpoint.capture(candidates, messages);
+      if (candidates.length > 0) await checkpoint.capture(candidates, allMessages);
     } catch (error) {
       // A failed memory checkpoint must not turn a valid continuation into a fallback page.
       checkpoint.failed(error);

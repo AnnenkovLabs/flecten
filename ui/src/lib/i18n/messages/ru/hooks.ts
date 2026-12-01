@@ -79,6 +79,7 @@ export default {
     "Перед запуском инструмента. Запрет предотвращает выполнение.",
   "After a tool returns, including failed calls.":
     "После ответа инструмента, в том числе при ошибке.",
+  "After a tool call fails with an error.": "После завершения вызова инструмента с ошибкой.",
   "After a run completes, except cancellation or error.":
     "После завершения запуска, кроме отмены или ошибки.",
   "After each run, including cancellation or error.":
@@ -87,6 +88,8 @@ export default {
     "Перед применением решения о правах инструмента. Хук может запретить действие, но не может выдать доступ.",
   "After a summary is generated, before it replaces context.":
     "После создания выжимки, перед заменой контекста.",
+  "After compacted context replaces history, with tokensBefore and tokensAfter.":
+    "После замены истории сжатым контекстом, с полями tokensBefore и tokensAfter.",
   "When the session emits a notification.": "При уведомлении от сессии.",
   "When a subagent starts or finishes. Only the start can be blocked.":
     "При запуске или завершении субагента. Заблокировать можно только запуск.",

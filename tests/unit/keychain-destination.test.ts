@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { macKeychainStoreCommand } from "../../src/config/secrets";
 
 test.skipIf(process.platform !== "linux")(
   "config loading never reuses a keychain credential for another project or destination",
@@ -81,3 +82,13 @@ if (args[0] !== "lookup") await Bun.write(file, JSON.stringify(records));
   },
   20_000,
 );
+
+test("macKeychainStoreCommand hex-encodes secrets and rejects unsafe identifiers", () => {
+  const cmd = macKeychainStoreCommand("flecten", "abc123:openai", 'sk-"line\n');
+  expect(cmd).toBe(
+    `add-generic-password -s "flecten" -a "abc123:openai" -X "${Buffer.from('sk-"line\n', "utf8").toString("hex")}" -U\n`,
+  );
+  expect(cmd).not.toContain(" -w ");
+  expect(() => macKeychainStoreCommand('bad"svc', "acct", "secret")).toThrow();
+  expect(() => macKeychainStoreCommand("flecten", "bad\nacct", "secret")).toThrow();
+});

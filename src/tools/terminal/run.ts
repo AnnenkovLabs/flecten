@@ -33,34 +33,60 @@ function cleanOutput(output: string, marker: string): string {
   return text.trimEnd();
 }
 
+/** Output quiet for this long, with the command still running, triggers an input-wait probe. */
+const INPUT_IDLE_MS = 1_500;
+const INPUT_PROBE_MS = 500;
+
+type WaitOutcome = "settled" | "input";
+
 function waitForMarker(
   session: TerminalSession,
   marker: string,
   outputCursor: number,
   timeoutMs: number,
   signal: AbortSignal,
-): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  if (!session.snapshot().running) return Promise.resolve();
+): Promise<WaitOutcome> {
+  if (signal.aborted) return Promise.resolve("settled");
+  if (!session.snapshot().running) return Promise.resolve("settled");
   const currentPlain = () =>
     Bun.stripANSI(session.outputSince(outputCursor)).replaceAll("\r\n", "\n").replaceAll("\r", "");
-  if (commandCompletion(currentPlain(), marker)) return Promise.resolve();
+  if (commandCompletion(currentPlain(), marker)) return Promise.resolve("settled");
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (): void => {
+    let lastOutput = Date.now();
+    let probing = false;
+    const finish = (outcome: WaitOutcome): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearInterval(probe);
       unsubscribe();
-      signal.removeEventListener("abort", finish);
-      resolve();
+      signal.removeEventListener("abort", stop);
+      resolve(outcome);
     };
-    const timer = setTimeout(finish, timeoutMs);
+    const stop = (): void => finish("settled");
+    const timer = setTimeout(stop, timeoutMs);
+    // A command blocked reading the terminal returns now instead of after the full timeout.
+    const probe = setInterval(() => {
+      if (probing || Date.now() - lastOutput < INPUT_IDLE_MS) return;
+      probing = true;
+      session.checkWaitingForInput().then(
+        (state) => {
+          probing = false;
+          if (state.waiting && !commandCompletion(currentPlain(), marker)) finish("input");
+        },
+        () => {
+          probing = false;
+        },
+      );
+    }, INPUT_PROBE_MS);
     const unsubscribe = session.onEvent((event) => {
-      if (event.type === "data" && commandCompletion(currentPlain(), marker)) finish();
-      else if (event.type === "exit" || event.type === "error") finish();
+      if (event.type === "data") {
+        lastOutput = Date.now();
+        if (commandCompletion(currentPlain(), marker)) stop();
+      } else if (event.type === "exit" || event.type === "error") stop();
     });
-    signal.addEventListener("abort", finish, { once: true });
+    signal.addEventListener("abort", stop, { once: true });
   });
 }
 
@@ -207,9 +233,10 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
   const timeoutMs = Math.min(args.timeoutMs ?? manager.commandTimeoutMs, 600_000);
   const started = performance.now();
   const finishStream = streamTerminal(session, context);
+  let outcome: WaitOutcome = "settled";
   try {
     session.write(commandWithCompletion(args.command, session.shellPath, marker));
-    await waitForMarker(session, marker, outputCursor, timeoutMs, context.signal);
+    outcome = await waitForMarker(session, marker, outputCursor, timeoutMs, context.signal);
   } finally {
     finishStream();
   }
@@ -225,7 +252,8 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
     commandCompletion(snapshot.plainText, marker)?.exitCode ??
     null;
   const exitCode = markerCode ?? (snapshot.running ? null : snapshot.exitCode);
-  const timedOut = !aborted && markerCode === null && snapshot.running;
+  const waitingForInput = outcome === "input" && !aborted && markerCode === null;
+  const timedOut = !aborted && !waitingForInput && markerCode === null && snapshot.running;
   const lost = !snapshot.running && markerCode === null && exitCode === null;
   const report = formatCommandReport({
     command: args.command,
@@ -240,9 +268,12 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
     timedOut,
   });
 
+  const inputNote = waitingForInput
+    ? `\n\nWaiting for input: the command is blocked reading the terminal. Send input with op "write" and id "${id}", or stop it with op "kill".`
+    : "";
   return {
     ok: !aborted && !lost && (exitCode === null || exitCode === 0),
-    output: report,
+    output: `${report}${inputNote}`,
     ...(aborted
       ? { error: `Terminal ${id} aborted; process tree stopped` }
       : lost
@@ -255,6 +286,7 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
       exitCode,
       durationMs,
       timedOut,
+      waitingForInput,
       aborted,
       command: args.command,
       output: text.slice(0, 50_000),

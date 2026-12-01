@@ -4,6 +4,7 @@ import packageJson from "../../package.json";
 import { productEnv } from "../../shared/environment.cjs";
 import type { HarnessConfig } from "../config/schema";
 import type { Event } from "../core/types";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 import { buildCrashReport, buildDiagnosticsBundle, type LogRecord } from "./diagnostics";
 import { operationalData, transientDiagnostic } from "./event-data";
@@ -22,7 +23,7 @@ export class DiagnosticsRuntime {
   #failure: string | undefined;
 
   constructor(readonly cwd: string) {
-    this.#directory = join(cwd, ".flecten", "diagnostics");
+    this.#directory = join(projectPaths(cwd).flecten, "diagnostics");
   }
 
   record(event: Event): void {

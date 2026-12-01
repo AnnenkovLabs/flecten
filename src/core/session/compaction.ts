@@ -28,6 +28,7 @@ export interface ContextReading {
 
 /** Live session settings; the session passes its own options object, so updates apply. */
 export interface SessionCompactionOptions {
+  readonly role?: "talker" | "worker";
   readonly modules?: import("../modules/types").ModuleSessionPort;
   readonly cwd?: string;
   readonly hooks?: HooksConfig;
@@ -175,6 +176,7 @@ export class SessionCompaction {
         : undefined;
       const pageWriter = await this.writer(sessionId, memory?.checkpoint(), emit);
       const result = await compactContextIfNeeded(history, {
+        ...(options.role ? { role: options.role } : {}),
         language,
         ...(options.hooks ? { hooks: createHookRunner(options.hooks) } : {}),
         system,
@@ -201,6 +203,9 @@ export class SessionCompaction {
           logDir: options.logDir(sessionId),
           sessionId,
           ...(options.cwd ? { cwd: options.cwd } : {}),
+          ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+          ...(options.permissions ? { permissions: options.permissions } : {}),
+          ...(options.secrets ? { secrets: options.secrets() } : {}),
         },
       });
       const notice = memory?.takeNotice();

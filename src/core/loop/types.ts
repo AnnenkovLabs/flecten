@@ -22,7 +22,7 @@ import type { CompactionRequest } from "./context";
 export type LoopEvent =
   | {
       type: "usage.unavailable";
-      purpose?: "translation" | "vision" | "compaction";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
       provider?: string;
       model?: string;
     }
@@ -110,7 +110,7 @@ export type LoopEvent =
   | {
       type: "usage";
       usage: Usage;
-      purpose?: "translation" | "vision" | "compaction";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
       provider?: string;
       model?: string;
       durationMs?: number;
@@ -134,7 +134,8 @@ export interface LoopOptions {
   language?: LanguageRun | undefined;
   tools: ToolRegistry;
   system: string;
-  responseFormat?: "summary" | "structured" | "conversation";
+  systemParts?: readonly import("../../context/prompt-budget").PromptTextPart[];
+  responseFormat?: "summary" | "structured" | "conversation" | "plain";
   completionGuard?(): string | undefined;
   signal: AbortSignal;
   /** Finish in-flight work, close tool results, then stop before another request. */
@@ -166,6 +167,8 @@ export interface LoopOptions {
   parallelTools: boolean;
   hooks?: HookRunner;
   goal?: GoalState;
+  /** Proof gate, stuck escalation, step reflection and reasoning sandwich for this run. */
+  guards?: import("./run-guards").RunGuardOptions;
   toolContext: Omit<ToolContext, "signal">;
 }
 

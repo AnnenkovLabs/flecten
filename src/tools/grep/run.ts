@@ -8,6 +8,7 @@ import { displayPath, resolveToolPath } from "../util/paths";
 import { canReadSearchPath, type SearchContext } from "../util/read-permission";
 import { enrichTopRankedBlocks, expandFileMatchIndices, findBm25LinesInFile } from "./bm25";
 import { createLineMatcher } from "./line-matcher";
+import { isNoisySearchFile } from "./noise";
 import { type GrepBlock, rankGrepBlocks, renderGrepBlocks } from "./ranking";
 import { runRipgrep, runRipgrepBm25Fallback } from "./ripgrep";
 import type { GrepArgs } from "./schema";
@@ -200,6 +201,7 @@ async function searchFallback(
 
   const accept = async (relative: string): Promise<boolean> => {
     if (ignored(relative)) return false;
+    if (!args.glob && isNoisySearchFile(relative)) return false;
     if (!(await canReadSearchPath(context, join(searchPath, relative), "grep"))) return false;
     if (matcher && (await matcher(prefix === "." ? relative : `${prefix}/${relative}`)))
       return false;
@@ -293,7 +295,7 @@ async function searchFallback(
       lineText,
       context.reads,
     );
-    const rendered = renderGrepBlocks(enriched, contextLines > 0, limit);
+    const rendered = renderGrepBlocks(enriched, contextLines > 0, limit, args.offset ?? 0);
     output.push(...rendered.lines);
     state.matches = rendered.count;
     if (rendered.truncated) truncated = true;

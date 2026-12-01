@@ -78,6 +78,7 @@ export default {
   "Before a tool runs. A denial prevents execution.": "ツールの実行前。拒否により実行を防ぎます。",
   "After a tool returns, including failed calls.":
     "ツールが結果を返した後。失敗した呼び出しも含みます。",
+  "After a tool call fails with an error.": "ツール呼び出しがエラーで失敗した後。",
   "After a run completes, except cancellation or error.":
     "実行完了後。キャンセルやエラーを除きます。",
   "After each run, including cancellation or error.": "各実行の後。キャンセルやエラーも含みます。",
@@ -85,6 +86,8 @@ export default {
     "ツールの権限判断を適用する前。フックは拒否できますがアクセスを許可することはできません。",
   "After a summary is generated, before it replaces context.":
     "要約の生成後、コンテキストを置き換える前。",
+  "After compacted context replaces history, with tokensBefore and tokensAfter.":
+    "圧縮されたコンテキストが履歴を置き換えた後（tokensBefore と tokensAfter 付き）。",
   "When the session emits a notification.": "セッションが通知を発行したとき。",
   "When a subagent starts or finishes. Only the start can be blocked.":
     "サブエージェントの開始時または終了時。ブロックできるのは開始のみです。",

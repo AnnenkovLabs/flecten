@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -392,6 +393,68 @@ describe("shell telemetry wrapper", () => {
     } finally {
       if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
       else (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  test("recordStartup flushes app.started immediately and stopChildProcessGracefully waits for exit", async () => {
+    const delivered: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const body = (await request.json()) as { batch: Array<{ event: string }> };
+        delivered.push(...body.batch.map((item) => item.event));
+        return Response.json({ status: 1 });
+      },
+    });
+    const cwd = await makeTempDir("flecten-startup-flush-");
+    const profile = await makeTempDir("flecten-startup-prof-");
+    const config = HarnessConfigSchema.parse({
+      telemetry: { enabled: true, endpoint: server.url.toString() },
+    });
+    const runtime = new TelemetryRuntime({
+      cwd,
+      getConfig: () => config,
+      getInfo: () => undefined,
+      env: {
+        FLECTEN_PROFILE: profile,
+        FLECTEN_POSTHOG_API_KEY: "phc_startup_test",
+        FLECTEN_TELEMETRY: "1",
+      },
+      flushIntervalMs: 60_000,
+    });
+    try {
+      await runtime.init();
+      runtime.recordStartup({
+        startupMs: 50,
+        migrationNeeded: false,
+        interruptedRunsCount: 0,
+        resumedRunsCount: 0,
+      });
+      for (let i = 0; i < 40 && !delivered.includes("app.started"); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(delivered).toEqual(["app.started"]);
+      await runtime.shutdown();
+      expect(delivered).toEqual(["app.started", "app.shutdown"]);
+
+      const { stopChildProcessGracefully } = require("../../shell/agent-process.mjs") as {
+        stopChildProcessGracefully(child: unknown, opts?: { timeoutMs?: number }): Promise<void>;
+      };
+      const child = spawn(
+        process.execPath,
+        [
+          "-e",
+          'process.stdin.resume(); process.stdout.write("ready\\n"); process.stdin.on("end", () => setTimeout(() => process.exit(0), 60));',
+        ],
+        { stdio: ["pipe", "pipe", "ignore"] },
+      );
+      await new Promise<void>((resolve) => {
+        child.stdout?.once("data", () => resolve());
+      });
+      await stopChildProcessGracefully(child, { timeoutMs: 1500 });
+      expect(child.exitCode).toBe(0);
+    } finally {
+      server.stop(true);
     }
   });
 });

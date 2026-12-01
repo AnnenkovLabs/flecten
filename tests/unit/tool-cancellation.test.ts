@@ -16,8 +16,6 @@ afterEach(async () => {
 for (const [name, args] of [
   ["write", { path: "a.txt", content: "after\n" }],
   ["edit", { path: "a.txt", oldString: "before", newString: "after" }],
-  ["delete", { path: "a.txt" }],
-  ["move", { from: "a.txt", to: "b.txt", overwrite: true }],
   [
     "apply_patch",
     { patch: "*** Begin Patch\n*** Update File: a.txt\n@@\n-before\n+after\n*** End Patch" },

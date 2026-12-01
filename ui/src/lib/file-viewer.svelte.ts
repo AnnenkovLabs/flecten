@@ -1,4 +1,5 @@
 import { requestAgent } from "./desktop";
+import { parseFileReference } from "./file-text";
 import { t } from "./i18n.svelte";
 import { trackUiAction } from "./telemetry";
 import type { AgentEvent, AgentFilePreview } from "./types";
@@ -20,7 +21,11 @@ class FileViewer {
   current = $state<FileView | null>(null);
   #request = 0;
 
-  async open(path: string, line?: number): Promise<void> {
+  async open(rawPath: string, explicitLine?: number): Promise<void> {
+    const parsed = parseFileReference(rawPath);
+    const path = parsed.path;
+    const line = explicitLine ?? parsed.line;
+    if (!path) return;
     trackUiAction("file_viewer_open");
     const request = ++this.#request;
     const base = { path, ...(line !== undefined && line > 1 ? { line } : {}) };

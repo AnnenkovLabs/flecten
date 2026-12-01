@@ -10,7 +10,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 | Path | Responsibility |
 |---|---|
-| `src/app/server.ts`, `server-handlers.ts` | Sidecar JSONL protocol, command schema validation, and responses |
+| `src/app/server.ts`, `server-handlers.ts`, `sidecar-broker.ts`, `sidecar-attach.ts` | Sidecar JSONL protocol, local IPC broker fan-out, secondary attach/promotion, command schema validation, and responses |
 | `shared/storage-migration.ts`, `src/app/storage-bootstrap.ts`, `src/store/storage-migration/` | Mandatory startup migration gate, typed progress, verified originals, resumable publication, and durable acceptance |
 | `ui/src/components/StorageMigration.svelte`, `ui/src/lib/run/storage-migration.svelte.ts` | Non-dismissible migration screen, error retry, and handoff to live runtime status |
 | `shared/twin*.ts`, `src/twin/`, `src/app/twin.ts`, `twin-handlers.ts`, `session-twin.ts` | User clone persona, filtered history sources, agentic trait learning, live Taste-style observation, background mid-work/summary barge-in, and typed dialogue; see [TWIN.md](TWIN.md) |
@@ -144,6 +144,6 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 IDE workspace services: `workspace-files.ts` validates file operations, `workspace-search.ts` runs workspace search, `workspace-replace.ts` applies verified replacement plans, `workspace-git.ts` wraps Git operations, and `ide-terminal.ts` owns the user's interactive PTY. In the renderer, `ide/commands.ts` defines commands and keybindings, `layout.svelte.ts` persists layout preferences, `search.svelte.ts` manages search/replace state, and `git.svelte.ts` projects Git status. IDE components receive workspace state via props and never touch the filesystem directly.
 
-Talker/Worker UI: `ui/src/lib/run/worker.svelte.ts`, `markdown/tool-references.ts`, `WorkerPane.svelte`, and `MirroredMarkdown.svelte` render split Talker and Worker sessions. Both reuse `ThreadView` and `Thread.svelte` for messages, reasoning, tool rows, and live indicators, while keeping the composer exclusively in the Talker conversation.
+Talker/Worker UI: `ui/src/lib/run/worker.svelte.ts`, `ui/src/lib/run/thread-segments.ts`, `ui/src/lib/run/internal-tools.ts`, `markdown/tool-references.ts`, and `MirroredMarkdown.svelte` project Talker and Worker into one unified `ThreadView` and `RunGroup` activity trace, hiding internal coordination tools while keeping the composer seamlessly responsive during execution.
 
 Twin UI: `ui/src/components/twin/` (including `TwinBlob.svelte`), `ui/src/lib/twin.svelte.ts`, and `ui/src/lib/run/twin-view.svelte.ts` present Twin sources, traits, training progress, dialogue turns, and 3D furry rounded-rectangle chat blobs. `ui/src/lib/twin/` isolates the rig, interactive scene lifecycle, and WebGL2 renderers (`renderer.ts` for the 3D character mesh and `blob-renderer.ts` / `twin-blob.frag` for 3D furry chat message blobs), while `scripts/twin/render-assets.mjs` pre-renders static fallbacks into `ui/public/twin/` from the same canonical shader.

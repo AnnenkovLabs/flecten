@@ -126,4 +126,45 @@ describe("thread search", () => {
     expect(searchThread(items, "   ")).toEqual([]);
     expect(searchThread(items, "квантовая физика")).toEqual([]);
   });
+
+  it("matches collapsed tool outputs, commands, subjects, errors, and HTML summaries", () => {
+    const deepItems: ThreadItem[] = [
+      {
+        kind: "run",
+        id: "r-deep",
+        summary: {
+          duration: "2 с",
+          actions: 1,
+          criteria: 0,
+          list: [
+            {
+              id: "tool-2",
+              icon: "terminal",
+              label: "Run command",
+              subject: "cargo test --workspace",
+              duration: "2 с",
+              detail: {
+                input: { command: "cargo test --workspace" },
+                output: "test auth::refresh_token ... FAILED",
+                error: "exit code 101",
+              },
+            },
+          ],
+          turns: [],
+          text: "",
+          files: [],
+        },
+      },
+      {
+        kind: "answer",
+        id: "a-html",
+        text: "Done",
+        summaryHtml: "<p>Latency dropped by 42%</p>",
+      },
+    ];
+    expect(searchThread(deepItems, "refresh_token").map((hit) => hit.id)).toEqual(["r-deep"]);
+    expect(searchThread(deepItems, "cargo test").map((hit) => hit.id)).toEqual(["r-deep"]);
+    expect(searchThread(deepItems, "exit code 101").map((hit) => hit.id)).toEqual(["r-deep"]);
+    expect(searchThread(deepItems, "Latency dropped").map((hit) => hit.id)).toEqual(["a-html"]);
+  });
 });

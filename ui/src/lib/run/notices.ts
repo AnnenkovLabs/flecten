@@ -133,6 +133,60 @@ export function threadError(text: string, code: string): Extract<ThreadItem, { k
   return { kind: "error", id: nextId("err"), text, code, at: nowIso() };
 }
 
+export function eventErrorItem(
+  event: Extract<import("../types").AgentEvent, { type: "error" }>,
+): Extract<ThreadItem, { kind: "error" }> {
+  return {
+    kind: "error",
+    id: nextId("err"),
+    text: event.message,
+    code: event.code,
+    at: nowIso(),
+    ...(event.reason ? { reason: event.reason } : {}),
+    ...(event.status !== undefined ? { status: event.status } : {}),
+    ...(event.providerCode ? { providerCode: event.providerCode } : {}),
+    ...(event.limit ? { limit: event.limit } : {}),
+    ...(event.resetAt ? { resetAt: event.resetAt } : {}),
+  };
+}
+
+export function pendingQueueItems(
+  state: SessionState,
+): import("../composer/types").QueuedMessage[] {
+  return state.queue
+    .filter((item) => item.state === "pending" && item.dispatchedAt === undefined)
+    .map((item) => ({
+      id: item.id,
+      text: item.text,
+      mode: item.mode,
+      state: "pending" as const,
+      ...(item.attachments ? { attachments: item.attachments } : {}),
+      ...(item.contexts ? { contexts: item.contexts } : {}),
+    }));
+}
+
+export function dispatchedQueueMessages(
+  state: SessionState,
+  delivered: ReadonlySet<string>,
+): import("../message-types").UserMessageItem[] {
+  return state.queue
+    .filter(
+      (item) =>
+        (item.state === "pending" || item.state === "sending") &&
+        item.dispatchedAt !== undefined &&
+        !delivered.has(item.id),
+    )
+    .map((item) => ({
+      kind: "message" as const,
+      id: `qmsg-${item.id}`,
+      queueId: item.id,
+      pendingDelivery: true,
+      text: item.text,
+      ...(item.actor ? { actor: item.actor } : {}),
+      at: new Date(item.dispatchedAt ?? Date.now()).toISOString(),
+    }));
+}
+
 export function interruptedResult(sessionId: string): AgentRunResult {
   return {
     sessionId,
@@ -142,4 +196,18 @@ export function interruptedResult(sessionId: string): AgentRunResult {
     turns: 0,
     usage: { input: 0, output: 0, cached: 0 },
   };
+}
+
+export function approvalRequestedItem(
+  sessionId: string,
+  approval: Extract<ThreadItem, { kind: "approval" }>["approval"],
+): Extract<ThreadItem, { kind: "approval" }> {
+  return { kind: "approval", id: nextId("apr"), sessionId, approval, state: "pending" };
+}
+
+export function steerMessageItem(
+  text: string,
+  actor?: "twin" | "user",
+): Extract<ThreadItem, { kind: "message" }> {
+  return { kind: "message", id: nextId("msg"), text, ...(actor ? { actor } : {}), at: nowIso() };
 }

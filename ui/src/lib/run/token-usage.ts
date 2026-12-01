@@ -160,13 +160,34 @@ export function conversationUsage(
   worker: TokenUsageDetails,
 ): TokenUsageDetails {
   if (!worker.models.length) return talker;
+  const models: ModelUsage[] = [];
+  const primaryTalker = talker.models.filter((entry) => entry.role !== "Twin");
+  const sameModel =
+    primaryTalker.length === 1 &&
+    worker.models.length === 1 &&
+    primaryTalker[0]?.provider === worker.models[0]?.provider &&
+    primaryTalker[0]?.model === worker.models[0]?.model;
+  if (sameModel && primaryTalker[0] && worker.models[0]) {
+    models.push({
+      ...primaryTalker[0],
+      ...sum(primaryTalker[0], worker.models[0]),
+      cost: addCost(primaryTalker[0].cost, worker.models[0].cost),
+    });
+    for (const entry of talker.models) {
+      if (entry.role === "Twin") models.push(entry);
+    }
+  } else {
+    for (const entry of talker.models) {
+      models.push({ ...entry, role: entry.role ?? ("Talker" as const) });
+    }
+    for (const entry of worker.models) {
+      models.push({ ...entry, role: "Worker" as const });
+    }
+  }
   return {
     ...talker,
     total: sum(talker.total, worker.total),
-    models: [
-      ...talker.models.map((entry) => ({ ...entry, role: entry.role ?? ("Talker" as const) })),
-      ...worker.models.map((entry) => ({ ...entry, role: "Worker" as const })),
-    ],
+    models,
     completedCost: addCost(sessionUsageCost(talker), sessionUsageCost(worker)),
     runCost: 0,
   };

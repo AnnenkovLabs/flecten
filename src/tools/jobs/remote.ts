@@ -27,8 +27,10 @@ export async function savedRemoteJobs(context: ToolContext): Promise<RemoteJob[]
   const jobs: RemoteJob[] = [];
   for (const entry of entries) {
     if (!entry.endsWith(".json")) continue;
-    const parsed = RemoteJobSchema.safeParse(await readJsonFile(join(records(context), entry)));
-    if (parsed.success) jobs.push(parsed.data);
+    try {
+      const parsed = RemoteJobSchema.safeParse(await readJsonFile(join(records(context), entry)));
+      if (parsed.success) jobs.push(parsed.data);
+    } catch {}
   }
   return jobs;
 }

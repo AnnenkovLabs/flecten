@@ -76,6 +76,14 @@ export function sortedSessions(list: readonly AgentSessionSummary[]): AgentSessi
   return byRecent([...list]);
 }
 
+export function titledSessions(
+  list: readonly AgentSessionSummary[],
+  id: string,
+  title: string,
+): AgentSessionSummary[] {
+  return list.map((session) => (session.id === id ? { ...session, title } : session));
+}
+
 export function finishedLabel(stopReason: AgentRunResult["stopReason"]): string {
   switch (stopReason) {
     case "done":

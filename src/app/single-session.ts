@@ -1,5 +1,5 @@
 import { createSession, type SessionOptions } from "../core/session/session";
-import type { Event } from "../core/types";
+import type { Command, Event } from "../core/types";
 import { conversationBudget } from "./conversation-budget";
 import { SessionTwinDriver, type TwinRuntime } from "./session-twin";
 
@@ -29,7 +29,11 @@ export function createSingleSession(
         void options.onEvent?.(event);
         publish(event);
       },
-      sendToChat: (command) => session.send(command),
+      sendToChat: (command) => {
+        if (command.type !== "run" || command.sessionId) return session.send(command);
+        const sessionId = session.getSessionId() ?? options.sessionId;
+        return session.send(sessionId ? { ...command, sessionId } : command);
+      },
     },
     events,
   );
@@ -39,6 +43,16 @@ export function createSingleSession(
   });
   return {
     ...session,
+    async send(command: Command): Promise<unknown> {
+      if (command.type === "status") {
+        return {
+          ...((await session.send(command)) as object),
+          twin: { running: twinDriver?.isBusy() ?? false },
+        };
+      }
+      if (command.type === "stop" && !command.target) twinDriver?.stop();
+      return session.send(command);
+    },
     subscribe(listener: (event: Event) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

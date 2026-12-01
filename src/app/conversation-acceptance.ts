@@ -309,9 +309,9 @@ export class ConversationAcceptance {
 
   guard(active: boolean): string | undefined {
     if (active)
-      return "Worker execution or acceptance review is still running. Continue in ordinary Markdown; final completion is unavailable.";
+      return "Worker execution or acceptance review is still running. Use a short <status>...</status> HTML block or Markdown for progress updates; final <summary>/<complete> is unavailable.";
     if (this.state && this.state.phase !== "accepted")
-      return `Completion remains unconfirmed (${this.state.phase}). Report open or blocked criteria in ordinary Markdown and preserve their evidence.\n${this.markdown()}`;
+      return `Completion remains unconfirmed (${this.state.phase}). Report open or blocked criteria in a short <status>...</status> block or Markdown and preserve their evidence.\n${this.markdown()}`;
   }
 
   markdown(): string {

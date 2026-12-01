@@ -55,10 +55,11 @@ test("explicit nested preloading has a shared byte budget and reports deferred r
   expect(bundle.text).toContain("ROOT_RULE");
 });
 
-test("oversized required instructions fail explicitly before filling the model context", async () => {
+test("oversized required instructions truncate gracefully with a read hint instead of crashing startup", async () => {
   const cwd = await workspace();
   await writeFile(join(cwd, "AGENTS.md"), "x".repeat(100_000));
-  await expect(buildPrompt(cwd, { instructions: { managed: [], user: [] } })).rejects.toThrow(
-    "Instruction sources exceed the 65536-byte startup budget",
-  );
+  const built = await buildPrompt(cwd, { instructions: { managed: [], user: [] } });
+  expect(built.instructions.sources).toHaveLength(1);
+  expect(built.instructions.text).toContain("Instruction file truncated at startup budget");
+  expect(Buffer.byteLength(built.instructions.text)).toBeLessThan(70_000);
 });

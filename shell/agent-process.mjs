@@ -238,3 +238,46 @@ export function terminateChildProcess(child, { platform = process.platform, env 
     child.kill("SIGTERM");
   } catch {}
 }
+
+/** Gives the sidecar a short window to flush telemetry and release locks before force-killing. */
+export function stopChildProcessGracefully(
+  child,
+  { timeoutMs = 1500, platform = process.platform, env = process.env } = {},
+) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener("exit", finish);
+      child.removeListener("close", finish);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      if (platform === "win32") {
+        terminateChildProcess(child, { platform, env });
+      } else {
+        try {
+          child.kill("SIGKILL");
+        } catch {}
+      }
+      finish();
+    }, timeoutMs);
+    timer.unref?.();
+    child.once("exit", finish);
+    child.once("close", finish);
+    if (child.stdin && !child.stdin.destroyed) {
+      try {
+        child.stdin.end();
+      } catch {}
+    } else if (platform !== "win32") {
+      try {
+        child.kill("SIGTERM");
+      } catch {}
+    }
+  });
+}

@@ -26,12 +26,14 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    max-width: 68ch;
-    margin-top: 16px;
+    max-width: none;
+    margin-top: 12px;
     padding: 8px 10px 8px 12px;
     border-radius: 10px;
     background: rgba(240, 239, 237, 0.03);
-    box-shadow: 0 0 0 1px var(--line);
+    box-shadow:
+      inset 0 1px 0 rgba(240, 239, 237, 0.05),
+      0 0 0 1px var(--line);
     color: var(--text-2);
   }
 
@@ -56,11 +58,10 @@
 
   .notice-text {
     margin: 0;
-    overflow: hidden;
     font-size: 13px;
-    line-height: 1.5;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
 
   .notice-meta {
@@ -76,14 +77,14 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
-    height: 40px;
-    padding: 0 12px;
-    border-radius: 8px;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 7px;
     background: var(--raised);
     color: var(--text);
     font-size: 12.5px;
-    transition: background 220ms var(--ease);
+    transition: background 150ms var(--ease);
   }
 
   .notice-btn:hover {

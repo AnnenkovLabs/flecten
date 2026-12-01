@@ -17,6 +17,7 @@ import {
   requestExtra,
   requestHeaders,
   supportsPromptCacheKey,
+  thinkingParam,
 } from "./compat";
 import { endpoint, postStream } from "./http";
 import { chatMedia } from "./input-media";
@@ -104,24 +105,84 @@ function maxTokensField(
   return { max_tokens: maxTokens };
 }
 
+function tagOpenRouterContent(message: Record<string, unknown>): boolean {
+  const { content } = message;
+  if (typeof content === "string") {
+    if (content.length === 0) return false;
+    message.content = [{ type: "text", text: content, cache_control: { type: "ephemeral" } }];
+    return true;
+  }
+  if (!Array.isArray(content)) return false;
+  for (let i = content.length - 1; i >= 0; i -= 1) {
+    const block = content[i];
+    if (!isObject(block)) continue;
+    if (block.type === "text" && typeof block.text === "string" && block.text.length === 0) {
+      continue;
+    }
+    content[i] = { ...block, cache_control: { type: "ephemeral" } };
+    return true;
+  }
+  return false;
+}
+
+function applyOpenRouterClaudeCache(converted: Record<string, unknown>[], source: Message[]): void {
+  let lastNonEphemeral = -1;
+  for (let i = source.length - 1; i >= 0; i -= 1) {
+    const msg = source[i];
+    if (msg?.role === "user" && msg.ephemeral === true) continue;
+    lastNonEphemeral = i;
+    break;
+  }
+  if (lastNonEphemeral < 0) return;
+
+  let remaining = 2;
+  for (let i = lastNonEphemeral; i >= 0 && remaining > 0; i -= 1) {
+    const src = source[i];
+    const target = converted[i];
+    if (!src || !target) continue;
+    if (src.role === "user" && src.ephemeral === true) continue;
+    if (i < lastNonEphemeral && src.role !== "user") continue;
+    if (tagOpenRouterContent(target)) remaining -= 1;
+  }
+}
+
 function buildBody(
   request: ModelRequest,
   runtime: ProviderRuntime,
   warn: Warn,
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
+  const apiModelId = apiModel(request);
   const effort = request.reasoning;
-  const thinking = openAiThinking(runtime, effort, model);
-  const effortPayload = effortField(runtime, request.model, model, effort);
-  const openRouterEffort =
-    isOpenRouter(runtime) && effort && effort !== "none" && model?.reasoning !== false
-      ? { reasoning: { effort: normalizeEffort(effort, model) } }
+  const explicitEffort =
+    model?.reasoningMode === "effort" ? effortField(runtime, apiModelId, model, effort) : {};
+  const hasExplicitEffort = Object.keys(explicitEffort).length > 0;
+  const thinking = hasExplicitEffort ? {} : openAiThinking(runtime, effort, model);
+  const activeThinkingParam =
+    model?.compat?.thinkingParam && model.compat.thinkingParam !== "auto"
+      ? model.compat.thinkingParam
+      : thinkingParam(runtime);
+  const effortPayload = hasExplicitEffort
+    ? explicitEffort
+    : activeThinkingParam === "none"
+      ? effortField(runtime, apiModelId, model, effort)
       : {};
+  const openRouterEffort =
+    isOpenRouter(runtime) && effort && model?.reasoning !== false
+      ? { reasoning: { effort: effort === "none" ? "none" : normalizeEffort(effort, model) } }
+      : {};
+
+  const cacheEnabled = promptCacheEnabled(runtime, model);
+  const openRouterClaudeCache =
+    cacheEnabled &&
+    isOpenRouter(runtime) &&
+    (apiModelId.toLowerCase().includes("claude") ||
+      apiModelId.toLowerCase().startsWith("anthropic/"));
 
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
   const tools =
     request.tools.length > 0
-      ? request.tools.map((tool) => {
+      ? request.tools.map((tool, index) => {
           let parameters = openaiSchema(tool.parameters);
           let strict = false;
           if (strictTools) {
@@ -140,6 +201,9 @@ function buildBody(
               parameters,
               ...(strict ? { strict: true } : {}),
             },
+            ...(openRouterClaudeCache && index === request.tools.length - 1
+              ? { cache_control: { type: "ephemeral" } }
+              : {}),
           };
         })
       : undefined;
@@ -149,18 +213,45 @@ function buildBody(
     : undefined;
   const hasTools = request.tools.length > 0;
   const parallel = hasTools ? effectiveParallelTools(runtime, model, request) : undefined;
-  const cacheEnabled = promptCacheEnabled(runtime, model);
   const cacheKey = request.promptCacheKey || runtime.config.promptCacheKey;
   const streamUsage = model?.compat?.streamUsage ?? runtime.config.streamUsage;
+  const dynamicSystem = request.systemDynamic?.trim() ?? "";
+  const combinedSystem =
+    dynamicSystem.length > 0
+      ? request.system.length > 0
+        ? `${request.system}\n\n${dynamicSystem}`
+        : dynamicSystem
+      : request.system;
+  const systemMessage: Record<string, unknown> = openRouterClaudeCache
+    ? {
+        role: "system",
+        content: [
+          ...(request.system.length > 0
+            ? [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }]
+            : []),
+          ...(dynamicSystem.length > 0 ? [{ type: "text", text: dynamicSystem }] : []),
+        ],
+      }
+    : {
+        role:
+          (runtime.providerId === "openai" || runtime.baseUrl.includes("api.openai.com")) &&
+          usesCompletionTokens(apiModelId)
+            ? "developer"
+            : "system",
+        content: combinedSystem,
+      };
+  const convertedMessages = request.messages.map((message) =>
+    convertMessage(message, runtime, request),
+  );
+  if (openRouterClaudeCache) {
+    applyOpenRouterClaudeCache(convertedMessages, request.messages);
+  }
   const body: Record<string, unknown> = {
-    model: apiModel(request),
-    messages: [
-      { role: "system", content: request.system },
-      ...request.messages.map((message) => convertMessage(message, runtime, request)),
-    ],
+    model: apiModelId,
+    messages: [systemMessage, ...convertedMessages],
     tools,
     ...(streamUsage ? { stream_options: { include_usage: true } } : {}),
-    ...maxTokensField(model, apiModel(request), request.maxTokens),
+    ...maxTokensField(model, apiModelId, request.maxTokens),
     ...(request.temperature === undefined || model?.temperature === false
       ? {}
       : { temperature: request.temperature }),

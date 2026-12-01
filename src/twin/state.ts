@@ -11,6 +11,7 @@ import {
   TwinUsageSchema,
 } from "../../shared/twin";
 import { memoryDigest } from "../core/memory/sources";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 import { Mutex } from "../util/mutex";
 
@@ -60,7 +61,7 @@ export class TwinStateStore {
   readonly #path: string;
   readonly #mutex = new Mutex();
   constructor(cwd: string) {
-    this.#path = join(cwd, ".flecten/twin.json");
+    this.#path = join(projectPaths(cwd).flecten, "twin.json");
   }
   async load(): Promise<TwinState> {
     let handle: FileHandle | undefined;

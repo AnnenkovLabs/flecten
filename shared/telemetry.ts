@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const TelemetryStatusSchema = z.object({
   enabled: z.boolean(),
+  diagnostics: z.boolean().default(true),
+  usage: z.boolean().default(true),
   active: z.boolean(),
   disabledByEnv: z.boolean(),
   configured: z.boolean(),
@@ -9,6 +11,23 @@ export const TelemetryStatusSchema = z.object({
   distinctId: z.string().optional(),
 });
 export type TelemetryStatus = z.infer<typeof TelemetryStatusSchema>;
+
+export type TelemetryCategory = "diagnostics" | "usage";
+
+const USAGE_TELEMETRY_EVENTS: ReadonlySet<string> = new Set([
+  "ui.screen_viewed",
+  "ui.action",
+  "app.deep_link",
+  "run.started",
+  "run.finished",
+  "tool.executed",
+  "context.compacted",
+]);
+
+export function telemetryEventCategory(event: string): TelemetryCategory {
+  if (USAGE_TELEMETRY_EVENTS.has(event) || event.startsWith("feature.")) return "usage";
+  return "diagnostics";
+}
 
 export const TELEMETRY_LOCALES = ["en", "zh-Hans", "pt-BR", "es", "ja", "uk", "ru"] as const;
 export type TelemetryLocale = (typeof TELEMETRY_LOCALES)[number];

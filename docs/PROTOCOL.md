@@ -35,7 +35,7 @@ Electron spawns `dist/flecten-agent` (or `src/app/server.ts` in dev) and communi
 { "type": "response", "requestId": "r8", "ok": false, "error": "id is required" }
 ```
 
-Each project is served by a single core process. On startup, the sidecar acquires `.flecten/sidecar.lock` (PID, token, start timestamp; created atomically via hard link). If a live process holds the lock, startup waits up to 5 seconds so a reopened workspace lets the previous sidecar flush writes; locks held by dead PIDs are reclaimed immediately. If the lock remains held after 5 seconds, the sidecar emits `error` with code `project_locked` and exits without Electron restart-looping it. On read-only filesystems, the core runs lock-free.
+Each project is served by a single live core process. On startup, the sidecar acquires `.flecten/sidecar.lock` (PID, token, start timestamp; created atomically via hard link), opens a private local IPC broker (owner-only Unix domain socket or Windows named pipe authenticated by a 32-byte secret and `protocolVersion`), and publishes the endpoint into `sidecar.lock`. A second sidecar on the same workspace attaches to the running broker over that local socket instead of spawning a competing runtime: command responses route strictly to the calling client by `requestId`, while live session events and mutating status updates fan out to all attached clients. If the primary exits while secondary clients remain open, an attached client seamlessly promotes itself to primary (or re-attaches to the new primary). Locks held by dead PIDs are reclaimed immediately; only a live unattachable lock held past 5 seconds emits `error` with code `project_locked` and exits without Electron restart-looping it. On read-only filesystems, the core runs lock-free.
 
 The Electron shell validates every command before forwarding it to the sidecar: JSON object, `type` in `shell/agent-commands.json`, string `requestId`, `prompt` <= 200,000 characters, and raw line <= 4 MiB. The sidecar re-validates every field at its own boundary (`src/app/server-input.ts`): `text` and `prompt` <= 200,000 characters, plus typed IDs, numbers, and arrays.
 
@@ -54,7 +54,7 @@ Disjoint sessions merge cleanly, preserving identical files and verified journal
 Multiple tasks can run concurrently up to `sessions.maxConcurrent` (default `4`). Each task is an isolated session with its own queue, pending approvals, background jobs, and budget.
 
 - Commands marked **Session: yes** accept `sessionId` and fall back to the focused session when omitted.
-- `approval.respond`, `approval.allowAll`, and `approval.denyAll` without `sessionId` resolve the owning session by approval `id`, routing responses from any window to the session that requested them.
+- `approval.respond`, `approval.allowAll`, `approval.denyAll`, `question.respond`, and `question.dismiss` without `sessionId` resolve the owning session by request `id`, routing responses from any window to the session that requested them.
 - Every task event carries `sessionId`, and background job completion notices route exclusively to the session that spawned the job.
 - Sending a second `run` to an already active session fails with `a run is already active`; use `steer` or `queue.add` while a run is in flight.
 
@@ -130,9 +130,12 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `queue.add` | yes | `text`, `attachments?`, `contexts?`, `id?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
 | `queue.remove` | yes | `id` | `result` |
+| `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
 | `approval.respond` | yes | `id`, `decision`, `feedback?` | `result` |
 | `approval.allowAll` | yes | `ids` | `result` |
 | `approval.denyAll` | yes | `ids` | `result` |
+| `question.respond` | yes | `id`, `answers` | `result`; resumes a blocking `ask` tool call or delivers a background `ask` answer as steering / follow-up input |
+| `question.dismiss` | yes | `id` | `result`; dismisses a pending `ask` prompt (notifying a running session for background questions) |
 | `tool.cancel` | yes | `callId` | `result` |
 | `subagent.stop` | yes | `id` | `result.stopped`, `state`; stops the target subagent (including Worker subagents) |
 | `jobs.list` | yes | none | `jobs` |
@@ -167,9 +170,10 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `provider.inspect` | no | `baseUrl` | `result`: unauthenticated gateway fingerprint |
 | `provider.draft` | no | `provider`, `providerId?` | `result` with temporary draft token |
 | `provider.test` | no | `model` plus `providerId` or `draftToken` | `result` |
+| `websearch.test` | no | `providerId`, `query?`, `config?` | `result`: web search connectivity and sample results |
 | `model.metadata` | no | `model`, `providerId` or `draftToken`, `refresh?` | `result.model`, `result.warnings` (read-only API/catalog lookup without generation or saving) |
 | `provider.reauthorize` | no | `id`, `model` | `result`; refreshes auth-command token cache and probes model |
-| `provider.actualize` | no | `id` | `result`, `info` |
+| `provider.actualize` | no | `id` | `result`, `info`; followed by `status` |
 | `catalog.status` | no | none | `status` |
 | `catalog.sync` | no | none | `status` |
 | `catalog.list` | no | none | `providers` |
@@ -180,7 +184,8 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `files.replace` | no | search and replacement parameters | `replacement`: verified workspace replacement result |
 | `files.git` | no | `action`, `path?`, `staged?`, `message?` | `git`: repository status or operation result |
 | `ide.terminal` | no | `action`, `id?`, `shell?`, `cwd?`, `title?`, `data?`, `cursor?`, `cols?`, `rows?`, `noReply?` | `terminal`: multi-tab native user PTYs and live agent PTY tabs |
-| `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `hash?`, `readOnlyReason?` |
+| `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `kind?`, `mime?`, `hash?`, `readOnlyReason?` |
+| `files.sqlite` | no | `action`, `path`, `table?`, `limit?`, `offset?`, `orderBy?`, `orderDir?`, `search?`, `sql?` | `sqlite`: read-only SQLite schema inspection, paginated table rows, or query result |
 | `files.write` | no | `path`, `text`, `expectedHash` | updated `file` snapshot |
 | `commands.list` | no | none | `commands` |
 
@@ -214,7 +219,7 @@ Field semantics:
 | Event | Payload |
 |---|---|
 | `session.started` | `prompt`, `provider`, `model`, `input?`, `attachments?` (validated metadata references), `reasoning?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
-| `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, and jobs |
+| `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
 | `message.delta` | `text` |
@@ -234,6 +239,8 @@ Field semantics:
 | `subagent.event` | `id`, `event`: typed child-session event (no nested child runners) |
 | `subagent.finished` | `id`, `result` (validated report, usage, error), `cancelled` (explicit stop or timeout) |
 | `tool.started` | `call` |
+| `tool.explained` | `callId`, `explanation`: short 2-5 word plain-language command description generated by the small-tasks model |
+| `session.titled` | `title`, `source` (`auto` / `user`): updated session title from small-tasks generation or manual rename |
 | `tool.finished` | `call`, `result` |
 | `steer.applied` | `text`, `input?`, `queueId?` |
 | `notice.applied` | `text` |
@@ -254,6 +261,8 @@ Field semantics:
 | `session.finished` | `result` |
 | `approval.requested` | `approval` |
 | `approval.resolved` | `id`, `choice`, `by` |
+| `question.requested` | `question`: blocking `ask` prompt payload (`id`, `callId`, `questions`, `createdAt`) |
+| `question.resolved` | `id`, `outcome` (`answered`, `dismissed`, `aborted`), `answers?` |
 | `error` | `code`, `message`, `sessionId?`, `limit?`, `resetAt?` |
 
 Every event (except non-session `error` events) carries `sessionId` plus wire `seq`.

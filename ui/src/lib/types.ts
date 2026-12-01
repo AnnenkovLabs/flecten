@@ -1,7 +1,7 @@
 import type { HookConfiguration, HookName } from "../../../shared/hooks";
 import type { AgentPendingApproval } from "./agent-types";
 import type { IconName } from "./icons";
-import type { UserMessageItem } from "./message-types";
+import type { AnswerThreadItem, UserMessageItem } from "./message-types";
 import type { ErrorItem } from "./run-errors";
 
 export type { IconName };
@@ -28,6 +28,7 @@ export interface Project {
   path?: string;
   projectRoot?: string | null;
   trust?: "unknown" | "trusted" | "untrusted";
+  lastOpenedAt?: string;
   error?: string;
 }
 
@@ -40,6 +41,15 @@ export interface FileChange {
   del?: number;
 }
 
+export interface PatchFileEntry {
+  path: string;
+  from?: string;
+  state: "A" | "M" | "D" | "R";
+  add: number;
+  del: number;
+  hunks: DiffHunk[];
+}
+
 export interface RunActionDetail {
   input?: unknown;
   resultData?: unknown;
@@ -50,6 +60,7 @@ export interface RunActionDetail {
   line?: number;
   exitCode?: number;
   hunks?: DiffHunk[];
+  patchFiles?: PatchFileEntry[];
   durationMs?: number;
 }
 
@@ -60,6 +71,7 @@ export interface RunAction {
   icon: IconName;
   label: string;
   subject?: string;
+  explanation?: string;
   state?: "queued" | "succeeded" | "failed" | "interrupted" | "cancelled";
   meta?: string;
   add?: number;
@@ -82,6 +94,7 @@ export interface RunTurn {
 export interface RunSummary {
   duration: string;
   startedAt?: number;
+  finishedAt?: number;
   actions: number;
   criteria: number;
   list: RunAction[];
@@ -93,7 +106,6 @@ export interface RunSummary {
   failed?: boolean;
   stopped?: boolean;
 }
-
 export interface PendingToolCall {
   index: number;
   name: string;
@@ -136,27 +148,16 @@ export interface WorkerItem {
   sessionId: string;
   status: "running" | "done" | "stopped" | "error" | "interrupted";
   actions: RunAction[];
-  thoughts?: import("./run/worker-mirrors").WorkerReasoning[];
   acceptance?: import("../../../shared/worker-assignment").WorkerAcceptance;
 }
 
 export type ThreadItem =
   | WorkerItem
-  | { kind: "worker-tool"; id: string; reference: string }
-  | { kind: "worker-reasoning"; id: string; reference: string }
   | UserMessageItem
   | ApprovalItem
   | NoticeItem
   | { kind: "run"; id: string; summary: RunSummary }
-  | {
-      kind: "answer";
-      id: string;
-      text: string;
-      at?: string;
-      streaming?: boolean;
-      summaryHtml?: string;
-      complete?: boolean;
-    }
+  | AnswerThreadItem
   | ErrorItem;
 
 /** A tool call waiting for the user's permission, inline in the thread. */
@@ -165,6 +166,7 @@ export interface ApprovalItem {
   id: string;
   sessionId: string;
   approval: AgentPendingApproval;
+  explanation?: string;
   owner?: "worker";
   state: "pending" | "allow_once" | "allow_session" | "allow_always" | "deny";
   resolving?: boolean;
@@ -185,7 +187,7 @@ export interface NoticeItem {
   at?: string;
 }
 
-export type TabId = "changes" | "history" | "terminal" | "worker";
+export type TabId = "changes" | "history" | "terminal";
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type ReasoningChoice = ReasoningEffort | "auto";
@@ -364,6 +366,8 @@ export interface HarnessSettings {
     rules: import("./permissions").SavedPermissionRule[];
   };
   vision?: import("../../../shared/model-choice").ModelChoice;
+  smallTasks?: import("../../../shared/model-choice").ModelChoice;
+  twin?: { model?: import("../../../shared/model-choice").ModelChoice };
   conversation?: {
     enabled: boolean;
     talker?: import("../../../shared/model-choice").ModelChoice;
@@ -380,7 +384,8 @@ export interface HarnessSettings {
     language: string;
     timeoutMs: number;
   };
-  telemetry?: { enabled: boolean; endpoint?: string };
+  telemetry?: { enabled: boolean; diagnostics?: boolean; usage?: boolean; endpoint?: string };
+  onboarding?: { completed: boolean };
   update?: {
     channel: "stable" | "beta";
     feedUrl?: string;
@@ -395,6 +400,7 @@ export interface HarnessSettings {
     trust?: Record<string, "trusted" | "untrusted">;
   };
   voice?: import("./voice-settings").VoiceSettingsConfig;
+  webSearch?: import("../../../shared/web-search").WebSearchConfig;
   ui?: import("./preferences.svelte").AppPreferences;
   sessions?: {
     retentionDays: number;
@@ -448,7 +454,6 @@ export interface HarnessSettings {
     readLimitLines: number;
   };
 }
-
 export interface CatalogSummary {
   id: string;
   name: string;
@@ -457,7 +462,6 @@ export interface CatalogSummary {
   apiKeyEnv?: string;
   modelCount: number;
 }
-
 export interface CatalogProviderInfo {
   id: string;
   name: string;
@@ -467,7 +471,6 @@ export interface CatalogProviderInfo {
   models: Record<string, ModelInfo>;
   source: string;
 }
-
 export interface DiscoverResult {
   providerId: string;
   providerName: string;
@@ -478,7 +481,6 @@ export interface DiscoverResult {
   models: Record<string, ModelInfo>;
   warnings: string[];
 }
-
 export interface ProviderTestResult {
   ok: boolean;
   message: string;
@@ -486,7 +488,6 @@ export interface ProviderTestResult {
   errorKind?: string;
   status?: number;
 }
-
 export interface CatalogStatus {
   updatedAt?: string;
   stale: boolean;
@@ -494,7 +495,6 @@ export interface CatalogStatus {
   models: number;
   fallbackModels: number;
 }
-
 export type { AgentCommand, AgentEvent } from "./agent-protocol";
 export type * from "./agent-types";
 export type { ProbeResult, ProviderActualizeResult } from "./settings/provider-protocol";

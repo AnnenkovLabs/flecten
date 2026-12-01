@@ -84,3 +84,198 @@ test("Twin chat messages carry actor='twin' across session.started and steer.app
   });
   expect(view.title).toBe("Build the checkout flow");
 });
+
+test("stopping settles running Twin activity and stale acceptance so the Stop button clears", async () => {
+  const { SessionTwinDriver } = await import("../../src/app/session-twin");
+  const { RunBudget } = await import("../../src/core/session/budget");
+  const { SessionStateSchema } = await import("../../shared/session-state");
+  const { TwinSnapshotSchema } = await import("../../shared/twin");
+  const { WorkerAcceptanceSchema } = await import("../../shared/worker-assignment");
+
+  const view = new TaskView({ checkpointSaved() {} });
+  const emitted: import("../../src/core/types").Event[] = [];
+  const started = Promise.withResolvers<void>();
+  let aborted = false;
+
+  const driver = new SessionTwinDriver({
+    sessionId: () => "task",
+    ledger: new RunBudget({}),
+    emit(event) {
+      emitted.push(event);
+      if ("sessionId" in event && typeof event.sessionId === "string") {
+        view.apply(event as Parameters<typeof view.apply>[0]);
+      }
+    },
+    sendToChat: async () => undefined,
+    twin: {
+      async get() {
+        return TwinSnapshotSchema.parse({
+          enabled: true,
+          entries: [
+            {
+              id: "t1",
+              kind: "preference",
+              summary: "Keep it direct",
+              content: "Stay concise",
+              appliesWhen: "Always",
+              voice: "Keep it short",
+              reaction: "like",
+              strength: 2,
+              revision: 1,
+              updatedAt: new Date().toISOString(),
+              evidence: [
+                {
+                  sourceId: "flecten",
+                  sessionId: "task",
+                  reference: "session:task",
+                  quote: "Keep it short",
+                  digest: "a".repeat(64),
+                },
+              ],
+            },
+          ],
+          candidates: [],
+          sources: [],
+          training: {
+            state: "idle",
+            message: "",
+            sessions: 0,
+            messages: 0,
+            usage: { input: 0, output: 0, cached: 0 },
+            provider: "",
+            model: "",
+          },
+          limits: { maxCandidates: 50, maxProfileEntries: 100 },
+        });
+      },
+      delegate(_input, signal) {
+        started.resolve();
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              aborted = true;
+              reject(new Error("aborted"));
+            },
+            { once: true },
+          );
+        });
+      },
+    },
+  });
+
+  // Trigger a checkpoint review after 2 tool calls.
+  const toolEvent = (id: string) => ({
+    type: "tool.finished" as const,
+    sessionId: "task",
+    call: { id, name: "read", args: { path: "a.ts" } },
+    result: { ok: true, output: "ok" },
+  });
+  driver.note(toolEvent("c1"));
+  driver.note(toolEvent("c2"));
+  await started.promise;
+
+  expect(driver.isBusy()).toBe(true);
+  expect(view.twin.busy).toBe(true);
+  expect(view.busy).toBe(true);
+
+  // Stopping emits a cancelled Twin activity so TaskView.busy immediately clears.
+  driver.stop();
+  expect(aborted).toBe(true);
+  expect(driver.isBusy()).toBe(false);
+  expect(view.twin.busy).toBe(false);
+  expect(view.twin.latest?.state).toBe("cancelled");
+  expect(view.busy).toBe(false);
+  expect(emitted.at(-1)).toMatchObject({
+    type: "twin.activity",
+    activity: { phase: "checkpoint", state: "cancelled" },
+  });
+
+  // Attaching status with twin.running=false also clears a dangling historical running activity.
+  view.apply({
+    type: "twin.activity",
+    sessionId: "task",
+    activity: {
+      phase: "checkpoint",
+      state: "running",
+      emotion: "calm",
+      voice: "",
+      instructions: "",
+      entryIds: [],
+      corrections: 0,
+      provider: "",
+      model: "",
+    },
+  });
+  expect(view.busy).toBe(true);
+  view.attach({
+    sessionId: "task",
+    sessionState: SessionStateSchema.parse({
+      sessionId: "task",
+      epoch: "core",
+      revision: 1,
+      phase: "stopped",
+      running: false,
+      interrupted: false,
+      turns: 1,
+      queue: [],
+      approvals: [],
+      jobs: [],
+    }),
+    twin: { running: false },
+  } as unknown as Parameters<typeof view.attach>[0]);
+  expect(view.twin.busy).toBe(false);
+  expect(view.busy).toBe(false);
+
+  // Worker finishing stopped settles a stale running acceptance phase too.
+  view.apply({
+    type: "worker.acceptance",
+    sessionId: "task",
+    acceptance: WorkerAcceptanceSchema.parse({
+      taskId: "w1",
+      legacy: false,
+      assignment: {
+        objective: "Check repo",
+        userConstraints: [],
+        expectedOutputs: ["Summary"],
+        acceptanceCriteria: [
+          { id: "r", description: "Done", evidenceRequirement: "model_assertion" },
+        ],
+      },
+      phase: "running",
+      directions: [],
+      criteria: [{ id: "r", status: "open" }],
+    }),
+  });
+  view.apply({
+    type: "worker.event",
+    sessionId: "task",
+    event: {
+      type: "session.started",
+      sessionId: "task_worker",
+      provider: "test",
+      model: "model",
+      prompt: "Check repo",
+    },
+  });
+  expect(view.worker.running).toBe(true);
+  view.apply({
+    type: "worker.event",
+    sessionId: "task",
+    event: {
+      type: "session.finished",
+      sessionId: "task_worker",
+      result: {
+        sessionId: "task_worker",
+        pass: false,
+        stopReason: "stopped",
+        summary: "",
+        turns: 1,
+        usage: { input: 0, output: 0, cached: 0 },
+      },
+    },
+  });
+  expect(view.worker.running).toBe(false);
+  expect(view.busy).toBe(false);
+  driver.dispose();
+});

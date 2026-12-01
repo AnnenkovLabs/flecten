@@ -125,14 +125,15 @@
   function handleKeyEvent(term: Terminal, event: KeyboardEvent): boolean {
     if (event.type !== "keydown") return true;
     const mod = macPlatform ? event.metaKey : event.ctrlKey;
+    const anyMod = event.ctrlKey || event.metaKey;
     const code = event.code;
-    if (mod && !event.shiftKey && !event.altKey && code === "Backquote") return false;
+    if (anyMod && !event.shiftKey && !event.altKey && code === "Backquote") return false;
     if (mod && event.shiftKey && !event.altKey && code === "KeyP") return false;
     if (event.key === "F1") return false;
 
-    if (mod && event.shiftKey && !event.altKey && code === "Backquote") {
+    if (anyMod && event.shiftKey && !event.altKey && code === "Backquote") {
       event.preventDefault();
-      onNewTab();
+      if (!event.repeat) onNewTab();
       return false;
     }
     if (

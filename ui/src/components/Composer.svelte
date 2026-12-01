@@ -10,6 +10,8 @@
   } from "../lib/composer/attachments";
   import type { Attachment, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { attachDraftFiles } from "../lib/composer/attachment-draft";
+  import { imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
+  import type { ImageTarget } from "../lib/image-editor/types";
   import { VoiceInput } from "../lib/composer/voice-input.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
   import { describeDroppedFiles } from "../lib/desktop";
@@ -24,12 +26,16 @@
   import type { MentionSpan } from "../lib/composer/prompt-document";
   import type { ContextReference } from "../lib/composer/context-types";
   import { pullRequestMention, resolveMention } from "../lib/composer/context-mentions";
+  import { findMentionTrigger } from "../lib/composer/mention-query";
+  import type { TwinView } from "../lib/run/twin-view.svelte";
   import AttachmentStrip from "./composer/AttachmentStrip.svelte";
+  import ImageEditorModal from "./composer/ImageEditorModal.svelte";
   import MentionMenu from "./composer/MentionMenu.svelte";
   import QueueTray from "./composer/QueueTray.svelte";
   import SlashMenu from "./composer/SlashMenu.svelte";
   import VoiceGlow from "./composer/VoiceGlow.svelte";
   import Icon from "./Icon.svelte";
+  import TwinWork from "./twin/TwinWork.svelte";
   import "./composer/composer-frame.css";
 
   interface Props {
@@ -63,6 +69,7 @@
     onReasoningChange: (value: ReasoningChoice) => void;
     onVariantChange: (value: string | undefined) => void;
     onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[]) => boolean | void;
+    onQueueSend: (id: string) => void;
     onQueueEdit: (id: string, text: string) => void;
     onQueueRemove: (id: string) => void;
     onSendModeChange: (mode: SendMode) => void;
@@ -71,6 +78,10 @@
     editBlocked?: boolean | undefined;
     onCancelEdit?: (() => void) | undefined;
     onSaveEdit?: ((text: string, attachments: string[], contexts: ContextReference[], retainedAttachments: string[]) => Promise<boolean>) | undefined;
+    twin?: TwinView | undefined;
+    twinEnabled?: boolean | undefined;
+    onOpenTwin?: (() => void) | undefined;
+    onOpenModels?: (() => void) | undefined;
   }
 
   let {
@@ -78,8 +89,9 @@
     layout = "dock", placeholder = t("Message the agent…"), context, providers, provider, model,
     reasoning, variant, queued, sendMode, files, contexts = [], commands = [], historyPrompts = [],
     onRequestFiles, onPickAttachments, onPasteImage, onCommand, onCompact, onModelSelect,
-    onReasoningChange, onVariantChange, onSend, onQueueEdit, onQueueRemove, onSendModeChange,
+    onReasoningChange, onVariantChange, onSend, onQueueSend, onQueueEdit, onQueueRemove, onSendModeChange,
     onStop, editing = null, editBlocked = false, onCancelEdit, onSaveEdit,
+    twin, twinEnabled = false, onOpenTwin, onOpenModels,
   }: Props = $props();
 
   let text = $state("");
@@ -91,6 +103,7 @@
   let mentionStart = 0;
   let slashOpen = $state(false);
   let attachments = $state<Attachment[]>([]);
+  let viewingImage = $state<ImageTarget | null>(null);
   let dropActive = $state(false);
   let draftTask = $state("");
   let insertedContext = 0;
@@ -113,6 +126,7 @@
   }));
 
   const canSend = $derived(providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
+  const showTwinPerch = $derived(Boolean(twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen && !dropActive));
   const mentionItems = $derived([...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
   const knownPaths = $derived(new Set(files));
 
@@ -346,25 +360,13 @@
 
   function updateMention(): void {
     if (!editor) return;
-    const caret = editor.caret();
-    const before = text.slice(0, caret);
-    const at = before.lastIndexOf("@");
-    if (at < 0 || mentions.some((mention) => mention.start <= at && at < mention.end)) {
+    const match = findMentionTrigger(text, editor.caret(), mentions);
+    if (!match) {
       closeMention();
       return;
     }
-    const previous = at === 0 ? " " : before.charAt(at - 1);
-    if (previous !== " " && previous !== "\n" && previous !== "\t") {
-      closeMention();
-      return;
-    }
-    const query = before.slice(at + 1);
-    if (query.includes(" ") || query.includes("\n") || query.includes("\t")) {
-      closeMention();
-      return;
-    }
-    mentionStart = at;
-    mentionQuery = query;
+    mentionStart = match.start;
+    mentionQuery = match.query;
     mentionOpen = true;
     if (files.length === 0) onRequestFiles();
   }
@@ -418,8 +420,12 @@
 </script>
 
 <footer class="composer-wrap" data-harness-region="composer" class:is-hero={layout === "hero"}>
-  <div class="composer-stack">
-    <QueueTray items={queued} onEdit={onQueueEdit} onRemove={onQueueRemove} />
+  <div class="composer-stack" class:has-twin-perch={showTwinPerch}>
+    <QueueTray items={queued} onSend={onQueueSend} onEdit={onQueueEdit} onRemove={onQueueRemove} />
+  <div class="composer-anchor">
+    {#if twin && layout === "dock"}
+      <TwinWork view={twin} enabled={twinEnabled} hidden={mentionOpen || slashOpen || dropActive} {onOpenTwin} {onOpenModels} />
+    {/if}
   <form class="composer" class:is-dropping={dropActive} class:is-editing={Boolean(editing)} aria-busy={savingEdit} inert={savingEdit} bind:this={form} onsubmit={submit}>
     {#if editing}
       <div class="composer-edit-header"><span><Icon name="edit" size={14} />{t("Editing message")}</span><button class="composer-edit-cancel" type="button" disabled={savingEdit} onclick={cancelEdit}>{t("Cancel")}</button></div>
@@ -432,27 +438,13 @@
       <span class="drop-hint">{t("Drop files to attach")}</span>
     {/if}
     {#if attachments.length > 0}
-      <AttachmentStrip
-        {attachments}
-        disabled={savingEdit}
-        onRemove={(id) => (attachments = attachments.filter((entry) => entry.id !== id))}
-      />
+      <AttachmentStrip {attachments} disabled={savingEdit} onOpenImage={(entry) => (viewingImage = imageTargetFromAttachment(entry))} onRemove={(id) => (attachments = attachments.filter((entry) => entry.id !== id))} />
     {/if}
     {#if mentionOpen}
-      <MentionMenu
-        items={mentionItems}
-        query={mentionQuery}
-        onSelect={selectMention}
-        onClose={closeMention}
-      />
+      <MentionMenu items={mentionItems} query={mentionQuery} onSelect={selectMention} onClose={closeMention} />
     {/if}
     {#if slashOpen}
-      <SlashMenu
-        query={text}
-        skills={commands}
-        onSelect={selectSlash}
-        onClose={() => (slashOpen = false)}
-      />
+      <SlashMenu query={text} skills={commands} onSelect={selectSlash} onClose={() => (slashOpen = false)} />
     {/if}
     {#if voice.active}
       <span class="sr-only voice-status" role="status">{voice.status}</span>
@@ -472,6 +464,7 @@
         ondragover={onDragOver}
         ondragleave={() => (dropActive = false)}
         ondrop={(event) => void onDrop(event)}
+        onImageClick={({ path, label }) => (viewingImage = imageTargetFromMention(path, label))}
       />
     {/key}
     <ComposerBar
@@ -489,4 +482,15 @@
     />
   </form>
   </div>
+  </div>
+  {#if viewingImage}
+    <ImageEditorModal
+      target={viewingImage}
+      onClose={() => (viewingImage = null)}
+      onSave={(target, saved, previewUrl) => {
+        if (target.attachmentId) attachments = replaceImageAttachment(attachments, target, saved, previewUrl);
+        else if (target.path) editor?.replaceImagePath(target.path, saved.path);
+      }}
+    />
+  {/if}
 </footer>

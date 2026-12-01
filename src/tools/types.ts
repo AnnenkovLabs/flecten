@@ -75,6 +75,8 @@ export interface ToolContext {
   subagents?: SubagentTasks;
   waitSignal?: AbortSignal;
   memory?: MemoryRuntime;
+  /** Blocks on user answers when `ask` requests interactive input. */
+  questions?: import("../../shared/question").QuestionGate;
   contextPages?: Pick<PageRuntime, "execute" | "guard">;
   sessionId: string;
   cwd: string;
@@ -83,6 +85,7 @@ export interface ToolContext {
   reportOutput?(text: string): void;
   limits: ToolLimits;
   reads: ReadTracker;
+  diagnostics?: import("./diagnostics/types").FileDiagnostics | undefined;
   permissions?: PermissionEngine;
   sandbox?: SandboxPolicy | undefined;
   /** External roots authorized for this prepared call; never supplied by model arguments. */
@@ -103,6 +106,8 @@ export interface ToolContext {
   env?: Record<string, string>;
   scratchDir?: string;
   secrets?: readonly string[];
+  hashline?: boolean;
+  webSearch?: import("../../shared/web-search").WebSearchConfig | undefined;
 }
 
 export interface Tool {

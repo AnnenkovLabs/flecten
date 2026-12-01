@@ -1,5 +1,6 @@
 import type { FailoverConfig, ProviderConfig } from "../config/schema";
 import { HarnessError } from "../errors";
+import { CONTEXT_CODES, kindFromProviderCode, NETWORK_CODES, QUOTA_CODES } from "./failover-codes";
 import { retryDelayMs } from "./http";
 import type { LimitKind } from "./limit-windows";
 import { type ProviderResponse, ProviderResponseError } from "./response";
@@ -19,33 +20,6 @@ export type ProviderFailureKind =
   | "proxy"
   | "invalid"
   | "unknown";
-
-const QUOTA_CODES = new Set([
-  "model_quota_exhausted",
-  "insufficient_quota",
-  "quota_exceeded",
-  "quota_5h",
-  "billing_hard_limit_reached",
-  "billing_not_active",
-  "usage_limit_reached",
-  "resource_exhausted",
-]);
-const CONTEXT_CODES = new Set([
-  "context_length_exceeded",
-  "context_window_exceeded",
-  "token_limit_exceeded",
-  "max_tokens_exceeded",
-  "request_too_large",
-  "string_above_max_length",
-]);
-const NETWORK_CODES = new Set([
-  "ECONNRESET",
-  "ETIMEDOUT",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "EPIPE",
-]);
 
 export interface ProviderFailureInit {
   response?: ProviderResponse | undefined;
@@ -93,12 +67,17 @@ export class ProviderFailure extends HarnessError {
 
   static from(error: unknown): ProviderFailure {
     if (error instanceof ProviderFailure) return error;
-    if (error instanceof ProviderResponseError)
-      return new ProviderFailure(
-        error.kind === "bad_request" ? "invalid" : error.kind,
-        error.message,
-        { retryable: error.retryable, response: error.response, cause: error },
-      );
+    if (error instanceof ProviderResponseError) {
+      const code = error.providerCode;
+      const fallback: ProviderFailureKind = error.kind === "bad_request" ? "invalid" : error.kind;
+      return new ProviderFailure(kindFromProviderCode(code, fallback), error.message, {
+        retryable: error.retryable,
+        response: error.response,
+        ...(error.status === undefined ? {} : { status: error.status }),
+        ...(code === undefined ? {} : { providerCode: code }),
+        cause: error,
+      });
+    }
     if (error instanceof TransportError) {
       const kind = transportKind(error);
       return new ProviderFailure(kind, error.message, {
@@ -112,16 +91,17 @@ export class ProviderFailure extends HarnessError {
       });
     }
     if (error instanceof StreamError) {
-      const kind: ProviderFailureKind =
-        error.kind === "rate_limit"
-          ? "rate_limit"
-          : error.kind === "server"
-            ? "server"
-            : error.kind === "network"
-              ? "network"
-              : "unknown";
-      return new ProviderFailure(kind, error.message, {
+      const code = error.providerCode;
+      const fallback: ProviderFailureKind =
+        error.kind === "rate_limit" || error.kind === "server" || error.kind === "network"
+          ? error.kind
+          : code
+            ? "invalid"
+            : "unknown";
+      return new ProviderFailure(kindFromProviderCode(code, fallback), error.message, {
         retryable: error.retryable,
+        ...(error.status === undefined ? {} : { status: error.status }),
+        ...(code === undefined ? {} : { providerCode: code }),
         cause: error,
       });
     }
@@ -438,13 +418,6 @@ export function createFailoverProvider(
   const budget: FailoverBudget = { remaining: config?.retryBudget ?? 2 };
   let lastUsed: FailoverTarget | undefined;
   let selected: ModelProvider | undefined;
-  /** Why the request left the targets before the current one: a failure kind or an open circuit. */
-  let routeReason: string | undefined;
-  const onAttempt = (attempt: FailoverAttempt): void => {
-    if (attempt.failure) routeReason = attempt.failure.kind;
-    else if (attempt.skipped) routeReason ??= "circuit_open";
-    options.onAttempt?.(attempt);
-  };
 
   return {
     id: options.primary.provider,
@@ -457,13 +430,20 @@ export function createFailoverProvider(
     },
     async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
       const primary: FailoverTarget = { provider: options.primary.provider, model: request.model };
-      routeReason = undefined;
+      /** Why the request left the targets before the current one: a failure kind or an open circuit. */
+      let routeReason: string | undefined;
+      const onAttempt = (attempt: FailoverAttempt): void => {
+        if (attempt.failure) routeReason = attempt.failure.kind;
+        else if (attempt.skipped) routeReason ??= "circuit_open";
+        options.onAttempt?.(attempt);
+      };
       async function* run(target: FailoverTarget): AsyncGenerator<ModelEvent> {
         const adapted =
           target.model === request.model ? request : { ...request, model: target.model };
         let announced = target.provider === primary.provider && target.model === primary.model;
-        selected = options.resolve(target);
-        for await (const event of selected.stream(adapted, signal)) {
+        const current = options.resolve(target);
+        selected = current;
+        for await (const event of current.stream(adapted, signal)) {
           if (!announced && event.type !== "response") {
             // Announced with the first real output, so a fallback that fails silently stays retryable.
             announced = true;
@@ -473,6 +453,9 @@ export function createFailoverProvider(
           yield event;
         }
         lastUsed = target;
+        if (target.provider === primary.provider && target.model === primary.model) {
+          budget.remaining = config?.retryBudget ?? 2;
+        }
       }
       yield* streamWithFailover({
         plan: options.plan(primary),

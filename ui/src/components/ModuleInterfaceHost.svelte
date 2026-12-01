@@ -6,33 +6,42 @@
   import { ModulePortals } from "../lib/modules/portals";
   import { t } from "../lib/i18n.svelte";
   import { notifyModuleTheme, retainModuleStyles } from "../lib/modules/styles";
+  import { toast } from "../lib/toast.svelte";
 
   let { snapshot, harness }: { snapshot: ModuleState; harness: ModuleHarness } = $props();
   let paused = $state(false);
-  let error = $state("");
   let ready = $state(false);
   let portals: ModulePortals | undefined;
   const styles = new Map<string, HTMLStyleElement>();
   let ticket = 0;
   const selected = $derived(snapshot.interfaces.map((item) => `${item.module}:${item.revision}`).join("|"));
 
-  function pause(): void {
+  function pause(notify = false): void {
     paused = true;
     try { localStorage.setItem("flecten.interface-paused", "true"); } catch { /* Optional recovery preference. */ }
+    if (notify) toast.show(t("Native interface restored. Press Ctrl+Shift+F12 to resume module interfaces."));
   }
-  function resume(): void {
-    paused = false; error = "";
+  function resume(notify = false): void {
+    paused = false;
     try { localStorage.removeItem("flecten.interface-paused"); } catch { /* Optional recovery preference. */ }
+    if (notify) toast.show(t("Module interfaces resumed."));
+  }
+  function toggle(): void {
+    if (paused) resume(true);
+    else if (snapshot.interfaces.length) pause(true);
   }
   onMount(() => {
     try { paused = localStorage.getItem("flecten.interface-paused") === "true"; } catch { /* Optional recovery preference. */ }
     ready = true;
     const recover = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === "F12") { event.preventDefault(); pause(); }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === "F12") {
+        event.preventDefault();
+        if (!event.repeat) toggle();
+      }
     };
     window.addEventListener("keydown", recover, true);
-    window.addEventListener("flecten.module.recover", pause);
-    return () => { window.removeEventListener("keydown", recover, true); window.removeEventListener("flecten.module.recover", pause); ticket++; portals?.close(); for (const style of styles.values()) style.remove(); retainModuleStyles(new Set()); };
+    window.addEventListener("flecten.module.recover", toggle);
+    return () => { window.removeEventListener("keydown", recover, true); window.removeEventListener("flecten.module.recover", toggle); ticket++; portals?.close(); for (const style of styles.values()) style.remove(); retainModuleStyles(new Set()); };
   });
   $effect(() => {
     if (!ready) return;
@@ -63,22 +72,10 @@
       notifyModuleTheme();
       const root = document.getElementById("app");
       if (!root) return;
-      portals = new ModulePortals(root, harness, (message) => { error = message; });
+      portals = new ModulePortals(root, harness, (message) => { toast.error(message); });
       portals.update(snapshot.surfaces.filter((s) => s.placement));
-    }).catch((cause) => { if (current === ticket) { error = String(cause); pause(); } });
+    }).catch((cause) => { if (current === ticket) { toast.error(String(cause)); pause(); } });
     // The primitive revision keeps polling and chat updates from recreating custom interfaces.
     void revision;
   });
 </script>
-
-{#if snapshot.interfaces.length || paused || error}
-  <div class="module-recovery" data-module-recovery="true">
-    {#if error}<span role="alert">{error}</span>{/if}
-    <button type="button" onclick={paused ? resume : pause} data-tooltip="Ctrl+Shift+F12">{paused ? t("Resume module interfaces") : t("Restore native interface")}</button>
-  </div>
-{/if}
-<style>
-  .module-recovery { position: fixed; z-index: 2147483647; right: 12px; bottom: 12px; display: flex; gap: 8px; max-width: calc(100vw - 24px); align-items: center; }
-  .module-recovery span { max-width: 50ch; padding: 8px; background: var(--bg); color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
-  .module-recovery button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--raised); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-</style>

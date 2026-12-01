@@ -7,8 +7,11 @@
   import type { ContextReference } from "../lib/composer/context-types";
   import type { ComposerEdit } from "../lib/message-types";
   import type { ContextView } from "../lib/context-meter.svelte";
-  import type { NewSessionTask } from "../lib/new-session";
+  import type { NewSessionProject, NewSessionTask } from "../lib/new-session";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import type { PendingQuestionItem } from "../lib/run/questions.svelte";
+  import { latestTodosFromThread } from "../lib/run/todos";
+  import type { TwinView } from "../lib/run/twin-view.svelte";
   import type {
     AgentBudget,
     AgentJob,
@@ -20,7 +23,9 @@
   import Composer from "./Composer.svelte";
   import ApprovalDock from "./ApprovalDock.svelte";
   import NewSession from "./new-session/NewSession.svelte";
+  import QuestionDock from "./QuestionDock.svelte";
   import RunStrip from "./RunStrip.svelte";
+  import TodoDock from "./TodoDock.svelte";
   import Toast from "./Toast.svelte";
   import Thread from "./Thread.svelte";
 
@@ -52,7 +57,7 @@
     historyDisabled?: boolean;
     focusToken: number;
     composer: ComposerConfig;
-    onOpenChanges: () => void;
+    onOpenChanges: (path?: string) => void;
     onNavigateSummary: (destination: SummaryDestination) => void;
     onSummaryInteraction: (taskId: string, summaryId: string, interaction: SummaryInteraction) => void;
     onRepeat: (prompt?: string) => void;
@@ -69,6 +74,7 @@
     files: string[];
     contexts: MentionItem[];
     tasks: NewSessionTask[];
+    recentProjects: NewSessionProject[];
     onRequestFiles: () => void;
     onCommand: (name: string, args: string) => void;
     onPickAttachments: () => Promise<PickedFile[]>;
@@ -76,14 +82,21 @@
     onCompact: (focus?: string) => void;
     onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[]) => boolean;
     onSelectTask: (id: string) => void;
+    onSelectProject: (id: string) => void;
     onChooseFolder: () => void;
     onChooseProjectless: () => void;
+    onQueueSend: (id: string) => void;
     onQueueEdit: (id: string, text: string) => void;
     onQueueRemove: (id: string) => void;
     onSendModeChange: (mode: SendMode) => void;
     onStop: () => void;
     jobs: AgentJob[];
     budget: AgentBudget | null;
+    questions?: PendingQuestionItem[];
+    twin?: TwinView | undefined;
+    twinEnabled?: boolean | undefined;
+    onOpenTwin?: (() => void) | undefined;
+    onOpenModels?: (() => void) | undefined;
   }
 
   let {
@@ -121,6 +134,7 @@
     files,
     contexts,
     tasks,
+    recentProjects,
     onRequestFiles,
     onCommand,
     onPickAttachments,
@@ -128,15 +142,27 @@
     onCompact,
     onSend,
     onSelectTask,
+    onSelectProject,
     onChooseFolder,
     onChooseProjectless,
+    onQueueSend,
     onQueueEdit,
     onQueueRemove,
     onSendModeChange,
     onStop,
     jobs,
     budget,
+    questions = [],
+    twin,
+    twinEnabled = false,
+    onOpenTwin,
+    onOpenModels,
   }: Props = $props();
+
+  const todos = $derived(latestTodosFromThread(items));
+  const hasBlockingDock = $derived(
+    questions.length > 0 || items.some((item) => item.kind === "approval" && item.state === "pending"),
+  );
 </script>
 
 {#snippet heroComposer()}
@@ -179,10 +205,15 @@
     editBlocked={historyDisabled}
     {onCancelEdit}
     {onSaveEdit}
+    {onQueueSend}
     {onQueueEdit}
     {onQueueRemove}
     {onSendModeChange}
     {onStop}
+    {twin}
+    {twinEnabled}
+    {onOpenTwin}
+    {onOpenModels}
   />
 {/snippet}
 
@@ -190,12 +221,12 @@
   aria-labelledby={items.length > 0 || live ? "tab-thread" : undefined}>
   {#if items.length === 0 && !live}
     <NewSession
-      project={project ? { id: "current", name: project, path: cwd } : null}
-      recentProjects={project ? [{ id: "current", name: project, path: cwd }] : []}
+      project={project ? { id: cwd || "current", name: project, path: cwd } : null}
+      {recentProjects}
       {tasks}
       {busy}
       composer={heroComposer}
-      onSelectProject={() => onChooseFolder()}
+      {onSelectProject}
       {onChooseFolder}
       {onChooseProjectless}
       {onSelectTask}
@@ -221,7 +252,11 @@
     />
     <div class="dock">
       <Toast />
+      {#if !hasBlockingDock && todos.length > 0}
+        <TodoDock items={todos} {busy} />
+      {/if}
       <RunStrip {jobs} {budget} />
+      <QuestionDock items={questions} />
       <ApprovalDock {items} />
       {@render composerView("dock")}
     </div>

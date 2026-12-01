@@ -82,7 +82,8 @@ export async function restoredQueue(
   const delivered = await deliveredQueueIds(cwd, sessionId);
   const items = saved.items.flatMap((item) => {
     if (delivered.has(item.id)) return [];
-    return [item.state === "sending" ? { ...item, state: "pending" as const } : item];
+    const { dispatchedAt: _, ...rest } = item;
+    return [rest.state === "sending" ? { ...rest, state: "pending" as const } : rest];
   });
   return items.length === 0 ? undefined : { version: 1, items };
 }

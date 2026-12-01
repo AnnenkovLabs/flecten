@@ -3,21 +3,35 @@
   import { t } from "../../lib/i18n.svelte";
   import { createTwinScene } from "../../lib/twin/scene";
   import { twinPowerContext, type TwinPowerSource } from "../../lib/twin/context";
+  import type { TwinPrivacy } from "../../lib/twin/pose";
   import type { TwinPowerVisual } from "../../lib/twin/power";
-  let { state: characterState = "idle", emotion = "calm", compact = false, size = 448, learningFrame, completionFrame, motionPaused = false, controls = true }: {
+  let { state: characterState = "idle", emotion = "calm", privacy = "none", compact = false, animated = false, seated = false, hovered = false, ignorePower = false, size = 448, learningFrame, completionFrame, motionPaused = false, controls = true }: {
     state?: "idle" | "learning" | "ready" | "answer";
-    emotion?: "calm" | "pleased" | "angry" | "furious";
+    emotion?: "calm" | "pleased" | "angry" | "furious" | "worried";
+    privacy?: TwinPrivacy;
     compact?: boolean;
+    animated?: boolean;
+    seated?: boolean;
+    hovered?: boolean;
+    ignorePower?: boolean;
     size?: number;
     learningFrame?: number;
     completionFrame?: number | undefined;
     motionPaused?: boolean;
     controls?: boolean;
   } = $props();
-  const pose = $derived(emotion === "angry" || emotion === "furious" ? emotion : characterState);
+  const pose = $derived(
+    emotion === "angry" || emotion === "furious"
+      ? emotion
+      : emotion === "worried"
+        ? "pleading"
+        : characterState,
+  );
   const interactive = $derived(!compact && size >= 112);
   const powerSource = getContext<TwinPowerSource | undefined>(twinPowerContext);
-  const power = $derived<TwinPowerVisual>(powerSource?.() ?? { phase: "enabled", since: 0 });
+  const power = $derived<TwinPowerVisual>(
+    ignorePower ? { phase: "enabled", since: 0 } : (powerSource?.() ?? { phase: "enabled", since: 0 }),
+  );
   const locked = $derived(power.phase !== "enabled");
   const fallbackPose = $derived(power.phase === "enabled" ? pose : power.phase === "falling" ? "disabled" : power.phase);
   let canvas: HTMLCanvasElement;
@@ -31,6 +45,22 @@
   $effect(() => { scene?.set(characterState, emotion, learningFrame, completionFrame); });
   $effect(() => { scene?.power(power); });
   $effect(() => { scene?.pause(motionPaused); });
+  $effect(() => { scene?.animate(animated && !compact); });
+  $effect(() => { scene?.seat(seated && !compact); });
+  $effect(() => { scene?.hover(hovered && !compact); });
+  $effect(() => { scene?.privacy(compact ? "none" : privacy); });
+
+  export function lookAt(clientX: number, clientY: number): void {
+    scene?.lookAt(clientX, clientY);
+  }
+
+  export function resetLook(): void {
+    scene?.resetLook();
+  }
+
+  export function poke(): void {
+    scene?.poke();
+  }
 </script>
 
 <span class="twin-character" class:compact aria-hidden={compact || undefined} data-testid="twin-character" data-power={power.phase} style={`--twin-size:${size}px`}>

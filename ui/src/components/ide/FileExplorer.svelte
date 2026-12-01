@@ -1,11 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { copyText } from "../../lib/clipboard.svelte";
+  import { revealPath } from "../../lib/desktop";
   import { splitPath } from "../../lib/file-text";
   import { t } from "../../lib/i18n.svelte";
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { type FileNode, fileTree } from "../../lib/ide-tree";
   import { fileIcon } from "../../lib/ide/editor";
+  import { toast } from "../../lib/toast.svelte";
   import Icon from "../Icon.svelte";
   import "./explorer.css";
 
@@ -106,6 +108,7 @@
   <button type="button" onclick={() => act("create-file")}><Icon name="plus" size={14} />{t("New file")}</button>
   <button type="button" onclick={() => act("create-folder")}><Icon name="folder-plus" size={14} />{t("New folder")}</button>
   <button type="button" onclick={() => { menu.hidePopover(); void copyText(selected); }}><Icon name="copy" size={14} />{t("Copy path")}</button>
+  <button type="button" onclick={() => { menu.hidePopover(); void revealPath(selected).catch((error) => toast.error(error instanceof Error ? error.message : String(error))); }}><Icon name="folder" size={14} />{t("Open in file manager")}</button>
   <button type="button" onclick={() => act("rename")}><Icon name="edit" size={14} />{t("Rename / move")}<kbd>F2</kbd></button>
   <button class="danger" type="button" onclick={() => act("trash")}><Icon name="trash" size={14} />{t("Delete")}<kbd>Del</kbd></button>
 </div>

@@ -9,6 +9,7 @@ export interface ProjectSessions {
   projectRoot: string | null;
   name: string;
   trust: "unknown" | "trusted" | "untrusted";
+  lastOpenedAt?: string;
   sessions: AgentSessionSummary[];
   error?: string;
 }
@@ -66,6 +67,7 @@ export class Projects {
         name,
         current,
         trust: entry.trust,
+        ...(entry.lastOpenedAt ? { lastOpenedAt: entry.lastOpenedAt } : {}),
         ...(entry.error ? { error: entry.error } : {}),
       } as Project;
     });

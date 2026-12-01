@@ -38,3 +38,47 @@ export function readProviderCredential(
   }
   return undefined;
 }
+
+function webSearchDestination(id: string, baseUrl: string, proxy?: string): string {
+  let normalizedUrl = baseUrl.trim();
+  try {
+    const url = new URL(normalizedUrl);
+    while (url.pathname.endsWith("/") && url.pathname !== "/")
+      url.pathname = url.pathname.slice(0, -1);
+    normalizedUrl = url.href;
+  } catch {}
+  return createHash("sha256")
+    .update(JSON.stringify(["web-search", id, normalizedUrl, proxy ?? ""]))
+    .digest("hex");
+}
+
+export function bindWebSearchCredential(
+  id: string,
+  baseUrl: string,
+  proxy: string | undefined,
+  value: string,
+): string {
+  return JSON.stringify({
+    version: 1,
+    destination: webSearchDestination(id, baseUrl, proxy),
+    value,
+  });
+}
+
+export function readWebSearchCredential(
+  id: string,
+  baseUrl: string,
+  proxy: string | undefined,
+  stored: string | undefined,
+): string | undefined {
+  if (!stored) return undefined;
+  try {
+    const credential = Credential.safeParse(JSON.parse(stored));
+    if (
+      credential.success &&
+      credential.data.destination === webSearchDestination(id, baseUrl, proxy)
+    )
+      return credential.data.value;
+  } catch {}
+  return undefined;
+}

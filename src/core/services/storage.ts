@@ -3,6 +3,7 @@ import type { Event, RunStopReason, SessionId } from "../types";
 export interface SessionSummary {
   id: string;
   title: string;
+  customTitle?: boolean | undefined;
   project: string;
   createdAt: string;
   updatedAt: string;
@@ -35,6 +36,6 @@ export type StorageRequest =
   | { operation: "append"; event: Event }
   | { operation: "read"; sessionId: string }
   | { operation: "list"; options: SessionListOptions }
-  | { operation: "rename"; sessionId: string; title: string }
+  | { operation: "rename"; sessionId: string; title: string; source?: "auto" | "user" | undefined }
   | { operation: "delete"; sessionId: string }
   | { operation: "fork"; sessionId: string; options: ForkSessionOptions };

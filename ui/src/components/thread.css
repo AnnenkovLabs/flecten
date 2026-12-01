@@ -1,0 +1,102 @@
+.thread-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.thread-stage .thread {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scroll-padding-top: 72px;
+}
+
+.thread-stage .thread-inner {
+  max-width: var(--content-w);
+  margin: 0 auto;
+  padding: 20px 28px 56px;
+}
+
+.thread-stage .thread-slot {
+  display: flow-root;
+}
+
+.thread-stage .thread-header {
+  display: flow-root;
+}
+
+.thread-stage .thread-slot.is-user {
+  padding-top: 24px;
+}
+
+.thread-stage .thread-spacer {
+  pointer-events: none;
+}
+
+.thread-stage .jump-wrap {
+  position: sticky;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+
+.thread-stage .jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(240, 239, 237, 0.07);
+  color: var(--text-2);
+  font-size: 12px;
+  pointer-events: auto;
+  transition: background 180ms var(--ease), color 180ms var(--ease);
+}
+
+.thread-stage .jump-wrap.is-reviewing {
+  justify-content: flex-end;
+  padding-right: 20px;
+}
+
+.thread-stage .jump:hover {
+  background: var(--raised-hover);
+  color: var(--text);
+}
+
+.thread-stage .jump-count {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(240, 239, 237, 0.1);
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.thread-stage .thread-inner a,
+.thread-stage .thread-inner .msg.user .bubble {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1220px) {
+  .thread-stage .thread-inner {
+    padding: 18px 22px 52px;
+  }
+}

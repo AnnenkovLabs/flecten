@@ -1,3 +1,5 @@
+import type { ThreadItem } from "./types";
+
 export interface ThreadAnchor {
   id: string;
   offset: number;
@@ -21,6 +23,35 @@ export function threadRowKeys(items: readonly { kind: string }[]): string[] {
     counts.set(item.kind, ordinal + 1);
     return `${item.kind}:${ordinal}`;
   });
+}
+
+/** Compact signature of thread content length for scroll-follow tracking. */
+export function threadRevision(items: readonly ThreadItem[]): string {
+  return items
+    .map((item) => {
+      if (item.kind === "answer") return item.text.length + (item.summaryHtml?.length ?? 0);
+      if (item.kind === "run") {
+        const reasoning = item.summary.turns.reduce(
+          (total, turn) => total + turn.reasoning.length,
+          0,
+        );
+        const output = item.summary.list.reduce(
+          (total, action) => total + (action.detail?.output?.length ?? 0),
+          0,
+        );
+        return item.summary.list.length + reasoning + output;
+      }
+      return 0;
+    })
+    .join(",");
+}
+
+export function threadMinimapTurns(
+  items: readonly ThreadItem[],
+): Array<{ id: string; label: string }> {
+  return items
+    .filter((item): item is Extract<ThreadItem, { kind: "message" }> => item.kind === "message")
+    .map((item) => ({ id: item.id, label: item.text.trim().split("\n")[0]?.slice(0, 72) || "…" }));
 }
 
 /** A Fenwick index keeps measured, variable-height rows searchable without mounting them. */

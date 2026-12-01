@@ -100,20 +100,8 @@ export function actualizeModels(
     if (fields.length > 0) updated.push({ id, fields });
   }
   const removed: string[] = [];
-  for (const [id, current] of Object.entries(existing)) {
+  for (const id of Object.keys(existing)) {
     if (discovered[id] !== undefined) continue;
-    // Probe observations do not turn an unchanged imported model into a manual edit.
-    if (
-      options &&
-      !options.overwriteManual &&
-      !isDeepStrictEqual(
-        { ...current, verified: undefined },
-        { ...options.baseline?.[id], verified: undefined },
-      )
-    ) {
-      models[id] = current;
-      continue;
-    }
     removed.push(id);
   }
   return { models, added, removed, updated };

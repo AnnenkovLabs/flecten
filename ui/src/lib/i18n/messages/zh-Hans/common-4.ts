@@ -23,4 +23,22 @@ export default {
   Redo: "重做",
   "Worker failed": "Worker 执行失败",
   "Call interrupted; completion was not confirmed": "调用已中断，尚未确认是否完成",
+  "Twin model": "Twin 模型",
+  "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
+    "用于审阅工作、回复 Worker 并学习你的偏好，同时作为 Twin 训练的默认模型。",
+  "Open panels": "已打开的面板",
+  "Open a panel": "打开面板",
+  "Maximize panel": "最大化面板",
+  "Restore panel size": "恢复面板大小",
+  "Hide right panel": "隐藏右侧面板",
+  "Show right panel": "显示右侧面板",
+  "Switch to tabbed view": "切换到标签页视图",
+  Tabs: "标签页",
+  "Workspace panels": "工作区面板",
+  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
+    "将终端、更改和历史记录作为标签页打开，或在右侧并排停靠显示。",
+  "Twin details": "Twin 详情",
+  "Twin model settings": "Twin 模型设置",
+  "Open Twin": "打开 Twin",
+  "Configure Twin model": "配置 Twin 模型",
 } as const;

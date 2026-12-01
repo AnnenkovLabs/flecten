@@ -101,4 +101,29 @@ test("still revival has a clear happy frame and enabled clears every effect unif
   for (const name of ["uTears", "uSadness", "uGrey", "uHearts", "uFall", "uImpact"])
     expect(enabled[name]).toBe(0);
   expect(enabled.uReach).toEqual([0, 0]);
+  expect(enabled.uCover).toEqual([0, 0]);
+});
+
+test("privacy mode covers both eyes with paws, peeks with one eye when revealed, and clears on power off", () => {
+  const rig = new TwinRig();
+  rig.setSeated(true);
+  rig.look(0.9, -0.6);
+  rig.setPrivacy("cover");
+  const covered = rig.frame(1 / 24, true);
+  expect(covered.uCover).toEqual([1, 1]);
+  expect(covered.uYaw).toBe(0);
+  expect(covered.uLook).toEqual([0, 0]);
+
+  rig.setPrivacy("peek");
+  const peeking = rig.frame(1 / 24, true);
+  expect((peeking.uCover as number[])[0]).toBe(1);
+  expect((peeking.uCover as number[])[1]).toBeGreaterThan(0.5);
+  expect((peeking.uCover as number[])[1]).toBeLessThan(0.8);
+
+  const fallen = sample(rig, "falling", TWIN_FALLING_MS / 1000);
+  expect(fallen.uCover).toEqual([0, 0]);
+
+  rig.setPrivacy("none");
+  const relaxed = rig.frame(1 / 24, true);
+  expect(relaxed.uCover).toEqual([0, 0]);
 });

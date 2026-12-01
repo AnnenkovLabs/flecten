@@ -1,42 +1,59 @@
 import { z } from "zod";
+import { isObject } from "../../util/json";
 
 export const todoStatuses = ["pending", "in_progress", "completed", "cancelled"] as const;
-export const todoPriorities = ["low", "medium", "high"] as const;
+export type TodoStatus = (typeof todoStatuses)[number];
 
-const todoBatchItem = z
+export const todoItemSchema = z
   .object({
-    id: z.string().min(1).optional(),
-    content: z.string().min(1),
-    status: z.enum(todoStatuses).optional(),
-    priority: z.enum(todoPriorities).optional(),
+    content: z.string().trim().min(1).max(240).describe("Short imperative task description"),
+    status: z.enum(todoStatuses).default("pending").describe("Task status"),
   })
   .strict();
+
+export const todoParametersSchema = z
+  .object({
+    items: z
+      .array(todoItemSchema)
+      .max(30)
+      .describe("Complete ordered checklist; pass an empty array to clear"),
+  })
+  .strict();
+
+/** Accepts the canonical `{ items }` shape and forgives legacy fields (`op`, `id`, `priority`). */
+const todoRuntimeSchema = z.preprocess((raw) => {
+  if (!isObject(raw)) return raw;
+  if (raw.op === "clear") return { items: [] };
+  const source = Array.isArray(raw.items)
+    ? raw.items
+    : Array.isArray(raw.todos)
+      ? raw.todos
+      : undefined;
+  if (!source) return raw;
+  const items = source.map((entry) => {
+    if (!isObject(entry)) return entry;
+    const text =
+      typeof entry.content === "string"
+        ? entry.content
+        : typeof entry.step === "string"
+          ? entry.step
+          : entry.text;
+    const status =
+      typeof entry.status === "string" && (todoStatuses as readonly string[]).includes(entry.status)
+        ? entry.status
+        : "pending";
+    return { content: text, status };
+  });
+  return { items };
+}, todoParametersSchema);
 
 export const todoSpec = {
   name: "todo",
   description:
-    "Optional plan tracker for complex multi-stage work (skip for direct tasks). Prefer set with items to write or update the whole list in one call; list reads; add/update/remove/clear modify entries.",
-  schema: z
-    .object({
-      op: z
-        .enum(["list", "set", "add", "update", "remove", "clear"])
-        .describe("Operation to perform"),
-      items: z.array(todoBatchItem).max(50).optional().describe("Full todo list for op=set"),
-      content: z.string().min(1).optional().describe("Todo text for add or update"),
-      id: z.string().min(1).optional().describe("Todo id for update or remove"),
-      status: z.enum(todoStatuses).optional().describe("New status for add or update"),
-      priority: z.enum(todoPriorities).optional().describe("Priority for add or update"),
-    })
-    .strict(),
+    "Track a concise working checklist for multi-step work (3+ distinct steps). Send the complete list on every update, or pass an empty items array to clear. Emit alongside your next real tool call rather than spending a solo turn. Keep at most one item in_progress.",
+  schema: todoRuntimeSchema,
+  parametersSchema: todoParametersSchema,
 };
 
-export type TodoArgs = z.infer<typeof todoSpec.schema>;
-export type TodoStatus = (typeof todoStatuses)[number];
-export type TodoPriority = (typeof todoPriorities)[number];
-
-export type Todo = {
-  id: string;
-  content: string;
-  status: TodoStatus;
-  priority?: TodoPriority;
-};
+export type TodoArgs = z.infer<typeof todoParametersSchema>;
+export type TodoItem = z.infer<typeof todoItemSchema>;

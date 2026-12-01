@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PreviewKindSchema } from "../../../shared/file-preview";
 import type { AgentFilePreview } from "./types";
 
 export interface IdeDocument {
@@ -10,6 +11,8 @@ export interface IdeDocument {
   saving: boolean;
   error: string | null;
   changedOnDisk: boolean;
+  /** Incremented on reload so media viewers bust browser cache cleanly. */
+  revision: number;
 }
 
 export const ideFileSchema = z.object({
@@ -18,14 +21,18 @@ export const ideFileSchema = z.object({
   text: z.string(),
   truncated: z.boolean(),
   binary: z.boolean(),
+  kind: PreviewKindSchema.optional(),
+  mime: z.string().optional(),
   hash: z.string().optional(),
   readOnlyReason: z.string().optional(),
 });
 
 export function parseIdeFile(value: unknown): AgentFilePreview {
-  const { hash, readOnlyReason, ...file } = ideFileSchema.parse(value);
+  const { hash, readOnlyReason, kind, mime, ...file } = ideFileSchema.parse(value);
   return {
     ...file,
+    ...(kind === undefined ? {} : { kind }),
+    ...(mime === undefined ? {} : { mime }),
     ...(hash === undefined ? {} : { hash }),
     ...(readOnlyReason === undefined ? {} : { readOnlyReason }),
   };
@@ -41,6 +48,7 @@ export function replaceFromDisk(document: IdeDocument, file: AgentFilePreview): 
   document.savedText = file.text;
   document.changedOnDisk = false;
   document.error = null;
+  document.revision += 1;
 }
 
 /** Preserve an unsaved draft even when the agent replaces the same file. */

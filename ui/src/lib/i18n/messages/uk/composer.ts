@@ -60,6 +60,7 @@ export default {
   "Message queue": "Черга повідомлень",
   "Message text": "Текст повідомлення",
   Save: "Зберегти",
+  "Send now": "Надіслати зараз",
   "Edit message": "Редагувати повідомлення",
   "Delete message": "Видалити повідомлення",
   Image: "Зображення",

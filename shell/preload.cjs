@@ -72,9 +72,13 @@ if (isRenderer) {
     chooseProject: () => ipcRenderer.invoke("flecten:choose-project"),
     selectProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-project", path, sessionId),
     removeProject: (path) => ipcRenderer.invoke("flecten:remove-project", path),
+    revealPath: (path) => ipcRenderer.invoke("flecten:reveal-path", path),
     pickAttachments: () => ipcRenderer.invoke("flecten:pick-attachments"),
     pasteImage: () => ipcRenderer.invoke("flecten:paste-image"),
     describePaths: (paths) => ipcRenderer.invoke("flecten:describe-paths", paths),
+    readImage: (path) => ipcRenderer.invoke("flecten:read-image", path),
+    saveEditedImage: (dataUrl, baseName) =>
+      ipcRenderer.invoke("flecten:save-edited-image", dataUrl, baseName),
     findInPage: (text) => ipcRenderer.invoke("flecten:find-in-page", text),
     openExternal: (url) => ipcRenderer.invoke("flecten:open-external", url),
     pathForFile: (file) => {

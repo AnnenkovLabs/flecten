@@ -171,8 +171,26 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
     await expect(
       frame.getByText("Module widget beside the native conversation", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Restore native interface", exact: true }).click();
+    await expect(page.locator("[data-module-recovery]")).toHaveCount(0);
+    const toggleNativeUi = async () => {
+      // Native input does not wait for a CDP acknowledgement from the iframe it removes.
+      await h.app.evaluate(({ BrowserWindow }) => {
+        const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+        contents?.sendInputEvent({
+          type: "keyDown",
+          keyCode: "F12",
+          modifiers: ["control", "shift"],
+        });
+        contents?.sendInputEvent({
+          type: "keyUp",
+          keyCode: "F12",
+          modifiers: ["control", "shift"],
+        });
+      });
+    };
+    await toggleNativeUi();
     await expect(page.locator('iframe[title="Studio harness"]')).toHaveCount(0);
+    await expect(page.locator("[data-module-recovery]")).toHaveCount(0);
     await expect(
       page.getByRole("log", { name: "Task progress" }).getByText(prompt, { exact: true }),
     ).toBeVisible();
@@ -181,27 +199,20 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
         getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
       ),
     ).toBe("#171717");
-    await page.getByRole("button", { name: "Resume module interfaces", exact: true }).click();
+    await toggleNativeUi();
     await expect(
       frame.getByText("Module widget beside the native conversation", { exact: true }),
     ).toBeVisible();
     await frame.locator("body").click();
-    // Native input does not wait for a CDP acknowledgement from the iframe it removes.
-    await h.app.evaluate(({ BrowserWindow }) => {
-      const contents = BrowserWindow.getAllWindows()[0]?.webContents;
-      contents?.sendInputEvent({
-        type: "keyDown",
-        keyCode: "F12",
-        modifiers: ["control", "shift"],
-      });
-      contents?.sendInputEvent({ type: "keyUp", keyCode: "F12", modifiers: ["control", "shift"] });
-    });
+    await toggleNativeUi();
     await expect(page.locator('iframe[title="Studio harness"]')).toHaveCount(0);
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Resume module interfaces", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator("[data-module-recovery]")).toHaveCount(0);
     await expect(page.locator('iframe[title="Studio harness"]')).toHaveCount(0);
+    await toggleNativeUi();
+    await expect(
+      frame.getByText("Module widget beside the native conversation", { exact: true }),
+    ).toBeVisible();
     expect(h.consoleErrors).toEqual([]);
   } finally {
     await h.close();

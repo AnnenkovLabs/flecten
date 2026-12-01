@@ -4,6 +4,7 @@
   import { requestAgent } from "../lib/desktop";
   import { settings } from "../lib/settings.svelte";
   import { PROTOCOLS } from "../lib/settings-utils";
+  import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
   import Icon from "./Icon.svelte";
   import ProviderHeaders from "./ProviderHeaders.svelte";
   import ProviderTest from "./ProviderTest.svelte";
@@ -29,6 +30,7 @@
   );
 
   let confirmClear = $state(false);
+  let showKey = $state(false);
   let reauthorizing = $state(false);
   let confirmFor = "";
 
@@ -81,6 +83,7 @@
     if (!provider || confirmFor === providerId) return;
     confirmFor = providerId;
     confirmClear = false;
+    showKey = false;
   });
 
   function updateKeySource(value: string): void {
@@ -196,25 +199,36 @@
       <div class="st-field key-field">
         <span class="st-label">{t("API key")}</span>
         <div class="key-row">
-          <input
-            class="st-input"
-            type="password"
-            aria-label={t("API key for provider {0}", [providerId])}
-            value={provider.apiKey ?? ""}
-            data-settings-field={t("API key Key")}
-            oninput={(event) => updateKeySource(event.currentTarget.value)}
-            placeholder={clearing
-              ? t("key will be deleted")
-              : keyState === "command"
-                ? t("using a command")
-                : keyState === "set"
-                  ? t("key saved, enter a new one")
-                  : keyState === "new"
-                    ? t("new key")
-                    : t("not set")}
-            autocomplete="off"
-            spellcheck="false"
-          />
+          <div class="st-secret-wrap" use:apiKeyPrivacy={showKey}>
+            <input
+              class="st-input"
+              type={showKey ? "text" : "password"}
+              aria-label={t("API key for provider {0}", [providerId])}
+              value={provider.apiKey ?? ""}
+              data-settings-field={t("API key Key")}
+              oninput={(event) => updateKeySource(event.currentTarget.value)}
+              placeholder={clearing
+                ? t("key will be deleted")
+                : keyState === "command"
+                  ? t("using a command")
+                  : keyState === "set"
+                    ? t("key saved, enter a new one")
+                    : keyState === "new"
+                      ? t("new key")
+                      : t("not set")}
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button
+              class="st-secret-eye"
+              type="button"
+              aria-label={showKey ? t("Hide API key") : t("Show API key")}
+              aria-pressed={showKey}
+              onclick={() => { showKey = !showKey; }}
+            >
+              <Icon name={showKey ? "eye-off" : "eye"} size={14} />
+            </button>
+          </div>
           {#if keyState !== "command" && (keyState === "set" || keyState === "new" || clearing)}
             <button
               class="st-btn st-btn--quiet st-btn--sm"

@@ -10,6 +10,7 @@ export default {
   "Show Less": "表示を減らす",
   "New task in {0}": ["「", 0, "」で新しいタスクを作成"],
   "Remove from sidebar": "サイドバーから削除",
+  "Open in file manager": "ファイルマネージャーで開く",
   "Change project trust": "プロジェクトの信頼を変更",
   "Project access": "プロジェクトへのアクセス",
   "Continue without trusting this folder?": "このフォルダーを信頼せずに続けますか？",

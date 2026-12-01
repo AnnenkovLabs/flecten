@@ -9,6 +9,8 @@ import {
   type TwinTraceStep,
 } from "../../shared/twin";
 import type { StructuredOutputFormat } from "../config/schema";
+import { CommandRepeatTracker } from "../core/loop/command-repeat";
+import { RepetitionGuard, RepetitionLoopError } from "../core/loop/repetition";
 import { toolMessage } from "../core/loop/tool-message";
 import { safeMemoryText } from "../core/memory/sources";
 import type { ImagePart, Message, ReasoningEffort, ToolCall, Usage } from "../core/types";
@@ -110,6 +112,7 @@ export interface InferenceTarget {
   reasoning?: ReasoningEffort | undefined;
   variant?: string | undefined;
   cwd?: string | undefined;
+  maxOutputTokens?: number | undefined;
   modalities?: readonly string[] | undefined;
   price(usage: Usage): number | undefined;
   priceFor?(provider: string, model: string): ((usage: Usage) => number | undefined) | undefined;
@@ -170,7 +173,12 @@ export async function infer(
     };
   };
   const toolkit = buildTwinTools(toolOptions);
-  const maxTurns = toolOptions ? (toolOptions.maxToolTurns ?? 8) : 1;
+  const explicitMaxTurns = toolOptions?.maxToolTurns;
+  const maxTurns = toolOptions ? (explicitMaxTurns ?? Number.POSITIVE_INFINITY) : 1;
+  const maxTokens = target.maxOutputTokens ?? 16_384;
+  const toolLoops = new CommandRepeatTracker();
+  let toolLoopHits = 0;
+  let forceFinalTurn = false;
   const history: Message[] = [
     { role: "user", content: data, ...(images.length ? { images } : {}) },
   ];
@@ -184,66 +192,94 @@ export async function infer(
       let reasoningNoted = false;
       complete = false;
       const toolCalls: ToolCall[] = [];
-      const allowTools = toolkit.specs.length > 0 && turn + 1 < maxTurns;
+      const allowTools = !forceFinalTurn && toolkit.specs.length > 0 && turn + 1 < maxTurns;
       const runStream = async () => {
-        for await (const event of target.provider.stream(
-          {
-            model: target.model,
-            system,
-            messages: history,
-            tools: allowTools ? toolkit.specs : [],
-            ...(allowTools ? { toolChoice: "auto" as const } : {}),
-            ...(useResponseFormat && responseFormat ? { responseFormat } : {}),
-            maxTokens: 4096,
-            ...(target.reasoning ? { reasoning: target.reasoning } : {}),
-            ...(target.variant ? { variant: target.variant } : {}),
-          },
-          signal,
-        )) {
-          if (event.type === "text") {
-            text += event.delta;
-            if (text.length > 48_000) throw new Error("Twin response exceeded the output boundary");
-          }
-          if (event.type === "reasoning") {
-            reasoning += event.delta;
-            if (!reasoningNoted && reasoning.trim().length > 0) {
-              reasoningNoted = true;
-              onTrace?.({
-                id: `reasoning-${turn}`,
-                kind: "reasoning",
-                label: "Analyzing reactions and patterns",
-                status: "running",
+        const textGuard = new RepetitionGuard();
+        const reasoningGuard = new RepetitionGuard();
+        const streamAbort = new AbortController();
+        const streamSignal = AbortSignal.any([signal, streamAbort.signal]);
+        let repetitionError: RepetitionLoopError | undefined;
+        try {
+          for await (const event of target.provider.stream(
+            {
+              model: target.model,
+              system,
+              messages: history,
+              tools: allowTools ? toolkit.specs : [],
+              ...(allowTools ? { toolChoice: "auto" as const } : {}),
+              ...(useResponseFormat && responseFormat ? { responseFormat } : {}),
+              maxTokens,
+              ...(target.reasoning ? { reasoning: target.reasoning } : {}),
+              ...(target.variant ? { variant: target.variant } : {}),
+            },
+            streamSignal,
+          )) {
+            if (event.type === "text") {
+              text += event.delta;
+              const hit = textGuard.push(event.delta);
+              if (hit) {
+                repetitionError = new RepetitionLoopError(hit, "output");
+                streamAbort.abort(repetitionError);
+                break;
+              }
+            }
+            if (event.type === "reasoning") {
+              reasoning += event.delta;
+              if (!reasoningNoted && reasoning.trim().length > 0) {
+                reasoningNoted = true;
+                onTrace?.({
+                  id: `reasoning-${turn}`,
+                  kind: "reasoning",
+                  label: "Analyzing reactions and patterns",
+                  status: "running",
+                });
+              }
+              const hit = reasoningGuard.push(event.delta);
+              if (hit) {
+                repetitionError = new RepetitionLoopError(hit, "reasoning");
+                streamAbort.abort(repetitionError);
+                break;
+              }
+            }
+            if (event.type === "usage") {
+              observed = true;
+              usage = addUsage(usage, event);
+              const provider = event.provider ?? route.provider;
+              const model = event.model ?? route.model;
+              const price =
+                target.priceFor?.(provider, model) ??
+                (provider === target.providerId && model === target.model
+                  ? target.price
+                  : undefined);
+              const costUsd = price?.(event);
+              charges.push({ ...event, ...(costUsd === undefined ? {} : { costUsd }) });
+            }
+            if (event.type === "route") route = { provider: event.provider, model: event.model };
+            if (event.type === "response") recordResponse(event.response);
+            if (event.type === "done" && event.response) recordResponse(event.response);
+            signal.throwIfAborted();
+            if (event.type === "tool_call") {
+              if (!allowTools) throw new Error("Twin extraction cannot execute tools");
+              toolCalls.push({
+                id: event.id,
+                name: event.name,
+                args: event.args,
+                ...(event.extraContent === undefined ? {} : { extraContent: event.extraContent }),
               });
             }
+            if (event.type === "done") {
+              complete = event.reason === "end" || (allowTools && event.reason === "tool_use");
+            }
           }
-          if (event.type === "usage") {
-            observed = true;
-            usage = addUsage(usage, event);
-            const provider = event.provider ?? route.provider;
-            const model = event.model ?? route.model;
-            const price =
-              target.priceFor?.(provider, model) ??
-              (provider === target.providerId && model === target.model ? target.price : undefined);
-            const costUsd = price?.(event);
-            charges.push({ ...event, ...(costUsd === undefined ? {} : { costUsd }) });
-          }
-          if (event.type === "route") route = { provider: event.provider, model: event.model };
-          if (event.type === "response") recordResponse(event.response);
-          if (event.type === "done" && event.response) recordResponse(event.response);
-          signal.throwIfAborted();
-          if (event.type === "tool_call") {
-            if (!allowTools) throw new Error("Twin extraction cannot execute tools");
-            toolCalls.push({
-              id: event.id,
-              name: event.name,
-              args: event.args,
-              ...(event.extraContent === undefined ? {} : { extraContent: event.extraContent }),
-            });
-          }
-          if (event.type === "done") {
-            complete = event.reason === "end" || (allowTools && event.reason === "tool_use");
-          }
+        } catch (error) {
+          if (repetitionError) throw repetitionError;
+          throw error;
         }
+        if (repetitionError) throw repetitionError;
+        const trailingTextHit = textGuard.finish();
+        if (trailingTextHit) throw new RepetitionLoopError(trailingTextHit, "output");
+        const trailingReasoningHit = reasoningGuard.finish();
+        if (trailingReasoningHit) throw new RepetitionLoopError(trailingReasoningHit, "reasoning");
       };
       try {
         await runStream();
@@ -286,7 +322,18 @@ export async function infer(
               : {}),
             status: "running",
           });
-          const result = await toolkit.run(call, signal);
+          const rawResult = await toolkit.run(call, signal);
+          const loopHit = toolLoops.observe(call, rawResult);
+          const result = loopHit
+            ? {
+                ...rawResult,
+                notice: [rawResult.notice, loopHit.notice].filter(Boolean).join("\n\n"),
+              }
+            : rawResult;
+          if (loopHit) {
+            toolLoopHits += 1;
+            if (toolLoopHits >= 2) forceFinalTurn = true;
+          }
           onTrace?.({
             id: call.id,
             kind: "tool",
@@ -402,7 +449,7 @@ export async function delegate(
     });
     if (decision.entryIds.some((id) => !selected.some((entry) => entry.id === id)))
       throw new Error("Twin decision cites an unknown persona trait");
-    return decision;
+    return { ...decision, entryIds: [...new Set(decision.entryIds)] };
   });
 }
 

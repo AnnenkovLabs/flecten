@@ -10,8 +10,9 @@ export default {
     "代理激活模块时，会话服务将启动。",
   "Use module interface": "使用模块界面",
   "Stop using module interface": "停用模块界面",
-  "Resume module interfaces": "恢复模块界面",
-  "Restore native interface": "恢复原生界面",
+  "Native interface restored. Press Ctrl+Shift+F12 to resume module interfaces.":
+    "已恢复原生界面。按 Ctrl+Shift+F12 可恢复模块界面。",
+  "Module interfaces resumed.": "模块界面已恢复。",
   "Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.":
     "模块可以替换整个应用界面。按 Ctrl+Shift+F12 恢复原生界面。",
 

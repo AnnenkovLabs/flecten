@@ -441,7 +441,7 @@ export async function projectTwin(options: TwinOptions) {
     async delegate(input: TwinDelegateInput, signal: AbortSignal) {
       const parsed = TwinDelegateInputSchema.parse(redactKnown(input, options.secrets()));
       if (!state.enabled) throw new Error("Twin is disabled");
-      const timeout = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(60_000)]);
+      const timeout = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(10 * 60_000)]);
       const decision = await delegate(options.target(), parsed, state.entries, timeout, {
         cwd: options.cwd,
         secrets: options.secrets(),

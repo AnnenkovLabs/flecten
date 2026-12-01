@@ -296,3 +296,97 @@ test("durable replay keeps mirror IDs and restores Worker history without copyin
     ),
   ).toEqual(["Сохрани исходную формулировку дословно."]);
 }, 10_000);
+
+test("Worker progress milestones wake Talker on cadence and allow short HTML status blocks without premature completion", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-progress-wake-"));
+  const release = join(cwd, "release");
+  const fastCommand = await bunCommand(cwd, 'console.log("step-one");');
+  const waitCommand = await bunCommand(
+    cwd,
+    'process.stdout.write("step-two\\n"); while (!(await Bun.file("release").exists())) await Bun.sleep(20);',
+  );
+  const config = HarnessConfigSchema.parse({ useDefaults: false, catalog: { autoRefresh: false } });
+  const talker = scriptedProvider([
+    [
+      {
+        type: "tool_call",
+        id: "start",
+        name: "worker",
+        args: { operation: "start", task: "Run step one, then step two." },
+      },
+      { type: "done", reason: "tool_use" },
+    ],
+    progress("<status><p>Запускаю проверку.</p></status>"),
+    progress("<status><p>Первый шаг готов, жду завершение второго.</p></status>"),
+    answer("<p>Оба шага завершены.</p>"),
+  ]);
+  const worker = scriptedProvider([
+    [
+      { type: "tool_call", id: "step-1", name: "bash", args: { command: fastCommand } },
+      { type: "done", reason: "tool_use" },
+    ],
+    [
+      { type: "tool_call", id: "step-2", name: "bash", args: { command: waitCommand } },
+      { type: "done", reason: "tool_use" },
+    ],
+    answer("Both steps succeeded."),
+  ]);
+  const events: Event[] = [];
+  const options: SessionOptions = {
+    cwd,
+    sessionId: "s_progress_wake",
+    provider: talker,
+    providerId: "fake",
+    model: "fake",
+    tools: new ToolRegistry(builtinTools(), { limits: config.tools }),
+    system: "unused",
+    limits: config.tools,
+    maxOutputTokens: 2000,
+    context: { window: 100_000, reserve: 5000 },
+    loop: config.loop,
+    logDir: (id) => join(cwd, id, "logs"),
+  };
+  const session = await createConversation(options, {
+    events: [],
+    progressIntervalMs: 40,
+    configure: async (current, execute) => {
+      const roles = await conversationOptions(current, config, [], execute);
+      return {
+        talker: { ...roles.talker, provider: talker },
+        worker: { ...roles.worker, provider: worker },
+      };
+    },
+  });
+  session.subscribe((event) => events.push(event));
+  fixtures.push({ cwd, session });
+
+  await session.send({ type: "run", prompt: "Выполни два шага." });
+  await until(() =>
+    events.some(
+      (event) => event.type === "message.finished" && event.text.includes("Первый шаг готов"),
+    ),
+  );
+  // Progress wake fired while Worker is still running step-2, and <status> was NOT treated as completion.
+  expect(events.some((event) => event.type === "message.finished" && event.complete)).toBe(false);
+  expect(
+    events.some(
+      (event) => event.type === "turn.finished" && event.reason === "completion_deferred",
+    ),
+  ).toBe(false);
+  expect(
+    talker.requests.some((request) =>
+      request.messages.some(
+        (message) =>
+          message.role === "user" &&
+          message.content.includes("Worker progress update (still running)"),
+      ),
+    ),
+  ).toBe(true);
+
+  await Bun.write(release, "go");
+  await until(() => events.some((event) => event.type === "message.finished" && event.complete));
+  const finalEvent = events.findLast(
+    (event) => event.type === "message.finished" && event.complete,
+  );
+  expect(finalEvent).toMatchObject({ summary: "<p>Оба шага завершены.</p>", complete: true });
+}, 10_000);

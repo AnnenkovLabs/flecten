@@ -4,6 +4,7 @@ import {
   detectSandbox,
   type SandboxDetection,
 } from "../security/os-sandbox";
+import { detectWaitingForInput, type InputWaitStatus } from "./input-wait";
 import { createProcessScope } from "./process-scope";
 import { killProcessTree } from "./process-tree";
 import {
@@ -20,6 +21,7 @@ import type {
   TerminalSnapshot,
   TerminalStartOptions,
 } from "./types";
+import { Vt100Screen } from "./vt100";
 
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
@@ -141,13 +143,23 @@ export class TerminalSession {
   private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private escalationTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<TerminalEventListener>();
+  private vt100 = new Vt100Screen(DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_SCROLLBACK);
 
   constructor(id = "") {
     this.id = id;
   }
 
+  get pid(): number | undefined {
+    return this.proc?.pid;
+  }
+
   get shellPath(): string {
     return this.resolvedShell;
+  }
+
+  checkWaitingForInput(): Promise<InputWaitStatus> {
+    if (!this.running || this.proc === null) return Promise.resolve({ waiting: false });
+    return detectWaitingForInput(this.proc.pid);
   }
 
   start(
@@ -169,6 +181,7 @@ export class TerminalSession {
     this.cwd = options.cwd;
     this.cols = cols;
     this.rows = rows;
+    this.vt100 = new Vt100Screen(cols, rows, scrollback);
     this.scrollback = scrollback;
     this.ansi = options.ansi ?? true;
     this.limits = options.limits ?? null;
@@ -275,6 +288,7 @@ export class TerminalSession {
     positiveInteger(rows, "rows");
     this.cols = cols;
     this.rows = rows;
+    this.vt100.resize(cols, rows);
     if (this.pty !== null && !this.pty.closed) this.pty.resize(cols, rows);
   }
   kill(signal: NodeJS.Signals = "SIGTERM"): void {
@@ -303,7 +317,7 @@ export class TerminalSession {
       rows: this.rows,
       scrollback: this.scrollback,
       output: marker === null ? this.buffer : `${marker}\n${this.buffer}`,
-      plainText: toPlain(this.buffer),
+      plainText: this.vt100.render(),
       truncated: this.truncated,
       droppedLines: this.droppedLines,
       truncationMarker: marker,
@@ -347,6 +361,7 @@ export class TerminalSession {
     });
   }
   private append(chunk: string): void {
+    this.vt100.write(chunk);
     this.buffer += chunk;
     this.lineBreaks += countNewlines(chunk);
     const totalLines = this.lineBreaks + (this.buffer.length > 0 ? 1 : 0);
@@ -420,6 +435,10 @@ export class TerminalSession {
     this.finished = true;
     this.running = false;
     this.clearTimers();
+    try {
+      this.pty?.close();
+    } catch {}
+    this.pty = null;
     if (this.proc !== null) killProcessTree(this.proc.pid, "SIGKILL", this.isolated);
     const rawSignal = this.proc?.signalCode ?? null;
     this.signal = rawSignal === null ? null : String(rawSignal);
@@ -439,6 +458,10 @@ export class TerminalSession {
     if (this.proc !== null) killProcessTree(this.proc.pid, "SIGKILL", this.isolated);
     this.running = false;
     this.clearTimers();
+    try {
+      this.pty?.close();
+    } catch {}
+    this.pty = null;
     this.error = errorMessage(cause);
     this.emit({ type: "error", message: this.error });
   }

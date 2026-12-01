@@ -8,6 +8,7 @@ import type { SourceDiscovery } from "../twin/sources";
 import type { TwinState } from "../twin/state";
 import { mergeTwinAdditions } from "../twin/state";
 import { configSecrets } from "./provider-secrets";
+import { maxOutputTokens } from "./provider-state";
 import { inputModalities } from "./service-policy";
 import { usagePrice } from "./session-config";
 import { sessionModelOptions } from "./session-model-options";
@@ -168,8 +169,9 @@ export function createTwin(
     validateChoice: (choice) => validateModelChoice(access.config(), choice),
     target: (choice) => {
       const base = access.config();
-      const effective = choice ? withModelChoice(base, choice) : base;
-      const provider = choice ? createProvider(effective).provider : access.provider();
+      const configured = choice ?? base.twin?.model;
+      const effective = configured ? withModelChoice(base, configured) : base;
+      const provider = configured ? createProvider(effective).provider : access.provider();
       return {
         provider,
         model: effective.model,
@@ -177,6 +179,7 @@ export function createTwin(
         ...(effective.reasoning ? { reasoning: effective.reasoning } : {}),
         ...(effective.variant ? { variant: effective.variant } : {}),
         cwd,
+        maxOutputTokens: maxOutputTokens(effective),
         modalities: inputModalities(effective),
         price: usagePrice(effective),
         priceFor: sessionModelOptions(effective, provider).priceFor,

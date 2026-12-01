@@ -66,7 +66,7 @@ export function workerTool(
   return defineTool({
     name: "worker",
     description:
-      "Start an independent persistent Worker with a dense compiled brief (`task`, focused on taste, user intent and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists or test commands unless the user explicitly asked for them. Start returns immediately; live updates arrive automatically. Only one task can run at a time.",
+      "Start an independent persistent Worker with a dense compiled brief (`task`, focused on taste, user intent, and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists. Start returns immediately; live updates arrive automatically. Only one task can run at a time.",
     schema: WorkerRequestSchema,
     parametersSchema: WorkerParametersSchema,
     mutating: true,

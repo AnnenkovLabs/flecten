@@ -24,7 +24,7 @@ export async function publishPreparedRelease() {
   if (localTags) {
     if (git(["rev-parse", `${tag}^{commit}`]) !== sha)
       throw new Error(`Local ${tag} points to another commit.`);
-  } else git(["tag", "-a", tag, "-m", `Flecten ${version} Alpha`, sha]);
+  } else git(["tag", "-a", tag, "-m", `Flecten ${version} Beta`, sha]);
   git(["push", `https://github.com/${REPOSITORY}.git`, `refs/tags/${tag}`]);
   console.log(
     `Release publication started: https://github.com/${REPOSITORY}/actions/workflows/release.yml`,

@@ -23,4 +23,22 @@ export default {
   Redo: "Повторить",
   "Worker failed": "Ошибка Worker",
   "Call interrupted; completion was not confirmed": "Вызов прерван; завершение не подтверждено",
+  "Twin model": "Модель Twin",
+  "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
+    "Проверяет работу, отвечает Worker и изучает ваши предпочтения. Также используется по умолчанию для обучения Twin.",
+  "Open panels": "Открытые панели",
+  "Open a panel": "Открыть панель",
+  "Maximize panel": "Развернуть панель",
+  "Restore panel size": "Вернуть размер панели",
+  "Hide right panel": "Скрыть правую панель",
+  "Show right panel": "Показать правую панель",
+  "Switch to tabbed view": "Переключить на вкладки",
+  Tabs: "Вкладки",
+  "Workspace panels": "Панели рабочей области",
+  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
+    "Открывать терминал, изменения и историю как вкладки или справа рядом с чатом.",
+  "Twin details": "Детали Twin",
+  "Twin model settings": "Настройка модели Twin",
+  "Open Twin": "Открыть Twin",
+  "Configure Twin model": "Настроить модель Twin",
 } as const;

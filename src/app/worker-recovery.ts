@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PageCommandSchema } from "../core/pages/control";
+import { hasInlinePageReport, PageCommandSchema } from "../core/pages/control";
 import type { SessionEvent, ToolCall } from "../core/types";
 import { RemoteJobSchema, RemoteTargetSchema } from "../tools/jobs/remote-schema";
 
@@ -83,7 +83,11 @@ export class WorkerRecovery {
         const command = PageCommandSchema.safeParse(event.call.args);
         if (command.success && command.data.op === "begin")
           this.#page = { objective: command.data.objective };
-        if (command.success && (command.data.op === "compact" || command.data.op === "complete")) {
+        if (
+          command.success &&
+          hasInlinePageReport(command.data) &&
+          (command.data.op === "compact" || command.data.op === "complete")
+        ) {
           const report = command.data;
           if (report.finalResult || report.result)
             this.#partial = report.finalResult || report.result;

@@ -2,7 +2,7 @@
 
 The canonical version lives in `package.json`. Git tags use a `v` prefix (`v0.1.1`), and each release has a matching `## 0.1.1` section in `CHANGELOG.md` whose body becomes the GitHub Release notes verbatim (without commit dumps, unreleased items, or notes from other versions).
 
-Flecten is currently in Alpha: releases publish to GitHub Releases marked **Pre-release** with full installers attached, staying off the `stable` auto-update channel.
+Flecten is currently in Beta: releases publish to GitHub Releases marked **Pre-release** with full installers attached, staying off the `stable` auto-update channel.
 
 ## Local Verification
 
@@ -36,7 +36,7 @@ Update feeds host `electron-builder` metadata alongside installers:
 - macOS: `latest-mac.yml` + `.zip` and `.dmg`
 - Linux: `latest-linux.yml` + `.AppImage`
 
-`stable` reads `latest*`, whereas `beta` (used by Alpha builds) reads `beta.yml`, `beta-mac.yml`, and `beta-linux.yml` with per-channel signed manifests. Moving to GA requires switching `publish.channel` in `electron-builder.yml` and the release workflow manifest template together. `electron-builder.yml` uses a URL-free `generic` entry solely to emit local `.yml` metadata; CI uploads artifacts without giving `electron-builder` publish tokens.
+`stable` reads `latest*`, whereas `beta` (used by Beta builds) reads `beta.yml`, `beta-mac.yml`, and `beta-linux.yml` with per-channel signed manifests. Moving to GA requires switching `publish.channel` in `electron-builder.yml` and the release workflow manifest template together. `electron-builder.yml` uses a URL-free `generic` entry solely to emit local `.yml` metadata; CI uploads artifacts without giving `electron-builder` publish tokens.
 
 macOS updates require consistent Apple Developer ID signatures for Squirrel.Mac, Windows enforces Authenticode publisher checks, Linux AppImage verifies SHA-512 digests, and every platform enforces Flecten's pinned Ed25519 manifest signature.
 

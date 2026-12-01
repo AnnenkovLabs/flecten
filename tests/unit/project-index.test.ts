@@ -10,12 +10,17 @@ import {
   setProjectTrust,
 } from "../../shared/project-index.cjs";
 
-const { projectSelection } = require("../../shell/projects.mjs") as {
+const { projectSelection, resolveRevealPath } = require("../../shell/projects.mjs") as {
   projectSelection(
     profile: string,
     initial?: string,
     legacyCwd?: string,
-  ): { cwd: string; projectless: boolean };
+  ): { cwd: string; projectless: boolean; roots(): string[] };
+  resolveRevealPath(
+    rawPath: string,
+    cwd: string,
+    allowedRoots: string[],
+  ): { target: string; isDirectory: boolean };
 };
 
 const directories: string[] = [];
@@ -54,7 +59,7 @@ test("a legacy profile retains its startup directory with unknown trust", async 
   expect(readProjectIndex(profile)).toEqual({
     version: 1,
     selected: project,
-    projects: [{ path: project, name: "work", trust: "unknown" }],
+    projects: [{ path: project, name: "work", trust: "unknown", lastOpenedAt: expect.any(String) }],
   });
 });
 
@@ -77,7 +82,7 @@ test("canonical project trust and selection survive reopening; removing preserve
   setProjectTrust(profile, project, "untrusted");
   expect(projectSelection(profile).cwd).toBe(project);
   expect(readProjectIndex(profile).projects).toEqual([
-    { path: project, name: "work", trust: "untrusted" },
+    { path: project, name: "work", trust: "untrusted", lastOpenedAt: expect.any(String) },
   ]);
   setProjectTrust(profile, alias, "trusted");
   expect(readProjectIndex(profile).projects[0]?.trust).toBe("trusted");
@@ -94,4 +99,50 @@ test("a missing selected folder falls back without recreating it or forgetting i
   expect(selection.projectless).toBe(true);
   expect(readProjectIndex(profile).projects[0]?.path).toBe(project);
   expect(existsSync(project)).toBe(false);
+});
+
+test("re-selecting a project refreshes lastOpenedAt while keeping older projects in the index", async () => {
+  const { root, profile, project } = await fixture();
+  const archive = join(root, "archive");
+  await mkdir(archive);
+  const oldVisit = new Date("2026-09-01T10:00:00.000Z");
+  const recentVisit = new Date("2026-11-20T12:00:00.000Z");
+  const latestVisit = new Date("2026-11-23T18:30:00.000Z");
+
+  selectProject(profile, archive, oldVisit);
+  selectProject(profile, project, recentVisit);
+  selectProject(profile, project, latestVisit);
+
+  expect(readProjectIndex(profile).projects).toEqual([
+    { path: archive, name: "archive", trust: "unknown", lastOpenedAt: oldVisit.toISOString() },
+    { path: project, name: "work", trust: "unknown", lastOpenedAt: latestVisit.toISOString() },
+  ]);
+});
+
+test("resolveRevealPath allows workspace files and saved projects but blocks escapes and symlinks", async () => {
+  const { root, profile, project } = await fixture();
+  const other = join(root, "other");
+  const outside = join(root, "outside.txt");
+  await mkdir(other);
+  await Bun.write(join(project, "notes.md"), "ok");
+  await Bun.write(outside, "secret");
+  await symlink(outside, join(project, "escape.txt"));
+  selectProject(profile, other);
+  selectProject(profile, project);
+  const selection = projectSelection(profile);
+
+  expect(resolveRevealPath("notes.md", selection.cwd, selection.roots())).toEqual({
+    target: join(project, "notes.md"),
+    isDirectory: false,
+  });
+  expect(resolveRevealPath(other, selection.cwd, selection.roots())).toEqual({
+    target: other,
+    isDirectory: true,
+  });
+  expect(() => resolveRevealPath(outside, selection.cwd, selection.roots())).toThrow(
+    "outside allowed project folders",
+  );
+  expect(() => resolveRevealPath("escape.txt", selection.cwd, selection.roots())).toThrow(
+    "outside allowed project folders",
+  );
 });

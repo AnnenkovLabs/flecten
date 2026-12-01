@@ -62,6 +62,7 @@ export default {
   "Message queue": "メッセージキュー",
   "Message text": "メッセージ本文",
   Save: "保存",
+  "Send now": "今すぐ送信",
   "Edit message": "メッセージを編集",
   "Delete message": "メッセージを削除",
   Image: "画像",

@@ -1,0 +1,1 @@
+Repeated command failure: the same command has failed {{count}} consecutive times with exit code {{exitCode}}. Stop repeating the same failing attempt, diagnose the root cause from the error output and source code, and change your strategy before running it again.

@@ -138,7 +138,11 @@ export function createOpenAiResponses(
       };
 
       try {
-        for await (const message of parseSse(response.body, signal)) {
+        for await (const message of parseSse(
+          response.body,
+          signal,
+          runtime.config.transport?.idleTimeoutMs,
+        )) {
           let event: Record<string, unknown>;
           try {
             const parsed = JSON.parse(message.data) as unknown;
@@ -151,7 +155,10 @@ export function createOpenAiResponses(
           const type = typeof event.type === "string" ? event.type : message.event;
           if (type === "error" || (type === "" && isObject(event.error))) {
             const classified = classifyStreamError(event, "provider stream error");
-            events.fail(classified.kind, classified.message);
+            events.fail(classified.kind, classified.message, {
+              providerCode: classified.providerCode,
+              status: classified.status,
+            });
           }
 
           if (type === "response.output_text.delta" && typeof event.delta === "string") {
@@ -288,7 +295,10 @@ export function createOpenAiResponses(
             const nextUsage = readUsage(failure.usage);
             if (nextUsage) usage = nextUsage;
             const classified = classifyStreamError(failure, "response failed");
-            events.fail(classified.kind, classified.message);
+            events.fail(classified.kind, classified.message, {
+              providerCode: classified.providerCode,
+              status: classified.status,
+            });
           }
         }
       } catch (error) {

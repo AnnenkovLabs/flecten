@@ -74,6 +74,8 @@ export class SessionStatePublisher {
       event.type === "turn.started" ||
       event.type === "approval.requested" ||
       event.type === "approval.resolved" ||
+      event.type === "question.requested" ||
+      event.type === "question.resolved" ||
       event.type === "job.started" ||
       event.type === "job.finished" ||
       event.type === "steer.applied"
@@ -92,9 +94,17 @@ export class SessionStatePublisher {
       stopRequested: runtime.active()?.stop.signal.aborted ?? false,
       interrupted: this.#interrupted,
       turns: runtime.active()?.turns ?? 0,
-      queue: runtime.queue.list().filter((item) => item.state === "pending"),
+      queue: runtime.queue
+        .list()
+        .filter(
+          (item) =>
+            item.state === "pending" ||
+            (item.state === "sending" && item.dispatchedAt !== undefined),
+        ),
       approvals: runtime.approvals.pending(),
       approvalResolutions: runtime.approvals.resolutions(),
+      questions: runtime.questions.pending(),
+      questionResolutions: runtime.questions.resolutions(),
       jobs: runtime.terminals.listJobs().map((job) => jobView(job.snapshot())),
     });
     // Job duration changes on read, not state; structural job events publish its current value.
@@ -116,5 +126,20 @@ export class SessionStatePublisher {
       this.#published = this.#revision;
       runtime.emit({ type: "session.state", sessionId: state.sessionId, state });
     }
+  }
+
+  peek(runtime: SessionRuntime): import("./handle").SessionPeek {
+    const active = runtime.active();
+    return {
+      state: this.snapshot(runtime),
+      running: runtime.busy(),
+      turns: active?.turns ?? 0,
+      queue: runtime.queue.list().filter((item) => item.state === "pending").length,
+      approvals:
+        runtime.approvals.pendingIds().length + runtime.questions.blockingPendingIds().length,
+      jobs:
+        runtime.terminals.listJobs().filter((job) => job.snapshot().status === "running").length +
+        runtime.subagents.running,
+    };
   }
 }

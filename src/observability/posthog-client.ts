@@ -85,7 +85,7 @@ export class PostHogClient {
   async flush(options: FlushOptions = {}): Promise<void> {
     if (this.#flushing) {
       await this.#flushing;
-      if (this.#queue.length === 0 || !options.throwOnError) return;
+      if (this.#queue.length === 0 || (!options.throwOnError && !options.bypassBackoff)) return;
     }
     const task = this.#runFlush(options);
     this.#flushing = task;

@@ -7,13 +7,14 @@ import type { ToolContext } from "../../tools/types";
 import { isInside } from "../../tools/util/paths";
 import { isObject } from "../../util/json";
 import { markdownData } from "../../util/markdown";
-import { Mutex } from "../../util/mutex";
 import type { HookOutcome } from "../hooks/types";
 import type { ToolCall, ToolResult } from "../types";
 import type { CallScope } from "./calls";
 import { externalDirectories, externalRequest, withExternalAccess } from "./external-access";
+import { acquireToolLock, PathMutexPool } from "./path-locks";
 import { permissionRequest } from "./permission-request";
 import { type PermissionReview, withPermissionReview } from "./permission-review";
+import type { SpeculativeReadDispatcher } from "./stream-dispatch";
 import { authorizeCall, denied, recheckPermission } from "./tool-authorization";
 import type { LoopEvent, LoopOptions } from "./types";
 
@@ -23,38 +24,53 @@ export type ToolExecutionOptions = Pick<
 > &
   Partial<Pick<LoopOptions, "provider" | "userSource">> & {
     permissionReviewTimeoutMs?: number;
+    speculative?: SpeculativeReadDispatcher | undefined;
   };
 
 function cancelled(result: ToolResult): ToolResult {
+  const data = {
+    ...(isObject(result.data) ? result.data : {}),
+    errorKind: "aborted",
+    cancelled: true,
+  };
   return {
     ...result,
     ok: false,
     error:
       "User canceled this tool call; the process was stopped. Do not retry it without a new reason.",
-    data: { ...(isObject(result.data) ? result.data : {}), errorKind: "aborted", cancelled: true },
+    data,
   };
 }
 
 function withHookContext(result: ToolResult, outcome: HookOutcome): ToolResult {
   if (outcome.context.length === 0) return result;
-  const context = outcome.context
+  const ctx = outcome.context
     .map((text) => markdownData("Hook context", [["Source", "configured hook"]], text))
     .join("\n\n");
-  return { ...result, output: result.output ? `${result.output}\n\n${context}` : context };
+  return { ...result, output: result.output ? `${result.output}\n\n${ctx}` : ctx };
 }
 
 function emitHooks(outcome: HookOutcome | undefined, emit: (event: LoopEvent) => void): void {
   for (const hook of outcome?.runs ?? []) emit({ type: "hook.finished", hook });
 }
 
+function failBatch(
+  calls: readonly ToolCall[],
+  makeResult: () => ToolResult,
+  emit: (e: LoopEvent) => void,
+  results: ToolResult[],
+): void {
+  for (const call of calls) {
+    const result = makeResult();
+    emit({ type: "tool.started", call });
+    emit({ type: "tool.finished", call, result });
+    results.push(result);
+  }
+}
+
 interface PreparedCall {
   call: ToolCall;
-  hookInput: {
-    sessionId: string;
-    cwd: string;
-    toolName: string;
-    toolArgs: unknown;
-  };
+  hookInput: { sessionId: string; cwd: string; toolName: string; toolArgs: unknown };
   pre?: HookOutcome;
   request?: PermissionRequest;
   context: ToolContext;
@@ -78,21 +94,14 @@ export async function executeCalls(
       return { ...candidate, name: options.tools.canonicalName(candidate.name) };
     }),
   );
+  const fail = (error: string): ToolResult => ({ ok: false, output: "", error });
   if (pageGuard) {
-    for (const call of calls) {
-      const result: ToolResult = { ok: false, output: "", error: pageGuard };
-      emit({ type: "tool.started", call });
-      emit({ type: "tool.finished", call, result });
-      results.push(result);
-    }
+    options.speculative?.cancelAll();
+    failBatch(calls, () => fail(pageGuard), emit, results);
     return;
   }
-  const mutex = new Mutex();
-  const stopped = (): ToolResult => ({
-    ok: false,
-    output: "",
-    error: "Run stopped by the user before this call started.",
-  });
+  const pathLocks = new PathMutexPool();
+  const stopped = (): ToolResult => fail("Run stopped by the user before this call started.");
   const context: ToolContext = {
     ...options.toolContext,
     ...options.toolContext.security?.(),
@@ -118,32 +127,38 @@ export async function executeCalls(
   calls = calls.map((call, index) => inputs[index]?.call ?? call);
   const display = calls.map((call) => ({ ...call, name: options.tools.canonicalName(call.name) }));
 
+  const runHook = async (
+    event: Parameters<NonNullable<ToolExecutionOptions["hooks"]>["run"]>[0],
+    payload: Parameters<NonNullable<ToolExecutionOptions["hooks"]>["run"]>[1],
+    signal: AbortSignal,
+  ): Promise<HookOutcome | undefined> => {
+    const outcome = await options.hooks?.run(event, payload, signal);
+    emitHooks(outcome, emit);
+    return outcome;
+  };
   const batch = options.stopSignal?.aborted
     ? undefined
-    : await options.hooks?.run(
+    : await runHook(
         "toolBatch",
         {
           sessionId: context.sessionId,
           cwd: context.cwd,
           toolBatch: {
             tools: display
-              .filter((_, index) => !inputs[index]?.error)
-              .map((call) => ({ name: call.name, args: call.args })),
+              .filter((_, i) => !inputs[i]?.error)
+              .map((c) => ({ name: c.name, args: c.args })),
             parallel: options.parallelTools && calls.length > 1,
           },
         },
         options.signal,
       );
-  emitHooks(batch, emit);
   if (batch?.blocked || options.stopSignal?.aborted) {
-    for (const call of display) {
-      const result = options.stopSignal?.aborted
+    options.speculative?.cancelAll();
+    const blocked = () =>
+      options.stopSignal?.aborted
         ? stopped()
         : denied(batch?.reason ?? "Tool batch denied by hook");
-      results.push(result);
-      emit({ type: "tool.started", call });
-      emit({ type: "tool.finished", call, result });
-    }
+    failBatch(display, blocked, emit, results);
     return;
   }
 
@@ -182,8 +197,7 @@ export async function executeCalls(
       return { call, hookInput, context: callContext, denied: stopped() };
     if (normalized.error)
       return { call, hookInput, context: callContext, denied: normalized.error };
-    const pre = await options.hooks?.run("preToolUse", hookInput, callContext.signal);
-    emitHooks(pre, emit);
+    const pre = await runHook("preToolUse", hookInput, callContext.signal);
     if (pre?.blocked) {
       const blocked: ToolResult = {
         ok: false,
@@ -193,29 +207,30 @@ export async function executeCalls(
       };
       return { call, hookInput, context: callContext, pre, denied: withHookContext(blocked, pre) };
     }
+    if (pre?.updatedInput) {
+      const renormalized = options.tools.prepare({ ...call, args: pre.updatedInput });
+      if (renormalized.error)
+        return { call, hookInput, context: callContext, pre, denied: renormalized.error };
+      if (renormalized.call) call = renormalized.call;
+    }
     const intent = callContext.permissionIntent?.();
     const permission = await authorizeCall(call, options, callContext, emit);
-    if (permission.error) {
-      return {
-        call,
-        hookInput,
-        context: callContext,
-        ...(permission.request ? { request: permission.request } : {}),
-        ...(permission.review ? { review: permission.review } : {}),
-        ...(pre ? { pre } : {}),
-        denied: pre ? withHookContext(permission.error, pre) : permission.error,
-      };
-    }
-    return {
+    const shared = {
       call,
       hookInput,
       context: callContext,
       ...(permission.request ? { request: permission.request } : {}),
       ...(permission.review ? { review: permission.review } : {}),
+      ...(pre ? { pre } : {}),
+    };
+    if (permission.error) {
+      return { ...shared, denied: pre ? withHookContext(permission.error, pre) : permission.error };
+    }
+    return {
+      ...shared,
       ...(intent === undefined ? {} : { intent }),
       ...(callContext.permissions ? { revision: callContext.permissions.revision } : {}),
       ...(permission.feedback !== undefined ? { feedback: permission.feedback } : {}),
-      ...(pre ? { pre } : {}),
     };
   };
 
@@ -265,31 +280,24 @@ export async function executeCalls(
   const execute = async (prepared: PreparedCall): Promise<ToolResult> => {
     if (options.stopSignal?.aborted || prepared.context.signal.aborted) return stopped();
     if (prepared.denied) return prepared.denied;
-    if (options.tools.canonicalName(prepared.call.name) === "done") {
-      const onlyCompletionCalls = calls.every((c) =>
+    const canonical = options.tools.canonicalName(prepared.call.name);
+    if (canonical === "done") {
+      const doneOk = calls.every((c) =>
         ["done", "criterion", "context"].includes(options.tools.canonicalName(c.name)),
       );
-      if (!onlyCompletionCalls) {
-        return {
-          ok: false,
-          output: "",
-          error: "Call done alone, after all other tool results have been inspected.",
-        };
-      }
+      if (!doneOk)
+        return fail("Call done alone, after all other tool results have been inspected.");
       const remaining = options.goal?.remainingCriteria() ?? [];
-      if (remaining.length > 0) {
-        return {
-          ok: false,
-          output: "",
-          error: `Cannot finish while work remains:\n${remaining.map((criterion) => `- ${criterion}`).join("\n")}`,
-        };
-      }
+      if (remaining.length > 0)
+        return fail(
+          `Cannot finish while work remains:\n${remaining.map((c) => `- ${c}`).join("\n")}`,
+        );
     }
-    const isSubagent = options.tools.canonicalName(prepared.call.name) === "task";
+    const isSubagent = canonical === "task";
     const args = isObject(prepared.call.args) ? prepared.call.args : {};
     const agent = typeof args.agent === "string" ? args.agent : "unknown";
     if (isSubagent) {
-      const before = await options.hooks?.run(
+      const before = await runHook(
         "subagent",
         {
           ...prepared.hookInput,
@@ -301,7 +309,6 @@ export async function executeCalls(
         },
         prepared.context.signal,
       );
-      emitHooks(before, emit);
       if (before?.blocked) return denied(before.reason ?? "Subagent denied by hook");
     }
     const task = async (): Promise<ToolResult> => {
@@ -313,8 +320,7 @@ export async function executeCalls(
         ? await permissionRequest(prepared.call, tool, latest)
         : prepared.request;
       if (request) {
-        const roots = await externalDirectories(request, latest);
-        for (const root of roots) {
+        for (const root of await externalDirectories(request, latest)) {
           const decision = latest.permissions?.check(externalRequest(request, root));
           if (
             decision?.policy === "deny" ||
@@ -336,8 +342,8 @@ export async function executeCalls(
         );
       if (
         request &&
-        prepared.revision !== prepared.context.permissions?.revision &&
-        prepared.context.permissions?.check(request).policy === "ask"
+        prepared.revision !== latest.permissions?.revision &&
+        latest.permissions?.check(request).policy === "ask"
       )
         return denied(
           "Permission settings changed before execution. Request permission again under the current rules.",
@@ -347,9 +353,13 @@ export async function executeCalls(
         (prepared.intent === undefined || latest.permissionIntent?.() !== prepared.intent)
       )
         return denied("Human authorization changed before execution. Request permission again.");
-      return blocked ?? run(prepared.call, latest);
+      if (blocked) return blocked;
+      return options.speculative
+        ? options.speculative.consume(prepared.call.id, latest.permissions?.revision, () =>
+            run(prepared.call, latest),
+          )
+        : run(prepared.call, latest);
     };
-    const canonical = options.tools.canonicalName(prepared.call.name);
     const needsLock = options.tools.isMutating(canonical);
     let taskRan = false;
     const runTask = async (): Promise<ToolResult> => {
@@ -358,13 +368,20 @@ export async function executeCalls(
       return task();
     };
     let result = needsLock
-      ? await mutex.run(runTask).catch((err: unknown) => {
-          if (options.stopSignal?.aborted) return stopped();
+      ? await acquireToolLock(
+          pathLocks,
+          canonical,
+          prepared.call.args,
+          context.cwd,
+          runTask,
+          prepared.context.signal,
+        ).catch((err: unknown) => {
+          if (options.stopSignal?.aborted || prepared.context.signal.aborted) return stopped();
           throw err;
         })
       : await runTask();
     if (isSubagent && taskRan) {
-      const after = await options.hooks?.run(
+      await runHook(
         "subagent",
         {
           ...prepared.hookInput,
@@ -372,21 +389,21 @@ export async function executeCalls(
         },
         prepared.context.signal,
       );
-      emitHooks(after, emit);
     }
+    const postPayload = {
+      ...prepared.hookInput,
+      toolOk: result.ok,
+      toolOutput: result.output,
+      ...(result.error ? { toolError: result.error } : {}),
+    };
     const post = taskRan
-      ? await options.hooks?.run(
-          "postToolUse",
-          {
-            ...prepared.hookInput,
-            toolOk: result.ok,
-            toolOutput: result.output,
-            ...(result.error ? { toolError: result.error } : {}),
-          },
-          prepared.context.signal,
-        )
+      ? await runHook("postToolUse", postPayload, prepared.context.signal)
       : undefined;
-    emitHooks(post, emit);
+    if (post?.updatedOutput !== undefined) result = { ...result, output: post.updatedOutput };
+    if (taskRan && !result.ok) {
+      const failHook = await runHook("postToolUseFailure", postPayload, prepared.context.signal);
+      if (failHook) result = withHookContext(result, failHook);
+    }
     if (prepared.pre) result = withHookContext(result, prepared.pre);
     if (post) result = withHookContext(result, post);
     if (prepared.feedback !== undefined)
@@ -420,66 +437,56 @@ export async function executeCalls(
       emit({ type: "tool.finished", call: shown, result: final });
       return final;
     } finally {
+      options.speculative?.cancel(call.id);
       scope?.close();
     }
   };
 
-  const canRunParallelBatch =
-    options.parallelTools &&
-    calls.length > 1 &&
-    !calls.some((call) => {
-      const canonical = options.tools.canonicalName(call.name);
-      return (
-        ["skill", "module"].includes(options.tools.source(canonical)) ||
-        ["context", "criterion", "done"].includes(canonical)
-      );
-    });
-  if (canRunParallelBatch) {
-    const settled = await Promise.all(
-      calls.map((call, index) => perform(call, display[index] ?? call)),
+  const isBatchable = (call: ToolCall): boolean => {
+    const c = options.tools.canonicalName(call.name);
+    return (
+      !["skill", "module"].includes(options.tools.source(c)) &&
+      !["context", "criterion", "done"].includes(c)
     );
-    results.push(...settled);
-    return;
-  }
-  const firstCall = calls[0];
-  const firstCanonical = firstCall ? options.tools.canonicalName(firstCall.name) : undefined;
-  const tailCalls = calls.slice(1);
-  const canParallelizeTailAfterContextBegin =
-    options.parallelTools &&
-    calls.length > 2 &&
-    firstCanonical === "context" &&
-    isObject(firstCall?.args) &&
-    firstCall.args.op === "begin" &&
-    tailCalls.every((call) => {
-      const canonical = options.tools.canonicalName(call.name);
-      return (
-        !["skill", "module"].includes(options.tools.source(canonical)) &&
-        !["context", "criterion", "done"].includes(canonical)
-      );
-    });
-  if (canParallelizeTailAfterContextBegin && firstCall) {
-    const firstResult = await perform(firstCall, display[0] ?? firstCall);
-    results.push(firstResult);
-    if (!firstResult.ok) {
-      const error = "Start one small logical page with context begin before using work tools.";
-      for (const [i, call] of tailCalls.entries()) {
-        const shown = display[i + 1] ?? call;
-        const result: ToolResult = { ok: false, output: "", error };
-        emit({ type: "tool.started", call: shown });
-        emit({ type: "tool.finished", call: shown, result });
-        results.push(result);
-      }
+  };
+  try {
+    if (options.parallelTools && calls.length > 1 && calls.every(isBatchable)) {
+      results.push(...(await Promise.all(calls.map((c, i) => perform(c, display[i] ?? c)))));
       return;
     }
-    const settled = await Promise.all(
-      tailCalls.map((call, index) => perform(call, display[index + 1] ?? call)),
-    );
-    results.push(...settled);
-  } else {
-    for (let index = 0; index < calls.length; index += 1) {
-      const call = calls[index];
-      const shown = display[index];
-      if (call && shown) results.push(await perform(call, shown));
+    const first = calls[0];
+    const tail = calls.slice(1);
+    if (
+      options.parallelTools &&
+      calls.length > 2 &&
+      first &&
+      options.tools.canonicalName(first.name) === "context" &&
+      isObject(first.args) &&
+      first.args.op === "begin" &&
+      tail.every(isBatchable)
+    ) {
+      const firstResult = await perform(first, display[0] ?? first);
+      results.push(firstResult);
+      if (!firstResult.ok) {
+        options.speculative?.cancelAll();
+        const err = "Start one small logical page with context begin before using work tools.";
+        failBatch(
+          tail.map((c, i) => display[i + 1] ?? c),
+          () => fail(err),
+          emit,
+          results,
+        );
+        return;
+      }
+      results.push(...(await Promise.all(tail.map((c, i) => perform(c, display[i + 1] ?? c)))));
+    } else {
+      for (let i = 0; i < calls.length; i += 1) {
+        const call = calls[i];
+        const shown = display[i];
+        if (call && shown) results.push(await perform(call, shown));
+      }
     }
+  } finally {
+    options.speculative?.cancelAll();
   }
 }

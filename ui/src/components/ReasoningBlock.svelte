@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import { tick } from "svelte";
   import { formatDuration } from "../lib/agent";
+  import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
   import Icon from "./Icon.svelte";
@@ -13,9 +13,11 @@
     startedAt?: number | undefined;
     reasoningMs?: number | undefined;
     livePreview?: boolean | undefined;
+    turnIndex?: number | undefined;
+    searchOpen?: boolean | undefined;
   }
 
-  let { text, streaming, startedAt, reasoningMs, livePreview = false }: Props = $props();
+  let { text, streaming, startedAt, reasoningMs, livePreview = false, turnIndex, searchOpen = false }: Props = $props();
   const uid = $props.id();
   const bodyId = `reasoning-body-${uid}`;
 
@@ -50,6 +52,12 @@
     viewport.scrollTop = viewport.scrollHeight;
   });
 
+  $effect(() => {
+    if (searchOpen) {
+      userToggled = true;
+      open = true;
+    }
+  });
   function toggle(): void {
     userToggled = true;
     open = !expanded;
@@ -58,7 +66,7 @@
   }
 </script>
 
-<div class="reasoning">
+<div class="reasoning" data-reasoning-index={turnIndex}>
   <button
     class="reasoning-head"
     type="button"
@@ -67,16 +75,22 @@
     data-tooltip={expanded ? t("Hide reasoning") : t("Show reasoning")}
     onclick={toggle}
   >
-    <span>{streaming ? t("Thinking") : duration ? t("Thought for {0}", [duration]) : t("Reasoning")}</span>
-    {#if liveDuration}
-      <span class="reasoning-time">{liveDuration}</span>
+    <span class="reasoning-icon" aria-hidden="true">
+      <Icon name="brain" size={14} />
+    </span>
+    <span class="reasoning-label">
+      {streaming ? t("Thinking") : duration ? t("Thought for {0}", [duration]) : t("Reasoning")}
+    </span>
+    {#if previewLine}
+      <span class="reasoning-inline-preview">{previewLine}</span>
     {/if}
-    <span class="chevron" class:is-open={expanded}><Icon name="chevron-right" size={12} /></span>
+    <span class="reasoning-trail">
+      {#if liveDuration}
+        <span class="reasoning-time">{liveDuration}</span>
+      {/if}
+      <span class="chevron" class:is-open={expanded}><Icon name="chevron-right" size={12} /></span>
+    </span>
   </button>
-
-  {#if previewLine}
-    <p class="reasoning-preview">{previewLine}</p>
-  {/if}
 
   <div class="reasoning-body" id={bodyId} use:expandable={expanded}>
     <div class="viewport" class:is-streaming={streaming} bind:this={viewport}>
@@ -89,28 +103,28 @@
   .reasoning {
     position: relative;
     isolation: isolate;
-    margin: 2px 0 5px;
     min-width: 0;
   }
 
   .reasoning-head {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    width: 100%;
     min-height: 28px;
-    margin-left: -7px;
-    padding: 0 7px;
+    padding: 2px 6px;
     border-radius: 6px;
     color: var(--muted);
-    font-size: 12.5px;
-    line-height: 1;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
     transition:
-      background 180ms var(--ease),
-      color 180ms var(--ease);
+      background 160ms var(--ease),
+      color 160ms var(--ease);
   }
 
   button.reasoning-head:hover {
-    background: rgba(240, 239, 237, 0.035);
+    background: rgba(240, 239, 237, 0.04);
     color: var(--text-2);
   }
 
@@ -119,28 +133,62 @@
     outline-offset: 1px;
   }
 
-  .reasoning-time {
+  .reasoning-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--muted);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
+  }
+
+  .reasoning-label {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .reasoning-inline-preview {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     opacity: 0.78;
   }
 
-  .reasoning-preview {
-    margin: 2px 0 4px 18px;
-    overflow: hidden;
+  .reasoning-trail {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    margin-left: auto;
+  }
+
+  .reasoning-time {
+    min-width: 36px;
     color: var(--muted);
-    font-size: calc(12.5px * var(--text-scale, 1));
-    line-height: 1.45;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    opacity: 0.82;
+    font-size: 12px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
   }
 
   .chevron {
     display: grid;
     place-items: center;
-    transition: transform 180ms var(--ease);
+    width: 14px;
+    height: 14px;
+    flex: none;
+    opacity: 0.6;
+    transition:
+      transform 180ms var(--ease),
+      opacity 150ms var(--ease);
+  }
+
+  button.reasoning-head:hover .chevron {
+    opacity: 1;
   }
 
   .chevron.is-open {
@@ -155,30 +203,30 @@
     max-height: 160px;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 10px 0 10px 18px;
+    padding: 6px 6px 8px 30px;
     color: var(--muted);
     font-size: calc(13px * var(--text-scale, 1));
     line-height: 1.6;
     mask-image: linear-gradient(
       to bottom,
       transparent,
-      black 10px,
-      black calc(100% - 10px),
+      black 8px,
+      black calc(100% - 8px),
       transparent
     );
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent,
-      black 10px,
-      black calc(100% - 10px),
+      black 8px,
+      black calc(100% - 8px),
       transparent
     );
   }
 
   .viewport.is-streaming {
     overflow-y: hidden;
-    mask-image: linear-gradient(to bottom, transparent, black 10px);
-    -webkit-mask-image: linear-gradient(to bottom, transparent, black 10px);
+    mask-image: linear-gradient(to bottom, transparent, black 8px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 8px);
   }
 
   .viewport :global(.markdown) {
@@ -199,10 +247,10 @@
   .viewport :global(.markdown h4),
   .viewport :global(.markdown h5),
   .viewport :global(.markdown h6) {
-    margin: 12px 0 6px;
+    margin: 10px 0 4px;
     color: var(--text-2);
-    font-size: calc(14px * var(--text-scale, 1));
-    line-height: 1.3;
+    font-size: calc(13.5px * var(--text-scale, 1));
+    line-height: 1.35;
   }
 
   .viewport :global(.markdown strong) {

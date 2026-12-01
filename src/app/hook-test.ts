@@ -46,6 +46,14 @@ function sampleInput(event: HookName, cwd: string, sample: HookSample): HookInpu
         toolOk: sample.toolOk ?? true,
         toolOutput: "Hook test",
       };
+    case "postToolUseFailure":
+      return {
+        ...base,
+        toolName,
+        toolArgs,
+        toolOk: false,
+        toolOutput: "Hook test error",
+      };
     case "permission": {
       const action = sample.permissionAction ?? "read";
       const target = action === "shell" ? sample.command : sample.path;
@@ -57,6 +65,7 @@ function sampleInput(event: HookName, cwd: string, sample: HookSample): HookInpu
       };
     }
     case "compact":
+    case "postCompact":
       return {
         ...base,
         compact: { reason: "manual", summary: "Hook test", tokensBefore: 100, tokensAfter: 50 },

@@ -72,6 +72,21 @@ export async function actualizeProvider(host: CheckHost, id: string): Promise<vo
       const saved = host.baseline?.providers[id];
       if (saved) saved.modelMetadataBaseline = clone(result.modelMetadataBaseline);
     }
+    if (result?.info && host.baseline?.provider === id) {
+      const previousSavedModel = host.baseline.model;
+      host.baseline.model = result.info.model;
+      if (result.info.variant) host.baseline.variant = result.info.variant;
+      else delete host.baseline.variant;
+      if (
+        host.settings &&
+        host.settings.provider === id &&
+        (host.settings.model === previousSavedModel || !draft?.models[host.settings.model])
+      ) {
+        host.settings.model = result.info.model;
+        if (result.info.variant) host.settings.variant = result.info.variant;
+        else delete host.settings.variant;
+      }
+    }
     host.info = response.info ?? result?.info ?? host.info;
     host.actualizeResult = result ?? null;
     if (result) host.notice = actualizeNotice(result);

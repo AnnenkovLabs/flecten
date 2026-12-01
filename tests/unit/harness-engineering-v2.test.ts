@@ -8,7 +8,7 @@ import { workerTool } from "../../src/app/worker-tool";
 import { HarnessConfigSchema } from "../../src/config/schema";
 import { pageStartIndex } from "../../src/context/compactor";
 import { parseCompletionSignal } from "../../src/core/goal/completion";
-import { deepCutIndex } from "../../src/core/loop/context";
+import { deepCutIndex } from "../../src/core/loop/context-cut";
 import { PageRuntime } from "../../src/core/pages/runtime";
 import { deterministicPage, originalRequest } from "../../src/core/pages/summary";
 import { SubagentRegistry } from "../../src/core/subagents/registry";
@@ -24,7 +24,8 @@ import { strictSchema } from "../../src/providers/schema";
 import { StreamEvents } from "../../src/providers/sse";
 import { TransportError } from "../../src/providers/transport";
 import { withResourceLimits } from "../../src/terminal/resources";
-import { parseApplyPatch, runApplyPatch } from "../../src/tools/apply-patch/run";
+import { parseApplyPatch } from "../../src/tools/apply-patch/parse";
+import { runApplyPatch } from "../../src/tools/apply-patch/run";
 import { builtinTools } from "../../src/tools/builtin";
 import { runEdit } from "../../src/tools/edit/run";
 import { ToolRegistry } from "../../src/tools/registry";
@@ -322,9 +323,15 @@ describe("harness engineering v2 regressions", () => {
         async () => ({}),
       );
       const talkerNames = roles.talker.tools.list().map((tool) => tool.name);
+      expect(talkerNames).toContain("ask");
       expect(talkerNames).toContain("grep");
       expect(talkerNames).toContain("glob");
+      expect(talkerNames).toContain("lsp");
+      expect(talkerNames).toContain("web_search");
+      expect(talkerNames).toContain("web_fetch");
       expect(talkerNames).not.toContain("memory");
+      expect(talkerNames).not.toContain("bash");
+      expect(talkerNames).not.toContain("edit");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

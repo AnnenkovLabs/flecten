@@ -86,6 +86,13 @@ export function promptCacheEnabled(
   return caching && model?.promptCache !== false;
 }
 
+export function promptCacheTtl(
+  runtime: { config: { promptCacheTtl?: "5m" | "1h" | undefined } },
+  model: ModelConfig | undefined,
+): "5m" | "1h" {
+  return model?.compat?.promptCacheTtl ?? runtime.config.promptCacheTtl ?? "5m";
+}
+
 export function modelHeaders(
   model: ModelConfig | undefined,
   variant: { headers?: Record<string, string> } | undefined,

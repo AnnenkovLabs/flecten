@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ContextMessage, PROFILE_4 } from "../../src/context";
-import { deepCutIndex } from "../../src/core/loop/context";
+import { deepCutIndex } from "../../src/core/loop/context-cut";
 import { PAGE_HEADER, parsePageSummary } from "../../src/core/pages/summary";
 import { PageWriter } from "../../src/core/pages/writer";
 import { createSession } from "../../src/core/session/session";
@@ -206,9 +206,11 @@ describe("manual compaction", () => {
 
   test("/compact on an idle session writes a page, replaces history and reports the new size", async () => {
     const cwd = await workspace();
-    const long = "The repository has many modules and this answer explains them in detail. ".repeat(
-      80,
-    );
+    const long = Array.from(
+      { length: 80 },
+      (_, idx) =>
+        `Module ${idx + 1} handles subsystem ${idx + 1} verification and storage cleanly.`,
+    ).join(" ");
     const provider = scriptedProvider([answer(long), answer(long), answer(FIELDS)]);
     const session = createSession({
       cwd,

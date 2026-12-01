@@ -1,6 +1,47 @@
+import { foldCommandOutput } from "./output-fold";
 import type { CommandReportInput } from "./types";
 
 const TRUNCATION_MARKER = "[... output truncated ...]";
+const BINARY_SAMPLE_CHARS = 4096;
+const DUPLICATE_LINE_THRESHOLD = 4;
+
+function isBinaryStreamText(text: string): boolean {
+  const sampleLen = Math.min(text.length, BINARY_SAMPLE_CHARS);
+  if (sampleLen === 0) return false;
+  let bad = 0;
+  for (let i = 0; i < sampleLen; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0) return true;
+    if (
+      code === 0xfffd ||
+      (code < 32 && code !== 9 && code !== 10 && code !== 13 && code !== 27 && code !== 8)
+    ) {
+      bad += 1;
+    }
+  }
+  return bad / sampleLen > 0.15;
+}
+
+function collapseRepeatedLines(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    let end = index + 1;
+    if (line.trim().length > 0) {
+      while (end < lines.length && lines[end] === line) end += 1;
+    }
+    const count = end - index;
+    out.push(line);
+    if (count >= DUPLICATE_LINE_THRESHOLD) {
+      out.push(`... [repeated ${count - 1} more times] ...`);
+    } else {
+      for (let i = 1; i < count; i++) out.push(line);
+    }
+    index = end;
+  }
+  return out;
+}
 
 function resolveCarriageReturnLine(rawLine: string): string {
   if (!rawLine.includes("\r")) return rawLine;
@@ -17,73 +58,18 @@ function resolveCarriageReturnLine(rawLine: string): string {
   return current;
 }
 
-function isPassingTestLine(line: string): boolean {
-  const trimmed = line.trimStart();
-  return (
-    trimmed.startsWith("(pass) ") ||
-    trimmed.startsWith("PASS ") ||
-    trimmed.startsWith("✓ ") ||
-    trimmed.startsWith("✔ ") ||
-    (trimmed.startsWith("test ") && trimmed.endsWith(" ... ok")) ||
-    (trimmed.startsWith("ok  \t") && !trimmed.includes("FAIL"))
-  );
-}
-
-function hasFailureIndicator(lines: readonly string[], exitCode: number | null): boolean {
-  if (exitCode !== null && exitCode !== 0) return true;
-  return lines.some((line) => {
-    const trimmed = line.trimStart();
-    return (
-      trimmed.startsWith("(fail) ") ||
-      trimmed.startsWith("FAIL ") ||
-      trimmed.startsWith("FAILED ") ||
-      trimmed.startsWith("✗ ") ||
-      trimmed.startsWith("✘ ") ||
-      trimmed.startsWith("× ") ||
-      (trimmed.startsWith("test ") && trimmed.endsWith(" ... FAILED"))
-    );
-  });
-}
-
-function collapsePassingSuitesOnFailure(
-  lines: readonly string[],
-  exitCode: number | null,
-): string[] {
-  if (!hasFailureIndicator(lines, exitCode)) return [...lines];
-
-  const out: string[] = [];
-  let passBuffer: string[] = [];
-
-  const flushPassBuffer = (): void => {
-    if (passBuffer.length === 0) return;
-    if (passBuffer.length >= 6) {
-      out.push(`... [${passBuffer.length} passing test lines omitted] ...`);
-    } else {
-      out.push(...passBuffer);
-    }
-    passBuffer = [];
-  };
-
-  for (const line of lines) {
-    if (isPassingTestLine(line)) {
-      passBuffer.push(line);
-      continue;
-    }
-    flushPassBuffer();
-    out.push(line);
-  }
-  flushPassBuffer();
-  return out;
-}
-
 export function cleanTerminalStreamText(text: string, exitCode: number | null): string {
+  if (isBinaryStreamText(text)) {
+    return `[binary output: ${Buffer.byteLength(text, "utf8")} bytes omitted]`;
+  }
   const stripped = Bun.stripANSI(text).replaceAll("\r\n", "\n");
   const resolvedLines = stripped.split("\n").map(resolveCarriageReturnLine);
   while (resolvedLines.length > 0 && (resolvedLines.at(-1) ?? "").trim().length === 0) {
     resolvedLines.pop();
   }
   if (resolvedLines.length === 0) return "";
-  const filtered = collapsePassingSuitesOnFailure(resolvedLines, exitCode);
+  const folded = foldCommandOutput(resolvedLines.join("\n"), exitCode);
+  const filtered = collapseRepeatedLines(folded.split("\n"));
   return filtered.join("\n").trimEnd();
 }
 

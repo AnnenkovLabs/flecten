@@ -41,7 +41,12 @@ function sessionOptions(
 }
 
 function todoAdd(id: string, content: string) {
-  return { type: "tool_call" as const, id, name: "todo", args: { op: "add", content } };
+  return {
+    type: "tool_call" as const,
+    id,
+    name: "todo",
+    args: { items: [{ content, status: "pending" }] },
+  };
 }
 
 function doneCall(id: string, summary: string, evidence: string[]) {
@@ -61,7 +66,7 @@ describe("goal integration", () => {
         type: "tool_call" as const,
         id: "complete-todo",
         name: "todo",
-        args: { op: "update", id: "", status: "completed" },
+        args: { items: [{ content: "ship goal integration", status: "completed" }] },
       };
       const provider = scriptedProvider([
         [todoAdd("call-1", "ship goal integration"), { type: "done", reason: "tool_use" }],
@@ -73,11 +78,6 @@ describe("goal integration", () => {
         [doneCall("call-2", "shipped", ["tests pass"]), { type: "done", reason: "tool_use" }],
       ]);
       const session = createSession(sessionOptions(provider, cwd));
-      session.subscribe((event) => {
-        if (event.type !== "tool.finished" || event.call.id !== "call-1") return;
-        const data = event.result.data as { todos: Array<{ id: string }> };
-        update.args.id = data.todos[0]?.id ?? "";
-      });
 
       const result = (await session.send({ type: "run", prompt: "ship the goal" })) as RunResult;
 

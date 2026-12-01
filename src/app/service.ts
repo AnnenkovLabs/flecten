@@ -33,6 +33,7 @@ import { moduleService } from "./modules";
 import { permissionAuthority } from "./permission-authority";
 import { configWithRememberedRules } from "./permission-persistence";
 import { projectTrust, saveProjectTrust } from "./project-trust";
+import { hasConfiguredHooks, PromptStability } from "./prompt-stability";
 import { providerAutoRefresh } from "./provider-auto-refresh";
 import { providerOps } from "./provider-ops";
 import { configSecrets } from "./provider-secrets";
@@ -58,12 +59,14 @@ import { restoredSession } from "./session-restore";
 import { SessionStorage } from "./session-storage";
 import { CheckpointStore, pruneCheckpoints, ShellSnapshots } from "./shell-checkpoints";
 import { createSingleSession } from "./single-session";
+import { SmallTasksRuntime } from "./small-tasks";
 import { subagentChildRunner } from "./subagent-child";
 import { subagentModelFactory } from "./subagent-models";
 import { appSubagents, subagentToolCatalog } from "./subagents";
 import { translationOptions } from "./translation";
 import { createTwin } from "./twin-factory";
 import { voiceService } from "./voice";
+import { runWebSearchTest } from "./web-search-ops";
 
 export type * from "./service-types";
 export async function createAppService(
@@ -118,7 +121,6 @@ export async function createAppService(
   const models = sessionModels(logs);
   await modules.runtime.project.prepare(new AbortController().signal);
   let tools = registryFor(() => extensions, config, modules.runtime.tool);
-  let prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
 
   let writes: Promise<unknown> = Promise.resolve();
   function serialized<T>(task: () => Promise<T>): Promise<T> {
@@ -176,7 +178,8 @@ export async function createAppService(
     );
   let subagents = subagentsFor();
   subagentToolCatalog(tools, subagents);
-  prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+  let prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+  const promptStability = new PromptStability(prompt, tools);
   const commands = slashCommands(
     cwd,
     () => extensions.skills.skills,
@@ -184,13 +187,14 @@ export async function createAppService(
     projectRoot !== null,
   );
 
-  function refreshExtensions(): Promise<void> {
-    const next = extensionRefresh.then(refreshExtensionState, refreshExtensionState);
+  function refreshExtensions(explicit = true): Promise<void> {
+    const task = () => refreshExtensionState(explicit);
+    const next = extensionRefresh.then(task, task);
     extensionRefresh = next.catch(() => undefined);
     return next;
   }
 
-  async function refreshExtensionState(): Promise<void> {
+  async function refreshExtensionState(explicit = true): Promise<void> {
     await modules.runtime.project.prepare(new AbortController().signal);
     const nextMcp = JSON.stringify(config.mcp);
     if (trusted && nextMcp !== mcpConfiguration) {
@@ -210,12 +214,11 @@ export async function createAppService(
     subagents = subagentsFor();
     subagentToolCatalog(tools, subagents);
     prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+    const forcePrompt = promptStability.beginRefresh(prompt, tools, explicit);
     pool.update((id) => ({
       tools: sessionModelTools(models.config(config, id), tools),
-      system: prompt.system,
-      systemParts: prompt.systemParts,
-      promptStamp: prompt.stamp,
-      hooks: trusted ? config.hooks : {},
+      ...promptStability.fields(promptStability.resolve(id, prompt, forcePrompt)),
+      hooks: trusted && hasConfiguredHooks(config.hooks) ? config.hooks : {},
       subagentRunnerFactory: subagentModelFactory(subagents.factory, models.config(config, id)),
     }));
   }
@@ -229,12 +232,10 @@ export async function createAppService(
       subagentRunnerFactory: subagentModelFactory(subagents.factory, current),
       secrets: () => configSecrets(config),
       tools: sessionModelTools(current, tools),
-      system: prompt.system,
-      systemParts: prompt.systemParts,
-      promptStamp: prompt.stamp,
+      ...promptStability.fields(promptStability.current(sessionId, prompt)),
       limits: config.tools,
       loop: config.loop,
-      ...(trusted ? { hooks: config.hooks } : {}),
+      ...(trusted && hasConfiguredHooks(config.hooks) ? { hooks: config.hooks } : {}),
       permissions,
       approvalTimeoutMs: approvalTimeout(config),
       budgets: runBudgets(config),
@@ -247,6 +248,7 @@ export async function createAppService(
       shellCheckpoints: shell.service,
       memory: memory.port,
       dictionary: { list: async () => (await dictionary.list()).entries },
+      ...(config.webSearch ? { webSearch: config.webSearch } : {}),
     } satisfies Partial<SessionOptions>;
   };
 
@@ -268,7 +270,7 @@ export async function createAppService(
   const pool: SessionPool = new SessionPool({
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
     beforeRun: async () => {
-      await refreshExtensions();
+      await refreshExtensions(false);
       void dictionary.refresh();
     },
     secrets: () => configSecrets(config),
@@ -299,6 +301,11 @@ export async function createAppService(
   });
 
   const spend = new RunSpend();
+  const smallTasks = new SmallTasksRuntime({
+    config: () => config,
+    logs,
+    publish: (event) => pool.publish(event),
+  });
   const retention = sessionRetention(
     cwd,
     () => config.sessions,
@@ -309,27 +316,27 @@ export async function createAppService(
   pool.subscribe((event) => {
     spend.note(event);
     models.note(event);
+    smallTasks.note(event);
+    promptStability.note(event, prompt);
   });
 
-  const info = (sessionId?: string): AppInfo => {
-    return {
-      ...appInfo({
-        cwd,
-        projectRoot,
-        config: models.config(config, sessionId),
-        cost: spend.get(sessionId ?? pool.getSessionId())?.cost,
-        trustRequired,
-        trusted,
-        trustState,
-        extensions,
-        memoryRecords: memory.count,
-        prompt: prompt.stamp,
-        shell: shell.state,
-        configError,
-      }),
-      ...(sessionId ? { sessionId } : {}),
-    };
-  };
+  const info = (sessionId?: string): AppInfo => ({
+    ...appInfo({
+      cwd,
+      projectRoot,
+      config: models.config(config, sessionId),
+      cost: spend.get(sessionId ?? pool.getSessionId())?.cost,
+      trustRequired,
+      trusted,
+      trustState,
+      extensions,
+      memoryRecords: memory.count,
+      prompt: prompt.stamp,
+      shell: shell.state,
+      configError,
+    }),
+    ...(sessionId ? { sessionId } : {}),
+  });
 
   async function apply(): Promise<void> {
     ({ provider, configError } = configuredProvider(config));
@@ -420,23 +427,20 @@ export async function createAppService(
     ),
     inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
     discover: (input) => discoverProvider(cwd, input),
-    listSessions: async (options) => {
-      await retention.maintain();
-      return logs.list(options);
-    },
-    searchSessions: async (query, options) => {
-      await retention.maintain();
-      return logs.list({ ...options, query });
-    },
+    listSessions: async (options) => (await retention.maintain(), logs.list(options)),
+    searchSessions: async (query, options) => (
+      await retention.maintain(), logs.list({ ...options, query })
+    ),
     readSession: (id) => logs.read(id),
     ...messageBranches(pool, logs, sessionOptions),
-    renameSession: (id, title) => logs.rename(id, title),
+    renameSession: (id, title) => smallTasks.renameSession(id, title),
     async deleteSession(id, input) {
-      const confirmed = input === true || (typeof input === "object" && input.confirm === true);
-      if (!confirmed) throw new Error("delete requires confirm: true");
+      if (!(input === true || (typeof input === "object" && input.confirm === true)))
+        throw new Error("delete requires confirm: true");
       if (pool.busy(id)) throw new Error("Stop the active run before deleting this task.");
       await pool.close(id);
       await logs.close(id);
+      promptStability.forget(id);
       spend.delete(id);
       return logs.delete(id);
     },
@@ -452,6 +456,7 @@ export async function createAppService(
     catalogSync: () => syncCatalog(cwd),
     probeModel: providers.probeModel,
     actualizeProvider: providers.actualizeProvider,
+    testWebSearch: (input) => runWebSearchTest(input, config, cwd),
     async resumeInterrupted() {
       const runs = await markInterrupted(cwd, (event) => logs.persist(event), logs).catch(() => []);
       const resumable = autoResumable(config, runs).slice(0, config.sessions?.maxConcurrent ?? 4);
@@ -461,11 +466,12 @@ export async function createAppService(
           .catch(() => undefined);
       }
       return {
-        interrupted: runs.map((run) => run.sessionId),
-        resumed: resumable.map((run) => run.sessionId),
+        interrupted: runs.map((r) => r.sessionId),
+        resumed: resumable.map((r) => r.sessionId),
       };
     },
     async dispose() {
+      await smallTasks.dispose();
       await providerRefresh.dispose();
       await retention.settled();
       voice.dispose();

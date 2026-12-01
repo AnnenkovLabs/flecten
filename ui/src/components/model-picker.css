@@ -43,6 +43,7 @@
 
 .model-picker .chevron {
   display: grid;
+  flex: none;
   place-items: center;
   color: var(--muted);
   transition: transform 120ms var(--ease);

@@ -80,6 +80,8 @@ export default {
     "Antes de ejecutar una herramienta. Una denegación impide la ejecución.",
   "After a tool returns, including failed calls.":
     "Después de la respuesta de una herramienta, incluidos los fallos.",
+  "After a tool call fails with an error.":
+    "Después de que una llamada a herramienta falle con error.",
   "After a run completes, except cancellation or error.":
     "Al finalizar una ejecución, salvo cancelación o error.",
   "After each run, including cancellation or error.":
@@ -88,6 +90,8 @@ export default {
     "Antes de aplicar una decisión de permisos. El hook puede denegar acceso, pero no concederlo.",
   "After a summary is generated, before it replaces context.":
     "Después de generar el resumen, antes de que sustituya al contexto.",
+  "After compacted context replaces history, with tokensBefore and tokensAfter.":
+    "Después de que el contexto comprimido sustituya el historial, con tokensBefore y tokensAfter.",
   "When the session emits a notification.": "Cuando la sesión emite una notificación.",
   "When a subagent starts or finishes. Only the start can be blocked.":
     "Cuando un subagente se inicia o termina. Solo se puede bloquear el inicio.",

@@ -20,8 +20,23 @@
     interfaceScale,
     setInterfaceScale,
   } from "../../lib/interface-scale.svelte";
+  import {
+    readStoredWorkspaceLayout,
+    type WorkspaceLayout,
+    writeStoredWorkspaceLayout,
+  } from "../../lib/workspace.svelte";
+  import Select from "../controls/Select.svelte";
   import Icon from "../Icon.svelte";
   import ScaleSlider from "./ScaleSlider.svelte";
+  import SettingsRow from "./SettingsRow.svelte";
+
+  let workspaceLayout = $state<WorkspaceLayout>(readStoredWorkspaceLayout());
+
+  function setWorkspaceLayout(value: string): void {
+    const next: WorkspaceLayout = value === "split" ? "split" : "focus";
+    workspaceLayout = next;
+    writeStoredWorkspaceLayout(next);
+  }
 
   const customized = $derived(
     interfaceScale.percent !== INTERFACE_SCALE.default || isAppearanceCustomized(),
@@ -64,6 +79,21 @@
         unit="%"
         onchange={setInterfaceScale}
       />
+      <SettingsRow
+        title={t("Workspace panels")}
+        description={t("Open Terminal, Changes, and History as tabs or in a side-by-side right dock.")}
+      >
+        <Select
+          class="st-input"
+          aria-label={t("Workspace panels")}
+          value={workspaceLayout}
+          options={[
+            { value: "focus", label: t("Tabs") },
+            { value: "split", label: t("Side by side") },
+          ]}
+          onchange={setWorkspaceLayout}
+        />
+      </SettingsRow>
     </div>
   </div>
 

@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
@@ -6,12 +7,20 @@ import { DiagnosticsRuntime } from "../observability/runtime";
 import { TelemetryRuntime } from "../observability/telemetry";
 import { isObject } from "../util/json";
 import { redact } from "../util/redact";
-import { lockProject } from "./project-lock";
+import type { ProjectLock } from "./project-lock";
 import { type CommandInput, createHandlers, isCommandType, REFRESH_AFTER } from "./server-handlers";
 import { createAppService } from "./service";
+import { acquireOrAttach } from "./sidecar-attach";
+import { type BrokerClient, type SidecarBroker, startSidecarBroker } from "./sidecar-broker";
 import { STORAGE_COMMANDS, StorageBootstrap } from "./storage-bootstrap";
 
-function write(message: unknown): void {
+interface ReplySink {
+  send(message: unknown): void;
+}
+
+const LOCAL_REFRESH_ONLY: ReadonlySet<string> = new Set(["hello", "status"]);
+
+function writeLocal(message: unknown): void {
   const safe =
     isObject(message) && message.type === "error" && typeof message.message === "string"
       ? { ...message, message: redact(message.message) }
@@ -23,20 +32,20 @@ function requestIdOf(command: Record<string, unknown>): string | undefined {
   return typeof command.requestId === "string" ? command.requestId : undefined;
 }
 
-function respond(requestId: string | undefined, data: unknown): void {
+function respond(sink: ReplySink, requestId: string | undefined, data: unknown): void {
   if (!requestId) {
-    write(data);
+    sink.send(data);
     return;
   }
-  write({
+  sink.send({
     type: "response",
     requestId,
     ...(isObject(data) ? data : { data }),
   });
 }
 
-function respondError(requestId: string | undefined, message: string): void {
-  write({
+function respondError(sink: ReplySink, requestId: string | undefined, message: string): void {
+  sink.send({
     type: "response",
     ...(requestId ? { requestId } : {}),
     ok: false,
@@ -44,61 +53,145 @@ function respondError(requestId: string | undefined, message: string): void {
   });
 }
 
-function fail(requestId: string | undefined) {
+function fail(sink: ReplySink, requestId: string | undefined) {
   return (error: unknown): void => {
     const message = error instanceof Error ? error.message : String(error);
-    if (requestId) respondError(requestId, message);
-    else write({ type: "error", code: "invalid_input", message });
+    if (requestId) respondError(sink, requestId, message);
+    else sink.send({ type: "error", code: "invalid_input", message });
   };
+}
+
+function parseCommand(line: string, sink: ReplySink): CommandInput | null {
+  let command: unknown;
+  try {
+    command = JSON.parse(line);
+  } catch {
+    sink.send({ type: "error", code: "invalid_input", message: "command is not valid JSON" });
+    return null;
+  }
+  if (!isObject(command) || typeof command.type !== "string" || !isCommandType(command.type)) {
+    sink.send({ type: "error", code: "invalid_input", message: "command needs a valid type" });
+    return null;
+  }
+  return command as CommandInput;
 }
 
 async function main(): Promise<void> {
   const bootStartedAt = performance.now();
   const cwd = productEnv("CWD")?.trim() || process.cwd();
-  const migration = new StorageBootstrap(cwd, write);
+  const localSink: ReplySink = { send: writeLocal };
+  const migration = new StorageBootstrap(cwd, writeLocal);
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const initialized = migration.initialize();
   let releaseRuntime!: () => void;
   const runtimeReady = new Promise<void>((resolve) => {
     releaseRuntime = resolve;
   });
-  let dispatch = async (input: CommandInput): Promise<void> => {
+
+  let dispatch = async (input: CommandInput, sink: ReplySink): Promise<void> => {
     await initialized;
     if (!migration.blocked) {
       await runtimeReady;
-      return dispatch(input);
+      return dispatch(input, sink);
     }
-    respond(requestIdOf(input), { ok: true, ...(await migration.command(input.type)) });
+    respond(sink, requestIdOf(input), { ok: true, ...(await migration.command(input.type)) });
   };
-  lines.on("line", (line) => {
+
+  let forwardAttached: ((line: string) => void) | null = null;
+  let buffering = false;
+  const bufferedLines: string[] = [];
+  let stdinClosed = false;
+  let stopping = false;
+
+  const handleLocalLine = (line: string): void => {
     if (!line.trim()) return;
-    let command: unknown;
-    try {
-      command = JSON.parse(line);
-    } catch {
-      write({ type: "error", code: "invalid_input", message: "command is not valid JSON" });
+    if (forwardAttached) {
+      forwardAttached(line);
       return;
     }
-    if (!isObject(command) || typeof command.type !== "string" || !isCommandType(command.type)) {
-      write({ type: "error", code: "invalid_input", message: "command needs a valid type" });
+    if (buffering) {
+      bufferedLines.push(line);
       return;
     }
-    void dispatch(command as CommandInput).catch(fail(requestIdOf(command)));
-  });
-  const closeBootstrap = () => process.exit(0);
-  lines.once("close", closeBootstrap);
-  process.once("SIGTERM", closeBootstrap);
-  process.once("SIGINT", closeBootstrap);
+    const command = parseCommand(line, localSink);
+    if (!command) return;
+    void dispatch(command, localSink).catch(fail(localSink, requestIdOf(command)));
+  };
+
+  lines.on("line", handleLocalLine);
+
+  let activeCleanup: () => void = () => process.exit(0);
+  const onStdinClose = (): void => {
+    stdinClosed = true;
+    stopping = true;
+    activeCleanup();
+  };
+  const onSignal = (): void => {
+    stopping = true;
+    activeCleanup();
+  };
+  lines.once("close", onStdinClose);
+  process.once("SIGTERM", onSignal);
+  process.once("SIGINT", onSignal);
+
   await initialized;
   const migrationNeeded = migration.blocked;
   const migrationStartedAt = performance.now();
   await migration.ready;
   const migrationDurationMs = performance.now() - migrationStartedAt;
-  // One core per project: a second window or app on the same folder waits, then gets project_locked.
-  const lock = await lockProject(cwd);
+
+  // One live core per project: secondary processes attach over a local socket and promote if primary exits.
+  let lock!: ProjectLock;
+  for (;;) {
+    if (stopping || stdinClosed) process.exit(0);
+    const acquired = await acquireOrAttach(cwd);
+    if (acquired.mode === "primary") {
+      lock = acquired.lock;
+      break;
+    }
+    const attached = acquired.broker;
+    attached.onLine((line) => process.stdout.write(`${line}\n`));
+    activeCleanup = () => {
+      attached.close();
+      process.exit(0);
+    };
+    buffering = false;
+    forwardAttached = (line) => attached.sendLine(line);
+    for (const queued of bufferedLines.splice(0)) forwardAttached(queued);
+    await attached.closed;
+    forwardAttached = null;
+    if (stopping || stdinClosed) process.exit(0);
+    buffering = true;
+    activeCleanup = () => process.exit(0);
+  }
+
   process.once("exit", () => lock.release());
+  let broker: SidecarBroker | null = null;
+  const broadcast = (message: unknown): void => {
+    writeLocal(message);
+    broker?.broadcast(message);
+  };
+
+  if (lock.path !== null) {
+    broker = await startSidecarBroker({
+      cwd,
+      onAttach(client: BrokerClient) {
+        void runtimeReady
+          .then(async () => client.send(await status()))
+          .catch(fail(client, undefined));
+      },
+      onLine(line: string, client: BrokerClient) {
+        const command = parseCommand(line, client);
+        if (!command) return;
+        void dispatch(command, client).catch(fail(client, requestIdOf(command)));
+      },
+    });
+    process.once("exit", () => broker?.cleanupSync());
+    await lock.publishEndpoint(broker.endpoint);
+  }
+
   const app = await createAppService(cwd, productEnv("PROJECTLESS") === "1" ? null : cwd, () => {
-    void ready().catch(fail(undefined));
+    void ready().catch(fail(localSink, undefined));
   });
   let cachedConfig = app.settings().config;
   let cachedInfo = app.info();
@@ -136,26 +229,30 @@ async function main(): Promise<void> {
     };
   };
 
-  const ready = async (): Promise<void> => write(await status());
-  app.session.subscribeStamped((event) => write(event));
-  app.ideTerminal.subscribe((event) => write({ type: "terminal.event", event }));
+  const ready = async (): Promise<void> => broadcast(await status());
+  app.session.subscribeStamped((event) => broadcast(event));
+  app.ideTerminal.subscribe((event) => broadcast({ type: "terminal.event", event }));
   const handlers = createHandlers(
     app,
     (message, context) => {
       telemetry.capture("run.error", { code: "run_failed", role: "single" });
-      write({ type: "error", code: "run_failed", message, ...context });
+      broadcast({ type: "error", code: "run_failed", message, ...context });
     },
     diagnostics,
     telemetry,
   );
-  dispatch = async (input) => {
+  dispatch = async (input, sink) => {
     const requestId = requestIdOf(input);
     if ((STORAGE_COMMANDS as readonly string[]).includes(input.type)) {
-      respond(requestId, { ok: true, ...(await migration.command(input.type)) });
+      respond(sink, requestId, { ok: true, ...(await migration.command(input.type)) });
       return;
     }
     if (!isCommandType(input.type)) {
-      write({ type: "error", code: "invalid_input", message: `unknown command: ${input.type}` });
+      sink.send({
+        type: "error",
+        code: "invalid_input",
+        message: `unknown command: ${input.type}`,
+      });
       return;
     }
     const startedAt = performance.now();
@@ -164,7 +261,7 @@ async function main(): Promise<void> {
     await Promise.resolve()
       .then(() => handler(input))
       .then(async (reply) => {
-        if (REFRESH_AFTER.has(input.type) || input.type === "provider.actualize") {
+        if (REFRESH_AFTER.has(input.type)) {
           refreshTelemetryCache();
         }
         if (track) {
@@ -174,8 +271,11 @@ async function main(): Promise<void> {
             ...(reply !== undefined ? { reply } : {}),
           });
         }
-        if (reply !== undefined) respond(requestId, { ok: true, ...reply });
-        if (REFRESH_AFTER.has(input.type)) await ready();
+        if (reply !== undefined) respond(sink, requestId, { ok: true, ...reply });
+        if (REFRESH_AFTER.has(input.type)) {
+          if (LOCAL_REFRESH_ONLY.has(input.type)) sink.send(await status());
+          else await ready();
+        }
       })
       .catch((error: unknown) => {
         if (track) {
@@ -185,7 +285,7 @@ async function main(): Promise<void> {
             error,
           });
         }
-        fail(requestId)(error);
+        fail(sink, requestId)(error);
       });
   };
 
@@ -194,18 +294,20 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     lines.close();
+    const telemetryDone = telemetry.shutdown();
     await app.dispose().catch(() => undefined);
-    await Promise.all([diagnostics.flush(), telemetry.shutdown()]);
+    lock.release();
+    await broker?.close().catch(() => undefined);
+    await Promise.all([diagnostics.flush(), telemetryDone]);
     process.exit(0);
   };
-  lines.removeListener("close", closeBootstrap);
-  process.removeListener("SIGTERM", closeBootstrap);
-  process.removeListener("SIGINT", closeBootstrap);
-  lines.on("close", () => void shutdown());
-  process.on("SIGTERM", () => void shutdown());
-  process.on("SIGINT", () => void shutdown());
+  activeCleanup = () => void shutdown();
+
+  buffering = false;
   releaseRuntime();
-  await ready();
+  writeLocal(await status());
+  for (const queued of bufferedLines.splice(0)) handleLocalLine(queued);
+
   void app
     .resumeInterrupted()
     .catch(() => ({ interrupted: [] as string[], resumed: [] as string[] }))
@@ -223,18 +325,25 @@ async function main(): Promise<void> {
         interruptedRunsCount: result.interrupted.length,
         resumedRunsCount: result.resumed.length,
       });
-      if (result.interrupted.length > 0) write({ type: "sessions.interrupted", ...result });
+      if (result.interrupted.length > 0) broadcast({ type: "sessions.interrupted", ...result });
     });
 }
 
 const moduleEntry = process.argv[2] === "--module-host" ? process.argv[3] : undefined;
-(moduleEntry ? runModuleHost(moduleEntry) : main()).catch((error: unknown) => {
-  if (moduleEntry) {
+// batch_exec scripts run through the compiled agent binary, which has no separate bun CLI.
+const scriptEntry = process.argv[2] === "--script-host" ? process.argv[3] : undefined;
+(scriptEntry
+  ? import(pathToFileURL(scriptEntry).href).then(() => undefined)
+  : moduleEntry
+    ? runModuleHost(moduleEntry)
+    : main()
+).catch((error: unknown) => {
+  if (moduleEntry || scriptEntry) {
     process.stderr.write(`${redact(error instanceof Error ? error.message : String(error))}\n`);
     process.exitCode = 1;
     return;
   }
-  write({
+  writeLocal({
     type: "error",
     code: error instanceof ProjectLockedError ? "project_locked" : "startup_failed",
     message: error instanceof Error ? error.message : String(error),

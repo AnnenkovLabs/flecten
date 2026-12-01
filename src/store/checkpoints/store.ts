@@ -3,6 +3,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { atomicWrite } from "../../util/atomic";
 import { Mutex } from "../../util/mutex";
+import { projectPaths } from "../paths";
 import {
   assertNoSymlinkAncestors,
   hashBytes,
@@ -77,7 +78,10 @@ export class CheckpointStore {
 
   constructor(options: CheckpointStoreOptions = {}) {
     this.cwd = resolve(options.cwd ?? process.cwd());
-    this.root = resolve(this.cwd, options.root ?? join(".flecten", "checkpoints"));
+    this.root = resolve(
+      this.cwd,
+      options.root ?? join(projectPaths(this.cwd).flecten, "checkpoints"),
+    );
     this.#objects = new ObjectStore(join(this.root, "objects"));
     this.#manifestsDir = join(this.root, "manifests");
   }

@@ -63,6 +63,7 @@ export default {
   "Message queue": "Очередь сообщений",
   "Message text": "Текст сообщения",
   Save: "Сохранить",
+  "Send now": "Отправить сейчас",
   "Edit message": "Изменить сообщение",
   "Delete message": "Удалить сообщение",
   Image: "Изображение",

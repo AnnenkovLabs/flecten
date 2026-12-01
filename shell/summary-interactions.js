@@ -12,8 +12,8 @@ const createSummaryInteractions = (root) => {
   const active = activation && Object.getOwnPropertyDescriptor(Object.getPrototypeOf(activation), "isActive")?.get?.bind(activation);
   for (const name of ["click", "change", "submit", "pointerup"]) {
     root.addEventListener(name, (event) => {
-      if (sendInteraction && generation !== undefined && event.isTrusted && active?.()) {
-        observe(event, { capture: false, trigger: false });
+      if (sendInteraction && event.isTrusted && active?.()) {
+        observe(event, { capture: false, trigger: false, action: false });
       }
     }, true);
   }
@@ -64,6 +64,13 @@ const createSummaryInteractions = (root) => {
     },
     start(nextGeneration) {
       if (Number.isSafeInteger(nextGeneration)) generation = nextGeneration;
+    },
+    sendAction(event, action, payload) {
+      if (action !== "copy" && action !== "navigate") return false;
+      if (typeof payload !== "string" || payload.length === 0 || payload.length > 4000) return false;
+      if (!sendInteraction || !useGesture(event, "action")) return false;
+      sendInteraction({ kind: "action", action, payload });
+      return true;
     },
     reset() {
       generation = undefined;

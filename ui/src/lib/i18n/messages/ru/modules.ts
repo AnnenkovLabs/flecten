@@ -10,8 +10,9 @@ export default {
     "Сервисы чата запускаются, когда агент активирует модуль.",
   "Use module interface": "Использовать интерфейс модуля",
   "Stop using module interface": "Отключить интерфейс модуля",
-  "Resume module interfaces": "Возобновить интерфейсы модулей",
-  "Restore native interface": "Вернуть штатный интерфейс",
+  "Native interface restored. Press Ctrl+Shift+F12 to resume module interfaces.":
+    "Штатный интерфейс возвращён. Нажмите Ctrl+Shift+F12, чтобы возобновить интерфейсы модулей.",
+  "Module interfaces resumed.": "Интерфейсы модулей возобновлены.",
   "Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.":
     "Модуль может заменить весь интерфейс приложения. Ctrl+Shift+F12 возвращает штатный интерфейс.",
 

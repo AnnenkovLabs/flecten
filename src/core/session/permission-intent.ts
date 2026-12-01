@@ -40,7 +40,9 @@ export class SessionPermissionIntent {
     if (
       (command.type === "queue.add" && command.mode === "steer" && command.actor !== "twin") ||
       (command.type === "queue.edit" &&
-        items.some((item) => item.id === command.id && item.mode === "steer"))
+        items.some((item) => item.id === command.id && item.mode === "steer")) ||
+      (command.type === "queue.send" &&
+        items.some((item) => item.id === command.id && item.actor !== "twin"))
     )
       this.#revoke();
   }

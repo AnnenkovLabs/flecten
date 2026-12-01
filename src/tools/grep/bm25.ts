@@ -1,7 +1,7 @@
 import {
   type CodeSymbol,
   enclosingSymbolForLine,
-  extractCodeSymbols,
+  extractCodeSymbolsForFile,
   splitIdentifier,
   tokenizeIdentifierTerms,
 } from "../util/code-symbols";
@@ -28,7 +28,7 @@ export function expandFileMatchIndices(
   display: string,
   formatLine: (line: string) => string,
 ): { blocks: GrepBlock[]; matchesUsed: number; truncated: boolean } {
-  const symbols = contextLines > 0 ? extractCodeSymbols(lines) : [];
+  const symbols = contextLines > 0 ? extractCodeSymbolsForFile(display, lines) : [];
   const matchingSet = new Set(matchIndices);
   const blocks: GrepBlock[] = [];
   let matchesUsed = 0;
@@ -122,7 +122,7 @@ export function enrichTopRankedBlocks(
 
     let symbols = symbolCache.get(block.path);
     if (!symbols) {
-      symbols = extractCodeSymbols(lines);
+      symbols = extractCodeSymbolsForFile(block.path, lines);
       symbolCache.set(block.path, symbols);
     }
 

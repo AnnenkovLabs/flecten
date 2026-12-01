@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { productEnv } from "../../shared/environment.cjs";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 
 export type Secrets = Record<string, string>;
@@ -44,7 +45,7 @@ export function secretBackend(): SecretBackend {
 }
 
 export function secretsPath(cwd: string): string {
-  return join(cwd, ".flecten", "secrets.json");
+  return join(projectPaths(cwd).flecten, "secrets.json");
 }
 
 function account(cwd: string, name: string): string {
@@ -79,6 +80,21 @@ function keychainGet(name: string, service = SERVICE): string | undefined {
   return undefined;
 }
 
+export function macKeychainStoreCommand(service: string, name: string, value: string): string {
+  const safe = (text: string): string => {
+    if (!text) throw new Error("Invalid keychain identifier");
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      if (code < 32 || text[i] === '"' || text[i] === "\\") {
+        throw new Error("Invalid keychain identifier");
+      }
+    }
+    return text;
+  };
+  const hex = Buffer.from(value, "utf8").toString("hex");
+  return `add-generic-password -s "${safe(service)}" -a "${safe(name)}" -X "${hex}" -U\n`;
+}
+
 function keychainSet(name: string, value: string): boolean {
   try {
     if (process.platform === "linux") {
@@ -89,11 +105,13 @@ function keychainSet(name: string, value: string): boolean {
       return result.success;
     }
     if (process.platform === "darwin") {
-      const result = Bun.spawnSync(
-        ["security", "add-generic-password", "-s", SERVICE, "-a", name, "-w", value, "-U"],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      return result.success;
+      const command = macKeychainStoreCommand(SERVICE, name, value);
+      const result = Bun.spawnSync(["security", "-i"], {
+        stdin: Buffer.from(command, "utf8"),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return result.success && !result.stderr.toString().includes("security:");
     }
   } catch {}
   return false;

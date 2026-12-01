@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { ReadTracker } from "../../tools/util/read-tracker";
 import { allowedEnv } from "./failure";
+import { compileModelProfile } from "./model-profile";
 import type { SessionOptions } from "./options";
 
 export function sessionReadsTracker(limit = 64) {
@@ -45,5 +46,7 @@ export function sessionToolOptions(options: SessionOptions, sessionId: string) {
     ...(options.sandbox
       ? { sandbox: options.sandbox, env: allowedEnv(options.sandbox.envAllowlist) }
       : {}),
+    ...(options.webSearch ? { webSearch: options.webSearch } : {}),
+    hashline: compileModelProfile(options.model, options.providerId).editFormat === "hashline",
   };
 }

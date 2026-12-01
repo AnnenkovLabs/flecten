@@ -1,7 +1,7 @@
 /** Runs inside an opaque-origin iframe. It has no access to the renderer or Electron. */
 export const MODULE_FRAME_BRIDGE = `(()=>{
 const pending=new Map(),listeners=new Set();
-addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.shiftKey&&event.key==='F12'){event.preventDefault();parent.postMessage({type:'flecten.module.recover'},'*')}});
+addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.shiftKey&&event.key==='F12'){event.preventDefault();if(!event.repeat)parent.postMessage({type:'flecten.module.recover'},'*')}});
 addEventListener('message',event=>{
   if(event.source!==parent)return;
   if(event.data?.type==='flecten.module.locale'){document.documentElement.lang=event.data.locale;dispatchEvent(new Event('flecten.locale'));return}

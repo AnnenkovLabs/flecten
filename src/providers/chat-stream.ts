@@ -48,12 +48,20 @@ function usageEvent(usage: NonNullable<ChatChunk["usage"]>): ModelEvent {
   const reasoning =
     usage.completion_tokens_details?.reasoning_tokens ??
     usage.output_tokens_details?.reasoning_tokens;
+  const cacheWrite =
+    typeof usage.cache_creation_input_tokens === "number" && usage.cache_creation_input_tokens > 0
+      ? usage.cache_creation_input_tokens
+      : typeof usage.prompt_tokens_details?.cache_write_tokens === "number" &&
+          usage.prompt_tokens_details.cache_write_tokens > 0
+        ? usage.prompt_tokens_details.cache_write_tokens
+        : undefined;
   return {
     type: "usage",
     input: usage.prompt_tokens ?? usage.input_tokens ?? 0,
     output: usage.completion_tokens ?? usage.output_tokens ?? 0,
     cached: usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0,
     ...(typeof reasoning === "number" ? { reasoning } : {}),
+    ...(cacheWrite === undefined ? {} : { cacheWrite }),
   };
 }
 
@@ -110,6 +118,12 @@ export async function* streamChatResponse(
     throw new ProviderResponseError(snapshot(outcome));
   };
   const events = new StreamEvents();
+  const knownTools = new Set(request.tools.map((tool) => tool.name));
+  const isKnownTool = (name: string): boolean => {
+    if (knownTools.has(name)) return true;
+    const mapped = request.toolAliases?.[name];
+    return mapped !== undefined && knownTools.has(mapped);
+  };
   const calls = new Map<number, PendingCall>();
   const slotById = new Map<string, number>();
   const slotByIndex = new Map<number, number>();
@@ -123,7 +137,11 @@ export async function* streamChatResponse(
   let visible = false;
   try {
     if (!response.body) fail("empty_body");
-    for await (const frame of parseSse(response.body, signal)) {
+    for await (const frame of parseSse(
+      response.body,
+      signal,
+      runtime.config.transport?.idleTimeoutMs,
+    )) {
       evidence.frames += 1;
       if (frame.data === "[DONE]") {
         evidence.terminal = true;
@@ -150,7 +168,10 @@ export async function* streamChatResponse(
         });
         throw new ProviderResponseError(
           snapshot("provider_error"),
-          new StreamError(safeMessage, classified.kind),
+          new StreamError(safeMessage, classified.kind, {
+            providerCode: classified.providerCode,
+            status: classified.status,
+          }),
         );
       }
       const promptTokens = chunk.usage?.prompt_tokens ?? chunk.usage?.input_tokens;
@@ -262,10 +283,7 @@ export async function* streamChatResponse(
           if (!previous.name) {
             previous.name = chunkName;
             yield events.emit({ type: "tool_call_progress", index: slot, name: previous.name });
-          } else if (
-            chunkName !== previous.name &&
-            !request.tools.some((tool) => tool.name === previous.name)
-          ) {
+          } else if (chunkName !== previous.name && !isKnownTool(previous.name)) {
             previous.name += chunkName;
             yield events.emit({ type: "tool_call_progress", index: slot, name: previous.name });
           }
@@ -310,7 +328,7 @@ export async function* streamChatResponse(
         if (reason === "max_tokens") continue;
         fail("incomplete_tool_call");
       }
-      if (!request.tools.some((tool) => tool.name === call.name)) fail("unknown_tool_call");
+      if (!isKnownTool(call.name)) fail("unknown_tool_call");
       completed.push({
         type: "tool_call",
         id: call.id,

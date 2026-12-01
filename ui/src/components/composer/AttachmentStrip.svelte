@@ -9,9 +9,10 @@
     attachments: readonly Attachment[];
     disabled?: boolean;
     onRemove: (id: string) => void;
+    onOpenImage?: ((attachment: Attachment) => void) | undefined;
   }
 
-  let { attachments, disabled = false, onRemove }: Props = $props();
+  let { attachments, disabled = false, onRemove, onOpenImage }: Props = $props();
 
   const kindLabels: Record<AttachmentKind, string> = $derived({
     audio: t("Audio"),
@@ -27,22 +28,46 @@
   <div class="lh-attachments">
     <div class="lh-attachment-list" role="list" aria-label={t("Attachments")}>
       {#each attachments as attachment (attachment.id)}
+        {@const canOpenImage = Boolean(onOpenImage && attachment.kind === "image" && (attachment.path || attachment.previewUrl))}
         <div class="lh-attachment" role="listitem">
-          <span class="lh-att-thumb">
-            {#if attachment.kind === "image" && attachment.previewUrl}
-              <img src={attachment.previewUrl} alt="" />
-            {:else}
-              <Icon name={attachment.kind === "folder" ? "folder" : "file"} size={17} />
-            {/if}
-          </span>
-          <span class="lh-att-body">
-            <span class="lh-att-name" data-tooltip={attachment.name}>{attachment.name}</span>
-            <span class="lh-att-meta">
-              {attachment.kind === "folder"
-                ? kindLabels.folder
-                : `${kindLabels[attachment.kind]} · ${formatBytes(attachment.size)}`}
+          {#if canOpenImage}
+            <button
+              class="lh-att-open"
+              type="button"
+              {disabled}
+              aria-label={t("View and edit {0}", [attachment.name])}
+              data-tooltip={t("Click to view or edit")}
+              onclick={() => onOpenImage?.(attachment)}
+            >
+              <span class="lh-att-thumb">
+                {#if attachment.previewUrl}
+                  <img src={attachment.previewUrl} alt="" />
+                {:else}
+                  <Icon name="image" size={17} />
+                {/if}
+              </span>
+              <span class="lh-att-body">
+                <span class="lh-att-name">{attachment.name}</span>
+                <span class="lh-att-meta">{`${kindLabels[attachment.kind]} · ${formatBytes(attachment.size)}`}</span>
+              </span>
+            </button>
+          {:else}
+            <span class="lh-att-thumb">
+              {#if attachment.kind === "image" && attachment.previewUrl}
+                <img src={attachment.previewUrl} alt="" />
+              {:else}
+                <Icon name={attachment.kind === "folder" ? "folder" : "file"} size={17} />
+              {/if}
             </span>
-          </span>
+            <span class="lh-att-body">
+              <span class="lh-att-name" data-tooltip={attachment.name}>{attachment.name}</span>
+              <span class="lh-att-meta">
+                {attachment.kind === "folder"
+                  ? kindLabels.folder
+                  : `${kindLabels[attachment.kind]} · ${formatBytes(attachment.size)}`}
+              </span>
+            </span>
+          {/if}
           <button
             class="lh-icon-button lh-att-remove"
             type="button"

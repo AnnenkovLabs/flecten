@@ -116,7 +116,7 @@ test("hourly refresh uses live policy, preserves edits, updates all metadata and
     });
     expect(app.config().providers.relay?.models.gone).toBeUndefined();
     expect(app.config().providers.relay?.models.deleted).toBeUndefined();
-    expect(app.config().providers.relay?.models.custom?.name).toBe("Mine");
+    expect(app.config().providers.relay?.models.custom).toBeUndefined();
     expect(app.config().providers.relay?.models.added?.context).toBe(32000);
     expect(app.config().providers.relay?.modelMetadataBaseline?.active?.context).toBe(8000);
     const saved = app.config().providers.relay;
@@ -286,6 +286,26 @@ test("empty, failed and disposed refreshes leave saved models intact and redact 
     const count = fetcher.mock.calls.length;
     await app.refresh.refresh();
     expect(fetcher.mock.calls).toHaveLength(count);
+  } finally {
+    await app.refresh.dispose();
+    fetcher.mockRestore();
+  }
+});
+
+test("hourly refresh removes a missing active model and switches to an available model", async () => {
+  const fetcher = mockFetch(async (input) =>
+    Response.json(
+      String(input) === "https://refresh.test/v1/models"
+        ? { data: [{ id: "replacement", context_length: 32_000 }] }
+        : {},
+    ),
+  );
+  const app = await setup();
+  try {
+    await app.refresh.refresh();
+    expect(app.config().providers.relay?.models.active).toBeUndefined();
+    expect(app.config().providers.relay?.models.replacement).toBeDefined();
+    expect(app.config().model).toBe("replacement");
   } finally {
     await app.refresh.dispose();
     fetcher.mockRestore();

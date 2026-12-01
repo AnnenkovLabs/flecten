@@ -13,7 +13,6 @@ const panels = {
   changes: true,
   history: true,
   terminal: true,
-  worker: true,
 } satisfies Record<"thread" | TabId, true>;
 const fileSchema = z
   .object({
@@ -53,8 +52,9 @@ export function parseSummaryDestination(value: string): SummaryDestination | nul
     }
     if (url.hostname === "panel") {
       const panel = url.pathname.slice(1);
-      return Object.hasOwn(panels, panel)
-        ? { kind: "panel", panel: panel as "thread" | TabId }
+      const resolved = panel === "worker" ? "thread" : panel;
+      return Object.hasOwn(panels, resolved)
+        ? { kind: "panel", panel: resolved as "thread" | TabId }
         : null;
     }
     if (url.hostname === "models" && (url.pathname === "" || url.pathname === "/"))

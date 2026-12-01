@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PendingQuestionSchema, QuestionResolutionSchema } from "./question";
 
 export const SessionPhaseSchema = z.enum(["idle", "running", "writing", "stopped", "failed"]);
 export type SessionPhase = z.infer<typeof SessionPhaseSchema>;
@@ -13,7 +14,9 @@ const queueSchema = z.object({
   id: z.string(),
   text: z.string(),
   mode: z.enum(["queue", "steer"]),
+  actor: z.enum(["user", "twin"]).optional(),
   state: z.enum(["pending", "sending", "sent", "cancelled"]),
+  dispatchedAt: z.number().int().nonnegative().optional(),
   attachments: z.array(z.string()).optional(),
   contexts: z.array(contextSchema).optional(),
 });
@@ -72,6 +75,8 @@ export const SessionStateSchema = z.object({
       }),
     )
     .optional(),
+  questions: z.array(PendingQuestionSchema).optional(),
+  questionResolutions: z.array(QuestionResolutionSchema).optional(),
   jobs: z.array(jobSchema),
 });
 export type SessionState = z.infer<typeof SessionStateSchema>;

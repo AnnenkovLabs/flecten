@@ -3,6 +3,7 @@ import { HookRunSchema } from "../../../shared/hooks";
 import { HistoryEditedSchema, HistorySelectedSchema } from "../../../shared/message-branches";
 import { ModelSelectedSchema } from "../../../shared/model-choice";
 import { ModuleReferencesSchema } from "../../../shared/modules";
+import { PendingQuestionSchema, QuestionResolutionSchema } from "../../../shared/question";
 import { SessionStateSchema } from "../../../shared/session-state";
 import { SubagentInfoSchema, SubagentResultSchema } from "../../../shared/subagents";
 import { TwinActivitySchema } from "../../../shared/twin-activity";
@@ -174,6 +175,18 @@ const sessionEventSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("tool.started"), sessionId: z.string(), call: toolCallSchema }),
   z.object({
+    type: z.literal("tool.explained"),
+    sessionId: z.string(),
+    callId: z.string(),
+    explanation: z.string(),
+  }),
+  z.object({
+    type: z.literal("session.titled"),
+    sessionId: z.string(),
+    title: z.string(),
+    source: z.enum(["auto", "user"]),
+  }),
+  z.object({
     type: z.literal("tool.finished"),
     sessionId: z.string(),
     call: toolCallSchema,
@@ -235,6 +248,16 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     sessionGrant: SessionGrantSchema.optional(),
   }),
   z.object({
+    type: z.literal("question.requested"),
+    sessionId: z.string(),
+    question: PendingQuestionSchema,
+  }),
+  z.object({
+    type: z.literal("question.resolved"),
+    sessionId: z.string(),
+    resolution: QuestionResolutionSchema,
+  }),
+  z.object({
     type: z.literal("context.compacted"),
     sessionId: z.string(),
     summary: z.string(),
@@ -268,7 +291,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("usage.unavailable"),
     sessionId: z.string(),
-    purpose: z.enum(["translation", "vision", "compaction"]).optional(),
+    purpose: z.enum(["translation", "vision", "compaction", "small_tasks"]).optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
   }),
@@ -276,7 +299,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     type: z.literal("usage"),
     sessionId: z.string(),
     usage: usageSchema,
-    purpose: z.enum(["translation", "vision", "compaction"]).optional(),
+    purpose: z.enum(["translation", "vision", "compaction", "small_tasks"]).optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
     durationMs: z.number().optional(),

@@ -1,10 +1,10 @@
 <script module lang="ts">
-  export const PANEL_MIN_WIDTH = 320;
-  export const PANEL_MAX_WIDTH = 760;
+  export const PANEL_MIN_WIDTH = 340;
+  export const PANEL_MAX_WIDTH = 860;
   export const PANEL_WIDTH_KEY = "flecten.inspector-width";
 
   export function panelMaxWidth(viewport: number): number {
-    const available = Math.floor(viewport) - 270 - 360;
+    const available = Math.floor(viewport) - 270 - 380;
     return Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, available));
   }
 
@@ -15,74 +15,123 @@
   }
 
   export function defaultPanelWidth(viewport: number): number {
-    return clampPanelWidth(Math.min(700, Math.max(500, viewport * 0.35)), viewport);
+    return clampPanelWidth(Math.min(720, Math.max(460, viewport * 0.4)), viewport);
   }
 </script>
 
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import { onDestroy, onMount, tick } from "svelte";
+  import type { ModuleSurface as ModuleSurfaceData } from "../../../shared/modules";
+  import { t } from "../lib/i18n.svelte";
+  import type { ModuleHarness } from "../lib/modules/harness";
   import { revealSurface } from "../lib/motion";
   import { readPreference } from "../lib/preference-storage";
-  import type { WorkerView } from "../lib/run/worker.svelte";
-  import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import type { SubagentView } from "../lib/run/subagents.svelte";
   import type { TerminalStore } from "../lib/terminal/store.svelte";
-  import type { AgentCheckpoint, AgentInfo, DiffFile, TabId, TerminalLine } from "../lib/types";
+  import type { AgentCheckpoint, AgentInfo, DiffFile, RunAction, TabId, TerminalLine, ThreadItem } from "../lib/types";
+  import type { DockSurfaceId } from "../lib/workspace.svelte";
+  import type { DockSurfaceDescriptor } from "../lib/workspace-surfaces";
   import ChangesPane from "./ChangesPane.svelte";
   import HistoryPane from "./HistoryPane.svelte";
+  import ModuleApprovals from "./ModuleApprovals.svelte";
+  import ModuleSurface from "./ModuleSurface.svelte";
+  import RightDockBar from "./RightDockBar.svelte";
+  import RightDockLauncher from "./RightDockLauncher.svelte";
+  import SubagentPane from "./SubagentPane.svelte";
   import TerminalWorkbench from "./terminal/TerminalWorkbench.svelte";
-  import WorkerPane from "./WorkerPane.svelte";
 
   interface Props {
     hidden: boolean;
-    activeTab: TabId;
+    activeTab: DockSurfaceId | null;
     split: boolean;
+    maximized?: boolean;
+    openTabs?: readonly DockSurfaceId[];
+    mountedTabs?: readonly DockSurfaceId[];
+    surfaces?: readonly DockSurfaceDescriptor[];
+    sessionId?: string;
     files: DiffFile[];
+    focusChangePath?: string | undefined;
     terminal: TerminalLine[];
     terminals: TerminalStore;
-    taskId: string;
-    worker: WorkerView;
-    onOpenChanges: () => void;
-    onNavigateSummary: (destination: SummaryDestination) => void;
     onOpenFile?: (path: string, line?: number) => void;
     checkpoints: AgentCheckpoint[];
     shellCheckpoints?: AgentInfo["shellCheckpoints"];
     onRestoreCheckpoint: (id: string, target: "before" | "after") => void;
     onRefreshCheckpoints: () => void;
+    subagents?: readonly SubagentView[];
+    subagentAction?: (agent: SubagentView) => RunAction;
+    onStopSubagent?: (id: string) => void;
+    moduleSurfaces?: readonly ModuleSurfaceData[];
+    moduleHarness?: ModuleHarness;
+    threadItems?: ThreadItem[];
+    onSelectDockTab?: (id: DockSurfaceId) => void;
+    onCloseDockTab?: (id: DockSurfaceId) => void;
+    onAddDockTab?: (id: DockSurfaceId) => void;
+    onMoveDockTab?: (fromId: DockSurfaceId, toId: DockSurfaceId) => void;
+    onToggleMaximize?: () => void;
+    onCollapseDock?: () => void;
   }
 
   let {
     hidden,
     activeTab,
     split,
+    maximized = false,
+    openTabs = [],
+    mountedTabs = [],
+    surfaces = [],
+    sessionId = "",
     files,
+    focusChangePath,
     terminal,
     terminals,
-    taskId,
-    worker,
-    onOpenChanges,
-    onNavigateSummary,
     onOpenFile,
     checkpoints,
     shellCheckpoints,
     onRestoreCheckpoint,
     onRefreshCheckpoints,
+    subagents = [],
+    subagentAction,
+    onStopSubagent,
+    moduleSurfaces = [],
+    moduleHarness,
+    threadItems = [],
+    onSelectDockTab,
+    onCloseDockTab,
+    onAddDockTab,
+    onMoveDockTab,
+    onToggleMaximize,
+    onCollapseDock,
   }: Props = $props();
 
   let panelEl = $state<HTMLElement | null>(null);
   let changesPane: HTMLElement;
   let historyPane: HTMLElement;
   let terminalPane: HTMLElement;
-  let workerPane: HTMLElement;
-  let viewportWidth = $state(1180);
+  let viewportWidth = $state(1480);
   let width = $state<number | null>(null);
   let dragging = $state(false);
   let drag: { startX: number; startWidth: number } | null = null;
-  const panePositions: Record<TabId, number> = { changes: 0, history: 0, terminal: 0, worker: 0 };
-  const tabOrder: Record<TabId, number> = { changes: 0, history: 1, terminal: 2, worker: 3 };
+  let wasHidden = $state(true);
+  const panePositions: Record<TabId, number> = { changes: 0, history: 0, terminal: 0 };
 
   const maxWidth = $derived(panelMaxWidth(viewportWidth));
   const currentWidth = $derived(width ?? defaultPanelWidth(viewportWidth));
+  const activeSubagent = $derived(
+    activeTab?.startsWith("subagent:")
+      ? subagents.find((item) => item.id === activeTab.slice(9))
+      : undefined,
+  );
+  const activeModule = $derived(
+    activeTab?.startsWith("module:")
+      ? moduleSurfaces.find((item) => `${item.module}:${item.id}` === activeTab.slice(7))
+      : undefined,
+  );
+  const keepTerminalMounted = $derived(
+    split
+      ? openTabs.includes("terminal") && (activeTab === "terminal" || mountedTabs.includes("terminal"))
+      : !hidden && activeTab === "terminal",
+  );
 
   function persistWidth(value: number): void {
     if (typeof localStorage === "undefined") return;
@@ -112,7 +161,7 @@
   }
 
   function onResizePointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || !panelEl) return;
+    if (event.button !== 0 || !panelEl || maximized) return;
     event.preventDefault();
     drag = { startX: event.clientX, startWidth: measuredWidth() };
     dragging = true;
@@ -153,8 +202,11 @@
     if (width !== null) paintWidth(width);
   }
 
-  function paneFor(tab: TabId): HTMLElement | undefined {
-    return { changes: changesPane, history: historyPane, terminal: terminalPane, worker: workerPane }[tab];
+  function paneFor(tab: DockSurfaceId | null): HTMLElement | undefined {
+    if (tab === "changes") return changesPane;
+    if (tab === "history") return historyPane;
+    if (tab === "terminal") return terminalPane;
+    return undefined;
   }
 
   function onPaneScroll(tab: TabId, event: Event): void {
@@ -164,9 +216,17 @@
   $effect(() => {
     const tab = activeTab;
     const isHidden = hidden;
-    if (isHidden) return;
+    if (isHidden) {
+      if (!wasHidden && panelEl?.contains(document.activeElement)) {
+        const toggle = document.querySelector<HTMLButtonElement>("[data-right-panel-toggle]");
+        toggle?.focus({ preventScroll: true });
+      }
+      wasHidden = true;
+      return;
+    }
+    wasHidden = false;
+    if (tab !== "changes" && tab !== "history") return;
     void tick().then(() => {
-      if (tab === "terminal") return;
       const node = paneFor(tab);
       const top = panePositions[tab];
       if (node && node.scrollTop !== top) node.scrollTop = top;
@@ -193,32 +253,31 @@
     window.removeEventListener("pointercancel", onResizePointerUp);
   });
 
-  let previousTab: TabId | null = null;
-  let previousSplit = false;
+  let previousTab: DockSurfaceId | null = null;
+  let previousSplitOpen = false;
   $effect(() => {
     const tab = hidden ? null : activeTab;
-    const docked = split;
-    const wasDocked = previousSplit;
+    const splitOpen = split && !hidden;
+    const wasOpen = previousSplitOpen;
     const previous = previousTab;
     previousTab = tab;
-    previousSplit = docked;
-    if (!tab || (tab === previous && wasDocked === docked)) return;
+    previousSplitOpen = splitOpen;
+    if (!splitOpen && !tab) return;
+    if (tab === previous && splitOpen === wasOpen) return;
 
-    const docking = docked && !wasDocked;
-    const edge = previous !== null && tabOrder[tab] < tabOrder[previous] ? "left" : "right";
+    const docking = splitOpen && !wasOpen;
     let animation: Animation | undefined;
     let stale = false;
     void tick().then(() => {
       if (stale) return;
       const node = docking ? panelEl : paneFor(tab);
-      if (node) animation = revealSurface(node, docking ? "right" : edge, docking);
+      if (node) animation = revealSurface(node, "right", docking);
     });
     return () => {
       stale = true;
       animation?.cancel();
     };
   });
-
 </script>
 
 <aside
@@ -226,6 +285,7 @@
   {hidden}
   class:is-resizing={dragging}
   class:is-split={split}
+  class:is-maximized={split && maximized}
   id="inspector-panel"
   inert={hidden}
   aria-label={t("Task workspace")}
@@ -234,7 +294,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
-    hidden={!split}
+    hidden={!split || maximized}
     class="resizer"
     class:is-active={dragging}
     role="separator"
@@ -244,14 +304,33 @@
     aria-valuemax={maxWidth}
     aria-valuenow={currentWidth}
     aria-valuetext={t("{0} pixels", [currentWidth])}
-    tabindex={hidden || !split ? -1 : 0}
+    tabindex={hidden || !split || maximized ? -1 : 0}
     data-tooltip={t("Drag to resize. Double-click to reset.")}
     onpointerdown={onResizePointerDown}
     onkeydown={onResizeKeydown}
     ondblclick={resetWidth}
   ></div>
 
+  {#if split && onSelectDockTab && onCloseDockTab && onAddDockTab && onMoveDockTab && onToggleMaximize && onCollapseDock}
+    <RightDockBar
+      {openTabs}
+      {activeTab}
+      {surfaces}
+      {maximized}
+      onSelect={onSelectDockTab}
+      onClose={onCloseDockTab}
+      onAdd={onAddDockTab}
+      onMove={onMoveDockTab}
+      {onToggleMaximize}
+      onCollapse={onCollapseDock}
+    />
+  {/if}
+
   <div class="panel-body">
+    {#if split && activeTab === null && onAddDockTab}
+      <RightDockLauncher {surfaces} onOpen={onAddDockTab} />
+    {/if}
+
     <div
       class="panel-pane"
       id="pane-changes"
@@ -261,8 +340,9 @@
       bind:this={changesPane}
       onscroll={(event) => onPaneScroll("changes", event)}
     >
-      <ChangesPane {files} />
+      <ChangesPane {files} focusPath={focusChangePath} />
     </div>
+
     <div
       class="panel-pane"
       id="pane-history"
@@ -279,6 +359,7 @@
         onRefresh={onRefreshCheckpoints}
       />
     </div>
+
     <div
       class="panel-pane terminal-pane"
       id="pane-terminal"
@@ -287,25 +368,32 @@
       hidden={activeTab !== "terminal"}
       bind:this={terminalPane}
     >
-      {#if !hidden && activeTab === "terminal"}
+      {#if keepTerminalMounted}
         <TerminalWorkbench
           store={terminals}
-          visible={true}
+          visible={!hidden && activeTab === "terminal"}
           commandLines={terminal}
           onOpenFile={onOpenFile ? (path, line) => onOpenFile(path, line) : undefined}
         />
       {/if}
     </div>
-    <div
-      class="panel-pane worker-pane"
-      id="pane-worker"
-      role="tabpanel"
-      aria-labelledby="tab-worker"
-      hidden={activeTab !== "worker"}
-      bind:this={workerPane}
-    >
-      <WorkerPane {taskId} {worker} {onOpenChanges} {onNavigateSummary} />
-    </div>
+
+    {#if split && activeSubagent && subagentAction}
+      <div class="panel-pane embedded-pane">
+        <SubagentPane
+          agent={activeSubagent}
+          action={subagentAction(activeSubagent)}
+          onStop={() => onStopSubagent?.(activeSubagent.id)}
+        />
+      </div>
+    {:else if split && activeModule && moduleHarness}
+      <div class="panel-pane embedded-pane">
+        <ModuleApprovals items={threadItems} />
+        {#key `${sessionId}:${activeModule.module}:${activeModule.id}:${activeModule.revision}`}
+          <ModuleSurface surface={activeModule} {sessionId} harness={moduleHarness} />
+        {/key}
+      </div>
+    {/if}
   </div>
 </aside>
 
@@ -320,7 +408,14 @@
     background: var(--bg);
   }
 
-  .panel.is-split { background: var(--panel); border-left: 1px solid var(--line); }
+  .panel.is-split {
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+  }
+
+  .panel.is-maximized {
+    border-left: 0;
+  }
 
   .panel.is-resizing {
     user-select: none;
@@ -376,13 +471,11 @@
     padding-top: 16px;
   }
 
-  .terminal-pane {
+  .terminal-pane,
+  .embedded-pane {
     padding-top: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-
-  .worker-pane { display: flex; flex-direction: column; overflow: hidden; padding-top: 0; }
-
 </style>

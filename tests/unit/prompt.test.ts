@@ -27,10 +27,10 @@ describe("summary presentation", () => {
     "prefers HTML and the built-in kit for user-facing summaries: %j",
     async (options) => {
       const built = await buildPrompt(process.cwd(), { ...options, instructions: locations() });
-      expect(built.system).toContain("Use HTML by default for final task summaries");
+      expect(built.system).toContain("Use one trailing HTML block for final task summaries");
       expect(built.system).toContain("Prefer the built-in kit for everyday results");
       expect(built.system).toContain(
-        "Progress updates, clarifying questions and ordinary conversation use Markdown",
+        "Clarifying questions and ordinary conversation use Markdown outside HTML blocks",
       );
       expect(built.system).toContain("a one-fact result needs only an HTML paragraph");
       expect(built.system).toContain("Respect an explicitly requested output format");
@@ -42,7 +42,7 @@ describe("summary presentation", () => {
         expect(built.system).toContain(
           "add headings when they separate meaningful parts of the result",
         );
-        expect(built.system).not.toContain("headings only for multi-step answers");
+        expect(built.system).toContain("Do not use Markdown headings unless presenting");
         expect(built.system).toContain("Focus the brief on taste and the real end result");
         expect(built.system).toContain("Do not turn briefs or steers into verification checklists");
         expect(built.system).not.toContain("and how to verify the result");

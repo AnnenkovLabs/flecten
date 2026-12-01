@@ -266,13 +266,19 @@ export function renderGrepBlocks(
   blocks: readonly GrepBlock[],
   hasContext: boolean,
   limit: number,
+  offset = 0,
 ): { lines: string[]; count: number; truncated: boolean } {
   const output: string[] = [];
+  let seen = 0;
   let count = 0;
   let truncated = false;
   const multiLineOutput = hasContext || blocks.some((b) => b.lines.length > 1);
 
   for (const block of blocks) {
+    if (seen + block.matchCount <= offset) {
+      seen += block.matchCount;
+      continue;
+    }
     const remaining = limit - count;
     if (remaining <= 0) {
       truncated = true;
@@ -284,12 +290,19 @@ export function renderGrepBlocks(
     let blockMatches = 0;
     for (const entry of block.lines) {
       if (entry.matched) {
+        if (seen < offset) {
+          seen += 1;
+          continue;
+        }
         if (count >= limit) {
           truncated = true;
           break;
         }
+        seen += 1;
         count += 1;
         blockMatches += 1;
+      } else if (seen < offset) {
+        continue;
       }
       const sep = entry.matched ? ":" : "-";
       output.push(`${entry.path}${sep}${entry.line}${sep} ${entry.text}`);

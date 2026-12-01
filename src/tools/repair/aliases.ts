@@ -22,24 +22,24 @@ export const NAME_ALIASES: Record<string, string> = {
   execute: "bash",
   apply_diff: "apply_patch",
   patch: "apply_patch",
-  rm: "delete",
-  remove_file: "delete",
-  delete_file: "delete",
-  mv: "move",
-  rename: "move",
-  move_file: "move",
   finish: "done",
   complete: "done",
   task_done: "done",
   compact: "context",
   compact_page: "context",
+  todowrite: "todo",
+  todo_write: "todo",
+  update_plan: "todo",
+  question: "ask",
+  ask_user: "ask",
+  request_user_input: "ask",
+  request_user_input_async: "ask",
 };
 
 export const PRIMARY_FIELD: Record<string, string> = {
   read: "path",
   write: "path",
   edit: "path",
-  delete: "path",
   apply_patch: "patch",
   grep: "pattern",
   glob: "pattern",
@@ -127,25 +127,12 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
     patch: ["diff", "content", "changes", "patchText", "patch_text"],
     why: ["reason"],
   },
-  delete: {
-    path: [
-      "file_path",
-      "filePath",
-      "filepath",
-      "filename",
-      "target_file",
-      "absolute_path",
-      "absolutePath",
-    ],
-    why: ["reason"],
-  },
-  move: {
-    from: ["source", "src", "oldPath", "old_path", "source_path"],
-    to: ["destination", "dest", "target", "newPath", "new_path", "target_path"],
-    why: ["reason"],
-  },
   todo: {
+    items: ["todos", "tasks", "plan", "steps"],
+  },
+  lsp: {
     op: ["operation", "action"],
+    path: ["file", "file_path", "filePath"],
   },
   terminal: {
     op: ["operation", "action"],
@@ -176,6 +163,9 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
   task: {
     agent: ["subagent", "role", "type", "typeName"],
     prompt: ["task", "instructions", "description"],
+  },
+  ask: {
+    background: ["async", "non_blocking", "nonBlocking"],
   },
 };
 

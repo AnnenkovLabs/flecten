@@ -1,6 +1,6 @@
 import { HarnessError } from "../../errors";
 import { TerminalManager } from "../../terminal/manager";
-import { ToolRegistry } from "../../tools/registry";
+import { DiagnosticsService } from "../../tools/diagnostics/service";
 import { newId } from "../../util/ids";
 import { sessionDictionary } from "../dictionary/session";
 import { GoalState } from "../goal/state";
@@ -12,21 +12,29 @@ import { runAgent } from "../services/agent";
 import { SubagentTasks } from "../subagents/tasks";
 import type { Command, Event, Message, ReasoningEffort, RunResult, SessionId } from "../types";
 import { ApprovalWaiters } from "./approvals";
+import {
+  resolveRunTools,
+  sessionApprovalGates,
+  sessionDiagnosticsAvailable,
+  stateScratchOverride,
+} from "./available-tools";
 import { BUDGET_ABORT, RunBudget } from "./budget";
-import { dispatch } from "./commands";
+import { dispatch, runCommandExtras, shouldWakeFromCommand } from "./commands";
 import { SessionCompaction } from "./compaction";
-import { drainQueue, followUpMode } from "./drain-queue";
+import { drainQueue, resolveCommandWake, settleQueueAfterRun } from "./drain-queue";
 import { createEventBus } from "./event-bus";
 import { failureEvent, messageOf, sessionRetryPolicy } from "./failure";
 import type { SessionHandle, SessionPeek } from "./handle";
 import { notifyJobHook, sessionHookRunner } from "./hooks";
 import { JobNotices } from "./jobs";
 import { runLanguage, translatedRunInput } from "./language";
+import { sessionLoopExtras } from "./loop-extras";
 import { toolMediaOptions } from "./media";
 import { sessionMemory } from "./memory";
 import type { SessionOptions } from "./options";
 import { SessionPermissionIntent } from "./permission-intent";
 import { isPersistentEvent, SessionPersistence } from "./persistence";
+import { QuestionWaiters } from "./questions";
 import { accountingChanged, runAccounting, taskBudgetEvent } from "./run-accounting";
 import { prepareSessionInput, promptWithHookContext } from "./run-input";
 import type { ActiveRun, RunExtras, SessionRuntime } from "./runtime";
@@ -40,10 +48,10 @@ export type { SessionOptions } from "./options";
 export type { SessionMemory } from "./run-input";
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
 const RECENT_RUNS = 64;
-const UNWIRED_MEMORY = new Set(["memory"]);
 export function createSession(options: SessionOptions): SessionHandle {
   const bus = createEventBus();
   const readsFor = sessionReadsTracker(RECENT_RUNS);
+  const diagnostics = options.diagnostics ?? new DiagnosticsService(options.cwd);
   const statePublisher = new SessionStatePublisher(options.initialPhase, options.interrupted);
   let active: ActiveRun | undefined;
   let starting = false;
@@ -72,6 +80,7 @@ export function createSession(options: SessionOptions): SessionHandle {
     permissions: () => options.permissions,
     timeoutMs: () => options.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
   });
+  const questions = new QuestionWaiters(emit);
   const owner = () => active?.sessionId ?? currentSessionId;
   const jobs = new JobNotices(terminals, emit, owner, options);
   const persistence = new SessionPersistence(options, (error) => {
@@ -158,12 +167,9 @@ export function createSession(options: SessionOptions): SessionHandle {
     if (active || starting) {
       throw new HarnessError("invalid_input", "a run is already active");
     }
-    if (prompt.trim().length === 0) {
-      throw new HarnessError("invalid_input", "prompt is required");
-    }
-    if (requestedSessionId && !/^[\w-]+$/.test(requestedSessionId)) {
+    if (prompt.trim().length === 0) throw new HarnessError("invalid_input", "prompt is required");
+    if (requestedSessionId && !/^[\w-]+$/.test(requestedSessionId))
       throw new HarnessError("invalid_input", "sessionId is invalid");
-    }
     const authority = permissionIntent.forRun(options, prompt, extras);
     preparing = new AbortController();
     const controller = preparing;
@@ -274,7 +280,10 @@ export function createSession(options: SessionOptions): SessionHandle {
         emit,
         extras.resumed || extras.continuation,
       );
-      const memory = sessionMemory(options, sessionId, system, history);
+      const memory =
+        process.env.FLECTEN_NO_MEMORY === "1"
+          ? undefined
+          : sessionMemory(options, sessionId, system, history);
       const dictionary = sessionDictionary(options, prompt, sessionId);
       const loopResult = await runAgent(modelInput, {
         ...(options.role ? { role: options.role } : {}),
@@ -286,12 +295,12 @@ export function createSession(options: SessionOptions): SessionHandle {
         provider: options.provider,
         loadMedia: toolMediaOptions(options, sessionId).loadMedia,
         ...(options.modules && !extras.summaryWake ? { modules: options.modules } : {}),
-        tools: extras.summaryWake
-          ? new ToolRegistry([], { limits: options.limits })
-          : memory
-            ? options.tools
-            : options.tools.without(UNWIRED_MEMORY),
+        tools: resolveRunTools(options, Boolean(memory), Boolean(extras.summaryWake), {
+          hasQuestions: options.approvalTimeoutMs !== 0,
+          hasDiagnostics: sessionDiagnosticsAvailable(diagnostics),
+        }),
         system,
+        ...(options.systemParts && !options.language ? { systemParts: options.systemParts } : {}),
         ...(extras.summaryWake
           ? { responseFormat: "conversation" as const }
           : options.responseFormat
@@ -317,9 +326,7 @@ export function createSession(options: SessionOptions): SessionHandle {
         maxTokens: options.maxOutputTokens,
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
-        ...(options.context.workingSetTokens
-          ? { workingSetTokens: options.context.workingSetTokens }
-          : {}),
+        ...sessionLoopExtras(options, Boolean(extras.summaryWake)),
         continuations: options.loop.continuations,
         parallelTools: options.loop.parallelTools,
         ...(hooks ? { hooks } : {}),
@@ -332,13 +339,11 @@ export function createSession(options: SessionOptions): SessionHandle {
           waitSignal: state.stop.signal,
           ...(memory ? { memory } : {}),
           ...sessionToolOptions(options, sessionId),
+          ...stateScratchOverride(sessionId),
+          ...sessionApprovalGates(options, sessionId, questions, approvals),
           permissionIntent: authority.read,
           reads,
-          ...(options.inheritedApprovals
-            ? { approvals: options.inheritedApprovals }
-            : options.approvalTimeoutMs === 0
-              ? {}
-              : { approvals: approvals.gate(options.approvalSessionId ?? sessionId) }),
+          diagnostics,
           terminals,
         },
       });
@@ -387,16 +392,27 @@ export function createSession(options: SessionOptions): SessionHandle {
       }
     }
     emit({ type: "session.finished", sessionId, result });
-    const mode = followUpMode(result.stopReason, options.role, Boolean(extras.summaryWake));
-    if (mode && !controller.signal.aborted && !state.stop.signal.aborted)
-      startQueuedRun(sessionId, mode);
+    const aborted = controller.signal.aborted || state.stop.signal.aborted;
+    settleQueueAfterRun(
+      runtime,
+      result,
+      Boolean(extras.summaryWake),
+      aborted,
+      holdQueue,
+      (m) => startQueuedRun(sessionId, m),
+      () => statePublisher.publish(runtime),
+    );
     return result;
   }
-  function startQueuedRun(sessionId: SessionId, mode: QueueItemMode | "any"): void {
+  function startQueuedRun(sessionId: SessionId, mode: QueueItemMode | "any", itemId?: string) {
     if (holdQueue) return;
     queuedRun =
-      drainQueue(runtime, sessionId, mode, (item, extras) =>
-        run(item.text, undefined, sessionId, item.attachments, extras),
+      drainQueue(
+        runtime,
+        sessionId,
+        mode,
+        (item, extras) => run(item.text, undefined, sessionId, item.attachments, extras),
+        itemId,
       ) ?? queuedRun;
   }
   const runtime: SessionRuntime = {
@@ -404,6 +420,7 @@ export function createSession(options: SessionOptions): SessionHandle {
     queue,
     steering,
     approvals,
+    questions,
     compaction,
     calls,
     subagents,
@@ -422,19 +439,9 @@ export function createSession(options: SessionOptions): SessionHandle {
   return {
     isBusy: (): boolean => active !== undefined || starting,
     getSessionId: (): SessionId | undefined => currentSessionId,
-    peek(): SessionPeek {
-      return {
-        state: statePublisher.snapshot(runtime),
-        running: active !== undefined || starting,
-        turns: active?.turns ?? 0,
-        queue: queue.list().filter((item) => item.state === "pending").length,
-        approvals: approvals.pendingIds().length,
-        jobs:
-          terminals.listJobs().filter((job) => job.snapshot().status === "running").length +
-          subagents.running,
-      };
-    },
-    waitsFor: (approvalId: string): boolean => approvals.pendingIds().includes(approvalId),
+    peek: (): SessionPeek => statePublisher.peek(runtime),
+    waitsFor: (id: string): boolean =>
+      approvals.pendingIds().includes(id) || questions.pendingIds().includes(id),
     getHistory: (): readonly Message[] => [...history],
     appendHistory: (...messages: Message[]): void => {
       history.push(...messages);
@@ -444,23 +451,19 @@ export function createSession(options: SessionOptions): SessionHandle {
       holdQueue = true;
       (preparing ?? active?.controller)?.abort("stopped");
       calls.abortAll(new Error("Session closed"));
+      questions.dispose();
       await queuedRun;
       if (currentSessionId) await options.modules?.close(currentSessionId);
-      await subagents.dispose();
-      await terminals.closeAll();
+      await Promise.all([subagents.dispose(), terminals.closeAll()]);
+      if (!options.diagnostics) await diagnostics.dispose();
       jobs.dispose();
       await persistence.flush();
     },
     update(next: Partial<SessionOptions>): void {
-      if (active || starting) {
-        deferred = { ...deferred, ...next };
-        return;
-      }
-      applyOptions(next);
+      if (active || starting) deferred = { ...deferred, ...next };
+      else applyOptions(next);
     },
-    subscribe(listener): () => void {
-      return bus.subscribe(listener);
-    },
+    subscribe: (listener) => bus.subscribe(listener),
     async send(command: Command): Promise<unknown> {
       permissionIntent.beforeCommand(command, options.role, queue.list());
       if (command.type === "stop" && !command.target) {
@@ -468,15 +471,13 @@ export function createSession(options: SessionOptions): SessionHandle {
         preparing?.abort("stopped");
       }
       if (command.type !== "run") {
+        const preWake = shouldWakeFromCommand(runtime, command);
         const result = await dispatch(runtime, command);
-        if (
-          command.type === "queue.add" &&
-          (command.mode === "steer" || !runtime.busy()) &&
-          options.role === "talker" &&
-          currentSessionId
-        )
-          startQueuedRun(currentSessionId, command.mode === "steer" ? "steer" : "any");
-        // A no-op stop still republishes: the caller needs the current state to render its result.
+        const wake = resolveCommandWake(runtime, command, preWake);
+        if (wake && result && currentSessionId) {
+          if (wake.clearHold) holdQueue = false;
+          startQueuedRun(currentSessionId, wake.mode, wake.itemId);
+        }
         statePublisher.publish(runtime);
         return result;
       }
@@ -486,15 +487,13 @@ export function createSession(options: SessionOptions): SessionHandle {
         if (recentRuns.length > RECENT_RUNS) recentRuns.shift();
       }
       if (!command.internal) holdQueue = false;
-      return run(command.prompt, command.reasoning, command.sessionId, command.attachments, {
-        ...(command.attachmentSnapshot ? { attachmentSnapshot: command.attachmentSnapshot } : {}),
-        ...(command.contexts ? { contexts: command.contexts } : {}),
-        ...(command.resumed ? { resumed: true } : {}),
-        ...(command.continuation ? { continuation: true } : {}),
-        ...(command.internal ? { internal: true } : {}),
-        ...(command.actor ? { actor: command.actor } : {}),
-        ...(command.summaryWake ? { summaryWake: true } : {}),
-      });
+      return run(
+        command.prompt,
+        command.reasoning,
+        command.sessionId,
+        command.attachments,
+        runCommandExtras(command),
+      );
     },
   };
 }

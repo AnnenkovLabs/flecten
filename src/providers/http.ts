@@ -10,7 +10,7 @@ import {
   rateLimitState,
   recordRateLimit,
 } from "./rate-limit";
-import { classifyStreamError } from "./sse";
+import { classifyStreamError, isContextOverflowPayload } from "./sse";
 import { type ProviderFetch, parseRetryAfterMs, sanitizeBody, TransportError } from "./transport";
 
 export interface PostOptions {
@@ -193,6 +193,7 @@ export async function postStream(options: PostOptions): Promise<Response> {
         if (isObject(parsed) && parsed.error !== undefined) {
           const safeBody = sanitizeBody(rawText, options.headers);
           const classified = classifyStreamError(parsed);
+          const contextOverflow = isContextOverflowPayload(response.status, parsed);
           const safeMessage = sanitizeBody(classified.message, options.headers);
           const limit = parseRateLimit({
             status: response.status,
@@ -203,17 +204,24 @@ export async function postStream(options: PostOptions): Promise<Response> {
             recordRateLimit(options.providerId, limit, options.model, options.quotaGroup);
           }
           const retryable =
+            !contextOverflow &&
             (classified.kind === "server" || classified.kind === "rate_limit") &&
             limit?.kind !== "billing";
           const failure = {
             reason: "http" as const,
-            status:
-              classified.kind === "rate_limit" ? 429 : classified.kind === "unknown" ? 400 : 502,
+            status: contextOverflow
+              ? 400
+              : classified.kind === "rate_limit"
+                ? 429
+                : classified.kind === "unknown"
+                  ? 400
+                  : 502,
             retryAfterMs: limit?.limited ? limit.retryAfterMs : undefined,
             bodyText: safeBody,
             limitKind: limit?.kind,
             resetAt: limit?.resetAt,
-            providerCode: providerErrorCode(safeBody),
+            providerCode: contextOverflow ? "context_length_exceeded" : providerErrorCode(safeBody),
+            ...(contextOverflow ? { code: "context_overflow" as const } : {}),
           };
           if (!retryable || attempt === retries || waitsLong(limit)) {
             throw new TransportError(`provider error: ${safeMessage}`, {
@@ -247,6 +255,7 @@ export async function postStream(options: PostOptions): Promise<Response> {
     }
 
     const body = await errorBody(response, options.headers);
+    const contextOverflow = isContextOverflowPayload(response.status, body);
     const limit = parseRateLimit({ status: response.status, headers: response.headers, body });
     if (options.providerId)
       recordRateLimit(options.providerId, limit, options.model, options.quotaGroup);
@@ -260,12 +269,18 @@ export async function postStream(options: PostOptions): Promise<Response> {
       bodyText: body,
       limitKind: limit?.kind,
       resetAt: limit?.resetAt,
-      providerCode: providerErrorCode(body),
+      providerCode: contextOverflow ? "context_length_exceeded" : providerErrorCode(body),
+      ...(contextOverflow ? { code: "context_overflow" as const } : {}),
     };
-    if (!RETRYABLE.has(response.status) || attempt === retries || waitsLong(limit)) {
+    if (
+      contextOverflow ||
+      !RETRYABLE.has(response.status) ||
+      attempt === retries ||
+      waitsLong(limit)
+    ) {
       throw new TransportError(`provider returned ${response.status}${body ? `: ${body}` : ""}`, {
         ...failure,
-        retryable: RETRYABLE.has(response.status) && limit?.kind !== "billing",
+        retryable: !contextOverflow && RETRYABLE.has(response.status) && limit?.kind !== "billing",
       });
     }
     lastError = new TransportError(`provider returned ${response.status}`, {

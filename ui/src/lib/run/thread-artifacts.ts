@@ -1,4 +1,11 @@
-import { fileDiff, fileKind, formatDuration, terminalData, terminalLines } from "../agent";
+import {
+  fileDiff,
+  fileKind,
+  formatDuration,
+  patchDiff,
+  terminalData,
+  terminalLines,
+} from "../agent";
 import { splitAnswerStream } from "../markdown/summary-stream";
 import { nextId, nowIso } from "../run-helpers";
 import type {
@@ -21,6 +28,96 @@ export interface ContinuationSnapshot {
   runElapsedMs: number;
   turnOffset: number;
   summary: RunSummary;
+}
+
+export interface AnswerTracker {
+  index: number | null;
+  finished: boolean;
+  raw: string;
+}
+
+export function createAnswerTracker(): AnswerTracker {
+  return { index: null, finished: false, raw: "" };
+}
+
+export function resetAnswerTracker(tracker: AnswerTracker): void {
+  tracker.index = null;
+  tracker.finished = false;
+  tracker.raw = "";
+}
+
+export function currentAnswer(
+  items: readonly ThreadItem[],
+  tracker: AnswerTracker,
+): AnswerItem | undefined {
+  if (tracker.index === null) return undefined;
+  const item = items[tracker.index];
+  return item?.kind === "answer" ? item : undefined;
+}
+
+export function ensureAnswerItem(
+  items: readonly ThreadItem[],
+  tracker: AnswerTracker,
+  push: (item: ThreadItem) => void,
+): AnswerItem {
+  const existing = currentAnswer(items, tracker);
+  if (existing && !tracker.finished) return existing;
+  tracker.raw = "";
+  tracker.finished = false;
+  const item = createAnswerItem();
+  push(item);
+  tracker.index = items.length - 1;
+  return item;
+}
+
+export function appendAnswerText(
+  items: readonly ThreadItem[],
+  tracker: AnswerTracker,
+  text: string,
+  push: (item: ThreadItem) => void,
+): void {
+  const item = ensureAnswerItem(items, tracker, push);
+  tracker.raw += text;
+  applyAnswerChunk(item, tracker.raw);
+}
+
+export function resetStreamingAnswer(items: readonly ThreadItem[], tracker: AnswerTracker): void {
+  if (tracker.finished) return;
+  tracker.raw = "";
+  const item = currentAnswer(items, tracker);
+  if (!item) return;
+  item.text = "";
+  delete item.summaryHtml;
+  delete item.summaryVariant;
+  delete item.summaryComplete;
+  item.complete = false;
+  item.streaming = true;
+}
+
+export function settleMainAnswer(
+  items: ThreadItem[],
+  tracker: AnswerTracker,
+  text: string,
+  summary: string | undefined,
+  push: (item: ThreadItem) => void,
+): void {
+  if (text.length > 0 || summary !== undefined) {
+    const item = ensureAnswerItem(items, tracker, push);
+    tracker.raw = applyAnswerText(item, text, summary);
+    item.streaming = false;
+  } else if (tracker.index !== null && !tracker.finished) {
+    const entry = items[tracker.index];
+    if (entry?.kind === "answer") {
+      if (entry.text.trim().length === 0 && entry.summaryHtml === undefined) {
+        items.splice(tracker.index, 1);
+        tracker.index = null;
+        tracker.raw = "";
+      } else {
+        entry.streaming = false;
+      }
+    }
+  }
+  tracker.finished = true;
 }
 
 export function createAnswerItem(): AnswerItem {
@@ -55,13 +152,14 @@ export function buildRunProgress(
   };
 }
 
-/** Updates an answer item with streamed or completed text and optional HTML summary. */
+/** Updates an answer item with streamed or completed text and optional HTML summary or status. */
 export function applyAnswerText(
   item: AnswerItem,
   text: string,
   summary: string | undefined,
 ): string {
   const streamed = splitAnswerStream(text);
+  const isStatus = summary === undefined && streamed.started && streamed.variant === "status";
   const html = summary !== undefined ? summary : streamed.started ? streamed.summary : undefined;
   const display =
     summary !== undefined
@@ -72,10 +170,14 @@ export function applyAnswerText(
   item.text = display;
   if (html !== undefined && html.trim().length > 0) {
     item.summaryHtml = html;
-    item.complete = true;
+    item.summaryVariant = isStatus ? "status" : "summary";
+    item.summaryComplete = true;
+    item.complete = !isStatus;
     item.streaming = false;
   } else if (item.summaryHtml !== undefined) {
     delete item.summaryHtml;
+    delete item.summaryVariant;
+    delete item.summaryComplete;
   }
   return display;
 }
@@ -86,9 +188,13 @@ export function applyAnswerChunk(item: AnswerItem, raw: string): void {
   item.text = split.text;
   if (split.started) {
     item.summaryHtml = split.summary;
+    item.summaryVariant = split.variant ?? "summary";
+    item.summaryComplete = false;
     item.complete = false;
   } else if (item.summaryHtml !== undefined) {
     delete item.summaryHtml;
+    delete item.summaryVariant;
+    delete item.summaryComplete;
   }
 }
 
@@ -98,22 +204,45 @@ export function hasCheckpoint(result: AgentToolResult): boolean {
   return Boolean(data && typeof data === "object" && "checkpointId" in data);
 }
 
-/** Applies a file diff from a tool result into the session map; returns true when updated. */
+/** Applies a file or multi-file patch diff from a tool result into the session map. */
 export function recordFileDiff(files: Map<string, DiffFile>, result: AgentToolResult): boolean {
   const diff = fileDiff(result);
-  if (!diff || !(diff.add > 0 || diff.del > 0 || diff.state === "A" || !files.has(diff.path))) {
-    return false;
+  if (diff) {
+    if (!(diff.add > 0 || diff.del > 0 || diff.state === "A" || !files.has(diff.path))) {
+      return false;
+    }
+    // ponytail: the pane shows the latest diff per file, not a cumulative session diff.
+    files.set(diff.path, {
+      path: diff.path,
+      kind: fileKind(diff.path),
+      state: diff.state,
+      add: diff.add,
+      del: diff.del,
+      hunks: diff.hunks,
+    });
+    return true;
   }
-  // ponytail: the pane shows the latest diff per file, not a cumulative session diff.
-  files.set(diff.path, {
-    path: diff.path,
-    kind: fileKind(diff.path),
-    state: diff.state,
-    add: diff.add,
-    del: diff.del,
-    hunks: diff.hunks,
-  });
-  return true;
+  const patch = patchDiff(result);
+  if (!patch || patch.files.length === 0) return false;
+  let updated = false;
+  for (const entry of patch.files) {
+    if (entry.state === "D") {
+      files.delete(entry.path);
+      updated = true;
+      continue;
+    }
+    if (entry.from) files.delete(entry.from);
+    files.set(entry.path, {
+      path: entry.path,
+      kind: fileKind(entry.path),
+      state: entry.state === "A" ? "A" : "M",
+      add: entry.add,
+      del: entry.del,
+      hunks: entry.hunks,
+    });
+    updated = true;
+  }
+  return updated;
 }
 
 /** Appends bounded terminal output lines from a tool result. */

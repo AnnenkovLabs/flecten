@@ -14,12 +14,30 @@
   interface Props {
     html: string;
     complete?: boolean;
+    variant?: "summary" | "status";
+    hasLead?: boolean;
     title?: string;
+    searchQuery?: string;
+    searchMatchCase?: boolean;
+    searchActiveOccurrence?: number;
+    onFindRect?: ((rect: { top: number; bottom: number }) => void) | undefined;
     onAction?: (message: SummaryActionMessage) => void;
     onInteraction?: ((message: SummaryInteraction) => void) | undefined;
   }
 
-  let { html, complete = false, title = t("Summary"), onAction, onInteraction }: Props = $props();
+  let {
+    html,
+    complete = false,
+    variant = "summary",
+    hasLead = false,
+    title = t("Summary"),
+    searchQuery = "",
+    searchMatchCase = false,
+    searchActiveOccurrence = -1,
+    onFindRect,
+    onAction,
+    onInteraction,
+  }: Props = $props();
 
   const TYPE = "flecten-summary";
   const VERSION = 1;
@@ -95,6 +113,7 @@
   let height = $state(0);
   let streaming = $state(false);
   const visible = $derived(streaming && height > 0);
+  const isStatus = $derived(variant === "status");
 
   let scanner = new SummaryHtmlStream();
   let sourceText = "";
@@ -105,6 +124,7 @@
   let sentFinish = false;
   let generation = 0;
   let raf = 0;
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
 
   function post(message: Record<string, unknown>): void {
@@ -152,11 +172,20 @@
   }
 
   function schedule(): void {
-    if (raf !== 0) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
+    if (raf !== 0 || flushTimer !== undefined) return;
+    const run = () => {
+      if (raf !== 0) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      if (flushTimer !== undefined) {
+        clearTimeout(flushTimer);
+        flushTimer = undefined;
+      }
       flush();
-    });
+    };
+    raf = requestAnimationFrame(run);
+    flushTimer = setTimeout(run, 16);
   }
 
   $effect(() => {
@@ -192,21 +221,45 @@
         void configCss()
           .then((css) => {
             if (disposed) return;
-            const channel = onInteraction ? new MessageChannel() : undefined;
-            if (channel) {
-              interactionPort = channel.port1;
-              channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
-                if (disposed || !sentFinish) return;
-                const packet = SummaryInteractionPacketSchema.safeParse(data);
-                if (packet.success && packet.data.generation === generation) {
-                  onInteraction?.(packet.data.interaction);
-                }
-              };
-            }
+            const channel = new MessageChannel();
+            interactionPort = channel.port1;
+            channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
+              if (disposed) return;
+              if (
+                data &&
+                typeof data === "object" &&
+                (data as Record<string, unknown>).kind === "action"
+              ) {
+                const record = data as Record<string, unknown>;
+                const parsed = parseSummaryMessage({
+                  type: TYPE,
+                  version: VERSION,
+                  kind: "action",
+                  action: record.action,
+                  payload: record.payload,
+                });
+                if (parsed && parsed.kind === "action") onAction?.(parsed);
+                return;
+              }
+              if (!sentFinish || !onInteraction) return;
+              const packet = SummaryInteractionPacketSchema.safeParse(data);
+              if (packet.success && packet.data.generation === generation) {
+                onInteraction(packet.data.interaction);
+              }
+            };
             target.postMessage(
-              { type: TYPE, version: VERSION, kind: "config", css, scale: appearance.summaryScale / 100 },
+              {
+                type: TYPE,
+                version: VERSION,
+                kind: "config",
+                css,
+                variant,
+                scale: appearance.summaryScale / 100,
+                textScale: appearance.textScale / 100,
+                codeFontSize: appearance.codeFontSize,
+              },
               "*",
-              channel ? [channel.port2] : [],
+              [channel.port2],
             );
             frameReady = true;
             schedule();
@@ -224,7 +277,15 @@
         applyHeight(message.height);
         return;
       }
-      onAction?.(message);
+      if (message.kind === "find-rect") {
+        const frameRect = element.getBoundingClientRect();
+        onFindRect?.({
+          top: frameRect.top + message.top,
+          bottom: frameRect.top + message.bottom,
+        });
+        return;
+      }
+      // Actions are accepted exclusively over the gesture-gated MessageChannel port.
     };
     window.addEventListener("message", receive);
     return () => {
@@ -236,13 +297,26 @@
 
   $effect(() => {
     const scale = appearance.summaryScale / 100;
+    const textScale = appearance.textScale / 100;
+    const codeFontSize = appearance.codeFontSize;
+    const currentVariant = variant;
     if (!frameReady) return;
-    post({ kind: "scale", scale });
+    post({ kind: "scale", scale, textScale, codeFontSize, variant: currentVariant });
+  });
+
+  $effect(() => {
+    const query = searchQuery;
+    const matchCase = searchMatchCase;
+    const activeOccurrence = searchActiveOccurrence;
+    void height;
+    if (!frameReady) return;
+    post({ kind: "find", query, matchCase, activeOccurrence });
   });
 
   $effect(() => {
     return () => {
       if (raf !== 0) cancelAnimationFrame(raf);
+      clearTimeout(flushTimer);
       clearTimeout(shrinkTimer);
     };
   });
@@ -250,17 +324,22 @@
 
 <div
   class="summary-shell"
+  class:is-status={isStatus}
+  class:has-lead={hasLead}
   class:is-loading={!visible}
   class:is-visible={visible}
   aria-busy={!visible}
 >
   {#if !visible}
     <div class="summary-skeleton" role="status" aria-label={t("Preparing summary")}>
-      <span class="line is-title" style="width: 38%"></span>
-      <span class="line" style="width: 92%"></span>
-      <span class="line" style="width: 78%"></span>
-      <span class="block" style="height: 48px"></span>
-      <span class="line" style="width: 84%"></span>
+      {#if isStatus}
+        <span class="line" style="width: 58%"></span>
+        <span class="line" style="width: 36%"></span>
+      {:else}
+        <span class="line is-title" style="width: 34%"></span>
+        <span class="line" style="width: 88%"></span>
+        <span class="line" style="width: 72%"></span>
+      {/if}
     </div>
   {/if}
   <iframe
@@ -278,20 +357,23 @@
 <style>
   .summary-shell {
     position: relative;
-    margin-top: 18px;
-    padding: 20px 22px 22px;
-    border-radius: 12px;
-    background:
-      linear-gradient(180deg, rgba(240, 239, 237, 0.028), rgba(240, 239, 237, 0.008)),
-      var(--surface);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.07),
-      0 0 0 1px rgba(255, 255, 255, 0.065);
-    animation: summary-enter 520ms var(--ease-soft) both;
+    margin-top: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .summary-shell.has-lead {
+    margin-top: 10px;
   }
 
   .summary-shell.is-loading {
-    min-height: 176px;
+    min-height: 64px;
+  }
+
+  .summary-shell.is-status.is-loading {
+    min-height: 28px;
   }
 
   .summary-frame {
@@ -302,7 +384,7 @@
     color-scheme: dark;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 260ms var(--ease);
+    transition: opacity 200ms var(--ease);
   }
 
   .summary-shell.is-visible .summary-frame {
@@ -312,16 +394,16 @@
 
   .summary-skeleton {
     position: absolute;
-    inset: 20px 22px 22px;
+    inset: 2px 0 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     pointer-events: none;
   }
 
-  .summary-skeleton .line,
-  .summary-skeleton .block {
+  .summary-skeleton .line {
     display: block;
+    height: 10px;
     border-radius: 5px;
     background: linear-gradient(
       90deg,
@@ -333,28 +415,9 @@
     animation: summary-shimmer 1.5s linear infinite;
   }
 
-  .summary-skeleton .line {
-    height: 10px;
-  }
-
   .summary-skeleton .line.is-title {
-    height: 14px;
-    margin-bottom: 2px;
-  }
-
-  .summary-skeleton .block {
-    margin: 3px 0;
-  }
-
-  @keyframes summary-enter {
-    from {
-      opacity: 0;
-      transform: translateY(11px) scale(0.992);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
+    height: 13px;
+    margin-bottom: 1px;
   }
 
   @keyframes summary-shimmer {
@@ -366,28 +429,12 @@
     }
   }
 
-  @media (max-width: 640px) {
-    .summary-shell {
-      padding: 16px 16px 18px;
-      border-radius: 10px;
-    }
-
-    .summary-skeleton {
-      inset: 16px 16px 18px;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .summary-shell {
-      animation: none;
-    }
-
     .summary-frame {
       transition: none;
     }
 
-    .summary-skeleton .line,
-    .summary-skeleton .block {
+    .summary-skeleton .line {
       animation: none;
     }
   }

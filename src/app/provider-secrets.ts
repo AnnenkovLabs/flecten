@@ -4,6 +4,11 @@ import { ProviderConfigSchema } from "../config/schema";
 import { isSecretHeader } from "../providers/transport";
 import { redact, redactKnown } from "../util/redact";
 import { trimTrailingSlashes } from "../util/text";
+import {
+  collectWebSearchSecrets,
+  mergeWebSearchSecrets,
+  sanitizeWebSearch,
+} from "./web-search-secrets";
 
 export const SECRET_MASK = "[saved]";
 
@@ -41,6 +46,7 @@ export function sanitize(config: HarnessConfig): HarnessConfig {
       maskValues(hook.env);
     }
   }
+  sanitizeWebSearch(next.webSearch, maskValues);
   return next;
 }
 
@@ -231,7 +237,15 @@ export function mergeSecrets(
       hook.env = mergeValues(`hook ${event} env`, hook.env, same ? saved?.env : undefined);
     }
   }
-  return { ...input, providers, mcp: { servers }, hooks };
+  const webSearch = mergeWebSearchSecrets(
+    input.webSearch,
+    current.webSearch,
+    clear,
+    SECRET_MASK,
+    mergeValues,
+    rejectMasked,
+  );
+  return { ...input, providers, mcp: { servers }, hooks, ...(webSearch ? { webSearch } : {}) };
 }
 
 function sameBaseUrl(left: string, right: string | undefined): boolean {
@@ -347,6 +361,7 @@ export function configSecrets(config: HarnessConfig): string[] {
       for (const value of Object.values(hook.env ?? {})) values.add(value);
     }
   }
+  collectWebSearchSecrets(config.webSearch, values, addSecretHeaders);
   return [...values].filter((value) => value.length >= 4);
 }
 

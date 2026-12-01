@@ -71,7 +71,7 @@ Click the mic button in the composer (up to 90 s; click again to stop and insert
 
 - `Ctrl/Cmd+S` (in Settings): Save settings changes.
 - `Escape`: Cancel voice recording, dismiss tooltips/menus/modals.
-- `Ctrl+Shift+F12`: Emergency **Restore native interface** (detaches all module CSS and UI placements immediately).
+- `Ctrl+Shift+F12`: Emergency restore of the native interface (detaches all module CSS and UI placements immediately; press again to resume module interfaces).
 - Twin 3D character: drag to rotate, click/`Enter`/`Space` to greet, arrow keys to rotate/look, `Home` to reset framing.
 - Interface scale: 75-125% zoom under **Settings > General** (`flecten://settings/general`).
 

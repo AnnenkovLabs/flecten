@@ -6,11 +6,13 @@
   import { modelsCount } from "../lib/format";
   import { settings } from "../lib/settings.svelte";
   import { PROTOCOLS, protocolShort } from "../lib/settings-utils";
+  import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
   import type { ProviderProtocol } from "../lib/types";
   import Icon from "./Icon.svelte";
   import ProviderGlyph from "./ProviderGlyph.svelte";
 
   let searchEl = $state<HTMLInputElement | null>(null);
+  let showKey = $state(false);
 
   const cleanedUrl = $derived(cleanProviderBaseUrl(settings.custom.baseUrl));
 
@@ -26,6 +28,7 @@
 
   function close(): void {
     if (settings.discovering) return;
+    showKey = false;
     settings.addOpen = false;
   }
 
@@ -147,18 +150,31 @@
             {/if}
           </label>
 
-          <label class="st-field">
+          <div class="st-field">
             <span class="st-label">{t("API key")}</span>
-            <input
-              class="st-input"
-              type="password"
-              disabled={settings.discovering}
-              bind:value={settings.custom.apiKey}
-              placeholder={t("optional for a local server")}
-              autocomplete="off"
-              spellcheck="false"
-            />
-          </label>
+            <div class="st-secret-wrap" use:apiKeyPrivacy={showKey}>
+              <input
+                class="st-input"
+                type={showKey ? "text" : "password"}
+                aria-label={t("API key")}
+                disabled={settings.discovering}
+                bind:value={settings.custom.apiKey}
+                placeholder={t("optional for a local server")}
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button
+                class="st-secret-eye"
+                type="button"
+                aria-label={showKey ? t("Hide API key") : t("Show API key")}
+                aria-pressed={showKey}
+                disabled={settings.discovering}
+                onclick={() => { showKey = !showKey; }}
+              >
+                <Icon name={showKey ? "eye-off" : "eye"} size={14} />
+              </button>
+            </div>
+          </div>
 
           <div class="protocols" role="radiogroup" aria-label={t("Protocol")}>
             <button

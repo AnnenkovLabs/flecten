@@ -8,7 +8,9 @@ import { bubblewrapProtectionArgs, sandboxProtection } from "./sandbox-protectio
 
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const DEFAULT_TIMEOUT_MS = 120_000;
-const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const MAX_HEAD_BYTES = 1_048_576 - 512;
+const MAX_TAIL_BYTES = 1_048_576 - 512;
+const MIDDLE_OMITTED_MARKER = "\n[... middle output omitted; tail preserved below ...]\n";
 
 const SYSTEM_READ_PATHS = [
   "/System",
@@ -107,13 +109,16 @@ export function detectSandbox(options: DetectSandboxOptions = {}): SandboxDetect
 export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
   // envAllowlist is applied to Bun.spawn's env: bwrap inherits a sanitized
   // environment, so values never appear in argv or the process list.
+  const hostTmpWritable = (options.writablePaths ?? []).includes("/tmp");
   const args = [
     "--ro-bind",
     "/",
     "/",
-    ...(options.temporaryDirectory
-      ? ["--bind", options.temporaryDirectory, "/tmp"]
-      : ["--tmpfs", "/tmp"]),
+    ...(hostTmpWritable
+      ? ["--bind", "/tmp", "/tmp"]
+      : options.temporaryDirectory
+        ? ["--bind", options.temporaryDirectory, "/tmp"]
+        : ["--tmpfs", "/tmp"]),
   ];
 
   for (const path of uniquePaths([options.workspaceRoot, ...(options.writablePaths ?? [])])) {
@@ -232,7 +237,10 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
         ...allowlistedEnv(options.envAllowlist ?? [], options.environment),
         ...(options.temporaryDirectory
           ? {
-              TMPDIR: detection.kind === "bubblewrap" ? "/tmp" : options.temporaryDirectory,
+              TMPDIR:
+                detection.kind === "bubblewrap" && !(options.writablePaths ?? []).includes("/tmp")
+                  ? "/tmp"
+                  : options.temporaryDirectory,
               FLECTEN_SCRATCH: options.temporaryDirectory,
             }
           : {}),
@@ -286,16 +294,14 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
   options.signal?.addEventListener("abort", abort, { once: true });
   if (options.signal?.aborted) abort();
 
-  const state = { bytes: 0, truncated: false };
-  let stdout: string;
-  let stderr: string;
+  const state = createOutputState();
   let code: number;
   const readers = [
     collect(proc.stdout, state, "stdout", options.onOutput),
     collect(proc.stderr, state, "stderr", options.onOutput),
   ] as const;
   try {
-    [stdout, stderr, code] = await Promise.all([
+    [, , code] = await Promise.all([
       readers[0],
       readers[1],
       proc.exited.then((exitCode) => {
@@ -310,7 +316,7 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
     kill();
     await Promise.allSettled(readers);
   }
-  let output = `${stdout}${stderr}`.trimEnd();
+  let output = finalizeOutput(state).trimEnd();
   if (state.truncated) output += "\n[output truncated]";
 
   if (resourceError) return { supported: true, exitCode: code, output, resourceError };
@@ -330,34 +336,90 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
 }
 
 type OutputState = {
-  bytes: number;
+  headBytes: number;
+  headChunks: Uint8Array[];
+  tailBytes: number;
+  tailChunks: Uint8Array[];
   truncated: boolean;
 };
+
+function createOutputState(): OutputState {
+  return {
+    headBytes: 0,
+    headChunks: [],
+    tailBytes: 0,
+    tailChunks: [],
+    truncated: false,
+  };
+}
+
+function appendChunk(state: OutputState, chunk: Uint8Array): void {
+  let rest = chunk;
+  if (state.headBytes < MAX_HEAD_BYTES) {
+    const take = Math.min(rest.length, MAX_HEAD_BYTES - state.headBytes);
+    if (take > 0) {
+      state.headChunks.push(rest.subarray(0, take));
+      state.headBytes += take;
+      rest = rest.subarray(take);
+    }
+  }
+  if (rest.length === 0) return;
+
+  if (rest.length >= MAX_TAIL_BYTES) {
+    if (state.tailBytes > 0 || rest.length > MAX_TAIL_BYTES) state.truncated = true;
+    state.tailChunks = [rest.subarray(rest.length - MAX_TAIL_BYTES)];
+    state.tailBytes = MAX_TAIL_BYTES;
+    return;
+  }
+
+  state.tailChunks.push(rest);
+  state.tailBytes += rest.length;
+  while (state.tailBytes > MAX_TAIL_BYTES && state.tailChunks.length > 0) {
+    state.truncated = true;
+    const oldest = state.tailChunks[0];
+    if (!oldest) break;
+    const excess = state.tailBytes - MAX_TAIL_BYTES;
+    if (oldest.length <= excess) {
+      state.tailChunks.shift();
+      state.tailBytes -= oldest.length;
+    } else {
+      state.tailChunks[0] = oldest.subarray(excess);
+      state.tailBytes -= excess;
+    }
+  }
+}
+
+function trimLeadingContinuationBytes(buffer: Buffer): Buffer {
+  let start = 0;
+  while (start < buffer.length && ((buffer[start] ?? 0) & 0xc0) === 0x80) start += 1;
+  return start === 0 ? buffer : buffer.subarray(start);
+}
+
+function finalizeOutput(state: OutputState): string {
+  const decoder = new TextDecoder();
+  const head = decoder.decode(Buffer.concat(state.headChunks));
+  const tailBuffer = Buffer.concat(state.tailChunks);
+  const tail = state.truncated
+    ? trimLeadingContinuationBytes(tailBuffer).toString("utf8")
+    : decoder.decode(tailBuffer);
+  if (!state.truncated) return `${head}${tail}`;
+  return `${head}${MIDDLE_OMITTED_MARKER}${tail}`;
+}
 
 async function collect(
   stream: ReadableStream<Uint8Array>,
   state: OutputState,
   channel: "stdout" | "stderr",
   onOutput?: RunSandboxOptions["onOutput"],
-): Promise<string> {
+): Promise<void> {
   const decoder = new TextDecoder();
-  let text = "";
   for await (const chunk of stream) {
     const decoded = decoder.decode(chunk, { stream: true });
     await onOutput?.(decoded, channel);
-    const remaining = MAX_OUTPUT_BYTES - state.bytes;
-    if (remaining <= 0) {
-      state.truncated = true;
-      continue;
-    }
-    const slice = chunk.subarray(0, remaining);
-    if (slice.length < chunk.length) state.truncated = true;
-    state.bytes += slice.length;
-    text += slice.length === chunk.length ? decoded : new TextDecoder().decode(slice);
+    appendChunk(state, chunk);
   }
   const final = decoder.decode();
   await onOutput?.(final, channel);
-  return text + final;
 }
 
 function uniquePaths(paths: readonly string[]): string[] {

@@ -5,9 +5,23 @@ import { imageMediaType } from "../../core/image";
 import type { ToolResult } from "../../core/types";
 import { truncateHead } from "../../util/truncate";
 import type { ToolContext } from "../types";
-import { type CodeSymbol, enclosingSymbolForLine, extractCodeSymbols } from "../util/code-symbols";
+import {
+  type CodeSymbol,
+  enclosingSymbolForLine,
+  extractCodeSymbolsForFile,
+} from "../util/code-symbols";
 import { detectEncoding, type Encoding, SAMPLE_BYTES, sampleFile } from "../util/encoding";
+import { formatHashline, hashLine } from "../util/hashline";
 import { displayPath, resolveToolPath, windowsReservedPathError } from "../util/paths";
+import { discoverScopedInstructionsForFile } from "../util/scoped-instructions";
+import {
+  formatJupyterNotebook,
+  isNotebookPath,
+  isPdfSample,
+  missingPathSuggestions,
+  readDirectory,
+  readPdfFile,
+} from "./formats";
 import { runReadImage } from "./image";
 import { readLineSlice } from "./line-slice";
 import type { ReadArgs } from "./schema";
@@ -15,8 +29,10 @@ import type { ReadArgs } from "./schema";
 const MAX_FULL_READ_BYTES = 20 * 1024 * 1024;
 const CHUNK_BYTES = 64 * 1024;
 const MAX_BOUNDARY_SLACK_LINES = 15;
+const MAX_DISPLAY_LINE_CHARS = 2_000;
 
 function alignReadBounds(
+  path: string,
   fullText: string | undefined,
   offset: number,
   limit: number,
@@ -25,7 +41,7 @@ function alignReadBounds(
   const allLines = fullText
     .split("\n")
     .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-  const symbols = extractCodeSymbols(allLines);
+  const symbols = extractCodeSymbolsForFile(path, allLines);
   if (symbols.length === 0) return { offset, limit, symbols };
 
   let nextOffset = offset;
@@ -159,10 +175,15 @@ async function streamLines(
 
 export async function runRead(
   args: ReadArgs,
-  context: Pick<ToolContext, "inspectImage" | "saveMedia" | "signal"> & {
+  context: Pick<ToolContext, "inspectImage" | "saveMedia" | "signal" | "hashline"> & {
     cwd: string;
     limits: { readLimitLines: number; maxOutputBytes: number };
-    reads: { record(path: string, content: string): void };
+    reads: {
+      record(path: string, content: string): void;
+      markInstructionSeen?(path: string): boolean;
+      wasRangeShown?(path: string, startLine: number, endLine: number, content: string): boolean;
+      markRangeShown?(path: string, startLine: number, endLine: number, content: string): void;
+    };
   },
 ): Promise<ToolResult> {
   if (context.signal?.aborted) return { ok: false, output: "", error: "Read aborted" };
@@ -173,10 +194,19 @@ export async function runRead(
   try {
     info = await stat(path);
   } catch {
-    return { ok: false, output: "", error: `File not found: ${args.path}` };
+    const suggestions = await missingPathSuggestions(context.cwd, path);
+    const hint = suggestions.length > 0 ? ` Did you mean: ${suggestions.join(", ")}?` : "";
+    return {
+      ok: false,
+      output: "",
+      error: `File not found: ${args.path}.${hint}`.replace("..", "."),
+    };
   }
   if (info.isDirectory()) {
-    return { ok: false, output: "", error: `${args.path} is a directory; use glob to list files` };
+    const dirOffset = args.offset !== undefined && args.offset > 0 ? args.offset : 1;
+    const dirLimit =
+      args.limit !== undefined && args.limit > 0 ? args.limit : context.limits.readLimitLines;
+    return readDirectory(path, context.cwd, dirOffset, dirLimit, context.signal);
   }
   if (!info.isFile()) {
     return {
@@ -193,6 +223,12 @@ export async function runRead(
     return { ok: false, output: "", error: `Cannot read ${args.path}` };
   }
   if (imageMediaType(sample)) return runReadImage(path, args.focus, context);
+  if (isPdfSample(sample)) {
+    const pdfOffset = args.offset !== undefined && args.offset > 0 ? args.offset : 1;
+    const pdfLimit =
+      args.limit !== undefined && args.limit > 0 ? args.limit : context.limits.readLimitLines;
+    return readPdfFile(path, context.cwd, args.pages, pdfOffset, pdfLimit, context.signal);
+  }
   const detected = detectEncoding(sample);
   if (detected.binary) {
     return {
@@ -203,16 +239,14 @@ export async function runRead(
   }
 
   const notes: string[] = [];
-  let offset = args.offset ?? 1;
-  let limit = args.limit;
+  const tailLines =
+    args.offset !== undefined && args.offset < 0 ? Math.abs(args.offset) : undefined;
+  let offset = tailLines !== undefined ? 1 : (args.offset ?? 1);
+  let limit =
+    tailLines !== undefined
+      ? Math.min(tailLines, args.limit ?? context.limits.readLimitLines)
+      : args.limit;
 
-  if (args.limit !== undefined && args.offset === undefined) {
-    notes.push("Note: offset was not provided; defaulted to 1.");
-  }
-  if (args.offset !== undefined && args.limit === undefined) {
-    limit = context.limits.readLimitLines;
-    notes.push(`Note: limit was not provided; defaulted to ${limit} lines.`);
-  }
   if (limit === undefined || limit < 1) {
     if (args.limit === 0) notes.push("Note: limit 0 was treated as the default.");
     limit = context.limits.readLimitLines;
@@ -236,6 +270,42 @@ export async function runRead(
       context.signal,
       context.reads,
     );
+
+  if (isNotebookPath(path) && info.size <= MAX_FULL_READ_BYTES) {
+    const rawText = await Bun.file(path).text();
+    const formatted = formatJupyterNotebook(rawText);
+    if (formatted !== undefined) {
+      context.reads.record(path, rawText);
+      const nbLines = formatted.split("\n");
+      const start = Math.max(0, offset - 1);
+      const slice = nbLines.slice(start, start + limit);
+      const numbered = slice
+        .map((line, i) =>
+          context.hashline ? formatHashline(start + i + 1, line) : `${start + i + 1}: ${line}`,
+        )
+        .join("\n");
+      const trunc = truncateHead(numbered, limit, headBudget);
+      const shownEnd = start + trunc.outputLines;
+      const parts = [trunc.text];
+      if (shownEnd < nbLines.length) {
+        parts.push(
+          `[Showing notebook lines ${start + 1}-${shownEnd} of ${nbLines.length}. Use offset=${shownEnd + 1} to continue.]`,
+        );
+      }
+      return {
+        ok: true,
+        output: parts.join("\n\n"),
+        data: {
+          kind: "read",
+          path: displayPath(context.cwd, path),
+          notebook: true,
+          totalLines: nbLines.length,
+          start: start + 1,
+          end: shownEnd,
+        },
+      };
+    }
+  }
 
   let streamed: Streamed;
   try {
@@ -268,6 +338,14 @@ export async function runRead(
       data: { kind: "read", path: displayPath(context.cwd, path), totalLines: 0, start: 0, end: 0 },
     };
   }
+  if (tailLines !== undefined && streamed.fullText !== undefined) {
+    offset = Math.max(1, total - tailLines + 1);
+    const allLines = streamed.fullText
+      .split("\n")
+      .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+    if (allLines.at(-1) === "" && allLines.length > total) allLines.pop();
+    streamed.lines = allLines.slice(offset - 1, offset - 1 + limit);
+  }
   if (offset > total) {
     return {
       ok: false,
@@ -276,7 +354,10 @@ export async function runRead(
     };
   }
 
-  const aligned = alignReadBounds(streamed.fullText, offset, limit);
+  const aligned =
+    tailLines !== undefined
+      ? { offset, limit, symbols: [] as CodeSymbol[] }
+      : alignReadBounds(path, streamed.fullText, offset, limit);
   let selectedLines = streamed.lines.slice(0, limit);
   if (streamed.fullText !== undefined && (aligned.offset !== offset || aligned.limit !== limit)) {
     const allLines = streamed.fullText
@@ -288,9 +369,22 @@ export async function runRead(
     selectedLines = allLines.slice(offset - 1, offset - 1 + limit);
   }
 
-  const numbered = selectedLines.map((line, index) => `${offset + index}: ${line}`).join("\n");
+  let hadLongLine = false;
+  const numbered = selectedLines
+    .map((line, index) => {
+      const lineNo = offset + index;
+      if (line.length > MAX_DISPLAY_LINE_CHARS) {
+        hadLongLine = true;
+        const clipped = `${line.slice(0, MAX_DISPLAY_LINE_CHARS)}... [line truncated, ${line.length} chars; use offset=${lineNo} and characterOffset=${MAX_DISPLAY_LINE_CHARS} to inspect]`;
+        return context.hashline
+          ? `${lineNo}:${hashLine(line)}|${clipped}`
+          : `${lineNo}: ${clipped}`;
+      }
+      return context.hashline ? formatHashline(lineNo, line) : `${lineNo}: ${line}`;
+    })
+    .join("\n");
   const truncation = truncateHead(numbered, limit, headBudget);
-  if (truncation.outputLines === 0 || streamed.clipped)
+  if (truncation.outputLines === 0)
     return readLineSlice(
       path,
       detected.encoding,
@@ -305,8 +399,10 @@ export async function runRead(
   const remainingSymbolsHint =
     shownEnd < total ? formatRemainingSymbols(aligned.symbols, shownEnd) : "";
   const parts = [truncation.text];
-  if (streamed.clipped) {
-    parts.push("[Long lines clipped to the output budget. Narrow the search with grep.]");
+  if (hadLongLine || streamed.clipped) {
+    parts.push(
+      "[Long lines truncated in place. Use characterOffset on a specific line or narrow with grep.]",
+    );
   }
 
   if (truncation.truncated) {
@@ -325,14 +421,44 @@ export async function runRead(
   if (notes.length > 0) parts.push(notes.join(" "));
 
   if (streamed.fullText !== undefined) {
-    context.reads.record(
-      path,
-      detected.bomBytes === 3 ? `\uFEFF${streamed.fullText}` : streamed.fullText,
+    const fullWithBom = detected.bomBytes === 3 ? `\uFEFF${streamed.fullText}` : streamed.fullText;
+    context.reads.record(path, fullWithBom);
+    if (context.reads.wasRangeShown?.(path, offset, shownEnd, fullWithBom)) {
+      const rel = displayPath(context.cwd, path);
+      return {
+        ok: true,
+        output: `File ${rel} lines ${offset}-${shownEnd} unchanged since earlier read in this session.`,
+        data: {
+          kind: "read",
+          path: rel,
+          totalLines: total,
+          start: offset,
+          end: shownEnd,
+          unchanged: true,
+        },
+      };
+    }
+    context.reads.markRangeShown?.(path, offset, shownEnd, fullWithBom);
+  }
+
+  let scopedNotice: string | undefined;
+  if (context.reads.markInstructionSeen) {
+    const scoped = await discoverScopedInstructionsForFile(context.cwd, path, (p) =>
+      context.reads.markInstructionSeen ? context.reads.markInstructionSeen(p) : false,
     );
+    if (scoped.length > 0) {
+      scopedNotice = scoped
+        .map(
+          (item) =>
+            `<system-reminder>\nScoped instructions from ${item.path}:\n\n${item.text}\n</system-reminder>`,
+        )
+        .join("\n\n");
+    }
   }
 
   return {
     ok: true,
+    ...(scopedNotice ? { notice: scopedNotice } : {}),
     output: parts.join("\n\n"),
     data: {
       kind: "read",

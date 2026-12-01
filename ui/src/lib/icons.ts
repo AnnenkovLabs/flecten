@@ -2,21 +2,30 @@ import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import AiBrain01Icon from "@hugeicons/core-free-icons/AiBrain01Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
+import ArrowExpand01Icon from "@hugeicons/core-free-icons/ArrowExpand01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowShrink01Icon from "@hugeicons/core-free-icons/ArrowShrink01Icon";
 import ArrowTurnUpIcon from "@hugeicons/core-free-icons/ArrowTurnUpIcon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
+import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import Asterisk02Icon from "@hugeicons/core-free-icons/Asterisk02Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
+import BlurIcon from "@hugeicons/core-free-icons/BlurIcon";
+import BrushIcon from "@hugeicons/core-free-icons/BrushIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
+import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
+import CropIcon from "@hugeicons/core-free-icons/CropIcon";
 import Delete01Icon from "@hugeicons/core-free-icons/Delete01Icon";
 import Edit01Icon from "@hugeicons/core-free-icons/Edit01Icon";
+import EraserIcon from "@hugeicons/core-free-icons/EraserIcon";
 import File01Icon from "@hugeicons/core-free-icons/File01Icon";
 import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
 import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
+import HighlighterIcon from "@hugeicons/core-free-icons/HighlighterIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
@@ -27,17 +36,26 @@ import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
 import PanelLeftOpenIcon from "@hugeicons/core-free-icons/PanelLeftOpenIcon";
 import PanelRightCloseIcon from "@hugeicons/core-free-icons/PanelRightCloseIcon";
 import PanelRightOpenIcon from "@hugeicons/core-free-icons/PanelRightOpenIcon";
+import RedoIcon from "@hugeicons/core-free-icons/RedoIcon";
 import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
+import RotateClockwiseIcon from "@hugeicons/core-free-icons/RotateClockwiseIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import ServerStack01Icon from "@hugeicons/core-free-icons/ServerStack01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import SidebarLeft01Icon from "@hugeicons/core-free-icons/SidebarLeft01Icon";
 import SidebarRight01Icon from "@hugeicons/core-free-icons/SidebarRight01Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import SquareIcon from "@hugeicons/core-free-icons/SquareIcon";
 import StarIcon from "@hugeicons/core-free-icons/StarIcon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Task01Icon from "@hugeicons/core-free-icons/Task01Icon";
 import TerminalIcon from "@hugeicons/core-free-icons/TerminalIcon";
+import TextIcon from "@hugeicons/core-free-icons/TextIcon";
+import UndoIcon from "@hugeicons/core-free-icons/UndoIcon";
+import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
+import ViewOffSlashIcon from "@hugeicons/core-free-icons/ViewOffSlashIcon";
+import ZoomInIcon from "@hugeicons/core-free-icons/ZoomInIcon";
+import ZoomOutIcon from "@hugeicons/core-free-icons/ZoomOutIcon";
 import type { IconSvgElement } from "@hugeicons/svelte";
 
 const ParenIcon = [
@@ -62,6 +80,8 @@ export const ICONS = {
   "panel-left-open": PanelLeftOpenIcon,
   "panel-right-close": PanelRightCloseIcon,
   "panel-right-open": PanelRightOpenIcon,
+  expand: ArrowExpand01Icon,
+  shrink: ArrowShrink01Icon,
   plus: Add01Icon,
   search: Search01Icon,
   tasks: Task01Icon,
@@ -96,6 +116,22 @@ export const ICONS = {
   attachment: Attachment01Icon,
   layers: Layers01Icon,
   appearance: PaintBoardIcon,
+  brush: BrushIcon,
+  highlighter: HighlighterIcon,
+  "arrow-up-right": ArrowUpRight01Icon,
+  square: SquareIcon,
+  circle: CircleIcon,
+  text: TextIcon,
+  blur: BlurIcon,
+  eraser: EraserIcon,
+  undo: UndoIcon,
+  redo: RedoIcon,
+  "zoom-in": ZoomInIcon,
+  "zoom-out": ZoomOutIcon,
+  "rotate-cw": RotateClockwiseIcon,
+  crop: CropIcon,
+  eye: ViewIcon,
+  "eye-off": ViewOffSlashIcon,
 } satisfies Record<string, IconSvgElement>;
 
 /** Icon names come from the map itself, so a new icon needs exactly one line. */

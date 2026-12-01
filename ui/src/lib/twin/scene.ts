@@ -1,4 +1,4 @@
-import { type TwinEmotion, TwinRig, type TwinState } from "./pose";
+import { type TwinEmotion, type TwinPrivacy, TwinRig, type TwinState } from "./pose";
 import { TWIN_FALLING_MS, TWIN_PLEADING_MS, type TwinPowerVisual } from "./power";
 import { createTwinRenderer } from "./renderer";
 
@@ -13,6 +13,7 @@ export function createTwinScene(
   let renderer: ReturnType<typeof createTwinRenderer> | undefined;
   let visible = false;
   let paused = false;
+  let animated = false;
   let lost = false;
   let disposed = false;
   let frame = 0;
@@ -23,7 +24,7 @@ export function createTwinScene(
   let learningFrame: number | undefined;
   let completionFrame: number | undefined;
   let power: TwinPowerVisual = { phase: "enabled", since: 0 };
-  const still = () => paused || motion.matches || !interactive;
+  const still = () => paused || motion.matches || (!interactive && !animated);
   const shown = () => visible && !document.hidden && width > 0 && !lost && !disposed;
 
   function stop(): void {
@@ -59,16 +60,18 @@ export function createTwinScene(
               : powerElapsed
           : powerElapsed,
       });
-      // ponytail: size-adaptive framebuffer capped at 512px and 24fps; profile GPU timing before raising it.
-      const resolution = Math.max(
-        Math.min(64, width),
-        Math.min(512, width * Math.min(devicePixelRatio || 1, 1.5)) * quality,
-      );
+      // ponytail: size-adaptive supersampled framebuffer capped at 640px and 24fps; quality adapts if slow.
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const scale = width <= 160 ? Math.max(dpr, 3) : Math.min(dpr, 1.5);
+      const resolution = Math.max(Math.min(64, width), Math.min(640, width * scale) * quality);
       renderer.render(pose, resolution);
       canvas.dataset.renderer = "webgl";
       canvas.dataset.frame = String(++count);
       canvas.dataset.yaw = String(pose.uYaw);
       canvas.dataset.look = String(pose.uLook);
+      canvas.dataset.seated = String(rig.seated);
+      canvas.dataset.privacy = rig.privacy;
+      canvas.dataset.cover = String(pose.uCover ?? [0, 0]);
       canvas.dataset.power = power.phase;
       canvas.dataset.powerElapsed = String(powerElapsed);
       canvas.dataset.tears = String(pose.uTears ?? 0);
@@ -163,6 +166,48 @@ export function createTwinScene(
     pause(value: boolean): void {
       paused = value;
       stop();
+      wake();
+    },
+    animate(value: boolean): void {
+      if (animated === value) return;
+      animated = value;
+      stop();
+      wake();
+    },
+    seat(value: boolean): void {
+      if (rig.seated === value) return;
+      rig.setSeated(value);
+      canvas.dataset.seated = String(value);
+      wake();
+    },
+    hover(value: boolean): void {
+      rig.setHovered(value);
+      wake();
+    },
+    privacy(value: TwinPrivacy): void {
+      if (rig.privacy === value) return;
+      rig.setPrivacy(value);
+      canvas.dataset.privacy = value;
+      wake();
+    },
+    lookAt(clientX: number, clientY: number, range = 300): void {
+      if (power.phase !== "enabled") return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.42;
+      const nx = Math.tanh((clientX - cx) / range);
+      const ny = Math.tanh((cy - clientY) / range);
+      rig.look(nx, ny);
+      wake();
+    },
+    resetLook(): void {
+      rig.look(0, 0);
+      wake();
+    },
+    poke(): void {
+      if (power.phase !== "enabled") return;
+      rig.greet();
       wake();
     },
     point(event: PointerEvent): void {

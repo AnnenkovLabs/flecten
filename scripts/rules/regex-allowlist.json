@@ -18,7 +18,6 @@
   "src/store/events/index.ts": "validates the session id format of an events file",
   "src/tools/logs.ts": "sanitizes log file names",
   "src/tools/repair/schema.ts": "repairs malformed argument formats from the model (markdown links, URL schemes)",
-  "src/tools/todo/run.ts": "validates the todo file name",
   "src/util/redact.ts": "detects secret formats (AWS, GitHub, JWT, PEM) before logs and UI",
   "src/util/model-name.ts": "display formatting of a model id, no behavior depends on it",
   "ui/src/lib/model-name.ts": "display formatting of a model id, no behavior depends on it",

@@ -15,7 +15,9 @@ test("send to an active Talker by keyboard and button while Worker continues", a
 
     const progress = page.locator(".answer").filter({ hasText: "Прогоняем E2E тесты." });
     await expect(progress).toHaveClass(/is-streaming/);
-    const worker = page.locator(".thread .tool-mirror").filter({ hasText: "WORKER_STREAM_BEGIN" });
+    const worker = page
+      .locator(".thread .run .action-item")
+      .filter({ hasText: "WORKER_STREAM_BEGIN" });
     await expect(worker).toBeVisible();
     const actions = page.getByRole("group", { name: "Действия агента" });
     const stop = actions.getByRole("button", { name: "Остановка", exact: true });

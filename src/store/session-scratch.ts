@@ -1,9 +1,10 @@
 import { lstat, rename } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchRoot } from "./paths";
 
 /** Scratch follows a deleted chat into its recoverable trash and expires with that record. */
 export async function archiveSessionScratch(cwd: string, id: string, trash: string): Promise<void> {
-  const root = join(cwd, ".flecten-scratch");
+  const root = scratchRoot(cwd);
   const info = await lstat(root).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
     throw error;

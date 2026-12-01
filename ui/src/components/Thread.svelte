@@ -8,27 +8,32 @@
     saveThreadPosition,
     threadPosition,
   } from "../lib/thread-position";
-  import { ownsThreadShortcut } from "../lib/thread-shortcuts";
+  import { handleThreadSearchKeydown, ownsThreadShortcut, selectedThreadText } from "../lib/thread-shortcuts";
   import { ThreadViewport } from "../lib/thread-viewport.svelte";
-  import { threadRowKeys } from "../lib/thread-window";
+  import { threadMinimapTurns, threadRevision, threadRowKeys } from "../lib/thread-window";
   import type { PendingToolCall, ThreadItem } from "../lib/types";
-  import { focusComposer, searchThread } from "../lib/ui-polish";
-  import { conversationItems, isTalkerThinking, workerMirrors, workerThoughtMirrors } from "../lib/run/worker-mirrors";
-  import RunActionRow from "./RunActionRow.svelte";
-  import Answer from "./Answer.svelte";
-  import { copyText } from "../lib/clipboard.svelte";
+  import { buildThreadMatches, type ThreadMatch } from "../lib/thread-search";
+  import {
+    clearThreadHighlights,
+    pickNearestMatchIndex,
+    scrollRangeIntoThreadView,
+    scrollRectIntoThreadView,
+    syncThreadHighlights,
+  } from "../lib/thread-search-dom";
+  import {
+    focusComposer,
+    THREAD_SEARCH_EVENT,
+    type ThreadSearchDetail,
+  } from "../lib/ui-polish";
+  import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
-  import ApprovalCard from "./ApprovalCard.svelte";
-  import ErrorCard from "./ErrorCard.svelte";
-  import HtmlSummary from "./HtmlSummary.svelte";
   import Icon from "./Icon.svelte";
   import LiveRun from "./LiveRun.svelte";
-  import NoticeCard from "./NoticeCard.svelte";
-  import ReasoningBlock from "./ReasoningBlock.svelte";
-  import RunGroup from "./RunGroup.svelte";
+  import ThreadItemView from "./ThreadItemView.svelte";
   import ThreadSearch from "./ThreadSearch.svelte";
+  import TimelineMinimap from "./TimelineMinimap.svelte";
   import ToolCallProgress from "./ToolCallProgress.svelte";
-  import UserMessage from "./UserMessage.svelte";
+  import "./thread.css";
   interface Props {
     taskId: string;
     items: ThreadItem[];
@@ -37,7 +42,7 @@
     historyDisabled?: boolean | undefined;
     liveLabel: string;
     pendingCalls: PendingToolCall[];
-    onOpenChanges: () => void;
+    onOpenChanges: (path?: string) => void;
     onRepeat?: (prompt?: string) => void;
     header?: Snippet;
     retryUntil?: number | undefined;
@@ -67,10 +72,8 @@
   let threadHeader: HTMLDivElement;
   let focusToken = $state(0);
   const toolMirrors = $derived(workerMirrors(entries));
-  const thoughtMirrors = $derived(workerThoughtMirrors(entries));
-  const talkerThinking = $derived(isTalkerThinking(entries));
   const items = $derived(
-    conversationItems(entries, toolMirrors, thoughtMirrors, talkerThinking).filter(
+    conversationItems(entries).filter(
       (item) => item.kind !== "approval" || item.state !== "pending",
     ),
   );
@@ -84,34 +87,44 @@
   let anchorTimer: ReturnType<typeof setTimeout> | undefined;
   let searchOpen = $state(false);
   let query = $state("");
+  let lastQuery = "";
+  let matchCase = $state(false);
   let searchIndex = $state(0);
+  let shouldScrollMatch = false;
   const viewport = $derived(new ThreadViewport());
   const rowIds = $derived(threadRowKeys(items));
   const window = $derived(viewport.range);
   const visible = $derived(items.slice(window.start, window.end));
-  const revision = $derived(
-    items
-      .map((item) => {
-        if (item.kind === "answer") return item.text.length;
-        if (item.kind === "worker-tool") return toolMirrors.get(item.reference)?.detail?.output?.length ?? 0;
-        if (item.kind === "worker-reasoning") return thoughtMirrors.get(item.reference)?.text.length ?? 0;
-        if (item.kind === "run") {
-          const reasoning = item.summary.turns.reduce((total, turn) => total + turn.reasoning.length, 0);
-          return item.summary.list.length + reasoning;
-        }
-        return 0;
-      })
-      .join(","),
-  );
+  const revision = $derived(threadRevision(items));
   const messageCount = $derived(
     items.reduce((total, item) => total + (item.kind === "message" || item.kind === "answer" ? 1 : 0), 0),
   );
-  const hits = $derived(searchThread(items, query, toolMirrors, thoughtMirrors));
-  const hitIds = $derived(new Set(hits.map((hit) => hit.id)));
-  const activeId = $derived(hits[searchIndex]?.id ?? "");
+  const matches = $derived(
+    searchOpen ? buildThreadMatches(items, query, { matchCase, tools: toolMirrors }) : [],
+  );
+  const activeMatch = $derived(matches[searchIndex] as ThreadMatch | undefined);
+  const hitIds = $derived(new Set(matches.map((match) => match.itemId)));
+  const activeId = $derived(activeMatch?.itemId ?? "");
+  const minimapTurns = $derived(threadMinimapTurns(items));
+  const minimapActiveId = $derived(
+    visible.find((item) => item.kind === "message")?.id ?? minimapTurns.at(-1)?.id ?? "",
+  );
   const jumpLabel = $derived(
     unread > 0 ? t("Scroll down, new messages: {0}", [unread]) : t("Scroll to latest message"),
   );
+  function jumpToMessage(id: string): void {
+    atBottom = false;
+    const key = rowIds[items.findIndex((item) => item.id === id)];
+    if (key) viewport.reveal(key);
+    void tick().then(() => {
+      const target = threadInner?.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(id)}"]`);
+      if (!target || !scroller) return;
+      const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;
+      const instant = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scroller.scrollBy({ top: delta, behavior: instant ? "auto" : "smooth" });
+      viewport.scroll();
+    });
+  }
   function distanceToEnd(): number {
     if (!scroller) return 0;
     return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
@@ -177,15 +190,61 @@
     const instant = reduce || distanceToEnd() > scroller.clientHeight * 4;
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: instant ? "auto" : "smooth" });
   }
-  function openSearch(): void {
-    if (searchOpen) focusToken += 1;
+  function syncNearestMatch(): void {
+    const nextMatches = buildThreadMatches(items, query, { matchCase, tools: toolMirrors });
+    searchIndex = pickNearestMatchIndex(
+      nextMatches,
+      items,
+      scroller,
+      threadInner,
+      viewport,
+      rowIds,
+      query,
+      matchCase,
+    );
+    shouldScrollMatch = true;
+  }
+  function openSearch(initialQuery?: string): void {
+    const wasOpen = searchOpen;
+    if (initialQuery !== undefined) {
+      query = initialQuery;
+      lastQuery = initialQuery;
+    } else if (!wasOpen) {
+      const selected = scroller ? selectedThreadText(scroller) : "";
+      if (selected) {
+        query = selected;
+        lastQuery = selected;
+      } else if (!query && lastQuery) {
+        query = lastQuery;
+      }
+    }
+    if (wasOpen) focusToken += 1;
     else searchOpen = true;
+    if (query.trim().length > 0 && (!wasOpen || initialQuery !== undefined)) {
+      syncNearestMatch();
+    }
+  }
+  function onQueryChange(next: string): void {
+    query = next;
+    lastQuery = next;
+    syncNearestMatch();
+  }
+  function onToggleMatchCase(): void {
+    matchCase = !matchCase;
+    syncNearestMatch();
+  }
+  function stepSearch(delta: number): void {
+    if (matches.length === 0) return;
+    searchIndex = (searchIndex + delta + matches.length) % matches.length;
+    shouldScrollMatch = true;
   }
   function closeSearch(): void {
     if (!searchOpen) return;
+    lastQuery = query;
     searchOpen = false;
-    query = "";
     searchIndex = 0;
+    shouldScrollMatch = false;
+    clearThreadHighlights();
     if (scroller.closest('[role="tabpanel"]')?.querySelector("#prompt")) focusComposer();
     else scroller.focus({ preventScroll: true });
   }
@@ -199,6 +258,7 @@
     untrack(() => {
       rememberPosition();
       viewport.setRows(nextTask, ids);
+      clearThreadHighlights();
     });
     currentTask = nextTask;
     const saved = threadPosition(nextTask);
@@ -207,7 +267,9 @@
     unread = Math.max(0, messageCount - seenMessages);
     searchOpen = false;
     query = "";
+    lastQuery = "";
     searchIndex = 0;
+    shouldScrollMatch = false;
     restoring = true;
     void tick().then(() => {
       if (currentTask !== nextTask || !scroller) return;
@@ -270,52 +332,92 @@
   });
 
   $effect(() => {
-    if (!searchOpen || !activeId) return;
-    atBottom = false;
-    const id = activeId;
-    const key = rowIds[items.findIndex((item) => item.id === id)];
-    if (key) untrack(() => viewport.reveal(key));
-    void tick().then(() => {
-      if (!searchOpen || activeId !== id) return;
-      const target = threadInner?.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(id)}"]`);
-      if (!target || !scroller) return;
-      scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (scroller.clientHeight - target.clientHeight) / 2;
-      viewport.scroll();
-    });
+    if (!searchOpen) return;
+    if (matches.length === 0) {
+      searchIndex = 0;
+    } else if (searchIndex >= matches.length) {
+      searchIndex = matches.length - 1;
+    }
+  });
+
+  $effect(() => {
+    if (!searchOpen) {
+      untrack(() => clearThreadHighlights());
+      return;
+    }
+    const currentQuery = query;
+    const currentCase = matchCase;
+    const currentMatch = activeMatch;
+    const needsScroll = shouldScrollMatch;
+    void [matches.length, window.start, window.end];
+
+    if (currentMatch) {
+      atBottom = false;
+      const key = rowIds[items.findIndex((item) => item.id === currentMatch.itemId)];
+      if (key) untrack(() => viewport.reveal(key));
+    }
+
+    void tick()
+      .then(() => tick())
+      .then(() => {
+        if (!searchOpen || !threadInner) return;
+        if (currentQuery !== query || currentCase !== matchCase) return;
+        const activeRange = syncThreadHighlights(threadInner, currentQuery, currentCase, currentMatch);
+        if (!needsScroll || !currentMatch || !scroller) return;
+        shouldScrollMatch = false;
+        if (activeRange) {
+          scrollRangeIntoThreadView(scroller, activeRange);
+        } else if (currentMatch.target.area !== "answer-summary") {
+          const target = threadInner.querySelector<HTMLElement>(
+            `[data-thread-id="${CSS.escape(currentMatch.itemId)}"]`,
+          );
+          if (target) scrollRectIntoThreadView(scroller, target.getBoundingClientRect());
+        }
+      });
   });
   onDestroy(() => {
     clearTimeout(anchorTimer);
+    clearThreadHighlights();
     rememberPosition(true);
   });
 
   onMount(() => {
     const timer = setInterval(() => (now = Date.now()), 30_000);
-    const onKeydown = (event: KeyboardEvent): void => {
-      if (!scroller || !ownsThreadShortcut(scroller) || event.defaultPrevented) return;
-      const modifier = event.metaKey || event.ctrlKey;
-      if (
-        modifier &&
-        !event.altKey &&
-        event.key.toLowerCase() === "f" &&
-        !document.querySelector("dialog[open]")
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        openSearch();
-        return;
-      }
-      if (!searchOpen || event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      closeSearch();
+    const onKeydown = (event: KeyboardEvent): void =>
+      handleThreadSearchKeydown(event, scroller, {
+        searchOpen: () => searchOpen,
+        open: () => openSearch(),
+        step: stepSearch,
+        close: closeSearch,
+      });
+    const onSearchEvent = (event: Event): void => {
+      if (!scroller || !ownsThreadShortcut(scroller)) return;
+      const detail = (event as CustomEvent<ThreadSearchDetail>).detail;
+      openSearch(detail?.query || undefined);
     };
     globalThis.addEventListener("keydown", onKeydown, true);
+    globalThis.addEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
     return () => {
       clearInterval(timer);
       globalThis.removeEventListener("keydown", onKeydown, true);
+      globalThis.removeEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
     };
   });
 </script>
+<div class="thread-stage">
+  {#if searchOpen}
+    <ThreadSearch
+      bind:query
+      bind:matchCase
+      index={searchIndex}
+      count={matches.length}
+      {focusToken}
+      onQueryChange={onQueryChange}
+      onToggleMatchCase={onToggleMatchCase}
+      onStep={stepSearch}
+      onClose={closeSearch}
+    />
+  {/if}
 <div
   class="thread"
   tabindex="-1"
@@ -325,74 +427,41 @@
   aria-busy={busy ? "true" : undefined}
   onscroll={onScroll}
 >
-  {#if searchOpen}
-    <ThreadSearch bind:query bind:index={searchIndex} count={hits.length} {focusToken} onClose={closeSearch} />
-  {/if}
+  <TimelineMinimap turns={minimapTurns} activeId={minimapActiveId} onSelect={jumpToMessage} />
 
   <div class="thread-inner" bind:this={threadInner}>
     <div class="thread-header" bind:this={threadHeader}>{@render header?.()}</div>
     {#if window.before > 0}<div class="thread-spacer" aria-hidden="true" style:height={`${window.before}px`}></div>{/if}
     {#each visible as item, index (item.id)}
       <div class="thread-slot" class:is-user={item.kind === "message" && window.start + index > 0} data-thread-key={rowIds[window.start + index]} use:viewport.row={rowIds[window.start + index] ?? item.id}>
-      <div
-        class="thread-item"
-        class:is-user={item.kind === "message"}
-        class:is-search-hit={hitIds.has(item.id)}
-        class:is-search-active={activeId === item.id}
-        data-thread-id={item.id}
-      >
-        {#if item.kind === "message"}
-          <UserMessage text={item.text} actor={item.actor} versions={item.versions} at={item.at} {now} disabled={historyDisabled}
-            onEdit={item.versions && onEditMessage ? (text) => onEditMessage!(item.versions!.messageId, text) : undefined}
-            onSelectVersion={item.versions && onSelectVersion ? (variant) => onSelectVersion!(item.versions!.messageId, variant) : undefined} />
-        {:else if item.kind === "run"}
-          <RunGroup
-            id={item.id}
-            summary={item.summary}
-            {onOpenChanges}
-          />
-        {:else if item.kind === "worker-tool"}
-          {@const action = toolMirrors.get(item.reference)}
-          {#if action}<div class="tool-mirror" data-tool-reference={item.reference}><RunActionRow {action} /></div>{/if}
-        {:else if item.kind === "worker-reasoning"}
-          {@const thought = thoughtMirrors.get(item.reference)}
-          {#if thought}<div class="reasoning-mirror" data-reasoning-reference={item.reference}><ReasoningBlock text={thought.text} streaming={thought.streaming} startedAt={thought.startedAt} reasoningMs={thought.reasoningMs} livePreview={true} /></div>{/if}
-        {:else if item.kind === "answer"}
-          {#if item.text || item.summaryHtml !== undefined}
-            {@const parentRun = items[window.start + index - 1]}
-            <Answer
-              text={item.text}
-              completedSummary={item.complete ? item.summaryHtml : undefined}
-              tools={toolMirrors}
-              streaming={item.streaming ?? false}
-              at={item.at}
-              {now}
-              prompt={parentRun?.kind === "run" ? parentRun.summary.prompt : undefined}
-              {onRepeat}
-            >
-              {#snippet children()}
-                {#if item.summaryHtml !== undefined}
-                  <HtmlSummary
-                    html={item.summaryHtml}
-                    complete={item.complete ?? false}
-                    onInteraction={onSummaryInteraction ? (interaction) => onSummaryInteraction?.(taskId, item.id, interaction) : undefined}
-                    onAction={(action) => {
-                      if (action.action === "copy") {
-                        void copyText(action.payload);
-                      } else onNavigateSummary?.(action.destination);
-                    }} />
-                {/if}
-              {/snippet}
-            </Answer>
-          {/if}
-        {:else if item.kind === "approval"}
-          <ApprovalCard {item} />
-        {:else if item.kind === "notice"}
-          <NoticeCard {item} />
-        {:else if item.kind === "error"}
-          <ErrorCard {item} {onRepeat} />
-        {/if}
-      </div>
+        <ThreadItemView
+          {taskId}
+          {item}
+          parentRun={items[window.start + index - 1]}
+          {toolMirrors}
+          {now}
+          {historyDisabled}
+          {searchOpen}
+          {query}
+          {matchCase}
+          {activeMatch}
+          {activeId}
+          hit={hitIds.has(item.id)}
+          {onOpenChanges}
+          {onRepeat}
+          {onEditMessage}
+          {onSelectVersion}
+          {onNavigateSummary}
+          {onSummaryInteraction}
+          onFindRect={(rect) => {
+            if (!scroller) return;
+            scrollRectIntoThreadView(scroller, {
+              top: rect.top,
+              bottom: rect.bottom,
+              height: rect.bottom - rect.top,
+            });
+          }}
+        />
       </div>
     {/each}
     {#if window.after > 0}<div class="thread-spacer" aria-hidden="true" style:height={`${window.after}px`}></div>{/if}
@@ -417,63 +486,4 @@
     </div>
   {/if}
 </div>
-
-<style>
-  .thread {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-anchor: none;
-    scroll-padding-top: 72px;
-  }
-  .thread-inner { max-width: var(--content-w); margin: 0 auto; padding: 32px 28px 48px; }
-  .thread-item { display: flow-root; border-radius: 12px; }
-  .thread-slot { display: flow-root; }
-  .thread-header { display: flow-root; }
-  .thread-slot.is-user { padding-top: 40px; }
-  .thread-spacer { pointer-events: none; }
-  .thread-item.is-search-hit { outline: 1px solid var(--line-strong); outline-offset: 6px; }
-  .thread-item.is-search-active { background: rgba(240, 239, 237, 0.04); outline-color: rgba(240, 239, 237, 0.32); }
-  .jump-wrap {
-    position: sticky;
-    bottom: 16px;
-    z-index: 4;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    height: 0;
-    pointer-events: none;
-  }
-  .jump {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 40px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: var(--raised);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(240, 239, 237, 0.06);
-    color: var(--text-2);
-    font-size: 12.5px;
-    pointer-events: auto;
-    transition: background 220ms var(--ease), color 220ms var(--ease);
-  }
-  .jump-wrap.is-reviewing { justify-content: flex-end; padding-right: 20px; }
-  .jump:hover { background: var(--raised-hover); color: var(--text); }
-  .jump-count {
-    display: grid;
-    place-items: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: rgba(240, 239, 237, 0.1);
-    color: var(--text);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .thread-inner :global(a),
-  .thread-inner :global(.msg.user .bubble) { overflow-wrap: anywhere; }
-  @media (max-width: 1220px) { .thread-inner { padding: 28px 22px 46px; } }
-</style>
+</div>

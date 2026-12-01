@@ -1,8 +1,11 @@
+import { extractJsTsSymbols, isJsTsFile } from "./ast-symbols";
+
 export interface CodeSymbol {
   readonly name: string;
   readonly kind: "function" | "class" | "interface" | "type" | "const" | "method";
   readonly startLine: number;
   readonly endLine: number;
+  readonly signature?: string;
 }
 
 const DEFINITION_PREFIXES: ReadonlyArray<{
@@ -37,9 +40,21 @@ const DEFINITION_PREFIXES: ReadonlyArray<{
   { prefix: "enum ", kind: "type" },
   { prefix: "pub trait ", kind: "interface" },
   { prefix: "trait ", kind: "interface" },
+  { prefix: "impl ", kind: "class" },
+  { prefix: "impl<", kind: "class" },
   { prefix: "async def ", kind: "function" },
   { prefix: "def ", kind: "function" },
   { prefix: "func ", kind: "function" },
+  { prefix: "public class ", kind: "class" },
+  { prefix: "private class ", kind: "class" },
+  { prefix: "protected class ", kind: "class" },
+  { prefix: "public interface ", kind: "interface" },
+  { prefix: "public enum ", kind: "type" },
+  { prefix: "public function ", kind: "function" },
+  { prefix: "private function ", kind: "function" },
+  { prefix: "protected function ", kind: "function" },
+  { prefix: "namespace ", kind: "class" },
+  { prefix: "module ", kind: "class" },
 ];
 
 const CONTROL_WORDS = new Set([
@@ -250,19 +265,32 @@ export function tokenizeIdentifierTerms(text: string): string[] {
   return tokens;
 }
 
-function braceDelta(line: string): number {
+function braceDelta(line: string, state: { inBlockComment: boolean }): number {
   let delta = 0;
   let inSingle = false;
   let inDouble = false;
   let inTick = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
+    const next = line[i + 1];
     const prev = i > 0 ? line[i - 1] : "";
+    if (state.inBlockComment) {
+      if (ch === "*" && next === "/") {
+        state.inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
     if (!inDouble && !inTick && ch === "'" && prev !== "\\") inSingle = !inSingle;
     else if (!inSingle && !inTick && ch === '"' && prev !== "\\") inDouble = !inDouble;
     else if (!inSingle && !inDouble && ch === "`" && prev !== "\\") inTick = !inTick;
     else if (!inSingle && !inDouble && !inTick) {
-      if (ch === "/" && line[i + 1] === "/") break;
+      if (ch === "/" && next === "/") break;
+      if (ch === "/" && next === "*") {
+        state.inBlockComment = true;
+        i += 1;
+        continue;
+      }
       if (ch === "{") delta += 1;
       else if (ch === "}") delta -= 1;
     }
@@ -278,10 +306,15 @@ export function extractCodeSymbols(lines: readonly string[]): CodeSymbol[] {
     const detected = detectLineSymbol(line);
     if (!detected) continue;
 
-    const startLine = index + 1;
+    let startLine = index + 1;
+    for (let back = index - 1; back >= Math.max(0, index - 5); back -= 1) {
+      const prev = (lines[back] ?? "").trimStart();
+      if (prev.startsWith("@") || prev.startsWith("#[")) startLine = back + 1;
+      else break;
+    }
     const isPython =
       line.trimStart().startsWith("def ") || line.trimStart().startsWith("async def ");
-    let endLine = startLine;
+    let endLine = index + 1;
 
     if (isPython) {
       for (let probe = index + 1; probe < lines.length; probe += 1) {
@@ -299,14 +332,15 @@ export function extractCodeSymbols(lines: readonly string[]): CodeSymbol[] {
         endLine = probe + 1;
       }
     } else {
-      let balance = braceDelta(line);
+      const state = { inBlockComment: false };
+      let balance = braceDelta(line, state);
       let opened = line.includes("{");
       for (let probe = index + 1; probe < lines.length && probe <= index + 400; probe += 1) {
         if (!opened) {
           const candidate = lines[probe] ?? "";
           if (candidate.includes("{")) {
             opened = true;
-            balance += braceDelta(candidate);
+            balance += braceDelta(candidate, state);
             endLine = probe + 1;
             if (balance <= 0) break;
             continue;
@@ -316,7 +350,7 @@ export function extractCodeSymbols(lines: readonly string[]): CodeSymbol[] {
           continue;
         }
         const candidate = lines[probe] ?? "";
-        balance += braceDelta(candidate);
+        balance += braceDelta(candidate, state);
         endLine = probe + 1;
         if (balance <= 0) break;
       }
@@ -329,6 +363,14 @@ export function extractCodeSymbols(lines: readonly string[]): CodeSymbol[] {
     });
   }
   return symbols;
+}
+
+export function extractCodeSymbolsForFile(
+  filePath: string,
+  lines: readonly string[],
+): CodeSymbol[] {
+  if (isJsTsFile(filePath)) return extractJsTsSymbols(lines.join("\n"), filePath);
+  return extractCodeSymbols(lines);
 }
 
 export function enclosingSymbolForLine(

@@ -158,7 +158,7 @@ test("compact composer: menus, atomic mentions, drafts, attachments and submissi
         },
       });
     }, session);
-    await expect(page.locator(".strip")).toContainText("Расход неизвестен");
+    await expect(page.locator(".strip")).toHaveCount(0);
     await prompt.fill("Дальше @focus-and");
     const fileOption = page.getByRole("option").filter({
       has: page.locator(".lh-mention-name", { hasText: /^focus-and-keyboard\.md$/ }),

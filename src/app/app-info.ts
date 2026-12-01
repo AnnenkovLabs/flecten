@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { activeAccessMode } from "../../shared/access-mode";
+import { productEnv } from "../../shared/environment.cjs";
 import type { ProjectTrust } from "../../shared/project-index.cjs";
 import { normalizeUpdateSettings } from "../../shared/update-settings.cjs";
 import { configPath } from "../config/load";
@@ -10,6 +11,7 @@ import type { AppExtensions } from "./extensions";
 import { contextWindow, gitBranch, maxOutputTokens, providerView } from "./provider-state";
 import { sandboxStatus } from "./service-policy";
 import type { AppInfo, ShellCheckpointState } from "./service-types";
+import { webSearchProviderViews } from "./web-search-secrets";
 
 export interface AppInfoInput {
   cwd: string;
@@ -52,6 +54,7 @@ export function appInfo(input: AppInfoInput): AppInfo {
     providers: Object.entries(config.providers).map(([id, definition]) =>
       providerView(id, definition, id === config.provider, config.model),
     ),
+    webSearch: webSearchProviderViews(config.webSearch),
     skills: {
       count: extensions.skills.skills.length,
       names: extensions.skills.skills.map((skill) => skill.name),
@@ -63,6 +66,10 @@ export function appInfo(input: AppInfoInput): AppInfo {
     memory: { records: input.memoryRecords },
     system: input.prompt,
     shellCheckpoints: input.shell,
+    onboardingRequired:
+      config.onboarding?.completed !== true &&
+      productEnv("SKIP_ONBOARDING") !== "1" &&
+      productEnv("SMOKE") !== "1",
     ...(cost === undefined ? {} : { cost }),
     ...(input.configError ? { configError: input.configError } : {}),
   };

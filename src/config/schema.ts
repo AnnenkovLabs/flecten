@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ProviderProtectionSchema } from "../../shared/provider-protection";
 import { canDescribeImages } from "../../shared/vision";
+import { WebSearchConfigSchema } from "../../shared/web-search";
 import { REASONING_EFFORTS } from "../core/types/reasoning";
 import { McpHttpServerConfigSchema, McpStdioServerConfigSchema } from "../mcp/config";
 import { ConversationConfigSchema, validateRoleModels } from "./model-roles";
@@ -14,6 +15,7 @@ import {
   type HookCommandSchema,
   HooksConfigSchema,
   ModesConfigSchema,
+  OnboardingConfigSchema,
   type PermissionActionSchema,
   type PermissionPolicySchema,
   type PermissionRuleConfigSchema,
@@ -26,13 +28,15 @@ import {
   UpdateConfigSchema,
 } from "./schema-sections";
 import { SkillsConfigSchema } from "./skills";
+import { SmallTasksConfigSchema } from "./small-tasks";
 import { TranslationConfigSchema } from "./translation";
+import { TwinConfigSchema } from "./twin";
 import { VisionConfigSchema } from "./vision";
 import { VoiceConfigSchema } from "./voice";
 
 export * from "./schema-sections";
 
-export const CONFIG_SCHEMA_VERSION = 3;
+export const CONFIG_SCHEMA_VERSION = 4;
 
 export const ProtocolSchema = z.enum([
   "openai-chat",
@@ -65,6 +69,8 @@ export const ModelCompatSchema = z.object({
   clearThinking: z.enum(["auto", "keep", "clear"]).optional(),
   preserveThinking: z.enum(["auto", "on", "off"]).optional(),
   promptCaching: z.boolean().optional(),
+  promptCacheTtl: z.enum(["5m", "1h"]).optional(),
+  deferTools: z.boolean().optional(),
   streamUsage: z.boolean().optional(),
   strictTools: z.boolean().optional(),
 });
@@ -205,6 +211,7 @@ export const ProviderConfigSchema = z
     clearThinking: z.enum(["auto", "keep", "clear"]).default("auto"),
     preserveThinking: z.enum(["auto", "on", "off"]).default("auto"),
     promptCaching: z.boolean().default(true),
+    promptCacheTtl: z.enum(["5m", "1h"]).optional(),
     streamUsage: z.boolean().default(true),
     strictTools: z.boolean().default(false),
     parallelToolCalls: z.boolean().optional(),
@@ -286,6 +293,34 @@ export const McpConfigSchema = z
     }
   });
 
+const ContextConfigSchema = z
+  .object({
+    window: z.number().int().positive().default(200_000),
+    workingSetTokens: z.number().int().positive().optional(),
+    reserve: z.number().int().nonnegative().default(16_000),
+    promptBudget: z.number().int().positive().default(24_000).optional(),
+    compactWarn: z
+      .tuple([z.number().min(0).max(100), z.number().min(0).max(100), z.number().min(0).max(100)])
+      .default([70, 85, 95])
+      .optional(),
+    outputBudgetRatio: z.number().positive().max(1).default(0.1).optional(),
+  })
+  .default({
+    window: 200_000,
+    reserve: 16_000,
+    promptBudget: 24_000,
+    compactWarn: [70, 85, 95],
+    outputBudgetRatio: 0.1,
+  });
+
+type ContextConfigOutput = {
+  window: number;
+  reserve: number;
+  workingSetTokens?: number;
+  promptBudget?: number;
+  compactWarn?: [number, number, number];
+  outputBudgetRatio?: number;
+};
 export const HarnessConfigSchema = z
   .object({
     schemaVersion: z.literal(CONFIG_SCHEMA_VERSION).default(CONFIG_SCHEMA_VERSION).optional(),
@@ -299,6 +334,9 @@ export const HarnessConfigSchema = z
     providers: z.record(z.string(), ProviderConfigSchema).default({}),
     voice: VoiceConfigSchema.optional(),
     vision: VisionConfigSchema.optional(),
+    webSearch: WebSearchConfigSchema.optional(),
+    smallTasks: SmallTasksConfigSchema.optional(),
+    twin: TwinConfigSchema.optional(),
     translation: TranslationConfigSchema.optional(),
     conversation: ConversationConfigSchema,
     skills: SkillsConfigSchema.optional(),
@@ -312,6 +350,7 @@ export const HarnessConfigSchema = z
     budgets: BudgetsConfigSchema,
     update: UpdateConfigSchema,
     telemetry: TelemetryConfigSchema,
+    onboarding: OnboardingConfigSchema,
     modules: ModulesConfigSchema.optional(),
     commands: CommandsConfigSchema,
     modes: ModesConfigSchema,
@@ -331,33 +370,17 @@ export const HarnessConfigSchema = z
         ttlMs: z.number().int().positive().default(43_200_000),
       })
       .default({ autoRefresh: true, ttlMs: 43_200_000 }),
-    context: z
-      .object({
-        window: z.number().int().positive().default(200_000),
-        reserve: z.number().int().nonnegative().default(16_000),
-        promptBudget: z.number().int().positive().default(24_000).optional(),
-        compactWarn: z
-          .tuple([
-            z.number().min(0).max(100),
-            z.number().min(0).max(100),
-            z.number().min(0).max(100),
-          ])
-          .default([70, 85, 95])
-          .optional(),
-        outputBudgetRatio: z.number().positive().max(1).default(0.1).optional(),
-      })
-      .default({
-        window: 200_000,
-        reserve: 16_000,
-        promptBudget: 24_000,
-        compactWarn: [70, 85, 95],
-        outputBudgetRatio: 0.1,
-      }),
+    context: ContextConfigSchema as unknown as z.ZodType<
+      ContextConfigOutput,
+      z.input<typeof ContextConfigSchema>
+    >,
     loop: z
       .object({
         maxTurns: z.number().int().nonnegative().default(0),
         continuations: z.number().int().nonnegative().default(8),
         parallelTools: z.boolean().default(true),
+        stepReflection: z.boolean().optional(),
+        reasoningSandwich: z.boolean().optional(),
       })
       .default({ maxTurns: 0, continuations: 8, parallelTools: true }),
     tools: z
@@ -399,6 +422,22 @@ export const HarnessConfigSchema = z
           message: "Select a configured variant for the image description model",
         });
     }
+    if (config.smallTasks?.model) {
+      const provider = config.providers[config.smallTasks.provider || config.provider];
+      const model = provider?.models[config.smallTasks.model];
+      if (!provider || (Object.keys(provider.models).length > 0 && !model) || model?.disabled)
+        context.addIssue({
+          code: "custom",
+          path: ["smallTasks", "model"],
+          message: "Select an enabled model for small tasks",
+        });
+      if (config.smallTasks.variant && !model?.variants?.[config.smallTasks.variant])
+        context.addIssue({
+          code: "custom",
+          path: ["smallTasks", "variant"],
+          message: "Select a configured variant for the small tasks model",
+        });
+    }
     const translation = config.translation;
     if (translation?.enabled && !config.conversation?.enabled) {
       const provider = config.providers[translation.provider];
@@ -427,6 +466,7 @@ export type SessionsConfig = z.infer<typeof SessionsConfigSchema>;
 export type BudgetsConfig = z.infer<typeof BudgetsConfigSchema>;
 export type UpdateConfig = z.infer<typeof UpdateConfigSchema>;
 export type TelemetryConfig = z.infer<typeof TelemetryConfigSchema>;
+export type OnboardingConfig = z.infer<typeof OnboardingConfigSchema>;
 export type CommandsConfig = z.infer<typeof CommandsConfigSchema>;
 export type ModesConfig = z.infer<typeof ModesConfigSchema>;
 export type SubagentsConfig = z.infer<typeof SubagentsConfigSchema>;
@@ -450,4 +490,6 @@ export type Protocol = z.infer<typeof ProtocolSchema>;
 export type ReasoningEffortName = z.infer<typeof ReasoningEffortSchema>;
 export type ModelCost = z.infer<typeof ModelCostSchema>;
 export type ModelVariant = z.infer<typeof ModelVariantSchema>;
+export type TwinConfig = z.infer<typeof TwinConfigSchema>;
+export type WebSearchConfig = z.infer<typeof WebSearchConfigSchema>;
 export type ProviderAuth = z.infer<typeof ProviderConfigSchema>["auth"];

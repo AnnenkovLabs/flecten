@@ -10,7 +10,6 @@
 
   const running = $derived(jobs.filter((job) => job.status === "running"));
   const meters = $derived(budget ? budgetMeters(budget) : []);
-  const unknownCost = $derived(budget?.accounting?.status === "unavailable");
   const tone = $derived(budget ? budgetTone(budget, meters) : "ok");
   const warningMeters = $derived(meters.filter((meter) => meter.ratio >= 0.8 || meter.kind === budget?.exceeded));
   let now = $state(Date.now());
@@ -23,7 +22,7 @@
   });
 </script>
 
-{#if running.length > 0 || tone !== "ok" || unknownCost}
+{#if running.length > 0 || tone !== "ok"}
   <div class="strip" role="group" aria-label={t("Background commands and run budget")}>
     {#each running as job (job.id)}
       <div class="job" data-tooltip={`${job.command}\n${job.cwd}`}>
@@ -41,7 +40,6 @@
         </button>
       </div>
     {/each}
-    {#if unknownCost}<span class="budget">{t("Cost unavailable")}</span>{/if}
     {#if tone !== "ok"}
       <details
         class="budget"
@@ -143,10 +141,6 @@
     display: block;
     padding-right: 12px;
     color: var(--muted);
-  }
-
-  span.budget {
-    display: inline-flex;
   }
 
   .budget[open] { border-radius: 12px; }

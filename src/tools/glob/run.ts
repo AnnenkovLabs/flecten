@@ -59,8 +59,36 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<{
   return { text: text + decoder.decode(), capped };
 }
 
-function finish(args: GlobArgs, results: string[], limit: number, capped: boolean): ToolResult {
-  results.sort();
+async function sortResults(args: GlobArgs, cwd: string, results: string[]): Promise<string[]> {
+  if (args.mode === "entries" || args.sort === "path" || results.length <= 1) {
+    return [...results].sort((a, b) => a.localeCompare(b));
+  }
+  const MAX_STAT = 1_500;
+  if (results.length > MAX_STAT) {
+    return [...results].sort((a, b) => a.localeCompare(b));
+  }
+  const timed = await Promise.all(
+    results.map(async (rel) => {
+      try {
+        const info = await stat(resolveToolPath(cwd, rel));
+        return { rel, mtime: info.mtimeMs };
+      } catch {
+        return { rel, mtime: 0 };
+      }
+    }),
+  );
+  timed.sort((a, b) => b.mtime - a.mtime || a.rel.localeCompare(b.rel));
+  return timed.map((entry) => entry.rel);
+}
+
+async function finish(
+  args: GlobArgs,
+  cwd: string,
+  rawResults: string[],
+  limit: number,
+  capped: boolean,
+): Promise<ToolResult> {
+  const results = await sortResults(args, cwd, rawResults);
   if (results.length === 0) {
     return {
       ok: true,
@@ -129,7 +157,7 @@ async function entries(
     if (!(await canReadSearchPath(context, join(searchPath, entry.name), "glob"))) continue;
     results.push(`${relative}${entry.isDirectory() ? "/" : ""}`);
   }
-  return finish(args, results, args.maxResults ?? 500, false);
+  return finish(args, context.cwd, results, args.maxResults ?? 500, false);
 }
 
 async function validateDirectory(path: string, label: string): Promise<string | undefined> {
@@ -173,7 +201,7 @@ export async function runGlobFallback(args: GlobArgs, context: SearchContext): P
     results.push(prefix === "." ? relative : `${prefix}/${relative}`);
   }
 
-  return finish(args, results, limit, false);
+  return finish(args, context.cwd, results, limit, false);
 }
 
 export async function runGlob(args: GlobArgs, context: SearchContext): Promise<ToolResult> {
@@ -242,5 +270,5 @@ export async function runGlob(args: GlobArgs, context: SearchContext): Promise<T
     if (verify && !(await canReadSearchPath(context, join(searchPath, clean), "glob"))) continue;
     results.push(prefix === "." ? clean : `${prefix}/${clean}`);
   }
-  return finish(args, results, limit, stdout.capped);
+  return finish(args, context.cwd, results, limit, stdout.capped);
 }

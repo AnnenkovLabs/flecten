@@ -9,11 +9,12 @@
 
   interface Props {
     items: readonly QueuedMessage[];
+    onSend: (id: string) => void;
     onEdit: (id: string, text: string) => void;
     onRemove: (id: string) => void;
   }
 
-  let { items, onEdit, onRemove }: Props = $props();
+  let { items, onSend, onEdit, onRemove }: Props = $props();
 
   let editingId = $state<string | null>(null);
   let draft = $state("");
@@ -108,6 +109,15 @@
           </div>
           {#if item.state === "pending"}
             <div class="lh-queue-actions">
+              <button
+                class="lh-icon-button lh-queue-send"
+                type="button"
+                data-tooltip={t("Send now")}
+                aria-label={t("Send now")}
+                onclick={() => onSend(item.id)}
+              >
+                <Icon name="arrow-up" size={15} />
+              </button>
               <button
                 class="lh-icon-button"
                 type="button"

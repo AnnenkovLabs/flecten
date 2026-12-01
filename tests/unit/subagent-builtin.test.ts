@@ -72,7 +72,7 @@ describe("builtin subagent specs", () => {
     const implement = specOf(runtime, "implement");
     const review = specOf(runtime, "review");
 
-    expect(explore.allowedTools).toEqual(["read", "grep", "glob", "web_fetch"]);
+    expect(explore.allowedTools).toEqual(["read", "grep", "glob", "lsp", "web_fetch"]);
     expect(explore.allowedTools).not.toContain("write");
     expect(explore.allowedTools).not.toContain("bash");
     expect(explore.allowedTools).not.toContain("terminal");
@@ -84,8 +84,7 @@ describe("builtin subagent specs", () => {
         "write",
         "edit",
         "apply_patch",
-        "delete",
-        "move",
+        "lsp",
         "bash",
         "terminal",
         "todo",
@@ -93,7 +92,7 @@ describe("builtin subagent specs", () => {
     );
     expect(implement.permissions.length).toBeGreaterThan(0);
 
-    expect(review.allowedTools).toEqual(["read", "grep", "glob"]);
+    expect(review.allowedTools).toEqual(["read", "grep", "glob", "lsp"]);
     expect(review.allowedTools).not.toContain("write");
     expect(review.allowedTools).not.toContain("edit");
     expect(review.permissions.length).toBeGreaterThan(0);

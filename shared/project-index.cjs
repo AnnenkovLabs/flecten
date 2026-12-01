@@ -18,6 +18,7 @@ const projectSchema = z.object({
   path: z.string().min(1).refine(isAbsolute),
   name: z.string().min(1),
   trust: z.enum(["unknown", "trusted", "untrusted"]),
+  lastOpenedAt: z.string().datetime().optional(),
 });
 const indexSchema = z.object({
   version: z.literal(1),
@@ -131,15 +132,22 @@ function syncPath(path, directory) {
   }
 }
 
-function selectProject(profile, path) {
+function selectProject(profile, path, now = new Date()) {
   const index = readProjectIndex(profile);
   const canonical = path === null ? null : canonicalProjectPath(path);
-  if (canonical && !index.projects.some((project) => sameProjectPath(project.path, canonical))) {
-    index.projects.push({
-      path: canonical,
-      name: basename(canonical) || canonical,
-      trust: "unknown",
-    });
+  if (canonical) {
+    const visitedAt = now.toISOString();
+    const existing = index.projects.find((project) => sameProjectPath(project.path, canonical));
+    if (existing) {
+      existing.lastOpenedAt = visitedAt;
+    } else {
+      index.projects.push({
+        path: canonical,
+        name: basename(canonical) || canonical,
+        trust: "unknown",
+        lastOpenedAt: visitedAt,
+      });
+    }
   }
   index.selected = canonical;
   return saveProjectIndex(profile, index);

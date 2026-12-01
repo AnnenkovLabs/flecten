@@ -1,11 +1,23 @@
 import { i18n } from "./i18n.svelte";
 import { taskAge } from "./new-session";
-import type { AgentRunResult, RunAction, TaskStatusKind, ThreadItem } from "./types";
+import type { AgentRunResult, TaskStatusKind, ThreadItem } from "./types";
 
 export const COMPOSER_FOCUS_EVENT = "flecten:composer-focus";
 export const MODEL_PICKER_EVENT = "flecten:model-picker";
+export const THREAD_SEARCH_EVENT = "flecten:thread-search";
 export const TASK_RENAME_EVENT = "flecten:task-rename";
 export const TASK_DELETE_EVENT = "flecten:task-delete";
+
+export interface ThreadSearchDetail {
+  query: string;
+}
+
+export function requestThreadSearch(query: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<ThreadSearchDetail>(THREAD_SEARCH_EVENT, { detail: { query } }),
+  );
+}
 
 export interface TaskRenameDetail {
   id: string;
@@ -122,30 +134,41 @@ export function timeTitle(iso: string, now: Date = new Date()): string {
   return relative ? `${relative} · ${absolute}` : absolute;
 }
 
-export function itemSearchText(
-  item: ThreadItem,
-  tools?: ReadonlyMap<string, RunAction>,
-  thoughts?: ReadonlyMap<string, import("./run/worker-mirrors").WorkerReasoning>,
-): string {
+function actionInputText(input: unknown): string {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return "";
+  const record = input as Record<string, unknown>;
+  const fields: string[] = [];
+  for (const key of ["command", "path", "pattern", "query", "url", "name", "from", "to"]) {
+    if (typeof record[key] === "string" && record[key].length > 0) fields.push(record[key]);
+  }
+  return fields.join("\n");
+}
+
+export function itemSearchText(item: ThreadItem): string {
   switch (item.kind) {
     case "message":
-    case "answer":
     case "error":
       return item.text;
+    case "answer":
+      return [item.text, item.summaryHtml ?? ""].filter((value) => value.length > 0).join("\n");
     case "notice":
       return [item.text, item.meta ?? ""].join("\n");
     case "approval":
       return [item.approval.tool, item.approval.target, item.approval.reason].join("\n");
     case "worker":
-      return ["Worker", item.status, ...item.actions.map((action) => action.label)].join("\n");
-    case "worker-tool":
-      return tools?.get(item.reference)?.label ?? "Worker";
-    case "worker-reasoning":
-      return thoughts?.get(item.reference)?.text ?? "";
+      return "";
     case "run":
       return [
         item.summary.text,
-        ...item.summary.list.map((action) => action.label),
+        ...item.summary.list.flatMap((action) => [
+          action.label,
+          action.subject ?? "",
+          action.explanation ?? "",
+          action.detail?.file ?? "",
+          action.detail?.output ?? "",
+          action.detail?.error ?? "",
+          actionInputText(action.detail?.input),
+        ]),
         ...item.summary.turns.map((turn) => turn.reasoning),
       ]
         .filter((value) => value.length > 0)
@@ -182,16 +205,11 @@ export interface ThreadSearchHit {
   score: number;
 }
 
-export function searchThread(
-  items: readonly ThreadItem[],
-  query: string,
-  tools?: ReadonlyMap<string, RunAction>,
-  thoughts?: ReadonlyMap<string, import("./run/worker-mirrors").WorkerReasoning>,
-): ThreadSearchHit[] {
+export function searchThread(items: readonly ThreadItem[], query: string): ThreadSearchHit[] {
   if (!query.trim()) return [];
   const hits: ThreadSearchHit[] = [];
   for (const item of items) {
-    const score = searchScore(itemSearchText(item, tools, thoughts), query);
+    const score = searchScore(itemSearchText(item), query);
     if (score > 0) hits.push({ id: item.id, kind: item.kind, score });
   }
   return hits;

@@ -7,6 +7,7 @@ import {
   DictionaryIndexSchema,
   type DictionarySnapshot,
 } from "../../shared/dictionary";
+import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 import aiAgents from "./data/ai-agents.json";
 import aiBenchmarks from "./data/ai-benchmarks.json";
@@ -77,7 +78,7 @@ export class PublicDictionary {
   #attemptedAt = 0;
 
   constructor(cwd: string, options: { fetch?: typeof fetch } = {}) {
-    this.#path = join(cwd, ".flecten", "dictionary", "public.json");
+    this.#path = join(projectPaths(cwd).flecten, "dictionary", "public.json");
     this.#fetch = options.fetch ?? fetch;
   }
 

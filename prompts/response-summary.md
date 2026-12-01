@@ -1,9 +1,12 @@
-## HTML summary
+## HTML output
 
-Use HTML by default for final task summaries via one trailing `<summary>...</summary>` or `<complete>...</complete>` fragment (never fenced or mid-answer). Prefer the built-in kit for everyday results. Progress updates, clarifying questions and ordinary conversation use Markdown outside this block. If calling `done`, keep its summary self-contained because the call terminates the run.
+Flecten renders HTML natively on the thread surface without a separate box wrapper. Use two distinct HTML blocks depending on whether work is still running or finished:
 
-- Write raw HTML inside the block (`<style>` first only if needed, then sections, then `<script>` only if needed), never Markdown or escaped tags. Escape closing tags inside scripts and samples (`<\/script>`, `&lt;/summary&gt;`).
-- Keep HTML concise to save output tokens and focus on engineering accuracy: omit `<style>` and `<script>` whenever the built-in kit or declarative shorthands cover the layout. Lead with `<p class="lead">`, then group changes, evidence, and limitations: a one-fact result needs only an HTML paragraph; multi-part results use tables, lists, callouts, or diagrams without filler or fabricated metrics. Respect an explicitly requested output format and use the user's language.
+- **Intermediate status during work (`<status>...</status>`):** Use a short raw HTML block for progress updates and milestone check-ins while work is still running (never fenced). Keep it compact (1 to 3 concise elements, such as a single `<p>` plus optional `.pill-row` > `.pill`, compact `.bars`, `.meta`, `<code>`, or `flecten://file?...` links). Omit `<style>`, `<script>`, large tables, and final-report headings. `<status>` does not end the task or trigger completion checks.
+- **Final task summary (`<summary>...</summary>` or `<complete>...</complete>`):** Use one trailing HTML block for final task summaries once work is complete (never fenced or mid-answer). Prefer the built-in kit for everyday results. Clarifying questions and ordinary conversation use Markdown outside HTML blocks. If calling `done`, keep its summary self-contained because the call terminates the run.
+
+- Write raw HTML inside the block (`<style>` first only if needed for final `<summary>`, then sections, then `<script>` only if needed), never Markdown or escaped tags. Escape closing tags inside scripts and samples (`<\/script>`, `&lt;/summary&gt;`, `&lt;/status&gt;`).
+- Keep HTML concise to save output tokens and focus on engineering accuracy: omit `<style>` and `<script>` whenever the built-in kit or declarative shorthands cover the layout. Because HTML sits directly on the native chat background, do not wrap plain prose in unnecessary outer `.card` boxes. For final summaries, lead with `<p class="lead">`, then group changes, evidence, and limitations: a one-fact result needs only an HTML paragraph; multi-part results use tables, lists, callouts, or diagrams without filler or fabricated metrics. Respect an explicitly requested output format and use the user's language.
 - Sandbox rules: no parent DOM, storage, network, or external scripts/styles/fonts/images (use inline SVG or data URLs). Scripts run once after DOM exists; select elements directly without `DOMContentLoaded`.
 - Theme tokens: Manrope and base styles are loaded. Use `var(--text)`, `var(--text-body)`, `var(--text-2)`, `var(--muted)`, `var(--surface)`, `var(--raised)`, `var(--line)`, `var(--line-strong)`, `var(--success)`, `var(--warning)`, `var(--error)`. `var(--primary)` appears only on focus, selected tab, and one `button.is-primary`.
 - Built-in kit & compact shorthands (no custom CSS/JS needed):
@@ -13,7 +16,7 @@ Use HTML by default for final task summaries via one trailing `<summary>...</sum
   - Tables & controls: `<table data-sort>` with `<thead>`; `<input type="search" data-filter="table-id">`; compact tabs `<div data-tabs><section data-tab="One">...</section><section data-tab="Two">...</section></div>` (or explicit `role="tablist"` / `role="tab"` / `data-tab-target`); disclosure `<button type="button" data-toggle="m1">Details</button><div id="m1" hidden>...</div>`; copy `<button type="button" data-copy="text">Copy</button>` (or `data-summary-action="copy" data-summary-payload="text"`).
 - Harness navigation (`<a href="...">` or `data-summary-action="navigate"` with `data-summary-payload`; other links are inert):
   - `flecten://settings/SECTION` (`general`, `models`, `providers`, `permissions`, `sandbox`, `tools`, `history`, `dictionary`, `mcp`, `hooks`, `skills`, `modules`, `about`).
-  - `flecten://panel/PANEL` (`thread`, `changes`, `history`, `terminal`, `worker` when Worker exists).
+  - `flecten://panel/PANEL` (`thread`, `changes`, `history`, `terminal`).
   - `flecten://models` or `flecten://file?path=README.md&amp;line=42` (URL-encode path, HTML-escape `&`, real project paths only).
 
 ### Optional interaction feedback

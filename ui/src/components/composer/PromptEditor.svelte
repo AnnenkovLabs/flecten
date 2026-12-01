@@ -26,10 +26,12 @@
     ondragover: (event: DragEvent) => void;
     ondragleave: () => void;
     ondrop: (event: DragEvent) => void;
+    onImageClick?: ((info: { path: string; label: string }) => void) | undefined;
   }
   let {
     value = $bindable(), mentions = $bindable(), placeholder, menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
+    onImageClick,
   }: Props = $props();
   const uid = $props.id();
   const blurInId = `${uid}-prompt-blur-in`;
@@ -79,6 +81,15 @@
           copy: (_view, event) => copySelection(event),
           cut: (_view, event) => copySelection(event, true),
           pointerdown: () => { oninteract?.(); return false; },
+          click: (_view, event) => {
+            if (!onImageClick || !(event.target instanceof HTMLElement)) return false;
+            const chip = event.target.closest<HTMLElement>('.prompt-mention[data-kind="image"]');
+            const path = chip?.dataset.path;
+            if (!chip || !path) return false;
+            event.preventDefault();
+            onImageClick({ path, label: chip.textContent?.trim() || "" });
+            return true;
+          },
           keydown: (_view, event) => { onkeydown(event); return event.defaultPrevented; },
           paste: (_view, event) => {
             if (!event.clipboardData) return false;
@@ -172,6 +183,19 @@
       { type: "text", text: " " },
     ])).run();
     editor.view.dispatch(closeHistory(editor.state.tr));
+  }
+
+  export function replaceImagePath(oldPath: string, newPath: string): void {
+    if (!editor || oldPath === newPath) return;
+    const { tr, doc } = editor.state;
+    let changed = false;
+    doc.descendants((node, pos) => {
+      if (node.type.name === "mention" && node.attrs.kind === "image" && node.attrs.path === oldPath) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, path: newPath });
+        changed = true;
+      }
+    });
+    if (changed) editor.view.dispatch(tr);
   }
 
   /** Dictation replaces only the changed text range, keeping neighboring atoms and undo history. */

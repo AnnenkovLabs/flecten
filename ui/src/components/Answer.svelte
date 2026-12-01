@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import type { Snippet } from "svelte";
-  import { relativeTime, timeTitle } from "../lib/ui-polish";
-  import Icon from "./Icon.svelte";
-  import CopyButton from "./CopyButton.svelte";
-  import MirroredMarkdown from "./MirroredMarkdown.svelte";
+  import { t } from "../lib/i18n.svelte";
   import type { RunAction } from "../lib/types";
+  import { relativeTime, timeTitle } from "../lib/ui-polish";
+  import CopyButton from "./CopyButton.svelte";
+  import Icon from "./Icon.svelte";
+  import MirroredMarkdown from "./MirroredMarkdown.svelte";
 
   interface Props {
     text: string;
@@ -33,14 +33,13 @@
 
   const relative = $derived(at ? relativeTime(at, new Date(now)) : "");
   const title = $derived(at ? timeTitle(at, new Date(now)) : "");
-
 </script>
 
 <div class="answer" class:is-streaming={streaming}>
   <MirroredMarkdown {text} {tools} />
   {@render children?.()}
   {#if completedSummary !== undefined}
-    <div class="answer-foot">
+    <div class="answer-foot is-pinned">
       <div class="answer-actions">
         <CopyButton text={text || completedSummary} label={t("Copy response")} />
         {#if onRepeat}
@@ -51,7 +50,7 @@
             data-tooltip={t("Retry")}
             onclick={() => onRepeat(prompt)}
           >
-            <Icon name="refresh" size={15} />
+            <Icon name="refresh" size={14} />
           </button>
         {/if}
       </div>
@@ -59,42 +58,73 @@
         <time class="answer-time" datetime={at} data-tooltip={title}>{relative}</time>
       {/if}
     </div>
+  {:else if !streaming && text.trim().length > 0}
+    <div class="answer-hover-copy">
+      <CopyButton text={text} label={t("Copy response")} />
+    </div>
   {/if}
 </div>
 
 <style>
   .answer {
-    max-width: calc(68ch + max(0px, var(--content-w, 780px) - 780px));
-    margin-top: 16px;
+    position: relative;
+    max-width: none;
+    margin-top: 12px;
     color: var(--text-body);
-    font-size: calc(16px * var(--text-scale, 1));
-    line-height: 1.65;
+    font-size: calc(14.5px * var(--text-scale, 1));
+    line-height: 1.62;
     text-wrap: pretty;
-    transition: opacity 280ms var(--ease);
+    transition: opacity 180ms var(--ease);
   }
 
   .answer.is-streaming {
     opacity: 0.96;
   }
 
+  .answer-hover-copy {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    opacity: 0;
+    transition: opacity 140ms var(--ease);
+  }
+
+  .answer:hover .answer-hover-copy,
+  .answer:focus-within .answer-hover-copy {
+    opacity: 1;
+  }
+
   .answer-foot {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 32px;
-    margin-top: 6px;
+    gap: 10px;
+    min-height: 26px;
+    margin-top: 4px;
+    opacity: 0.78;
+    transition: opacity 150ms var(--ease);
+  }
+
+  .answer:hover .answer-foot,
+  .answer:focus-within .answer-foot {
+    opacity: 1;
+  }
+
+  @media (pointer: coarse) {
+    .answer-foot {
+      opacity: 1;
+    }
   }
 
   .answer-time {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
   }
 
   .answer-actions {
     display: flex;
-    gap: 8px;
+    align-items: center;
+    gap: 4px;
   }
-
 </style>

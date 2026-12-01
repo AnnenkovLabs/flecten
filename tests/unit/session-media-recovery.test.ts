@@ -25,7 +25,9 @@ async function workspace(largeFirstAnswer = false) {
     async fetch(request) {
       requests.push((await request.json()) as RequestBody);
       const content =
-        largeFirstAnswer && requests.length === 1 ? "earlier answer ".repeat(5000) : "ok";
+        largeFirstAnswer && requests.length === 1
+          ? Array.from({ length: 3000 }, (_, idx) => `note-${idx}: prior answer detail.`).join(" ")
+          : "ok";
       return new Response(
         `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
         { headers: { "content-type": "text/event-stream" } },

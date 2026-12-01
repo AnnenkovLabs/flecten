@@ -4,19 +4,49 @@
   import type { DiffHunk, RunAction } from "../lib/types";
   import CopyButton from "./CopyButton.svelte";
   import SubagentDetail from "./SubagentDetail.svelte";
+  import ToolDetailBody from "./ToolDetailBody.svelte";
 
-  let { action }: { action: RunAction } = $props();
+  let { action, openTechnical = false }: { action: RunAction; openTechnical?: boolean } = $props();
+  let technicalOpen = $state(false);
+  $effect(() => {
+    if (openTechnical) technicalOpen = true;
+  });
 
   const detail = $derived(action.detail);
   const input = $derived(formatValue(detail?.input));
   const output = $derived(detail?.output ?? "");
   const error = $derived(detail?.error ?? "");
   const patch = $derived(formatHunks(detail?.hunks ?? []));
+  const dataKind = $derived(
+    detail?.resultData && typeof detail.resultData === "object"
+      ? (detail.resultData as { kind?: unknown }).kind
+      : undefined,
+  );
+  const hasStructuredView = $derived(
+    (detail?.patchFiles?.length ?? 0) > 0 ||
+      dataKind === "question" ||
+      dataKind === "todo" ||
+      dataKind === "web_search" ||
+      dataKind === "done" ||
+      (dataKind === "lsp" &&
+        ((detail?.resultData as { op?: unknown })?.op !== "hover")) ||
+      (action.tool === "glob" && output.length > 0 && !output.startsWith("No files")),
+  );
+  const showRawOutput = $derived(
+    Boolean(output) && action.tool !== "task" && !hasStructuredView && patch.length === 0,
+  );
+  const showFullSubject = $derived(
+    Boolean(
+      action.subject &&
+        (action.subject.length > 64 || action.subject.includes("\n") || Boolean(action.explanation)),
+    ),
+  );
   const hasBody = $derived(
     input.length > 0 ||
       output.length > 0 ||
       error.length > 0 ||
       patch.length > 0 ||
+      (detail?.patchFiles?.length ?? 0) > 0 ||
       detail?.fullOutputPath !== undefined ||
       detail?.file !== undefined ||
       detail?.exitCode !== undefined,
@@ -87,11 +117,15 @@
 
     {#if action.tool === "task"}
       <SubagentDetail {action} />
-    {:else if action.subject}
+    {:else if showFullSubject && action.subject}
       <p class="detail-subject">{action.subject}</p>
     {/if}
 
-    {#if output && action.tool !== "task"}
+    {#if action.tool !== "task"}
+      <ToolDetailBody {action} />
+    {/if}
+
+    {#if showRawOutput}
       <section class="detail-section">
         <div class="detail-head">
           <span class="detail-label">{t("Output")}</span>
@@ -102,7 +136,7 @@
     {/if}
 
     {#if input || action.tool}
-      <details class="technical">
+      <details class="technical" bind:open={technicalOpen}>
         <summary>{t("Technical details")}</summary>
         {#if action.tool}<p class="tool-name">{t("Tool: {0}", [action.tool])}</p>{/if}
         {#if input}
@@ -137,15 +171,50 @@
 <style>
   .detail {
     display: grid;
-    gap: 10px;
-    padding: 8px 10px 10px 29px;
+    gap: 8px;
+    padding: 6px 6px 10px 30px;
   }
 
-  .detail-subject { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .technical summary { min-height: 40px; align-content: center; color: var(--muted); font-size: 12px; cursor: pointer; }
-  .technical summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
-  .technical section + section { margin-top: 12px; }
-  .tool-name { margin: 0 0 8px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .detail-subject {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .technical summary {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .technical summary:hover {
+    color: var(--text-2);
+  }
+
+  .technical summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .technical section + section {
+    margin-top: 10px;
+  }
+
+  .tool-name {
+    margin: 2px 0 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
 
   .detail-meta {
     display: flex;
@@ -202,41 +271,46 @@
   .detail-label {
     flex: 1;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
   }
 
   .code {
     margin: 0;
     padding: 8px 10px;
-    border-radius: 6px;
+    border-radius: 8px;
     background: rgba(240, 239, 237, 0.035);
+    box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     color: var(--text-2);
     font-family: var(--mono);
     font-size: 12px;
-    line-height: 1.55;
+    line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .scroll {
-    max-height: 260px;
+    max-height: 240px;
     overflow: auto;
     overscroll-behavior: contain;
   }
 
   .error-text {
     background: rgba(226, 162, 162, 0.07);
+    box-shadow:
+      inset 0 1px 0 rgba(240, 239, 237, 0.04),
+      0 0 0 1px rgba(226, 162, 162, 0.16);
     color: var(--error);
   }
 
   .patch {
     padding: 6px 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: rgba(240, 239, 237, 0.035);
+    box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     font-family: var(--mono);
     font-size: 12px;
-    line-height: 1.55;
+    line-height: 1.5;
   }
 
   .hunk {

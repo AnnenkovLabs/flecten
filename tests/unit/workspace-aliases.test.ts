@@ -9,8 +9,6 @@ import { SandboxPolicy } from "../../src/security/sandbox";
 import { pageSink } from "../../src/store/pages";
 import { sessionPaths } from "../../src/store/paths";
 import { applyPatchTool, runApplyPatch } from "../../src/tools/apply-patch/run";
-import { runDelete } from "../../src/tools/delete/run";
-import { runMove } from "../../src/tools/move/run";
 import type { ToolContext } from "../../src/tools/types";
 import { displayPath, isInside } from "../../src/tools/util/paths";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
@@ -51,8 +49,13 @@ test("workspace aliases allow their own files while canonical permission and sym
   const patch = "*** Begin Patch\n*** Add File: new.txt\n+content\n*** End Patch";
   expect((await runApplyPatch({ patch }, context)).ok).toBe(true);
   expect(await readFile(join(root, "new.txt"), "utf8")).toBe("content");
-  expect((await runMove({ from: "new.txt", to: "moved.txt" }, context)).ok).toBe(true);
-  expect((await runDelete({ path: "moved.txt" }, context)).ok).toBe(true);
+  context.reads.record(join(cwd, "new.txt"), "content");
+  const movePatch =
+    "*** Begin Patch\n*** Update File: new.txt\n*** Move to: moved.txt\n*** End Patch";
+  expect((await runApplyPatch({ patch: movePatch }, context)).ok).toBe(true);
+  context.reads.record(join(cwd, "moved.txt"), "content");
+  const deletePatch = "*** Begin Patch\n*** Delete File: moved.txt\n*** End Patch";
+  expect((await runApplyPatch({ patch: deletePatch }, context)).ok).toBe(true);
   const request = await permissionRequest(
     { id: "patch", name: "apply_patch", args: { patch } },
     applyPatchTool,

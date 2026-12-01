@@ -12,14 +12,31 @@ export function shouldAnimate(current: boolean, next: boolean): boolean {
   return current !== next;
 }
 
+function revealInScroller(node: HTMLElement): void {
+  const scroller = node.closest<HTMLElement>(".thread");
+  if (!scroller) return;
+  const view = scroller.getBoundingClientRect();
+  const bounds = node.getBoundingClientRect();
+  const anchor = (node.previousElementSibling as HTMLElement | null)?.getBoundingClientRect();
+  const bottomLimit = view.bottom - 16;
+  if (bounds.bottom <= bottomLimit) return;
+  const needed = bounds.bottom - bottomLimit;
+  const maxBeforeTopClips = anchor ? Math.max(0, anchor.top - view.top - 12) : needed;
+  const delta = Math.min(needed, maxBeforeTopClips);
+  if (delta > 4) {
+    scroller.scrollBy({ top: delta, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+}
+
 export function expandable(node: HTMLElement, open: boolean) {
   let current = open;
   let active: Animation | undefined;
 
-  function settle(value: boolean): void {
+  function settle(value: boolean, reveal = false): void {
     node.hidden = !value;
     node.style.overflow = "";
     node.style.height = "";
+    if (value && reveal) requestAnimationFrame(() => revealInScroller(node));
   }
 
   function apply(value: boolean, animate: boolean, start?: number): void {
@@ -27,7 +44,7 @@ export function expandable(node: HTMLElement, open: boolean) {
     active = undefined;
 
     if (!animate || prefersReducedMotion()) {
-      settle(value);
+      settle(value, animate);
       return;
     }
 
@@ -40,13 +57,13 @@ export function expandable(node: HTMLElement, open: boolean) {
       { height: `${value ? height : 0}px`, opacity: value ? 1 : 0 },
     ];
     active = node.animate(frames, {
-      duration: value ? 220 : 160,
+      duration: value ? 180 : 140,
       easing: DRAWER,
     });
 
     active.onfinish = () => {
       active = undefined;
-      settle(value);
+      settle(value, true);
     };
   }
 

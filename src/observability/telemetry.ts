@@ -2,7 +2,11 @@ import { release } from "node:os";
 import packageJson from "../../package.json";
 import { activeAccessMode } from "../../shared/access-mode";
 import { productEnv } from "../../shared/environment.cjs";
-import { type TelemetryStatus, TelemetryTrackCommandSchema } from "../../shared/telemetry";
+import {
+  type TelemetryStatus,
+  TelemetryTrackCommandSchema,
+  telemetryEventCategory,
+} from "../../shared/telemetry";
 import type { AppInfo } from "../app/service-types";
 import type { HarnessConfig } from "../config/schema";
 import type { Event } from "../core/types";
@@ -79,6 +83,8 @@ export class TelemetryRuntime {
     const settings = resolvePostHogSettings(this.#getConfig(), this.#env);
     return {
       enabled: settings.enabled,
+      diagnostics: settings.diagnostics,
+      usage: settings.usage,
       active: settings.active,
       disabledByEnv: settings.disabledByEnv,
       configured: settings.configured,
@@ -90,6 +96,11 @@ export class TelemetryRuntime {
   capture(event: string, properties: Record<string, unknown> = {}): void {
     const settings = resolvePostHogSettings(this.#getConfig(), this.#env);
     if (!settings.active) return;
+    if (event !== "telemetry.ping") {
+      const category = telemetryEventCategory(event);
+      if (category === "diagnostics" && !settings.diagnostics) return;
+      if (category === "usage" && !settings.usage) return;
+    }
     const distinctId = this.#distinctId ?? `anon_${this.#appSessionId}`;
     this.#client.enqueue({
       event,
@@ -146,6 +157,7 @@ export class TelemetryRuntime {
       interrupted_runs_count: metrics.interruptedRunsCount,
       resumed_runs_count: metrics.resumedRunsCount,
     });
+    void this.#client.flush();
   }
 
   recordMigration(result: { ok: boolean; durationMs: number; error?: unknown }): void {
@@ -164,7 +176,10 @@ export class TelemetryRuntime {
   }
 
   recordCommand(input: Record<string, unknown> & { type: string }, outcome: CommandOutcome): void {
-    if (input.type === "settings.save" && !(this.#getConfig().telemetry?.enabled ?? true)) {
+    if (
+      input.type === "settings.save" &&
+      !resolvePostHogSettings(this.#getConfig(), this.#env).active
+    ) {
       this.#client.clear();
     }
     trackCommandTelemetry(
@@ -197,7 +212,9 @@ export class TelemetryRuntime {
 
   async sendManual(): Promise<void> {
     const settings = resolvePostHogSettings(this.#getConfig(), this.#env);
-    if (!settings.enabled) throw new Error("Telemetry is disabled in settings");
+    if (!settings.enabled || (!settings.diagnostics && !settings.usage)) {
+      throw new Error("Telemetry is disabled in settings");
+    }
     if (settings.disabledByEnv) throw new Error("Telemetry is disabled by environment variable");
     if (settings.urlError) throw new Error(settings.urlError);
     if (!settings.apiKey) throw new Error("PostHog API key is not configured");

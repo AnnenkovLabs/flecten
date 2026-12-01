@@ -9,7 +9,7 @@ export function mediaTokens(part: ImagePart): number {
   return 1024;
 }
 
-function dimensions(bytes: Buffer, mediaType: string): [number, number] | undefined {
+export function imageDimensions(bytes: Buffer, mediaType: string): [number, number] | undefined {
   if (mediaType === "image/png" && bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47)
     return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
   if (mediaType === "image/gif" && bytes.length >= 10 && bytes.toString("ascii", 0, 3) === "GIF")
@@ -76,7 +76,7 @@ export function estimateMedia(bytes: Buffer, mediaType: string): number {
       ? Math.max(1024, Math.ceil(bytes.length / 125))
       : Math.ceil(seconds * 32);
   }
-  const size = dimensions(bytes, mediaType);
+  const size = imageDimensions(bytes, mediaType);
   if (!size || size[0] <= 0 || size[1] <= 0) return 2048;
   const scale = Math.min(1, 2048 / Math.max(...size));
   return 85 + 170 * Math.ceil((size[0] * scale) / 512) * Math.ceil((size[1] * scale) / 512);

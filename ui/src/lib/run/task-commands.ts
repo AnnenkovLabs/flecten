@@ -1,3 +1,4 @@
+import type { QuestionAnswer } from "../../../../shared/question";
 import type { SummaryInteraction } from "../../../../shared/summary-interaction";
 import type { AgentEvent } from "../agent-protocol";
 import { requestAgent, sendAgent } from "../desktop";
@@ -33,14 +34,6 @@ export class TaskCommands {
     if (taskId !== this.#sessionId()) return;
     sendAgent({ type: "summary.interaction", sessionId: taskId, summaryId, interaction });
   };
-
-  async stopWorker(): Promise<void> {
-    try {
-      await requestAgent({ type: "stop", ...this.#routed(), mode: "force", target: "worker" });
-    } catch (error) {
-      toast.error(message(error));
-    }
-  }
 
   async stopSubagent(id: string): Promise<void> {
     const item = this.#view.subagents.items.find((item) => item.id === id);
@@ -87,6 +80,16 @@ export class TaskCommands {
     }
   }
 
+  async sendQueued(id: string): Promise<void> {
+    const current = this.#currentView();
+    try {
+      const response = await requestAgent({ type: "queue.send", ...this.#routed(), id }, 10_000);
+      if (current()) this.#view.attach(response.state);
+    } catch (error) {
+      toast.error(message(error));
+    }
+  }
+
   async respondApproval(
     sessionId: string,
     id: string,
@@ -114,6 +117,66 @@ export class TaskCommands {
       if (sessionId !== this.#sessionId() || !current()) return;
       if (response.approval && item.state === "pending")
         this.#view.thread.resolveApproval(response.approval.id, response.approval.choice, "user");
+      this.#view.attach(response.state);
+    } catch (error) {
+      item.error = message(error);
+      toast.error(message(error));
+    } finally {
+      item.resolving = false;
+    }
+  }
+
+  async respondQuestion(
+    sessionId: string,
+    id: string,
+    answers: QuestionAnswer[],
+    note?: string,
+  ): Promise<void> {
+    const current = this.#currentView();
+    const item = this.#view.questions.items.find((entry) => entry.id === id);
+    if (!item || item.resolving) return;
+    item.resolving = true;
+    item.error = "";
+    try {
+      const response = await requestAgent(
+        {
+          type: "question.respond",
+          sessionId,
+          id,
+          answers,
+          ...(note !== undefined ? { note } : {}),
+        },
+        10_000,
+      );
+      if (sessionId !== this.#sessionId() || !current()) return;
+      this.#view.questions.resolve(id);
+      this.#view.attach(response.state);
+    } catch (error) {
+      item.error = message(error);
+      toast.error(message(error));
+    } finally {
+      item.resolving = false;
+    }
+  }
+
+  async dismissQuestion(sessionId: string, id: string, note?: string): Promise<void> {
+    const current = this.#currentView();
+    const item = this.#view.questions.items.find((entry) => entry.id === id);
+    if (!item || item.resolving) return;
+    item.resolving = true;
+    item.error = "";
+    try {
+      const response = await requestAgent(
+        {
+          type: "question.dismiss",
+          sessionId,
+          id,
+          ...(note !== undefined ? { note } : {}),
+        },
+        10_000,
+      );
+      if (sessionId !== this.#sessionId() || !current()) return;
+      this.#view.questions.resolve(id);
       this.#view.attach(response.state);
     } catch (error) {
       item.error = message(error);

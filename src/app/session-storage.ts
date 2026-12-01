@@ -44,7 +44,7 @@ export class SessionStorage {
       case "list":
         return listSessions(this.cwd, request.options);
       case "rename":
-        return renameSession(this.cwd, request.sessionId, request.title);
+        return renameSession(this.cwd, request.sessionId, request.title, request.source);
       case "delete":
         return deleteSession(this.cwd, request.sessionId);
       case "fork":
@@ -95,9 +95,9 @@ export class SessionStorage {
   list(options: SessionListOptions = {}) {
     return this.#call({ operation: "list", options }, z.array(summarySchema));
   }
-  rename(sessionId: string, title: string) {
+  rename(sessionId: string, title: string, source: "user" | "auto" = "user") {
     return this.#call(
-      { operation: "rename", sessionId, title: redactSecrets(title, this.secrets()) },
+      { operation: "rename", sessionId, title: redactSecrets(title, this.secrets()), source },
       summarySchema,
     );
   }

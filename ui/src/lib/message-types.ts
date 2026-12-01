@@ -13,7 +13,21 @@ export interface UserMessageItem {
   text: string;
   actor?: "user" | "twin";
   at?: string;
+  queueId?: string;
+  pendingDelivery?: boolean;
   versions?: MessageVersions;
+}
+
+export interface AnswerThreadItem {
+  kind: "answer";
+  id: string;
+  text: string;
+  at?: string;
+  streaming?: boolean;
+  summaryHtml?: string;
+  summaryVariant?: "summary" | "status";
+  summaryComplete?: boolean;
+  complete?: boolean;
 }
 
 /** A separate composer draft keeps an unsent follow-up safe while revising history. */

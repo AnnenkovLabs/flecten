@@ -67,16 +67,16 @@ export class SubagentsView {
         thread.turnStarted(event.turn, timing.timestamp);
         return;
       case "message.started":
-        thread.appendText("");
+        thread.appendText("", timing.timestamp);
         return;
       case "message.delta":
-        thread.appendText(event.text);
+        thread.appendText(event.text, timing.timestamp);
         return;
       case "reasoning.delta":
         thread.reasoningDelta(event.text, timing.timestamp);
         return;
       case "message.reset":
-        thread.messageReset();
+        thread.messageReset("main", event.reason);
         return;
       case "message.finished":
         if (event.toolCalls.length > 0 && event.text.trim())
@@ -91,16 +91,19 @@ export class SubagentsView {
         );
         return;
       case "tool_call.progress":
-        thread.progressToolCall(event.index, event.name, event.delta);
+        thread.progressToolCall(event.index, event.name, event.delta, timing.timestamp);
         return;
       case "tool.started":
-        thread.startTool(event.call);
+        thread.startTool(event.call, "main", timing.timestamp);
+        return;
+      case "tool.explained":
+        thread.explainTool(event.callId, event.explanation);
         return;
       case "tool.output":
         thread.toolOutput(event.callId, event.text);
         return;
       case "tool.finished":
-        thread.finishTool(event.call, event.result);
+        thread.finishTool(event.call, event.result, "main", timing.timestamp);
         return;
       case "session.finished":
         thread.finishRun(event.result, timing.timestamp);

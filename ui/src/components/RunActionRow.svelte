@@ -2,29 +2,54 @@
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { cancelToolCall, openSubagent } from "../lib/run/intents";
-  import type { RunAction } from "../lib/types";
-  import { toolState } from "../lib/tool-presentation";
-  import Icon from "./Icon.svelte";
-  import ToolDetail from "./ToolDetail.svelte";
-  import SubagentAvatar from "./SubagentAvatar.svelte";
   import { subagentRole } from "../lib/subagent-presentation";
+  import { toolState } from "../lib/tool-presentation";
+  import type { RunSearchFocus } from "../lib/thread-search";
+  import type { RunAction } from "../lib/types";
+  import Icon from "./Icon.svelte";
+  import SubagentAvatar from "./SubagentAvatar.svelte";
+  import ToolDetail from "./ToolDetail.svelte";
 
-  let { action }: { action: RunAction } = $props();
+  const CODE_SUBJECT_TOOLS = new Set([
+    "read",
+    "write",
+    "edit",
+    "delete",
+    "move",
+    "grep",
+    "glob",
+    "bash",
+    "terminal",
+    "git",
+    "lsp",
+  ]);
+
+  let { action, searchFocus }: { action: RunAction; searchFocus?: RunSearchFocus | undefined } = $props();
   let expanded = $state(false);
   let wasFailed = false;
 
   const uid = $props.id();
   const detailId = `tool-detail-${uid}`;
   const status = $derived(toolState(action));
+  const summarySubject = $derived(action.explanation ?? action.subject);
+  const isCodeSubject = $derived(
+    !action.explanation && action.tool !== undefined && CODE_SUBJECT_TOOLS.has(action.tool),
+  );
 
   $effect(() => {
     const failed = action.failed === true && Boolean(action.detail?.error);
     if (failed && !wasFailed) expanded = true;
     wasFailed = failed;
   });
+  $effect(() => {
+    if (searchFocus && (searchFocus.openDetail || searchFocus.openTechnical)) expanded = true;
+  });
 
   function toggle(): void {
-    if (action.subagent) { openSubagent(action.subagent.id); return; }
+    if (action.subagent) {
+      openSubagent(action.subagent.id);
+      return;
+    }
     expanded = !expanded;
   }
 
@@ -36,53 +61,71 @@
   }
 </script>
 
-<div class="action-item" class:is-failed={action.failed}>
+<div class="action-item" class:is-failed={action.failed} class:is-running={action.running} data-action-id={action.id}>
   <div class="action-line">
-  <button
-    class="action"
-    type="button"
-    aria-expanded={action.subagent ? undefined : expanded}
-    aria-controls={action.subagent ? `pane-subagent:${action.subagent.id}` : detailId}
-    data-tooltip={action.subagent ? `${action.subagent.name} · ${subagentRole(action.subagent.agent)}` : `${action.label}${action.subject ? ` · ${action.subject}` : ""}. ${expanded ? t("Hide details") : t("Show details")}`}
-    onclick={toggle}
-    onkeydown={onKeydown}
-  >
-    {#if action.subagent}<SubagentAvatar variant={action.subagent.avatar} size={26} />{:else}<Icon name={action.icon} size={14} />{/if}
-    <span class="action-content" class:is-subagent={action.tool === "task"}>
-      <span class="action-label">{action.subagent?.name ?? action.label}</span>
-      {#if action.subagent}<span class="action-subject">{subagentRole(action.subagent.agent)}</span>{:else if action.subject && action.tool !== "task"}<span class="action-subject">{action.subject}</span>{/if}
-    </span>
-    {#if status}<span class="action-state" class:is-running={action.running}>{t(status)}</span>{/if}
-    {#if action.meta}
-      <span class="action-meta">{action.meta}</span>
-    {/if}
-    {#if action.add}
-      <span class="action-meta add">+{action.add}</span>
-    {/if}
-    {#if action.del}
-      <span class="action-meta del">−{action.del}</span>
-    {/if}
-    {#if action.duration}<span class="action-time">{action.duration}</span>{/if}
-    <span class="chevron" class:is-open={expanded}>
-      <Icon name="chevron-right" size={13} />
-    </span>
-  </button>
-  <button
-    class="action-cancel"
-    class:is-inactive={!action.running || Boolean(action.subagent)}
-    type="button"
-    disabled={!action.running}
-    aria-hidden={!action.running ? true : undefined}
-    data-tooltip={t("Cancel call: the process will stop and the model will be notified of the cancellation")}
-    aria-label={t("Cancel: {0}", [action.label])}
-    onclick={() => cancelToolCall(action.id)}
-  >
-    <Icon name="stop" size={12} /><span>{t("Stop tool")}</span>
-  </button>
+    <button
+      class="action"
+      type="button"
+      aria-expanded={action.subagent ? undefined : expanded}
+      aria-controls={action.subagent ? `pane-subagent:${action.subagent.id}` : detailId}
+      data-tooltip={action.subagent
+        ? `${action.subagent.name} · ${subagentRole(action.subagent.agent)}`
+        : `${action.label}${summarySubject ? ` · ${summarySubject}` : ""}. ${expanded ? t("Hide details") : t("Show details")}`}
+      onclick={toggle}
+      onkeydown={onKeydown}
+    >
+      <span class="action-icon" aria-hidden="true">
+        {#if action.subagent}
+          <SubagentAvatar variant={action.subagent.avatar} size={18} />
+        {:else}
+          <Icon name={action.icon} size={14} />
+        {/if}
+      </span>
+      <span class="action-content" class:is-subagent={action.tool === "task"}>
+        <span class="action-label">{action.subagent?.name ?? action.label}</span>
+        {#if action.subagent}
+          <span class="action-subject">{subagentRole(action.subagent.agent)}</span>
+        {:else if summarySubject && action.tool !== "task"}
+          <span class="action-subject" class:is-code={isCodeSubject}>{summarySubject}</span>
+        {/if}
+      </span>
+      <span class="action-trail">
+        {#if status}
+          <span class="action-state" class:is-running={action.running} class:is-failed={action.failed}>
+            {t(status)}
+          </span>
+        {/if}
+        {#if action.meta}
+          <span class="action-meta">{action.meta}</span>
+        {/if}
+        {#if action.add || action.del}
+          <span class="action-diff">
+            {#if action.add}<span class="action-meta add">+{action.add}</span>{/if}
+            {#if action.del}<span class="action-meta del">−{action.del}</span>{/if}
+          </span>
+        {/if}
+        {#if action.duration}<span class="action-time">{action.duration}</span>{/if}
+        <span class="chevron" class:is-open={expanded}>
+          <Icon name="chevron-right" size={12} />
+        </span>
+      </span>
+    </button>
+    <button
+      class="action-cancel"
+      class:is-inactive={!action.running || Boolean(action.subagent)}
+      type="button"
+      disabled={!action.running}
+      aria-hidden={!action.running ? true : undefined}
+      data-tooltip={t("Cancel call: the process will stop and the model will be notified of the cancellation")}
+      aria-label={t("Cancel: {0}", [action.label])}
+      onclick={() => cancelToolCall(action.id)}
+    >
+      <Icon name="stop" size={12} /><span>{t("Stop tool")}</span>
+    </button>
   </div>
 
   <div class="action-detail" id={detailId} use:expandable={expanded}>
-    <ToolDetail {action} />
+    <ToolDetail {action} openTechnical={searchFocus?.openTechnical === true} />
   </div>
 </div>
 
@@ -95,21 +138,22 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    min-width: 0;
   }
 
   .action-cancel {
-    display: flex;
+    display: inline-flex;
     flex: none;
     align-items: center;
     gap: 4px;
+    height: 28px;
     padding: 0 8px;
-    height: var(--control-h);
-    border-radius: 7px;
+    border-radius: 6px;
     color: var(--muted);
     font-size: 12px;
     transition:
-      background 180ms var(--ease),
-      color 180ms var(--ease);
+      background 160ms var(--ease),
+      color 160ms var(--ease);
   }
 
   .action-cancel:hover {
@@ -117,7 +161,9 @@
     color: var(--error);
   }
 
-  .action-cancel.is-inactive { display: none; }
+  .action-cancel.is-inactive {
+    display: none;
+  }
 
   .action {
     display: flex;
@@ -125,19 +171,20 @@
     gap: 8px;
     flex: 1;
     min-width: 0;
-    min-height: var(--control-h);
-    margin-left: -7px;
-    padding: 3px 7px;
+    min-height: 28px;
+    padding: 2px 6px;
     border-radius: 6px;
     color: var(--text-2);
     font-size: 13px;
+    line-height: 1.4;
     text-align: left;
     transition:
-      background 150ms var(--ease);
+      background 150ms var(--ease),
+      color 150ms var(--ease);
   }
 
   .action:hover {
-    background: rgba(240, 239, 237, 0.035);
+    background: rgba(240, 239, 237, 0.04);
   }
 
   .action:focus-visible {
@@ -145,41 +192,91 @@
     outline-offset: 1px;
   }
 
-  .action :global(.icon) {
+  .action-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--muted);
-    transition: transform 180ms var(--ease);
   }
 
-
+  .action-item.is-failed .action-icon,
   .action-item.is-failed .action-label {
     color: var(--warning);
   }
 
   .action-content {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
     flex: 1;
     min-width: 0;
+    overflow: hidden;
   }
 
-  .action-label, .action-subject {
+  .action-label {
+    flex: none;
+    max-width: 52%;
     overflow: hidden;
+    color: var(--text-2);
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .action-subject { color: var(--muted); font-size: 12px; line-height: 1.5; }
-  .action-content.is-subagent { display: flex; align-items: baseline; gap: 10px; }
-  .action-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .action-state.is-running { color: var(--text-2); }
+  .action-subject {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .action-subject.is-code {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .action-trail {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    margin-left: auto;
+  }
+
+  .action-state {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .action-state.is-running {
+    color: var(--text-2);
+  }
+
+  .action-state.is-failed {
+    color: var(--warning);
+  }
+
+  .action-diff {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+  }
 
   .action-meta {
-    max-width: 45%;
+    max-width: 180px;
     overflow: hidden;
     color: var(--muted);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .action-meta.add {
@@ -191,7 +288,7 @@
   }
 
   .action-time {
-    min-width: 40px;
+    min-width: 36px;
     color: var(--muted);
     font-size: 12px;
     text-align: right;
@@ -202,8 +299,18 @@
   .chevron {
     display: grid;
     place-items: center;
+    width: 14px;
+    height: 14px;
+    flex: none;
     color: var(--muted);
-    transition: transform 180ms var(--ease);
+    opacity: 0.6;
+    transition:
+      transform 180ms var(--ease),
+      opacity 150ms var(--ease);
+  }
+
+  .action:hover .chevron {
+    opacity: 1;
   }
 
   .chevron.is-open {

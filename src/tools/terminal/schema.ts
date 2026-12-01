@@ -1,9 +1,22 @@
 import { z } from "zod";
 
+export const terminalParametersSchema = z
+  .object({
+    op: z.enum(["run", "write", "read", "kill", "list"]).describe("Operation"),
+    id: z.string().min(1).optional().describe("Terminal tab id, default 'default'"),
+    title: z.string().min(1).max(80).optional().describe("Optional tab label"),
+    command: z.string().optional().describe("run: shell command to execute"),
+    input: z.string().optional().describe("write: raw stdin; include newline to submit"),
+    cwd: z.string().optional().describe("Working directory when creating a terminal"),
+    timeoutMs: z.number().int().positive().max(600_000).optional().describe("run: wait timeout ms"),
+  })
+  .strict();
+
 export const terminalSpec = {
   name: "terminal",
   description:
-    "Use persistent interactive PTY tabs when commands need interactive stdin, live terminal visibility, or shell state across calls. Each distinct id opens its own live tab in the user's Terminal panel so you can run separate terminals in parallel (e.g., id='dev-server', id='tests') while the user can watch or type into any tab directly. Prefer grep, glob and read for code search and file inspection, bash for one-shot commands, and bash background=true with jobs for simple background logs. run waits for command completion; a nonzero exit is a failed result. A wait timeout leaves the process running: inspect with read, send input with write, or stop it with kill. write sends literal input, read returns scrollback, resize changes PTY dimensions, and list shows terminal ids.",
+    "Persistent interactive PTY tabs for commands needing interactive stdin, live terminal visibility, or shell state across calls. Prefer grep, glob and read for file inspection and bash for one-shot commands or background jobs. Each distinct id opens its own tab in the user's Terminal panel. run waits for completion (timeout leaves process alive); write sends raw stdin; read returns scrollback; kill closes the tab; list shows active ids.",
+  parametersSchema: terminalParametersSchema,
   schema: z
     .object({
       op: z.enum(["run", "write", "read", "resize", "kill", "list"]).describe("Operation"),

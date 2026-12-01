@@ -1,10 +1,19 @@
 import { estimateMessages, PROFILE_4 } from "../../context";
+import { splitSystemParts } from "../../context/prompt-budget";
 import { responseOfError } from "../../providers/response";
+import { NAME_ALIASES as TOOL_NAME_ALIASES } from "../../tools/repair/aliases";
 import { TranslationStream } from "../../translation/stream";
 import { serviceModelStream } from "../services/model";
 import type { AssistantMessage, Message, ToolCall, Usage } from "../types";
 import { addUsage } from "../types/message";
-import { contextEstimate, recordProviderContextTokens, resetStablePrefix } from "./context";
+import {
+  contextEstimate,
+  effectiveWorkingSetLimit,
+  recordProviderContextTokens,
+  resetStablePrefix,
+} from "./context";
+import { RepetitionGuard, type RepetitionLoopHit } from "./repetition";
+import { SpeculativeReadDispatcher } from "./stream-dispatch";
 import type { LoopEvent, LoopOptions } from "./types";
 
 import { visionMessages } from "./vision";
@@ -13,6 +22,7 @@ const REQUEST_TIMEOUT_MS = 10 * 60_000;
 
 function startRequestTimeout(signal: AbortSignal): {
   signal: AbortSignal;
+  abort: (reason?: unknown) => void;
   done: () => void;
 } {
   const controller = new AbortController();
@@ -23,6 +33,7 @@ function startRequestTimeout(signal: AbortSignal): {
   const combined = AbortSignal.any([signal, controller.signal]);
   return {
     signal: combined,
+    abort: (reason?: unknown) => controller.abort(reason),
     done: () => clearTimeout(timer),
   };
 }
@@ -32,6 +43,8 @@ export interface StreamedTurn {
   usage: Usage;
   stopReason: string;
   display?: { text: string; reasoning: string };
+  repetitionLoop?: { hit: RepetitionLoopHit; channel: "output" | "reasoning" };
+  speculative?: SpeculativeReadDispatcher;
 }
 
 export async function streamAssistant(
@@ -40,6 +53,7 @@ export async function streamAssistant(
     LoopOptions,
     | "contextWindow"
     | "dictionary"
+    | "hooks"
     | "language"
     | "maxTokens"
     | "memory"
@@ -47,22 +61,26 @@ export async function streamAssistant(
     | "reasoning"
     | "reserveTokens"
     | "signal"
+    | "stopSignal"
     | "system"
+    | "systemParts"
     | "tools"
     | "variant"
     | "workingSetTokens"
   > & {
     parallelTools?: boolean | undefined;
-    toolContext: Pick<LoopOptions["toolContext"], "inspectImage" | "services"> & {
-      sessionId?: string | undefined;
-    };
+    toolContext: Partial<LoopOptions["toolContext"]> &
+      Pick<LoopOptions["toolContext"], "inspectImage" | "services"> & {
+        sessionId?: string | undefined;
+      };
   },
   usage: Usage,
   emit: (event: LoopEvent) => void,
 ): Promise<StreamedTurn> {
-  const effectiveCeiling = Math.min(
-    options.contextWindow - options.reserveTokens,
-    options.workingSetTokens ?? options.contextWindow - options.reserveTokens,
+  const effectiveCeiling = effectiveWorkingSetLimit(
+    options.contextWindow,
+    options.reserveTokens,
+    options.workingSetTokens,
   );
   const availableRoom = Math.max(
     0,
@@ -98,11 +116,14 @@ export async function streamAssistant(
     messages.push(pushedDelivery);
     emit({ type: "memory.context", ...delivery });
   }
+  const dictionaryMessage = dictionary
+    ? ({ ...dictionary, ephemeral: true } as Message & { ephemeral?: boolean })
+    : undefined;
   const requestMessages =
-    dictionary && messages.length > 0
-      ? [...messages, dictionary]
-      : dictionary
-        ? [dictionary]
+    dictionaryMessage && messages.length > 0
+      ? [...messages, dictionaryMessage]
+      : dictionaryMessage
+        ? [dictionaryMessage]
         : messages;
   if (dictionary)
     emit({
@@ -118,11 +139,14 @@ export async function streamAssistant(
     options.signal,
   );
   const sessionId = options.toolContext.sessionId;
+  const splitSystem = splitSystemParts(options.system, options.systemParts);
   const request = {
     model: options.provider.model,
-    system: options.system,
+    system: splitSystem.staticText,
+    ...(splitSystem.dynamicText.length > 0 ? { systemDynamic: splitSystem.dynamicText } : {}),
     messages: modelMessages,
     tools: options.tools.specs(),
+    toolAliases: TOOL_NAME_ALIASES,
     maxTokens: Math.max(
       1,
       Math.min(
@@ -140,6 +164,7 @@ export async function streamAssistant(
   let reasoning = "";
   let providerData: unknown;
   const toolCalls: ToolCall[] = [];
+  const speculative = SpeculativeReadDispatcher.create(options);
   let stopReason = "end";
   let responseReported = false;
   const receipts = new Set<string>();
@@ -158,6 +183,9 @@ export async function streamAssistant(
     emit({ type: "message.delta", text });
   };
   const guard = startRequestTimeout(options.signal);
+  const textGuard = new RepetitionGuard();
+  const reasoningGuard = new RepetitionGuard();
+  let repetitionLoop: StreamedTurn["repetitionLoop"];
   const presentation =
     options.language && new Intl.Locale(options.language.language).language !== "en"
       ? new TranslationStream(options.language, (kind, text) => {
@@ -194,19 +222,35 @@ export async function streamAssistant(
         recordResponse(event.response);
       } else if (event.type === "text") {
         text += event.delta;
+        const hit = textGuard.push(event.delta);
+        if (hit) {
+          repetitionLoop = { hit, channel: "output" };
+          stopReason = "repetition_loop";
+          guard.abort();
+          break;
+        }
         if (presentation) presentation.push("text", event.delta);
         else emitText(event.delta);
       } else if (event.type === "reasoning") {
         reasoning += event.delta;
+        const hit = reasoningGuard.push(event.delta);
+        if (hit) {
+          repetitionLoop = { hit, channel: "reasoning" };
+          stopReason = "repetition_loop";
+          guard.abort();
+          break;
+        }
         if (presentation) presentation.push("reasoning", event.delta);
         else emit({ type: "reasoning.delta", text: event.delta });
       } else if (event.type === "tool_call") {
-        toolCalls.push({
+        const call: ToolCall = {
           id: event.id,
           name: event.name,
           args: event.args,
           ...(event.extraContent === undefined ? {} : { extraContent: event.extraContent }),
-        });
+        };
+        toolCalls.push(call);
+        speculative?.dispatch(call);
       } else if (event.type === "provider_data") {
         providerData = event.data;
       } else if (event.type === "tool_call_progress") {
@@ -255,27 +299,49 @@ export async function streamAssistant(
         if (event.response) recordResponse(event.response);
       }
     }
-    try {
-      display = await presentation?.finish();
-    } catch {
-      options.signal.throwIfAborted();
-      emit({ type: "message.reset", reason: "translation_failed" });
-      emit({ type: "reasoning.delta", text: reasoning });
-      emitText(text);
-      display = { text, reasoning };
+    if (!repetitionLoop) {
+      const trailingText = textGuard.finish();
+      const trailingReasoning = trailingText ? undefined : reasoningGuard.finish();
+      if (trailingText) {
+        repetitionLoop = { hit: trailingText, channel: "output" };
+        stopReason = "repetition_loop";
+      } else if (trailingReasoning) {
+        repetitionLoop = { hit: trailingReasoning, channel: "reasoning" };
+        stopReason = "repetition_loop";
+      }
+    }
+    if (!repetitionLoop) {
+      try {
+        display = await presentation?.finish();
+      } catch {
+        options.signal.throwIfAborted();
+        emit({ type: "message.reset", reason: "translation_failed" });
+        emit({ type: "reasoning.delta", text: reasoning });
+        emitText(text);
+        display = { text, reasoning };
+      }
     }
   } catch (error) {
-    if (pushedDelivery && messages.at(-1) === pushedDelivery) {
-      messages.pop();
+    if (!repetitionLoop) {
+      speculative?.cancelAll();
+      if (pushedDelivery && messages.at(-1) === pushedDelivery) {
+        messages.pop();
+      }
+      const response = responseOfError(error);
+      if (response && !responseReported) recordResponse(response);
+      throw error;
     }
-    const response = responseOfError(error);
-    if (response && !responseReported) recordResponse(response);
-    throw error;
   } finally {
     if (!usageReported && !missingReported && !responseReported)
       emit({ type: "usage.unavailable", ...route });
     await presentation?.cancel();
     guard.done();
+  }
+  if (repetitionLoop) {
+    speculative?.cancelAll();
+  } else if (stopReason === "max_tokens" && toolCalls.length > 0) {
+    const tail = toolCalls[toolCalls.length - 1];
+    if (tail) speculative?.cancel(tail.id);
   }
   if (requestTokens > 0) {
     recordProviderContextTokens(
@@ -305,5 +371,7 @@ export async function streamAssistant(
     usage: currentUsage,
     stopReason,
     ...(display ? { display } : {}),
+    ...(repetitionLoop ? { repetitionLoop } : {}),
+    ...(speculative && !repetitionLoop ? { speculative } : {}),
   };
 }

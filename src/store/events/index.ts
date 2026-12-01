@@ -7,7 +7,7 @@ import { atomicWrite, renameWithRetry } from "../../util/atomic";
 import { newId } from "../../util/ids";
 import { redact } from "../../util/redact";
 import { copyPageArchive } from "../pages";
-import { sessionPaths } from "../paths";
+import { projectPaths, sessionPaths } from "../paths";
 import { archiveSessionScratch } from "../session-scratch";
 import { projectBranches } from "./branches";
 import { readTolerant } from "./envelope";
@@ -29,6 +29,7 @@ interface SessionIndexFile {
 export const summarySchema = z.object({
   id: z.string(),
   title: z.string(),
+  customTitle: z.boolean().optional(),
   project: z.string(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -70,11 +71,11 @@ export function assertSessionId(id: string): void {
 }
 
 export function sessionIndexPath(cwd: string): string {
-  return join(cwd, ".flecten", "sessions", "index.json");
+  return join(projectPaths(cwd).flecten, "sessions", "index.json");
 }
 
 function sessionsRoot(cwd: string): string {
-  return join(cwd, ".flecten", "sessions");
+  return join(projectPaths(cwd).flecten, "sessions");
 }
 
 async function readIndexFile(cwd: string): Promise<SessionSummary[] | undefined> {
@@ -152,6 +153,8 @@ async function scanSession(cwd: string, id: string): Promise<SessionSummary | un
     const started = activeEnvelopes.find((envelope) => envelope.event.type === "session.started");
     if (started?.event.type !== "session.started") return undefined;
 
+    let title = titleFromPrompt(started.event.prompt, id);
+    let customTitle = false;
     let lastPrompt = redact(started.event.prompt);
     let messageCount = 0;
     let tokens = 0;
@@ -163,6 +166,14 @@ async function scanSession(cwd: string, id: string): Promise<SessionSummary | un
           if (!envelope.event.internal && !envelope.event.resumed && !envelope.event.continuation)
             lastPrompt = redact(envelope.event.prompt);
           break;
+        case "session.titled": {
+          const clean = redact(envelope.event.title.trim()).slice(0, 72);
+          if (clean && (envelope.event.source === "user" || !customTitle)) {
+            title = clean;
+            if (envelope.event.source === "user") customTitle = true;
+          }
+          break;
+        }
         case "message.finished":
           messageCount += 1;
           break;
@@ -178,7 +189,8 @@ async function scanSession(cwd: string, id: string): Promise<SessionSummary | un
         : (meta.birthtimeMs > 0 ? meta.birthtime : meta.mtime).toISOString();
     return {
       id,
-      title: titleFromPrompt(started.event.prompt, id),
+      title,
+      ...(customTitle ? { customTitle: true } : {}),
       project: basename(cwd),
       createdAt,
       updatedAt: meta.mtime.toISOString(),
@@ -272,6 +284,7 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
   }
   if (
     event.type !== "session.started" &&
+    event.type !== "session.titled" &&
     event.type !== "message.finished" &&
     event.type !== "session.finished" &&
     event.type !== "run.interrupted"
@@ -304,6 +317,12 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
         next.project = basename(cwd);
         if (!event.internal && !event.resumed && !event.continuation)
           next.lastPrompt = redact(event.prompt);
+      } else if (event.type === "session.titled") {
+        const clean = redact(event.title.trim()).slice(0, 72);
+        if (clean && (event.source === "user" || !current.customTitle)) {
+          next.title = clean;
+          if (event.source === "user") next.customTitle = true;
+        }
       } else if (event.type === "message.finished") {
         next.messageCount += 1;
       } else if (event.type === "session.finished") {
@@ -322,6 +341,7 @@ export async function renameSession(
   cwd: string,
   id: string,
   title: string,
+  source: "user" | "auto" = "user",
 ): Promise<SessionSummary> {
   assertSessionId(id);
   const clean = redact(title.trim()).slice(0, 72);
@@ -332,7 +352,13 @@ export async function renameSession(
     const index = sessions.findIndex((session) => session.id === id);
     let record = index >= 0 ? sessions[index] : await scanSession(cwd, id);
     if (!record) throw new Error(`unknown session: ${id}`);
-    record = { ...record, title: clean, updatedAt: new Date().toISOString() };
+    if (source === "auto" && record.customTitle) return record;
+    record = {
+      ...record,
+      title: clean,
+      ...(source === "user" ? { customTitle: true } : {}),
+      updatedAt: new Date().toISOString(),
+    };
     if (index >= 0) sessions[index] = record;
     else sessions.push(record);
     await writeIndexFile(cwd, sessions);
@@ -355,7 +381,7 @@ export async function deleteSession(
   if (!info?.isDirectory()) throw new Error(`unknown session: ${id}`);
 
   return serialized(cwd, async () => {
-    const trashRoot = join(cwd, ".flecten", "trash");
+    const trashRoot = join(projectPaths(cwd).flecten, "trash");
     await mkdir(trashRoot, { recursive: true });
     let trash = join(trashRoot, id);
     if (await stat(trash).catch(() => undefined)) {

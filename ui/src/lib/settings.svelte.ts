@@ -1,3 +1,4 @@
+import type { WebSearchProviderId } from "../../../shared/web-search";
 import { onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { modelsCount } from "./format";
 import { t } from "./i18n.svelte";
@@ -42,6 +43,7 @@ type Response = Extract<AgentEvent, { type: "response" }>;
 export class SettingsStore {
   protection = new ProviderProtectionDraft();
   open = $state(false);
+  onboardingOpen = $state(false);
   loading = $state(false);
   saving = $state(false);
   /** Tasks running now; their next run takes saved settings. */
@@ -58,6 +60,10 @@ export class SettingsStore {
   selected = $state<string | null>(null);
   search = $state("");
   requestedSection = $state<import("./settings/sections").SettingsSectionId | null>(null);
+  providerTab = $state<"models" | "search">("models");
+  selectedSearchProvider = $state<WebSearchProviderId>("tavily");
+  searchProviderQuery = $state("");
+  testingSearch = $state(false);
   providerSearch = $state("");
   addOpen = $state(false);
   addMode = $state<"ready" | "custom">("ready");
@@ -178,6 +184,12 @@ export class SettingsStore {
     this.providerSearch = "";
   }
 
+  reopenOnboarding(): void {
+    if (this.protection.pending) return;
+    this.close();
+    this.onboardingOpen = true;
+  }
+
   discard(): void {
     if (this.protection.pending) return;
     if (this.baseline) this.settings = clone(this.baseline);
@@ -217,6 +229,9 @@ export class SettingsStore {
       };
       if (!this.selected || !this.settings.providers[this.selected]) {
         this.selected = this.settings.provider;
+      }
+      if (this.settings.webSearch?.provider) {
+        this.selectedSearchProvider = this.settings.webSearch.provider;
       }
     } catch (error) {
       this.error = error instanceof Error ? error.message : String(error);

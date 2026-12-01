@@ -5,9 +5,12 @@ import { deliverModules } from "../modules/delivery";
 import { PageRuntime } from "../pages/runtime";
 import type { Message, ToolResult, Usage } from "../types";
 import { compactContextIfNeeded } from "./context";
+import { runInContextCompaction, runInContextRewind } from "./page-compact";
+import { RunGuards } from "./run-guards";
 import { deliverToolMedia } from "./tool-media";
 import { toolMessage } from "./tool-message";
 import { executeCalls } from "./tools";
+import { settleTruncatedCalls } from "./truncated-calls";
 import {
   blockGoal,
   CONTINUE_EMPTY,
@@ -18,56 +21,18 @@ import {
   goalProgress,
   goalProgressed,
   goalTodosOf,
+  handleRepetitionLoop,
   markGoalDone,
   parseTurnCompletion,
+  publishPageResult,
+  pushSyntheticNotice,
   streamWithRetry,
-  TRUNCATED_CALL,
   TurnContinuations,
   takeSteering,
 } from "./turn";
 import type { LoopOptions, LoopResult } from "./types";
 
 const PAGE_COMPLETION_REQUIRED = pageCompletionRequired.trim();
-
-function pushSyntheticNotice(messages: Message[], text: string, options: LoopOptions): void {
-  messages.push({ role: "user", content: text, synthetic: true });
-  options.emit({ type: "notice.applied", text });
-}
-
-/** Publish the already checkpointed deliverable without asking the model to reconstruct it. */
-function pageResult(
-  text: string | undefined,
-  messages: Message[],
-  options: LoopOptions,
-): LoopResult["done"] {
-  if (!text) return undefined;
-  const remaining = options.goal?.remainingCriteria() ?? [];
-  const issue =
-    options.completionGuard?.() ??
-    (remaining.length ? `Cannot finish while work remains:\n${remaining.join("\n")}` : undefined);
-  if (issue) {
-    pushSyntheticNotice(messages, issue, options);
-    return undefined;
-  }
-  const done = { summary: text, evidence: [] };
-  messages.push({
-    role: "assistant",
-    content: `<summary>${text}</summary>`,
-    reasoning: "",
-    toolCalls: [],
-  });
-  markGoalDone(options.goal, done);
-  options.emit({ type: "message.started" });
-  options.emit({
-    type: "message.finished",
-    text,
-    reasoning: "",
-    toolCalls: [],
-    summary: text,
-    complete: true,
-  });
-  return done;
-}
 
 export async function runLoop(prompt: string, options: LoopOptions): Promise<LoopResult> {
   const messages: Message[] = options.messages ?? [];
@@ -89,6 +54,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
   let lastText = "";
   let done: LoopResult["done"];
   const continuations = new TurnContinuations();
+  const guards = new RunGuards(options);
   const goal = options.goal;
   const pages =
     options.role === "worker" && options.tools.get("context")
@@ -126,6 +92,17 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     }
 
     await takeSteering(messages, options);
+    if (options.toolContext.reads && turns > 0) {
+      const externalChanges = await options.toolContext.reads.detectExternalChanges();
+      if (externalChanges.length > 0) {
+        const list = externalChanges.map((item) => `- ${item.path} (${item.status})`).join("\n");
+        pushSyntheticNotice(
+          messages,
+          `<system-reminder>\nThe following tracked files changed on disk outside your tool edits. Re-read them before editing:\n${list}\n</system-reminder>`,
+          options,
+        );
+      }
+    }
     const pendingPage = pages?.pending();
     const pendingResult = pages?.finalResult();
     const checkpoint = await compactContextIfNeeded(
@@ -139,7 +116,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
         throw new Error(`Logical page checkpoint failed: ${checkpoint.reason ?? "no checkpoint"}`);
       }
       pages.checkpointed();
-      const completed = pageResult(pendingResult, messages, options);
+      const completed = publishPageResult(pendingResult, messages, options);
       if (completed) {
         return {
           stopReason: "done",
@@ -165,11 +142,16 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     options.emit({ type: "turn.started", turn: turns });
     const progressBefore = goal ? goalProgress(goal) : undefined;
 
-    const streamed = await streamWithRetry(messages, options, usage);
+    const streamed = await streamWithRetry(messages, guards.turnOptions(options, turns), usage);
     usage = streamed.usage;
+    if (streamed.stopReason === "repetition_loop") {
+      const outcome = handleRepetitionLoop(streamed, messages, continuations, options, turns);
+      if (outcome.recover) continue;
+      return { stopReason: "end", summary: outcome.summary, turns, usage, lastText, messages };
+    }
     const message = streamed.message;
     const completion =
-      options.responseFormat === "structured"
+      options.responseFormat === "structured" || options.responseFormat === "plain"
         ? undefined
         : parseTurnCompletion(message, streamed.stopReason);
     const completionIssue = completion?.complete ? options.completionGuard?.() : undefined;
@@ -217,6 +199,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     });
 
     if (options.signal.aborted) {
+      streamed.speculative?.cancelAll();
       return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
     }
 
@@ -225,15 +208,19 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
       continuations.resetForToolUse();
 
       const results: ToolResult[] = [];
-      // ponytail: one mutation mutex for the whole batch; per-path locks if writes become a bottleneck.
-      await executeCalls(message.toolCalls, execution, options.emit, results);
+      await executeCalls(
+        message.toolCalls,
+        { ...execution, speculative: streamed.speculative },
+        options.emit,
+        results,
+      );
 
       let sawTodoChange = false;
       for (let index = 0; index < message.toolCalls.length; index += 1) {
         const call = message.toolCalls[index];
         const result = results[index];
         if (!call || !result) continue;
-        messages.push(toolMessage(call, result));
+        messages.push(toolMessage(call, await guards.observe(call, result)));
 
         const todos = goalTodosOf(result.data);
         if (todos) {
@@ -250,7 +237,11 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
 
       await deliverToolMedia(messages, message.toolCalls, results, options);
       const blocked = pages?.blocked();
-      const pendingBeforeCheckpoint = pages?.pending();
+      const inContextCompacted = pages
+        ? (await runInContextCompaction(messages, message.toolCalls, results, options, pages)) ||
+          (await runInContextRewind(messages, results, options, pages))
+        : false;
+      const pendingBeforeCheckpoint = !inContextCompacted && pages?.pending();
       if (pendingBeforeCheckpoint && pages) {
         const compacted = await compactContextIfNeeded(messages, {
           ...options,
@@ -267,7 +258,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
           : undefined;
       const completed =
         finalResult && (!pages || pages.canFinish())
-          ? pageResult(finalResult, messages, options)
+          ? publishPageResult(finalResult, messages, options)
           : undefined;
       if (completed) {
         done = completed;
@@ -320,53 +311,22 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     }
 
     if (message.toolCalls.length > 0 && streamed.stopReason === "max_tokens") {
-      const completeCalls = message.toolCalls.slice(0, -1).filter((call) => {
-        const prepared = options.tools.prepare(call);
-        return !prepared.error && typeof call.args === "object" && call.args !== null;
-      });
-      if (completeCalls.length === message.toolCalls.length - 1 && completeCalls.length > 0) {
-        const results: ToolResult[] = [];
-        await executeCalls(completeCalls, execution, options.emit, results);
-        completeCalls.forEach((call, i) => {
-          if (results[i]) messages.push(toolMessage(call, results[i]));
-        });
-        const tail = message.toolCalls.at(-1);
-        if (tail) {
-          const result: ToolResult = { ok: false, output: "", error: TRUNCATED_CALL };
-          options.emit({ type: "tool.started", call: tail });
-          options.emit({ type: "tool.finished", call: tail, result });
-          messages.push(toolMessage(tail, result));
-        }
-        continuations.resetForToolUse();
-        if (options.stopSignal?.aborted) {
-          options.emit({ type: "turn.finished", turn: turns, reason: "stopped" });
-          return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
-        }
-        options.emit({ type: "turn.finished", turn: turns, reason: "tool_use" });
-        continue;
-      }
-      for (const call of message.toolCalls) {
-        const result: ToolResult = { ok: false, output: "", error: TRUNCATED_CALL };
-        options.emit({ type: "tool.started", call });
-        options.emit({ type: "tool.finished", call, result });
-        messages.push(toolMessage(call, result));
-      }
-      if (options.stopSignal?.aborted) {
-        options.emit({ type: "turn.finished", turn: turns, reason: "stopped" });
-        return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
-      }
-      const retryLen = continuations.takeLength(streamed.stopReason, options.continuations);
-      options.emit({
-        type: "turn.finished",
-        turn: turns,
-        reason: retryLen ? "continue_length" : "end",
-      });
-      if (retryLen) continue;
-      return { stopReason: "end", summary: lastText, turns, usage, lastText, messages };
+      const next = await settleTruncatedCalls(
+        message.toolCalls,
+        streamed.speculative,
+        execution,
+        options,
+        messages,
+        continuations,
+        turns,
+        (call, result) => guards.observe(call, result),
+      );
+      if (next === "continue") continue;
+      return { stopReason: next, summary: lastText, turns, usage, lastText, messages };
     }
 
     const visible = display.trim().length > 0;
-    const hasOutput = visible || message.reasoning.trim().length > 0;
+    const hasOutput = visible;
     if (visible) lastText = display;
     if (completionIssue) {
       if (options.role === "worker" && continuations.takePageIncomplete()) {
@@ -457,6 +417,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     if (
       options.responseFormat !== "structured" &&
       options.responseFormat !== "conversation" &&
+      options.responseFormat !== "plain" &&
       continuations.takeProtocol()
     ) {
       pushSyntheticNotice(messages, CONTINUE_PROTOCOL, options);

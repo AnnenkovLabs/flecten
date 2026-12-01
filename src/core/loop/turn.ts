@@ -2,6 +2,7 @@ import continueEmpty from "../../../prompts/loop/continue-empty.md" with { type:
 import continueGoal from "../../../prompts/loop/continue-goal.md" with { type: "text" };
 import continueLength from "../../../prompts/loop/continue-length.md" with { type: "text" };
 import continueProtocol from "../../../prompts/loop/continue-protocol.md" with { type: "text" };
+import repetitionLoopNotice from "../../../prompts/loop/repetition-loop.md" with { type: "text" };
 import truncatedCall from "../../../prompts/loop/truncated-call.md" with { type: "text" };
 import { LimitError } from "../../errors";
 import { isObject } from "../../util/json";
@@ -11,12 +12,14 @@ import type { CompletionSignal, GoalTodo, RetryDecision, RetryFailure } from "..
 import { deliverModules } from "../modules/delivery";
 import type { AssistantMessage, Message, ToolResult, Usage } from "../types";
 import { compactContextIfNeeded } from "./context";
+import { formatRepetitionLoop } from "./repetition";
 import { type StreamedTurn, streamAssistant } from "./stream";
 import type { LoopEvent, LoopOptions } from "./types";
 
 export const CONTINUE_LENGTH = continueLength.trim();
 export const CONTINUE_EMPTY = continueEmpty.trim();
 export const CONTINUE_PROTOCOL = continueProtocol.trim();
+export const CONTINUE_REPETITION = repetitionLoopNotice.trim();
 export const TRUNCATED_CALL = truncatedCall.trim();
 const CONTINUE_GOAL = continueGoal.trim();
 const GOAL_NO_PROGRESS_LIMIT = 3;
@@ -24,6 +27,46 @@ const GOAL_NO_PROGRESS_LIMIT = 3;
 export interface DoneResult {
   summary: string;
   evidence: string[];
+}
+
+export function pushSyntheticNotice(messages: Message[], text: string, options: LoopOptions): void {
+  messages.push({ role: "user", content: text, synthetic: true });
+  options.emit({ type: "notice.applied", text });
+}
+
+/** Publish the already checkpointed deliverable without asking the model to reconstruct it. */
+export function publishPageResult(
+  text: string | undefined,
+  messages: Message[],
+  options: LoopOptions,
+): DoneResult | undefined {
+  if (!text) return undefined;
+  const remaining = options.goal?.remainingCriteria() ?? [];
+  const issue =
+    options.completionGuard?.() ??
+    (remaining.length ? `Cannot finish while work remains:\n${remaining.join("\n")}` : undefined);
+  if (issue) {
+    pushSyntheticNotice(messages, issue, options);
+    return undefined;
+  }
+  const done = { summary: text, evidence: [] };
+  messages.push({
+    role: "assistant",
+    content: `<summary>${text}</summary>`,
+    reasoning: "",
+    toolCalls: [],
+  });
+  markGoalDone(options.goal, done);
+  options.emit({ type: "message.started" });
+  options.emit({
+    type: "message.finished",
+    text,
+    reasoning: "",
+    toolCalls: [],
+    summary: text,
+    complete: true,
+  });
+  return done;
 }
 
 export function continueGoalMessage(goal: GoalState): string {
@@ -34,11 +77,17 @@ export function continueGoalMessage(goal: GoalState): string {
 }
 
 export function goalTodosOf(data: unknown): GoalTodo[] | undefined {
-  if (!isObject(data) || data.kind !== "todo" || data.op === "list" || !Array.isArray(data.todos)) {
+  if (!isObject(data) || data.kind !== "todo" || data.op === "list") {
     return undefined;
   }
+  const source = Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data.todos)
+      ? data.todos
+      : undefined;
+  if (!source) return undefined;
   const todos: GoalTodo[] = [];
-  for (const entry of data.todos) {
+  for (const entry of source) {
     if (!isObject(entry)) return undefined;
     if (typeof entry.content !== "string" || typeof entry.status !== "string") return undefined;
     todos.push({ content: entry.content, status: entry.status });
@@ -153,7 +202,12 @@ export async function streamWithRetry(
         reason: decision.reason,
       });
       if (decision.compact) {
-        await compactContextIfNeeded(messages, { ...options, takeCompactionRequest: () => ({}) });
+        const reason =
+          decision.compact === "deep" ? "context_overflow_deep" : "context_overflow_half";
+        await compactContextIfNeeded(messages, {
+          ...options,
+          takeCompactionRequest: () => ({ reason }),
+        });
         await deliverModules(messages, options);
       }
       await sleep(
@@ -216,6 +270,7 @@ export class TurnContinuations {
   #emptyAttempts = 0;
   #protocolAttempts = 0;
   #pageIncompleteAttempts = 0;
+  #repetitionAttempts = 0;
   #sawToolCall = false;
   #noProgressTurns = 0;
 
@@ -224,6 +279,13 @@ export class TurnContinuations {
     this.#lengthAttempts = 0;
     this.#emptyAttempts = 0;
     this.#pageIncompleteAttempts = 0;
+    this.#repetitionAttempts = 0;
+  }
+
+  takeRepetitionLoop(limit = 1): boolean {
+    if (this.#repetitionAttempts >= limit) return false;
+    this.#repetitionAttempts += 1;
+    return true;
   }
 
   takePageIncomplete(limit = 3): boolean {
@@ -258,6 +320,27 @@ export class TurnContinuations {
     this.#noProgressTurns = progressed ? 0 : this.#noProgressTurns + 1;
     return this.#noProgressTurns >= GOAL_NO_PROGRESS_LIMIT;
   }
+}
+
+export function handleRepetitionLoop(
+  streamed: StreamedTurn,
+  messages: Message[],
+  continuations: TurnContinuations,
+  options: LoopOptions,
+  turn: number,
+): { recover: true } | { recover: false; summary: string } {
+  const detail = streamed.repetitionLoop
+    ? formatRepetitionLoop(streamed.repetitionLoop.hit, streamed.repetitionLoop.channel)
+    : "Stopped repetition doom loop.";
+  options.emit({ type: "message.reset", reason: "repetition_loop" });
+  if (continuations.takeRepetitionLoop()) {
+    pushSyntheticNotice(messages, `${detail}\n\n${CONTINUE_REPETITION}`, options);
+    options.emit({ type: "turn.finished", turn, reason: "repetition_loop" });
+    return { recover: true };
+  }
+  blockGoal(options.goal, detail);
+  options.emit({ type: "turn.finished", turn, reason: "repetition_loop" });
+  return { recover: false, summary: detail };
 }
 
 export async function takeSteering(messages: Message[], options: LoopOptions): Promise<boolean> {

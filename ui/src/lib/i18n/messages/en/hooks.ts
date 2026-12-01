@@ -78,6 +78,7 @@ export default {
   "Before a tool runs. A denial prevents execution.":
     "Before a tool runs. A denial prevents execution.",
   "After a tool returns, including failed calls.": "After a tool returns, including failed calls.",
+  "After a tool call fails with an error.": "After a tool call fails with an error.",
   "After a run completes, except cancellation or error.":
     "After a run completes, except cancellation or error.",
   "After each run, including cancellation or error.":
@@ -86,6 +87,8 @@ export default {
     "Before enforcing a tool permission decision. A hook can deny but cannot grant access.",
   "After a summary is generated, before it replaces context.":
     "After a summary is generated, before it replaces context.",
+  "After compacted context replaces history, with tokensBefore and tokensAfter.":
+    "After compacted context replaces history, with tokensBefore and tokensAfter.",
   "When the session emits a notification.": "When the session emits a notification.",
   "When a subagent starts or finishes. Only the start can be blocked.":
     "When a subagent starts or finishes. Only the start can be blocked.",

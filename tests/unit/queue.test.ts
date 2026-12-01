@@ -71,6 +71,28 @@ describe("run queue", () => {
     expect(queue.takeNext()).toBeUndefined();
     expect(queue.list().find((item) => item.id === steer.id)?.state).toBe("pending");
   });
+
+  it("promotes pending items ahead of unpromoted items and reverts dispatch cleanly", () => {
+    const queue = new RunQueue();
+    const first = queue.add("first");
+    const second = queue.add("second");
+    const third = queue.add("third");
+
+    const promoted = queue.promote(second.id, 1000);
+    expect(promoted).toMatchObject({ id: second.id, mode: "steer", dispatchedAt: 1000 });
+    expect(queue.list().map((item) => item.id)).toEqual([second.id, first.id, third.id]);
+    expect(queue.promote(second.id, 2000).dispatchedAt).toBe(1000);
+    expect(() => queue.edit(second.id, "too late")).toThrow(/state sending/);
+    expect(() => queue.remove(second.id)).toThrow(/state sending/);
+
+    queue.promote(third.id, 1500);
+    expect(queue.list().map((item) => item.id)).toEqual([second.id, third.id, first.id]);
+
+    expect(queue.clearDispatched()).toBe(true);
+    expect(queue.clearDispatched()).toBe(false);
+    expect(queue.edit(second.id, "edited after stop").text).toBe("edited after stop");
+    expect(queue.takeById(third.id)).toMatchObject({ id: third.id, state: "sending" });
+  });
 });
 
 describe("steering", () => {

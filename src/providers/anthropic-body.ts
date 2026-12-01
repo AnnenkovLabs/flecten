@@ -7,6 +7,7 @@ import {
   modelConfig,
   normalizeEffort,
   promptCacheEnabled,
+  promptCacheTtl,
   requestExtra,
 } from "./compat";
 import { anthropicMedia } from "./input-media";
@@ -15,14 +16,18 @@ import type { ModelRequest, ProviderRuntime } from "./types";
 
 function pushUserBlocks(
   output: Record<string, unknown>[],
+  ephemeralFlags: boolean[],
   blocks: Record<string, unknown>[],
+  ephemeral: boolean,
 ): void {
   const last = output.at(-1);
-  if (last?.role === "user" && Array.isArray(last.content)) {
+  const lastEphemeral = ephemeralFlags.at(-1) ?? false;
+  if (!ephemeral && !lastEphemeral && last?.role === "user" && Array.isArray(last.content)) {
     last.content.push(...blocks);
     return;
   }
   output.push({ role: "user", content: blocks });
+  ephemeralFlags.push(ephemeral);
 }
 
 function anthropicBlocks(message: Message): unknown[] | undefined {
@@ -31,11 +36,17 @@ function anthropicBlocks(message: Message): unknown[] | undefined {
   return Array.isArray(message.providerData.blocks) ? message.providerData.blocks : undefined;
 }
 
+function cacheControl(ttl: "5m" | "1h"): Record<string, unknown> {
+  return ttl === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
+}
+
 export function convertAnthropicMessages(
   messages: Message[],
   caching = false,
+  ttl: "5m" | "1h" = "5m",
 ): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = [];
+  const ephemeralFlags: boolean[] = [];
   let index = 0;
 
   while (index < messages.length) {
@@ -50,7 +61,7 @@ export function convertAnthropicMessages(
           : []),
         ...images,
       ];
-      pushUserBlocks(output, userBlocks);
+      pushUserBlocks(output, ephemeralFlags, userBlocks, message.ephemeral === true);
       index += 1;
       continue;
     }
@@ -70,6 +81,7 @@ export function convertAnthropicMessages(
           .map((entry) => (isObject(entry) ? { ...entry } : entry));
         if (filtered.length > 0) {
           output.push({ role: "assistant", content: filtered });
+          ephemeralFlags.push(false);
           index += 1;
           continue;
         }
@@ -86,7 +98,10 @@ export function convertAnthropicMessages(
           input: isObject(call.args) ? call.args : {},
         });
       }
-      if (content.length > 0) output.push({ role: "assistant", content });
+      if (content.length > 0) {
+        output.push({ role: "assistant", content });
+        ephemeralFlags.push(false);
+      }
       index += 1;
       continue;
     }
@@ -103,14 +118,16 @@ export function convertAnthropicMessages(
       });
       index += 1;
     }
-    if (results.length > 0) pushUserBlocks(output, results);
+    if (results.length > 0) pushUserBlocks(output, ephemeralFlags, results, false);
   }
 
   if (caching) {
+    const lastNonEphemeralIdx = ephemeralFlags.lastIndexOf(false);
     let remainingBreakpoints = 2;
-    for (let msgIdx = output.length - 1; msgIdx >= 0 && remainingBreakpoints > 0; msgIdx -= 1) {
+    for (let msgIdx = lastNonEphemeralIdx; msgIdx >= 0 && remainingBreakpoints > 0; msgIdx -= 1) {
+      if (ephemeralFlags[msgIdx]) continue;
       const item = output[msgIdx];
-      if (msgIdx < output.length - 1 && item?.role !== "user") continue;
+      if (msgIdx < lastNonEphemeralIdx && item?.role !== "user") continue;
       const blocks = Array.isArray(item?.content) ? item.content : undefined;
       for (let at = (blocks?.length ?? 0) - 1; blocks && at >= 0; at -= 1) {
         const block = blocks[at];
@@ -119,7 +136,7 @@ export function convertAnthropicMessages(
         if (block.type === "text" && typeof block.text === "string" && block.text.length === 0) {
           continue;
         }
-        blocks[at] = { ...block, cache_control: { type: "ephemeral" } };
+        blocks[at] = { ...block, cache_control: cacheControl(ttl) };
         remainingBreakpoints -= 1;
         break;
       }
@@ -163,6 +180,7 @@ export function buildAnthropicBody(
   const model = modelConfig(runtime, request.model);
   const thinking = anthropicThinkingConfig(request, runtime);
   const caching = promptCacheEnabled(runtime, model);
+  const ttl = promptCacheTtl(runtime, model);
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
   const hasTools = request.tools.length > 0;
   const tools = hasTools
@@ -173,8 +191,9 @@ export function buildAnthropicBody(
           description: tool.description,
           input_schema: strict?.strict ? strict.schema : anthropicSchema(tool.parameters),
           ...(strict?.strict ? { strict: true } : {}),
+          ...(tool.deferLoading ? { defer_loading: true } : {}),
           ...(caching && index === request.tools.length - 1
-            ? { cache_control: { type: "ephemeral" } }
+            ? { cache_control: cacheControl(ttl) }
             : {}),
         };
       })
@@ -192,17 +211,29 @@ export function buildAnthropicBody(
   };
 
   const thinkingActive = isObject(thinking.thinking) && thinking.thinking.type !== "disabled";
+  const dynamic = request.systemDynamic?.trim() ?? "";
+  const combinedSystem =
+    dynamic.length > 0
+      ? request.system.length > 0
+        ? `${request.system}\n\n${dynamic}`
+        : dynamic
+      : request.system;
+  const systemBlocks =
+    request.system.length > 0 || dynamic.length > 0
+      ? caching
+        ? [
+            ...(request.system.length > 0
+              ? [{ type: "text", text: request.system, cache_control: cacheControl(ttl) }]
+              : []),
+            ...(dynamic.length > 0 ? [{ type: "text", text: dynamic }] : []),
+          ]
+        : combinedSystem
+      : undefined;
   const body: Record<string, unknown> = {
     model: apiModel(request),
     max_tokens: request.maxTokens,
-    ...(request.system.length > 0
-      ? {
-          system: caching
-            ? [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }]
-            : request.system,
-        }
-      : {}),
-    messages: convertAnthropicMessages(request.messages, caching),
+    ...(systemBlocks !== undefined ? { system: systemBlocks } : {}),
+    messages: convertAnthropicMessages(request.messages, caching, ttl),
     tools,
     stream: true,
     ...(request.temperature === undefined || thinkingActive || model?.temperature === false

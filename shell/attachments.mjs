@@ -1,10 +1,50 @@
-import { mkdtempSync, openSync, readSync, closeSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
+const IMAGE_MIME = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".avif": "image/avif",
+};
+const DATA_URL_PREFIXES = [
+  { prefix: "data:image/png;base64,", ext: ".png" },
+  { prefix: "data:image/jpeg;base64,", ext: ".jpg" },
+  { prefix: "data:image/webp;base64,", ext: ".webp" },
+];
+const MAX_READ_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_SAVE_IMAGE_BYTES = 10 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".webm"]);
 const SNIFF_BYTES = 8192;
+const tempDirs = new Set();
+
+function makeTempDir() {
+  const dir = mkdtempSync(join(tmpdir(), "flecten-images-"));
+  tempDirs.add(dir);
+  return dir;
+}
+
+export function cleanupAttachmentTempDirs() {
+  for (const dir of tempDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }
+  tempDirs.clear();
+}
 
 function looksBinary(path) {
   const buffer = Buffer.alloc(SNIFF_BYTES);
@@ -45,6 +85,62 @@ export function describePaths(paths) {
     .filter((entry) => entry !== null);
 }
 
+/** Reads an attached image as a data URL for the in-app viewer and editor. */
+export function readImageFile(path) {
+  if (typeof path !== "string" || path.length === 0) return null;
+  const extension = extname(path).toLowerCase();
+  const mime = IMAGE_MIME[extension];
+  if (!mime) return null;
+  try {
+    const info = statSync(path);
+    if (!info.isFile() || info.size === 0 || info.size > MAX_READ_IMAGE_BYTES) return null;
+    const buffer = readFileSync(path);
+    return {
+      dataUrl: `data:${mime};base64,${buffer.toString("base64")}`,
+      mime,
+      size: buffer.length,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeImageStem(baseName) {
+  const raw = typeof baseName === "string" ? basename(baseName) : "";
+  const dot = raw.lastIndexOf(".");
+  const stem = (dot > 0 ? raw.slice(0, dot) : raw).slice(0, 48);
+  let safe = "";
+  for (const ch of stem) {
+    const code = ch.charCodeAt(0);
+    const ok =
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      ch === "-" ||
+      ch === "_";
+    if (ok) safe += ch;
+  }
+  return safe || "image";
+}
+
+/** Saves an edited image into a private temporary file without mutating the original. */
+export function saveEditedImageFile(dataUrl, baseName) {
+  if (typeof dataUrl !== "string") return null;
+  const match = DATA_URL_PREFIXES.find((entry) => dataUrl.startsWith(entry.prefix));
+  if (!match) return null;
+  const payload = dataUrl.slice(match.prefix.length);
+  if (payload.length === 0) return null;
+  const buffer = Buffer.from(payload, "base64");
+  if (buffer.length === 0 || buffer.length > MAX_SAVE_IMAGE_BYTES) {
+    throw new Error("Edited image exceeds the 10 MiB limit.");
+  }
+  const directory = makeTempDir();
+  const name = `${sanitizeImageStem(baseName)}-edited${match.ext}`;
+  const path = join(directory, name);
+  writeFileSync(path, buffer, { mode: 0o600 });
+  return { path, name, size: buffer.length, kind: "image" };
+}
+
 export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMain, isTrusted }) {
   ipcMain.handle("flecten:pick-attachments", async (event) => {
     if (!isTrusted(event)) return [];
@@ -67,6 +163,16 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
     return describePaths(paths);
   });
 
+  ipcMain.handle("flecten:read-image", (event, path) => {
+    if (!isTrusted(event)) return null;
+    return readImageFile(path);
+  });
+
+  ipcMain.handle("flecten:save-edited-image", (event, dataUrl, baseName) => {
+    if (!isTrusted(event)) return null;
+    return saveEditedImageFile(dataUrl, baseName);
+  });
+
   ipcMain.handle("flecten:paste-image", async (event) => {
     if (!isTrusted(event)) return null;
     const items = await clipboard.read();
@@ -74,7 +180,7 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
     if (!image) return null;
     const blob = await image.getType("image/png");
     if (blob.size > 10 * 1024 * 1024) throw new Error("Clipboard image exceeds the 10 MiB limit.");
-    const directory = mkdtempSync(join(tmpdir(), "flecten-images-"));
+    const directory = makeTempDir();
     const path = join(directory, "clipboard.png");
     writeFileSync(path, Buffer.from(await blob.arrayBuffer()), { mode: 0o600 });
     return { path, name: "clipboard.png", size: statSync(path).size, kind: "image" };

@@ -4,8 +4,7 @@ import { runAsk } from "./ask/run";
 import { askSpec } from "./ask/schema";
 import { runBashTool } from "./bash/run";
 import { bashSpec } from "./bash/schema";
-import { runDelete } from "./delete/run";
-import { deleteSpec } from "./delete/schema";
+import { batchExecTool } from "./batch-exec";
 import { runDone } from "./done/run";
 import { doneExecutionSchema, doneSpec } from "./done/schema";
 import { runEdit } from "./edit/run";
@@ -16,9 +15,9 @@ import { runGrep } from "./grep/run";
 import { grepSpec } from "./grep/schema";
 import { runJobs } from "./jobs/run";
 import { jobsSpec } from "./jobs/schema";
+import { runLsp } from "./lsp/run";
+import { lspSpec } from "./lsp/schema";
 import { memoryTool } from "./memory/run";
-import { runMove } from "./move/run";
-import { moveSpec } from "./move/schema";
 import { readTool } from "./read/tool";
 import { taskTool } from "./task/run";
 import { runTerminalTool } from "./terminal/run";
@@ -32,7 +31,9 @@ import { runWrite } from "./write/run";
 import { writeSpec } from "./write/schema";
 
 export function builtinTools(imageFocus = false): Tool[] {
-  return [
+  const byName = new Map<string, Tool>();
+  const resolveTool = (name: string): Tool | undefined => byName.get(name);
+  const tools: Tool[] = [
     memoryTool,
     readTool(imageFocus),
     defineTool({
@@ -41,14 +42,17 @@ export function builtinTools(imageFocus = false): Tool[] {
       execute: runGrep,
     }),
     defineTool({ ...globSpec, execute: runGlob }),
+    defineTool({
+      ...lspSpec,
+      provenance: (args) => ({ source: "file", ref: args.path }),
+      execute: runLsp,
+    }),
     defineTool({ ...editSpec, mutating: true, execute: runEdit }),
     defineTool({ ...applyPatchSpec, mutating: true, execute: runApplyPatch }),
     defineTool({ ...writeSpec, mutating: true, execute: runWrite }),
-    defineTool({ ...deleteSpec, mutating: true, execute: runDelete }),
-    defineTool({ ...moveSpec, mutating: true, execute: runMove }),
-    defineTool({ ...todoSpec, mutating: true, execute: runTodo }),
+    defineTool({ ...todoSpec, mutating: false, execute: runTodo }),
     taskTool,
-    defineTool({ ...askSpec, execute: runAsk }),
+    defineTool({ ...askSpec, timeoutMs: () => 24 * 60 * 60_000, execute: runAsk }),
     defineTool({
       ...webFetchSpec,
       provenance: (args) => ({ source: "web", ref: args.url }),
@@ -66,6 +70,7 @@ export function builtinTools(imageFocus = false): Tool[] {
       provenance: (args) => ({ source: "shell", ref: args.command }),
       execute: runBashTool,
     }),
+    batchExecTool,
     defineTool({
       ...jobsSpec,
       timeoutMs: (args) => (args.timeoutMs ?? 600_000) + 10_000,
@@ -87,4 +92,6 @@ export function builtinTools(imageFocus = false): Tool[] {
       schema: doneExecutionSchema,
     },
   ];
+  for (const tool of tools) byName.set(tool.name, tool);
+  return tools;
 }

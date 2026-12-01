@@ -3,6 +3,12 @@ import type { ToolResult } from "../../core/types";
 import type { SandboxPolicy } from "../../security/sandbox";
 import type { CheckpointStore } from "../../store/checkpoints";
 import { atomicWrite } from "../../util/atomic";
+import { postWriteNotes } from "../diagnostics/post-write";
+import {
+  type DiagnosticSnapshot,
+  type FileDiagnostics,
+  formatDiagnosticDelta,
+} from "../diagnostics/types";
 import { diffText } from "../util/diff";
 import { decodeFileBytes, type Encoding, encodeFileText } from "../util/encoding";
 import { mutationPath } from "../util/mutation-path";
@@ -21,6 +27,7 @@ export async function runWrite(
       record(path: string, content: string): void;
       verify?(path: string, content: string): "ok" | "unread" | "changed";
     };
+    diagnostics?: FileDiagnostics | undefined;
     checkpoints?: CheckpointStore;
   },
 ): Promise<ToolResult> {
@@ -37,6 +44,7 @@ export async function runWrite(
 
   let previous = "";
   let existed = false;
+  let mode: number | undefined;
   let encoding: Encoding = "utf-8";
   let bomBytes = 0;
   try {
@@ -47,6 +55,7 @@ export async function runWrite(
     if (!info.isFile()) {
       return { ok: false, output: "", error: `${args.path} is not a regular file` };
     }
+    mode = info.mode & 0o777;
     const decoded = decodeFileBytes(new Uint8Array(await Bun.file(path).arrayBuffer()));
     previous = decoded.text;
     encoding = decoded.encoding;
@@ -81,6 +90,10 @@ export async function runWrite(
   }
 
   const display = displayPath(context.cwd, path);
+  const beforeDiag: DiagnosticSnapshot =
+    existed && context.diagnostics
+      ? await context.diagnostics.beforeWrite([path], context.signal)
+      : new Map();
   let checkpointId: string | undefined;
   let checkpointNote = "";
   if (context.checkpoints) {
@@ -99,9 +112,13 @@ export async function runWrite(
     }
   }
 
+  const content =
+    existed && previous.includes("\r\n") && !args.content.includes("\r\n")
+      ? args.content.replaceAll("\n", "\r\n")
+      : args.content;
   try {
-    const payload = existed ? encodeFileText(args.content, encoding, bomBytes) : args.content;
-    await atomicWrite(path, payload, undefined, context.signal);
+    const payload = existed ? encodeFileText(content, encoding, bomBytes) : content;
+    await atomicWrite(path, payload, mode, context.signal);
   } catch (error) {
     return {
       ok: false,
@@ -109,7 +126,7 @@ export async function runWrite(
       error: `Cannot write ${args.path}: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  context.reads.record(path, args.content);
+  context.reads.record(path, content);
 
   if (checkpointId && context.checkpoints) {
     try {
@@ -119,10 +136,20 @@ export async function runWrite(
     }
   }
 
+  const delta = context.diagnostics
+    ? await context.diagnostics.afterWrite([path], beforeDiag, context.signal)
+    : [];
+  const diagText = formatDiagnosticDelta(context.cwd, delta);
   const diff = diffText(previous, args.content);
+  const baseOutput = `Wrote ${display} (${Buffer.byteLength(args.content, "utf8")} bytes, +${diff.add} -${diff.del}).${checkpointNote}`;
+  const notes = await postWriteNotes(
+    [{ path, before: existed ? previous : null, after: content }],
+    context,
+    delta.length > 0,
+  );
   return {
     ok: true,
-    output: `Wrote ${display} (${Buffer.byteLength(args.content, "utf8")} bytes, +${diff.add} -${diff.del}).${checkpointNote}`,
+    output: [baseOutput, diagText, notes].filter((part) => part.length > 0).join("\n\n"),
     data: {
       kind: "file",
       path: display,
@@ -131,6 +158,7 @@ export async function runWrite(
       del: diff.del,
       hunks: diff.hunks,
       ...(checkpointId ? { checkpointId } : {}),
+      ...(delta.length > 0 ? { diagnostics: delta } : {}),
     },
   };
 }

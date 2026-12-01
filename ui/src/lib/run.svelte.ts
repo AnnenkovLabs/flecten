@@ -29,7 +29,7 @@ import { type ModelHost, RunModels } from "./run/model";
 import { interruptedToast, threadError } from "./run/notices";
 import { Projects } from "./run/projects.svelte";
 import { Reconnect } from "./run/reconnect";
-import { finishedSessions, startedSessions } from "./run/sessions";
+import { finishedSessions, startedSessions, titledSessions } from "./run/sessions";
 import { StorageMigration } from "./run/storage-migration.svelte";
 import { TaskCommands } from "./run/task-commands";
 import { type SessionEvent, TaskView } from "./run/view.svelte";
@@ -133,7 +133,7 @@ export class RunStore implements TaskHost, ModelHost {
     return this.profile.name ?? (this.info?.user || t("you"));
   }
   get contextView(): ContextView {
-    return { ...this.view.context.view(this.info?.contextWindow ?? 0), usage: this.view.usage };
+    return this.view.contextView(this.info?.contextWindow ?? 0);
   }
   get projects(): Project[] {
     return this.directories.groups(this.info, this.sessions, (session) => this.statusOf(session));
@@ -151,20 +151,19 @@ export class RunStore implements TaskHost, ModelHost {
     const stopIntents = listenIntents({
       approval: (sessionId, id, choice, feedback) =>
         void this.task.respondApproval(sessionId, id, choice, feedback),
+      questionAnswer: (sessionId, id, answers, note) =>
+        void this.task.respondQuestion(sessionId, id, answers, note),
+      questionDismiss: (sessionId, id, note) => void this.task.dismissQuestion(sessionId, id, note),
       cancelTool: (callId) => void this.task.cancelTool(callId),
       continueTask: () => this.controls.continue(),
+      compactContext: () => void this.task.compact(),
       stopJob: (id) => void this.task.stopJob(id),
-      stopWorker: () => void this.task.stopWorker(),
     });
     const stopModules = this.modules.watch(() => this.connection === "ready");
     const stopDrafts = listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
     return () => {
-      stopTasks();
-      stopIntents();
-      unsubscribe();
-      stopModules();
-      stopDrafts();
+      for (const stop of [stopTasks, stopIntents, unsubscribe, stopModules, stopDrafts]) stop();
       this.controls.dispose();
       this.#reconnect.dispose();
       this.twin.dispose();
@@ -398,6 +397,8 @@ export class RunStore implements TaskHost, ModelHost {
       );
     else if (event.type === "session.finished")
       this.sessions = finishedSessions(this.sessions, event.sessionId, event.result.stopReason);
+    else if (event.type === "session.titled")
+      this.sessions = titledSessions(this.sessions, event.sessionId, event.title);
     if (
       event.sessionId === this.#sessionId &&
       !this.#buffer &&
@@ -456,17 +457,12 @@ export class RunStore implements TaskHost, ModelHost {
       if (!sendAgent({ type: "hello" })) this.connection = "offline";
     });
     if (!scheduled && !this.migration.snapshot) {
-      this.view.thread.push(
-        threadError(
-          reason ?? t("The core cannot start. Check Settings and restart the app."),
-          "agent_exit",
-        ),
-      );
+      const msg = reason ?? t("The core cannot start. Check Settings and restart the app.");
+      this.view.thread.push(threadError(msg, "agent_exit"));
       return;
     }
-    if (first) {
+    if (first)
       toast.show(wasBusy ? t("The core stopped during the run. Restarting") : t("Restarting core"));
-    }
   }
   #projectChanged(cwd: string): void {
     setComposerProject(cwd);

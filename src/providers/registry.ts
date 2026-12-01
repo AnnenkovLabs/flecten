@@ -7,6 +7,7 @@ import { createAnthropic } from "./anthropic";
 import { providerAttempt } from "./attempt";
 import { buildFailoverPlan, createFailoverProvider } from "./failover";
 import { createGemini } from "./gemini";
+import { scaleRequestImages } from "./image-scale";
 import { createOpenAiChat } from "./openai-chat";
 import { createOpenAiResponses } from "./openai-responses";
 import { clearProviderRateLimits } from "./rate-limit";
@@ -159,16 +160,19 @@ function createSingleProvider(
       const model = definition.models[request.model];
       const protocol = model?.protocol ?? definition.protocol;
       const variant = request.variant ? model?.variants?.[request.variant] : undefined;
-      const adapted: ModelRequest = {
-        ...request,
-        apiModel: request.apiModel ?? model?.apiId ?? request.model,
-        ...(variant?.reasoning ? { reasoning: variant.reasoning } : {}),
-        ...(variant?.temperature === undefined ? {} : { temperature: variant.temperature }),
-        ...(variant?.maxOutputTokens === undefined
-          ? {}
-          : { maxTokens: Math.min(request.maxTokens, variant.maxOutputTokens) }),
-        tools: model?.tools === false ? [] : request.tools,
-      };
+      const adapted: ModelRequest = scaleRequestImages(
+        {
+          ...request,
+          apiModel: request.apiModel ?? model?.apiId ?? request.model,
+          ...(variant?.reasoning ? { reasoning: variant.reasoning } : {}),
+          ...(variant?.temperature === undefined ? {} : { temperature: variant.temperature }),
+          ...(variant?.maxOutputTokens === undefined
+            ? {}
+            : { maxTokens: Math.min(request.maxTokens, variant.maxOutputTokens) }),
+          tools: model?.tools === false ? [] : request.tools,
+        },
+        protocol,
+      );
       if (currentKey) protection?.vault.seed([currentKey]);
       const protectedRequest = protection ? protection.request(adapted) : adapted;
       const stream = adapterFor(protocol).stream(protectedRequest, signal);

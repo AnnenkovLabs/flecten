@@ -2,10 +2,11 @@
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import type { ActionGroup } from "../lib/run/action-groups";
+  import type { RunSearchFocus } from "../lib/thread-search";
   import Icon from "./Icon.svelte";
   import RunActionRow from "./RunActionRow.svelte";
 
-  let { group }: { group: ActionGroup } = $props();
+  let { group, searchFocus }: { group: ActionGroup; searchFocus?: RunSearchFocus | undefined } = $props();
   let expanded = $state(false);
   let wasFailed = false;
 
@@ -16,6 +17,9 @@
     // A failed call inside must not hide behind a closed group.
     if (group.failed && !wasFailed) expanded = true;
     wasFailed = group.failed;
+  });
+  $effect(() => {
+    if (searchFocus?.groupId === group.id) expanded = true;
   });
 </script>
 
@@ -28,17 +32,26 @@
     data-tooltip={expanded ? t("Collapse calls") : t("Show each call")}
     onclick={() => (expanded = !expanded)}
   >
-    <Icon name="search" size={14} />
+    <span class="group-icon" aria-hidden="true">
+      <Icon name="search" size={14} />
+    </span>
     <span class="group-label">{group.label}</span>
-    <span class="group-time">{group.duration}</span>
-    <span class="chevron" class:is-open={expanded}>
-      <Icon name="chevron-right" size={13} />
+    <span class="group-trail">
+      {#if group.duration}
+        <span class="group-time">{group.duration}</span>
+      {/if}
+      <span class="chevron" class:is-open={expanded}>
+        <Icon name="chevron-right" size={12} />
+      </span>
     </span>
   </button>
 
   <div class="group-list" id={listId} use:expandable={expanded}>
     {#each group.actions as action (action.id)}
-      <RunActionRow {action} />
+      <RunActionRow
+        {action}
+        searchFocus={searchFocus?.actionId === action.id ? searchFocus : undefined}
+      />
     {/each}
   </div>
 </div>
@@ -53,18 +66,18 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: var(--control-h);
-    margin-left: -7px;
-    padding: 0 7px;
+    min-height: 28px;
+    padding: 2px 6px;
     border-radius: 6px;
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: 13px;
+    line-height: 1.4;
     text-align: left;
     transition: background 150ms var(--ease);
   }
 
   .group-line:hover {
-    background: rgba(240, 239, 237, 0.035);
+    background: rgba(240, 239, 237, 0.04);
   }
 
   .group-line:focus-visible {
@@ -72,12 +85,16 @@
     outline-offset: 1px;
   }
 
-  .group-line :global(.icon) {
+  .group-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--muted);
-    transition: transform 180ms var(--ease);
   }
 
-
+  .group.is-failed .group-icon,
   .group.is-failed .group-label {
     color: var(--warning);
   }
@@ -86,12 +103,21 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .group-trail {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    margin-left: auto;
+  }
+
   .group-time {
-    min-width: 40px;
+    min-width: 36px;
     color: var(--muted);
     font-size: 12px;
     text-align: right;
@@ -102,8 +128,18 @@
   .chevron {
     display: grid;
     place-items: center;
+    width: 14px;
+    height: 14px;
+    flex: none;
     color: var(--muted);
-    transition: transform 180ms var(--ease);
+    opacity: 0.6;
+    transition:
+      transform 180ms var(--ease),
+      opacity 150ms var(--ease);
+  }
+
+  .group-line:hover .chevron {
+    opacity: 1;
   }
 
   .chevron.is-open {
@@ -111,9 +147,11 @@
   }
 
   .group-list {
+    display: grid;
+    gap: 1px;
     min-width: 0;
-    margin-left: 7px;
+    margin: 1px 0 2px 13px;
     padding-left: 10px;
-    border-left: 1px solid rgba(240, 239, 237, 0.08);
+    border-left: 1px solid var(--line);
   }
 </style>

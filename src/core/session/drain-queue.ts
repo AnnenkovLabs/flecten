@@ -1,30 +1,76 @@
 import type { QueueItem, QueueItemMode } from "../queue/types";
-import type { RunResult, SessionId } from "../types";
+import type { Command, RunResult, SessionId } from "../types";
 import { failureEvent, messageOf } from "./failure";
 import type { SessionOptions } from "./options";
 import type { RunExtras, SessionRuntime } from "./runtime";
+
+export interface QueueWake {
+  mode: "steer" | "any";
+  clearHold: boolean;
+  itemId?: string;
+}
+
+export function resolveCommandWake(
+  runtime: SessionRuntime,
+  command: Exclude<Command, { type: "run" }>,
+  preWake: QueueWake | undefined,
+): QueueWake | undefined {
+  if (preWake) return preWake;
+  if (command.type === "queue.send" && !runtime.busy()) {
+    return { mode: "any", clearHold: true, itemId: command.id };
+  }
+  return undefined;
+}
 
 export function followUpMode(
   reason: RunResult["stopReason"],
   role: SessionOptions["role"],
   summaryWake: boolean,
+  hasImmediate = false,
 ): QueueItemMode | "any" | undefined {
   if (summaryWake && reason === "max_turns") return "any";
   if (reason === "done" || reason === "end")
-    return role === "talker" || summaryWake ? "any" : "queue";
-  if (role === "talker" && reason === "max_turns") return "steer";
+    return role === "talker" || summaryWake || hasImmediate ? "any" : "queue";
+  if ((role === "talker" || hasImmediate) && reason === "max_turns") return "steer";
 }
 
-/** Transfer an undelivered queue item to a fresh turn without exposing an async idle gap. */
-export function drainQueue(
+export function hasDispatchedPending(runtime: SessionRuntime): boolean {
+  return runtime.queue
+    .list()
+    .some((item) => item.state === "pending" && item.dispatchedAt !== undefined);
+}
+
+export function settleQueueAfterRun(
+  runtime: SessionRuntime,
+  result: RunResult,
+  summaryWake: boolean,
+  aborted: boolean,
+  holdQueue: boolean,
+  start: (mode: QueueItemMode | "any") => void,
+  publish: () => void,
+): void {
+  const mode = followUpMode(
+    result.stopReason,
+    runtime.options.role,
+    summaryWake,
+    hasDispatchedPending(runtime),
+  );
+  if (mode && !aborted && !holdQueue) {
+    start(mode);
+    return;
+  }
+  if (runtime.queue.clearDispatched()) {
+    void runtime.saveQueue();
+    publish();
+  }
+}
+
+function launchQueueItem(
   runtime: SessionRuntime,
   sessionId: SessionId,
-  mode: QueueItemMode | "any",
+  next: QueueItem,
   run: (item: QueueItem, extras: RunExtras) => Promise<RunResult>,
-): Promise<RunResult | undefined> | undefined {
-  if (runtime.busy()) return;
-  const next = runtime.queue.takeNext(mode);
-  if (!next) return;
+): Promise<RunResult | undefined> {
   runtime.steering.push(next);
   void runtime.saveQueue();
   return run(next, {
@@ -40,4 +86,18 @@ export function drainQueue(
     runtime.emit(failureEvent(sessionId, error, messageOf(error)));
     return undefined;
   });
+}
+
+/** Transfer an undelivered queue item to a fresh turn without exposing an async idle gap. */
+export function drainQueue(
+  runtime: SessionRuntime,
+  sessionId: SessionId,
+  mode: QueueItemMode | "any",
+  run: (item: QueueItem, extras: RunExtras) => Promise<RunResult>,
+  itemId?: string,
+): Promise<RunResult | undefined> | undefined {
+  if (runtime.busy()) return;
+  const next = itemId ? runtime.queue.takeById(itemId) : runtime.queue.takeNext(mode);
+  if (!next) return;
+  return launchQueueItem(runtime, sessionId, next, run);
 }

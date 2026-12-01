@@ -104,6 +104,7 @@ export class IdeWorkspace {
       saving: false,
       error: null,
       changedOnDisk: false,
+      revision: 0,
     });
     await this.#read(path, false);
   }

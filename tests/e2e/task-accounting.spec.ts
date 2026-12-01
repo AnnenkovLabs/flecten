@@ -31,7 +31,10 @@ test("unknown task spending is visible at both supported window sizes", async ()
       [1180, 640],
     ] as const) {
       await h.page.setViewportSize({ width, height });
-      await expect(h.page.locator(".strip")).toContainText("Расход неизвестен");
+      await expect(h.page.locator(".strip")).toHaveCount(0);
+      await h.page.locator(".lh-context-button").click({ force: true });
+      await expect(h.page.locator(".lh-context-costs")).toContainText("Нет данных");
+      await h.page.keyboard.press("Escape");
       expect(await h.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

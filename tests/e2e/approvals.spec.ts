@@ -1,5 +1,5 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { AgentEvent } from "../../ui/src/lib/agent-protocol";
@@ -317,7 +317,7 @@ test("Access settings persist the approval policy and execution boundary without
 test("folder grants cover the chat and saved project scope without repeated requests", async () => {
   const problem = environmentProblem();
   test.skip(Boolean(problem), problem);
-  const folder = await mkdtemp(join(tmpdir(), "flecten-e2e-external-"));
+  const folder = await mkdtemp(join(homedir(), ".flecten-e2e-external-"));
   const paths = [join(folder, "first.txt"), join(folder, "second.txt")];
   await Promise.all(paths.map((path, index) => writeFile(path, `External file ${index + 1}\n`)));
   const h = await launchApprovalApp({

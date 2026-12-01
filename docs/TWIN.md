@@ -9,6 +9,7 @@ Twin acts as a literal clone of the user (`src/app/session-twin.ts`). Backed by 
 3. Worker `ask` questions route to Twin first so Twin can pick the best-supported option; real security and filesystem approvals remain strictly in `PermissionEngine`.
 4. Once an agent run finishes and posts its summary, Twin audits the summary and evidence against the user's request and taste. Returning `revise` sends a new user-role run (`actor: "twin"`) in the same chat thread in the user's first-person voice so agents immediately fix what they got wrong.
 5. A failed Twin review call never counts as approval, new human input invalidates in-flight verdicts, and user stop cancels active Twin reviews.
+6. Twin has no fixed checkpoint, revision, or tool-turn caps; instead, deterministic doom-loop guards halt degenerate streaming repetition (characters, particles/substrings, words, or sentences in output or reasoning), repeated/oscillating Twin tool calls, and repeated revision directives or stalled agent output (`state: "exhausted"`).
 
 The UI renders Twin's chat messages inside a 3D raymarched rounded-rectangle GLSL blob with volumetric fur along its contour (`ui/src/components/twin/TwinBlob.svelte`, `ui/src/lib/twin/blob-renderer.ts`, `ui/src/lib/twin/twin-blob.frag`), while the Twin drawer exposes learned traits, cited evidence, and token spend. Anger states represent typed reactions to task quality rather than claims about the user's real-world mood, and Twin preserves the tone and directness evidenced in imported transcripts.
 
@@ -36,4 +37,4 @@ Newly learned traits activate Twin automatically on completion and support CAS e
 - **Visual inspection**: up to 2 recent Worker tool images (<= 2 MiB each) passed as native multimodal media from verified session attachments (never base64-in-text; skipped with an explicit prompt note on text-only models; Twin never launches browsers or takes screenshots itself).
 - **Accounting & RPC**: Twin calls and Worker revision rounds roll up into the shared chat budget ledger (training tracked separately) via `twin.get`, `scan`, `train`, `cancel`, `configure`, `review`, `update`, `forget`, `teach`, and durable `twin.activity` events.
 
-"Training" updates a structured persona document rather than fine-tuning model weights; automated suites verify routing, cancellation, and bounded revision loops rather than guaranteeing subjective human agreement on open-ended tasks.
+"Training" updates a structured persona document rather than fine-tuning model weights; automated suites verify routing, cancellation, adaptive revision cycles, and deterministic doom-loop halts rather than guaranteeing subjective human agreement on open-ended tasks.

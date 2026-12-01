@@ -58,6 +58,14 @@
 }
 .prompt-mention-mark { flex: none; color: var(--muted); }
 .prompt-mention-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-mention[data-kind="image"] {
+  cursor: pointer;
+  transition: background var(--t-touch) var(--ease), box-shadow var(--t-touch) var(--ease);
+}
+.prompt-mention[data-kind="image"]:hover {
+  background: rgba(183, 161, 232, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(183, 161, 232, 0.42);
+}
 .prompt-mention.ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 1px; }
 .composer-wrap.is-hero .prompt-editor { min-height: 72px; max-height: 240px; }
 .prompt-stage > .prompt-roll-ghost {

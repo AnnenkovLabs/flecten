@@ -59,6 +59,7 @@ export class RunQueue {
   edit(id: string, text: string): QueueItem {
     const item = this.find(id);
     if (item.state !== "pending") throw stateError(id, item.state, "edit");
+    if (item.dispatchedAt !== undefined) throw stateError(id, "sending", "edit");
     const next = QueueItemSchema.parse({ ...item, text });
     Object.assign(item, next);
     return copy(next);
@@ -67,8 +68,41 @@ export class RunQueue {
   remove(id: string): QueueItem {
     const item = this.find(id);
     if (item.state !== "pending") throw stateError(id, item.state, "remove");
+    if (item.dispatchedAt !== undefined) throw stateError(id, "sending", "remove");
     this.items = this.items.filter((entry) => entry.id !== id);
     return copy(item);
+  }
+
+  /** Promotes a pending item to immediate steering and moves it ahead of unpromoted items. */
+  promote(id: string, dispatchedAt = Date.now()): QueueItem {
+    const index = this.items.findIndex((entry) => entry.id === id);
+    const item = index >= 0 ? this.items[index] : undefined;
+    if (!item) throw new HarnessError("invalid_input", `queue item not found: ${id}`);
+    if (item.state !== "pending") throw stateError(id, item.state, "send");
+    item.mode = "steer";
+    if (item.dispatchedAt === undefined) {
+      item.dispatchedAt = dispatchedAt;
+      const target = this.items.findIndex(
+        (entry) => entry.state === "pending" && entry.dispatchedAt === undefined,
+      );
+      if (target >= 0 && target < index) {
+        this.items.splice(index, 1);
+        this.items.splice(target, 0, item);
+      }
+    }
+    return copy(item);
+  }
+
+  /** Reverts visual dispatch markers on undelivered items after an interrupted or stopped run. */
+  clearDispatched(): boolean {
+    let changed = false;
+    for (const item of this.items) {
+      if (item.state === "pending" && item.dispatchedAt !== undefined) {
+        delete item.dispatchedAt;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   list(): QueueItem[] {
@@ -81,6 +115,12 @@ export class RunQueue {
     );
     if (!next) return undefined;
     return this.markSending(next.id);
+  }
+
+  takeById(id: string): QueueItem {
+    const item = this.find(id);
+    if (item.state !== "pending") throw stateError(id, item.state, "send");
+    return this.markSending(item.id);
   }
 
   markSending(id: string): QueueItem {

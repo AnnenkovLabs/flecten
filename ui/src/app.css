@@ -144,8 +144,12 @@ button {
   padding: 0;
   border: 0;
   background: none;
-  cursor: default;
+  cursor: pointer;
   user-select: none;
+}
+
+button:disabled {
+  cursor: default;
 }
 
 a {
@@ -233,7 +237,21 @@ code,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  button:active:not(:disabled) { scale: 0.96; }
+  button:active:not(:disabled) {
+    scale: 0.96;
+  }
+
+  button:is(
+    .action,
+    .group-line,
+    .reasoning-head,
+    .run-summary,
+    .task-row,
+    .project-select,
+    .side-action
+  ):active:not(:disabled) {
+    scale: none;
+  }
 }
 
 :where(button, input, textarea, select):focus-visible {
@@ -316,4 +334,24 @@ code,
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
+
+  ::highlight(flecten-find) {
+    background-color: Mark;
+    color: MarkText;
+  }
+
+  ::highlight(flecten-find-current) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+
+::highlight(flecten-find) {
+  background-color: rgba(211, 189, 145, 0.28);
+  color: var(--text);
+}
+
+::highlight(flecten-find-current) {
+  background-color: var(--primary);
+  color: var(--on-primary);
 }

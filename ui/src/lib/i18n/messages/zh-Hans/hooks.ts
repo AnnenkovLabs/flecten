@@ -72,11 +72,14 @@ export default {
   "Before a user message reaches the model.": "在用户消息发送给模型之前。",
   "Before a tool runs. A denial prevents execution.": "在工具运行之前。拒绝决定会阻止执行。",
   "After a tool returns, including failed calls.": "在工具返回结果之后，包括失败的调用。",
+  "After a tool call fails with an error.": "在工具调用出错失败之后。",
   "After a run completes, except cancellation or error.": "在运行完成后，取消或错误除外。",
   "After each run, including cancellation or error.": "在每次运行后，包括取消或错误。",
   "Before enforcing a tool permission decision. A hook can deny but cannot grant access.":
     "在执行工具权限决定之前。钩子可以拒绝，但无法授予访问权限。",
   "After a summary is generated, before it replaces context.": "在生成摘要后、替换上下文之前。",
+  "After compacted context replaces history, with tokensBefore and tokensAfter.":
+    "在压缩后的上下文替换历史记录之后，包含 tokensBefore 和 tokensAfter。",
   "When the session emits a notification.": "在会话发出通知时。",
   "When a subagent starts or finishes. Only the start can be blocked.":
     "在子代理启动或结束时。只能阻止启动。",

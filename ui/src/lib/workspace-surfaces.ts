@@ -1,0 +1,42 @@
+import type { ModuleSurface } from "../../../shared/modules";
+import { t } from "./i18n.svelte";
+import type { IconName } from "./icons";
+import type { SubagentView } from "./run/subagents.svelte";
+import { subagentStatus } from "./subagent-presentation";
+import type { DockSurfaceId } from "./workspace.svelte";
+
+export interface DockSurfaceDescriptor {
+  id: DockSurfaceId;
+  label: string;
+  icon: IconName;
+  count?: number;
+  avatar?: number;
+  status?: string;
+  state?: SubagentView["status"];
+}
+
+export function buildDockSurfaces(input: {
+  changes: number;
+  checkpoints: number;
+  subagents: readonly SubagentView[];
+  moduleSurfaces: readonly ModuleSurface[];
+}): DockSurfaceDescriptor[] {
+  return [
+    { id: "changes", label: t("Changes"), icon: "edit", count: input.changes },
+    { id: "history", label: t("History"), icon: "refresh", count: input.checkpoints },
+    { id: "terminal", label: t("Terminal"), icon: "terminal" },
+    ...input.subagents.map((agent) => ({
+      id: `subagent:${agent.id}` as const,
+      label: agent.name,
+      icon: "spark" as const,
+      avatar: agent.avatar,
+      status: subagentStatus(agent.status),
+      state: agent.status,
+    })),
+    ...input.moduleSurfaces.map((entry) => ({
+      id: `module:${entry.module}:${entry.id}` as const,
+      label: entry.title,
+      icon: "layers" as const,
+    })),
+  ];
+}

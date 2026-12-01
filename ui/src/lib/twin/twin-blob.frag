@@ -11,16 +11,6 @@ uniform sampler2D uNoise;
 
 const float PI = 3.14159265;
 
-float hash2(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float noiseT(vec2 uv) {
-  return texture(uNoise, uv).r;
-}
-
 float sdRoundBox(vec3 p, vec3 b, float r) {
   vec3 q = abs(p) - b + r;
   return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
@@ -69,9 +59,9 @@ void main() {
   vec4 acc = vec4(0.0);
   float zTop = depth + H * 1.15;
   float zBot = -4.0;
-  int steps = 26;
+  int steps = 32;
   float stp = (zTop - zBot) / float(steps);
-  float z = zTop - stp * hash2(gl_FragCoord.xy * 0.713 + 1.9);
+  float z = zTop;
 
   // Perimeter coordinate for continuous fur strand distribution around the rounded rectangle
   vec2 nearest = clamp(p2, -halfBox + rad, halfBox - rad);
@@ -81,7 +71,7 @@ void main() {
   float angle = atan(dir2.y, dir2.x);
   float perim = (p2.x + p2.y) * 0.014 + angle * 1.8;
 
-  for (int i = 0; i < 26; i++) {
+  for (int i = 0; i < 32; i++) {
     vec3 q = vec3(p2.x, p2.y, z);
     float d = sdRoundBox(q, b, rad) + wave * 0.55;
     if (d < 0.0) {
@@ -116,15 +106,16 @@ void main() {
       );
       vec3 comb = normalize(mix(N, N + sway, u));
       vec2 suv = vec2(
-        perim * 0.42 + (q.x - comb.x * u * 7.0) * 0.016,
-        (q.y - comb.y * u * 7.0) * 0.016 + q.z * 0.022
+        perim * 0.24 + (q.x - comb.x * u * 7.0) * 0.009,
+        (q.y - comb.y * u * 7.0) * 0.009 + q.z * 0.013
       );
-      vec2 cs = suv * 34.0;
-      vec2 ci = floor(cs);
-      vec2 cc = (ci + 0.5 + 0.42 * (vec2(hash2(ci), hash2(ci + 17.3)) - 0.5)) / 34.0;
-      vec2 s2 = mix(suv, cc, 0.38 * u * u);
-      float n = noiseT(s2);
-      float clump = noiseT(suv * 0.14 + 0.37);
+      vec2 clumpOff = (vec2(
+        textureLod(uNoise, suv * 0.16 + vec2(0.13, 0.29), 0.0).r,
+        textureLod(uNoise, suv * 0.16 + vec2(0.61, 0.47), 0.0).r
+      ) - 0.5) * 0.026;
+      vec2 s2 = suv + clumpOff * u * u;
+      float n = textureLod(uNoise, s2, 0.2).r;
+      float clump = textureLod(uNoise, suv * 0.14 + 0.37, 0.0).r;
       float strandLen = 0.34 + 0.66 * n * (0.76 + 0.42 * clump);
       float dens = smoothstep(u - 0.06, u + 0.035, strandLen);
 
@@ -144,7 +135,7 @@ void main() {
         vec3 sssC = vec3(0.68, 0.52, 1.0) * 0.25 * (1.0 - ndl);
         float selfOcc = mix(0.42, 1.0, u * u);
         vec3 lit = col * (lightA + sssC * u) * selfOcc + CB * rimB * 0.85 * u * (0.6 + 0.4 * n);
-        float a = clamp(dens * 0.52, 0.0, 1.0);
+        float a = clamp(dens * 0.42, 0.0, 1.0);
         acc.rgb += (1.0 - acc.a) * a * lit;
         acc.a += (1.0 - acc.a) * a;
         if (acc.a > 0.985) break;

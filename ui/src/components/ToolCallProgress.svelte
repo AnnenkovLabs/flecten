@@ -13,7 +13,7 @@
   <span class="caption">{t("Preparing tool call")}</span>
   {#each calls as call, index (call.index)}
     <div class="call">
-      <Icon name={toolIcon(call.name)} size={13} />
+      <span class="call-icon" aria-hidden="true"><Icon name={toolIcon(call.name)} size={14} /></span>
       <span class="name" data-tooltip={toolName(call.name, { agent: streamingField(call.args, ["agent"]), operation: streamingField(call.args, ["operation", "op"]) })}>{toolName(call.name, { agent: streamingField(call.args, ["agent"]), operation: streamingField(call.args, ["operation", "op"]) })}</span>
       {#if call.args}
         <span class="args" data-tooltip={partialArgsPreview(call.args)}>{partialArgsPreview(call.args)}</span>
@@ -28,35 +28,49 @@
 <style>
   .calls {
     display: grid;
-    gap: 2px;
-    margin: 9px 0 0 7px;
-    padding-left: 15px;
-    border-left: 1px solid var(--line-strong);
+    gap: 1px;
+    margin: 2px 0 0 7px;
+    padding: 2px 0 2px 10px;
+    border-left: 1px solid var(--line);
   }
 
   .call {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 24px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 2px 6px;
     color: var(--muted);
-    font-size: 12.5px;
-    animation: call-in 420ms var(--ease-jelly) both;
+    font-size: 13px;
+    line-height: 1.4;
+    animation: call-in 380ms var(--ease-jelly) both;
   }
 
-  .call :global(.icon) {
+  .call-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--muted);
   }
 
   .name {
-    max-width: 60%;
+    flex: none;
+    max-width: 52%;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-2);
+    font-weight: 450;
     white-space: nowrap;
   }
 
-  .caption { color: var(--muted); font-size: 12px; }
+  .caption {
+    padding: 2px 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .call, .caret { animation: none; }

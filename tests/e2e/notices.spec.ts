@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
@@ -77,9 +78,12 @@ test("temporary notices stay clear of the composer and pause while being read", 
   }
 });
 
-test("a second window on the same project says why and does not restart its core", async () => {
+test("an unattachable lock on the project says why and does not restart its core", async () => {
   skipIfUnavailable();
   const first = await launchApp();
+  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
+    stdio: "ignore",
+  });
 
   try {
     await expect(
@@ -87,7 +91,14 @@ test("a second window on the same project says why and does not restart its core
     ).toBeVisible();
     await expect.poll(() => existsSync(join(first.cwd, ".flecten", "sidecar.lock"))).toBe(true);
 
-    // This window must stop at project_locked, so it will never emit a ready status.
+    // Replace the lock with a live PID that exposes no broker socket so the second window hits project_locked.
+    await first.close();
+    mkdirSync(join(first.cwd, ".flecten"), { recursive: true });
+    writeFileSync(
+      join(first.cwd, ".flecten", "sidecar.lock"),
+      JSON.stringify({ pid: holder.pid, token: "foreign", startedAt: new Date().toISOString() }),
+    );
+
     const second = await launchApp({ cwd: first.cwd, migration: "manual" });
     try {
       const card = second.page
@@ -106,6 +117,6 @@ test("a second window on the same project says why and does not restart its core
       await second.close();
     }
   } finally {
-    await first.close();
+    holder.kill("SIGKILL");
   }
 });

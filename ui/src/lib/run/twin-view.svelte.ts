@@ -24,7 +24,10 @@ export class TwinView {
         : this.items;
     this.items = [...history.slice(-39), parsed];
   }
-  disconnected(): void {
+  settleIdle(): void {
     if (this.busy && this.latest) this.apply({ ...this.latest, state: "cancelled" });
+  }
+  disconnected(): void {
+    this.settleIdle();
   }
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { PageCommand } from "../../src/core/pages/control";
+import { stripCompactionToolCall } from "../../src/core/loop/page-compact";
+import { type PageCommand, parsePageCommand } from "../../src/core/pages/control";
 import { PageRuntime } from "../../src/core/pages/runtime";
 import type { Message, ToolCall } from "../../src/core/types";
 
@@ -111,4 +112,55 @@ test("an explicit blocker survives restart as a pending checkpoint without compl
   expect(restored.guard([{ id: "next", name: "read", args: {} }])).toContain("must be compacted");
   restored.checkpointed();
   expect(restored.canFinish()).toBe(false);
+});
+
+test("compact without inline report triggers in-context summarization and strips only the compaction call", async () => {
+  expect(parsePageCommand({}).success).toBe(true);
+  expect(parsePageCommand({ focus: "Keep auth paths" }).success).toBe(true);
+  expect(parsePageCommand({ op: "compact" }).success).toBe(true);
+  expect(
+    parsePageCommand({ op: "compact", summary: "Only summary without evidence" }).success,
+  ).toBe(false);
+
+  const messages: Message[] = [{ role: "user", content: "Build feature" }];
+  const runtime = new PageRuntime(messages);
+  const result = await runtime.execute({ op: "compact", focus: "Keep auth paths" });
+  expect(result.ok).toBe(true);
+  expect(result.data).toEqual({ kind: "context_page_summarize", focus: "Keep auth paths" });
+
+  // Solo compaction call removes both the assistant trigger turn and its tool result.
+  const solo: Message[] = [
+    { role: "user", content: "Build feature" },
+    {
+      role: "assistant",
+      content: "Compacting now.",
+      reasoning: "",
+      toolCalls: [{ id: "cmp-1", name: "context", args: { op: "compact" } }],
+    },
+    { role: "tool", name: "context", toolCallId: "cmp-1", content: result.output },
+  ];
+  stripCompactionToolCall(solo, "cmp-1");
+  expect(solo).toEqual([{ role: "user", content: "Build feature" }]);
+
+  // Paired criterion + compaction keeps the criterion call and result while hiding compaction.
+  const paired: Message[] = [
+    { role: "user", content: "Build feature" },
+    {
+      role: "assistant",
+      content: "",
+      reasoning: "",
+      toolCalls: [
+        { id: "crit-1", name: "criterion", args: { operation: "list" } },
+        { id: "cmp-2", name: "context", args: { op: "compact" } },
+      ],
+    },
+    { role: "tool", name: "criterion", toolCallId: "crit-1", content: "1. Build feature" },
+    { role: "tool", name: "context", toolCallId: "cmp-2", content: result.output },
+  ];
+  stripCompactionToolCall(paired, "cmp-2");
+  expect(paired).toHaveLength(3);
+  expect(paired[1]?.role === "assistant" && paired[1].toolCalls.map((c) => c.id)).toEqual([
+    "crit-1",
+  ]);
+  expect(paired[2]?.role === "tool" && paired[2].toolCallId).toBe("crit-1");
 });

@@ -2,18 +2,30 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { productEnv } from "../../shared/environment.cjs";
+import {
+  WEB_SEARCH_PROVIDER_IDS,
+  webSearchProviderMeta,
+  webSearchSecretKey,
+} from "../../shared/web-search";
+import { isReasoningEffort } from "../core/types/reasoning";
 import { HarnessError } from "../errors";
 import { atomicWrite } from "../util/atomic";
 import { migrateDataDirectory } from "./data-directory";
 import { defaultConfig } from "./defaults";
 import { migrateConfig } from "./migrate";
 import { profilePath } from "./profile";
-import { bindProviderCredential, readProviderCredential } from "./provider-credential";
+import {
+  bindProviderCredential,
+  bindWebSearchCredential,
+  readProviderCredential,
+  readWebSearchCredential,
+} from "./provider-credential";
 import {
   CONFIG_SCHEMA_VERSION,
   type HarnessConfig,
   HarnessConfigSchema,
   type ProviderConfig,
+  ProviderConfigSchema,
 } from "./schema";
 import { loadSecrets, saveSecrets } from "./secrets";
 
@@ -70,7 +82,13 @@ function mergeProviders(
 export function inferProvider(model: string): string | undefined {
   const id = model.toLowerCase();
   if (id.startsWith("claude")) return "anthropic";
-  if (id.startsWith("gpt") || id.startsWith("o1") || id.startsWith("o3") || id.startsWith("o4")) {
+  if (
+    id.startsWith("gpt") ||
+    id.startsWith("o1") ||
+    id.startsWith("o3") ||
+    id.startsWith("o4") ||
+    id.includes("codex")
+  ) {
     return "openai";
   }
   if (id.startsWith("gemini")) return "google";
@@ -132,6 +150,9 @@ async function loadConfigFile(
   const explicit = parsed.data;
   const envProvider = environment ? productEnv("PROVIDER")?.trim() : undefined;
   const envModel = environment ? productEnv("MODEL")?.trim() : undefined;
+  const envBaseUrl = environment ? productEnv("BASE_URL")?.trim() : undefined;
+  const envApiKey = environment ? productEnv("API_KEY")?.trim() : undefined;
+  const envReasoning = environment ? productEnv("REASONING")?.trim() : undefined;
   const fileProviderSet =
     typeof input === "object" &&
     input !== null &&
@@ -145,6 +166,7 @@ async function loadConfigFile(
   const config: HarnessConfig = {
     ...defaults,
     ...explicit,
+    onboarding: explicit.onboarding ?? defaults.onboarding,
     providers: explicit.useDefaults
       ? mergeProviders(defaults.providers, explicit.providers)
       : explicit.providers,
@@ -155,12 +177,63 @@ async function loadConfigFile(
     hooks: explicit.hooks,
     provider: envProvider ?? inferredModelProvider ?? explicit.provider,
     model: envModel ?? explicit.model,
+    ...(envReasoning && isReasoningEffort(envReasoning) ? { reasoning: envReasoning } : {}),
   };
 
-  const secrets = await loadSecrets(cwd, Object.keys(config.providers));
+  if (envBaseUrl) {
+    const existingProvider = config.providers[config.provider];
+    if (existingProvider) {
+      existingProvider.baseUrl = envBaseUrl;
+    } else {
+      config.providers[config.provider] = ProviderConfigSchema.parse({
+        protocol: "openai-chat",
+        baseUrl: envBaseUrl,
+        ...(envApiKey ? { apiKey: envApiKey } : {}),
+      });
+    }
+  }
+  if (envApiKey && config.providers[config.provider]) {
+    const target = config.providers[config.provider];
+    if (target) {
+      target.apiKey = envApiKey;
+      delete target.apiKeyEnv;
+    }
+  }
+
+  const secretNames = [
+    ...Object.keys(config.providers),
+    ...WEB_SEARCH_PROVIDER_IDS.map(webSearchSecretKey),
+  ];
+  const secrets = await loadSecrets(cwd, secretNames);
   for (const [id, provider] of Object.entries(config.providers)) {
     const key = readProviderCredential(provider, secrets[id]);
     if (!provider.apiKey && key) provider.apiKey = key;
+  }
+  for (const id of WEB_SEARCH_PROVIDER_IDS) {
+    const stored = secrets[webSearchSecretKey(id)];
+    const entry = config.webSearch?.providers[id];
+    if (!stored && !entry) continue;
+    const baseUrl = entry?.baseUrl ?? webSearchProviderMeta(id).defaultBaseUrl;
+    const key = readWebSearchCredential(id, baseUrl, entry?.proxy, stored);
+    if (key && !entry?.apiKey) {
+      if (!config.webSearch) {
+        config.webSearch = {
+          provider: "duckduckgo",
+          fallback: "duckduckgo",
+          maxResults: 8,
+          timeoutMs: 15_000,
+          depth: "balanced",
+          freshness: "any",
+          safeSearch: "moderate",
+          includeAnswer: true,
+          includeContent: false,
+          allowedDomains: [],
+          blockedDomains: [],
+          providers: {},
+        };
+      }
+      config.webSearch.providers[id] = { ...(entry ?? { headers: {} }), apiKey: key };
+    }
   }
 
   if (!config.providers[config.provider]) {
@@ -192,7 +265,11 @@ async function saveConfigFile(
   const path = projectConfigPath(cwd, options.path);
   const parsed = HarnessConfigSchema.parse(config);
   parsed.schemaVersion = CONFIG_SCHEMA_VERSION;
-  const secrets = await loadSecrets(cwd, Object.keys(parsed.providers));
+  const secretNames = [
+    ...Object.keys(parsed.providers),
+    ...WEB_SEARCH_PROVIDER_IDS.map(webSearchSecretKey),
+  ];
+  const secrets = await loadSecrets(cwd, secretNames);
   const cleared = new Set(options.clearSecrets ?? []);
   for (const id of cleared) delete secrets[id];
   for (const [id, provider] of Object.entries(parsed.providers)) {
@@ -203,6 +280,19 @@ async function saveConfigFile(
     if (provider.apiKey) {
       secrets[id] = bindProviderCredential(provider, provider.apiKey);
       delete provider.apiKey;
+    }
+  }
+  for (const id of WEB_SEARCH_PROVIDER_IDS) {
+    const secretName = webSearchSecretKey(id);
+    const entry = parsed.webSearch?.providers[id];
+    if (cleared.has(secretName)) {
+      if (entry) delete entry.apiKey;
+      continue;
+    }
+    if (entry?.apiKey) {
+      const baseUrl = entry.baseUrl ?? webSearchProviderMeta(id).defaultBaseUrl;
+      secrets[secretName] = bindWebSearchCredential(id, baseUrl, entry.proxy, entry.apiKey);
+      delete entry.apiKey;
     }
   }
   await saveSecrets(cwd, secrets, { deletes: [...cleared] });

@@ -21,8 +21,11 @@ const BLOCKED_CONTENT = new Set(
 const SAFE_SCHEME = /^(?:https?:|mailto:|tel:)/i;
 const IMAGE_SCHEME = /^https?:/i;
 const EXPLICIT_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const FILE_LINE_REF =
+  /^(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$/i;
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]*$/i;
-const ALLOWED_URI_REGEXP = /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
+const ALLOWED_URI_REGEXP =
+  /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
 const NAMED_ENTITIES = new Map([
   ["amp", "&"],
   ["apos", "'"],
@@ -60,6 +63,7 @@ export function isSafeUrl(raw: string, kind: "link" | "image" = "link"): string 
   if (/^data:/i.test(compact)) {
     return kind === "image" && DATA_IMAGE.test(compact) ? value : null;
   }
+  if (kind === "link" && FILE_LINE_REF.test(compact)) return value;
   if (EXPLICIT_SCHEME.test(compact)) {
     const allowed = kind === "image" ? IMAGE_SCHEME : SAFE_SCHEME;
     return allowed.test(compact) ? value : null;
@@ -117,11 +121,19 @@ export type SummaryContentMessage = {
   version: 1;
   kind: "content";
 };
+export type SummaryFindRectMessage = {
+  type: "flecten-summary";
+  version: 1;
+  kind: "find-rect";
+  top: number;
+  bottom: number;
+};
 export type SummaryMessage =
   | SummaryHeightMessage
   | SummaryActionMessage
   | SummaryReadyMessage
-  | SummaryContentMessage;
+  | SummaryContentMessage
+  | SummaryFindRectMessage;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -131,6 +143,20 @@ export function parseSummaryMessage(data: unknown): SummaryMessage | null {
   if (!isRecord(data) || data.type !== "flecten-summary" || data.version !== 1) return null;
   if (data.kind === "ready" || data.kind === "content") {
     return { type: "flecten-summary", version: 1, kind: data.kind };
+  }
+  if (data.kind === "find-rect") {
+    const { top, bottom } = data;
+    if (
+      typeof top !== "number" ||
+      typeof bottom !== "number" ||
+      !Number.isFinite(top) ||
+      !Number.isFinite(bottom) ||
+      top < -20000 ||
+      bottom > 40000
+    ) {
+      return null;
+    }
+    return { type: "flecten-summary", version: 1, kind: "find-rect", top, bottom };
   }
   if (data.kind === "height") {
     const height = data.height;

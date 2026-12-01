@@ -20,6 +20,8 @@ export interface ToolRegistryOptions {
   limits: ToolLimits;
   /** External MCP schemas are activated explicitly within an owning session. */
   deferredMcp?: boolean;
+  /** Tool names omitted from provider tool schemas while remaining resolvable for policy checks. */
+  hidden?: ReadonlySet<string>;
   authorize?(tool: Tool, context: ToolContext): string | undefined;
 }
 
@@ -118,6 +120,7 @@ function abortedResult(result: ToolResult): ToolResult {
 export class ToolRegistry {
   readonly #tools = new Map<string, Tool>();
   readonly #activeMcp = new Set<string>();
+  readonly #hidden: ReadonlySet<string>;
   readonly deferredMcp: boolean;
   readonly #prepared = new WeakMap<ToolCall, PreparedInput>();
   #limits: ToolLimits;
@@ -126,6 +129,7 @@ export class ToolRegistry {
   constructor(tools: Tool[], options: ToolRegistryOptions) {
     this.#limits = options.limits;
     this.deferredMcp = options.deferredMcp ?? false;
+    this.#hidden = options.hidden ? new Set(options.hidden) : new Set();
     this.#authorize = options.authorize;
     for (const tool of tools) {
       if (this.deferredMcp && tool.name === CATALOG_TOOL) continue;
@@ -146,6 +150,7 @@ export class ToolRegistry {
     const scoped = new ToolRegistry(this.list(), {
       limits: this.#limits,
       deferredMcp: true,
+      ...(this.#hidden.size > 0 ? { hidden: this.#hidden } : {}),
       ...(this.#authorize ? { authorize: this.#authorize } : {}),
     });
     for (const name of restoredMcpSelection(messages))
@@ -157,6 +162,48 @@ export class ToolRegistry {
     return [...this.#activeMcp];
   }
 
+  hideSpecs(excluded: ReadonlySet<string>): ToolRegistry {
+    let added = false;
+    for (const name of excluded) {
+      if (this.#tools.has(name) && !this.#hidden.has(name)) {
+        added = true;
+        break;
+      }
+    }
+    if (!added) return this;
+    const merged = new Set(this.#hidden);
+    for (const name of excluded) {
+      if (this.#tools.has(name)) merged.add(name);
+    }
+    const scoped = new ToolRegistry(this.list(), {
+      limits: this.#limits,
+      deferredMcp: this.deferredMcp,
+      hidden: merged,
+      ...(this.#authorize ? { authorize: this.#authorize } : {}),
+    });
+    for (const name of this.#activeMcp) scoped.#activeMcp.add(name);
+    return scoped;
+  }
+
+  /** The same registry with some tool definitions rewritten, such as per-model parameter sets. */
+  reshape(transform: (tool: Tool) => Tool): ToolRegistry {
+    let changed = false;
+    const tools = this.list().map((tool) => {
+      const next = transform(tool);
+      if (next !== tool) changed = true;
+      return next;
+    });
+    if (!changed) return this;
+    const scoped = new ToolRegistry(tools, {
+      limits: this.#limits,
+      deferredMcp: this.deferredMcp,
+      ...(this.#hidden.size > 0 ? { hidden: this.#hidden } : {}),
+      ...(this.#authorize ? { authorize: this.#authorize } : {}),
+    });
+    for (const name of this.#activeMcp) scoped.#activeMcp.add(name);
+    return scoped;
+  }
+
   without(excluded: ReadonlySet<string>): ToolRegistry {
     let matches = false;
     for (const name of excluded) {
@@ -166,11 +213,16 @@ export class ToolRegistry {
       }
     }
     if (!matches) return this;
+    const hidden = new Set<string>();
+    for (const name of this.#hidden) {
+      if (!excluded.has(name)) hidden.add(name);
+    }
     const filtered = new ToolRegistry(
       this.list().filter((tool) => !excluded.has(tool.name)),
       {
         limits: this.#limits,
         deferredMcp: this.deferredMcp,
+        ...(hidden.size > 0 ? { hidden } : {}),
         ...(this.#authorize ? { authorize: this.#authorize } : {}),
       },
     );
@@ -212,7 +264,9 @@ export class ToolRegistry {
   specs(): Array<{ name: string; description: string; parameters: Record<string, unknown> }> {
     return this.list()
       .filter(
-        (tool) => !this.deferredMcp || tool.source !== "mcp" || this.#activeMcp.has(tool.name),
+        (tool) =>
+          !this.#hidden.has(tool.name) &&
+          (!this.deferredMcp || tool.source !== "mcp" || this.#activeMcp.has(tool.name)),
       )
       .map((tool) => ({
         name: tool.name,

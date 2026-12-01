@@ -30,6 +30,7 @@ shell/update-public-key.pem
 
 # Logs
 *.log
+__pycache__/
 
 # OS junk
 .DS_Store

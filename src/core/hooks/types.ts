@@ -151,12 +151,16 @@ export interface HookResponse {
   decision?: "allow" | "deny";
   reason?: string;
   additionalContext?: string;
+  updatedInput?: Record<string, unknown>;
+  updatedOutput?: string;
 }
 
 export interface HookOutcome {
   blocked: boolean;
   reason?: string;
   context: string[];
+  updatedInput?: Record<string, unknown>;
+  updatedOutput?: string;
   runs: HookRun[];
 }
 

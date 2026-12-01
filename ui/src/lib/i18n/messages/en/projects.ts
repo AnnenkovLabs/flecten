@@ -10,6 +10,7 @@ export default {
   "Show Less": "Show Less",
   "New task in {0}": ["New task in ", 0],
   "Remove from sidebar": "Remove from sidebar",
+  "Open in file manager": "Open in file manager",
   "Change project trust": "Change project trust",
   "Project access": "Project access",
   "Continue without trusting this folder?": "Continue without trusting this folder?",

@@ -5,7 +5,7 @@ import {
   SessionStateSchema,
 } from "../../../../shared/session-state";
 import type { QueuedMessage } from "../composer/types";
-import { ContextMeter, compactionMeta, contextWarning } from "../context-meter.svelte";
+import { ContextMeter, compactionMeta } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
 import { clearRetry, setRetry } from "../retry-status.svelte";
@@ -14,15 +14,10 @@ import { nextId, nowIso } from "../run-helpers";
 import type { Phase } from "../run-machine";
 import { toast } from "../toast.svelte";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentJob, AgentRunResult } from "../types";
-import {
-  budgetNotice,
-  fallbackNotice,
-  interruptedNotice,
-  interruptedResult,
-  jobNotice,
-  resumedNotice,
-  syncThreadApprovals,
-} from "./notices";
+import { applyContextUsage, unifiedContextView } from "./context-view";
+import { isInternalCoordinationTool } from "./internal-tools";
+import * as notices from "./notices";
+import { QuestionsView } from "./questions.svelte";
 import { SubagentsView } from "./subagents.svelte";
 import { ThreadView } from "./thread.svelte";
 import { hasCheckpoint as hasWorkerCheckpoint } from "./thread-artifacts";
@@ -47,6 +42,7 @@ export class TaskView {
   title = $state("");
   hookRuns = $state<HookRun[]>([]);
   queued = $state<QueuedMessage[]>([]);
+  dispatched = $state<import("../message-types").UserMessageItem[]>([]);
   #jobs = $state<AgentJob[]>([]);
   get jobs() {
     return [...this.#jobs, ...this.worker.jobs];
@@ -54,12 +50,23 @@ export class TaskView {
   budget = $state<AgentBudget | null>(null);
   taskBudget = $state<AgentBudget | null>(null);
   readonly context = new ContextMeter();
+  readonly workerContext = new ContextMeter();
   #usage = $state(emptyTokenUsage());
   get usage() {
     return conversationUsage(this.#usage, this.worker.usage);
   }
+  contextView(fallbackWindow: number) {
+    return unifiedContextView(
+      this.isTalker,
+      this.context,
+      this.workerContext,
+      fallbackWindow,
+      this.usage,
+    );
+  }
   readonly thread = new ThreadView();
-  readonly worker = new WorkerView(this.thread);
+  readonly questions = new QuestionsView();
+  readonly worker = new WorkerView(this.thread, this.questions);
   readonly twin = new TwinView();
   readonly subagents = new SubagentsView();
   lastPrompt = "";
@@ -67,6 +74,7 @@ export class TaskView {
   /** The run on screen was sent from this window: its state is already projected. */
   #localStart: "message" | "continuation" | null = null;
   #retiredEpochs = new Set<string>();
+  #deliveredQueueIds = new Set<string>();
   generation = 0;
   constructor(hooks: ViewHooks) {
     this.#hooks = hooks;
@@ -106,26 +114,25 @@ export class TaskView {
   reset(title = ""): void {
     this.generation += 1;
     this.thread.clear();
+    this.questions.reset();
     this.hookRuns = [];
     this.worker.reset();
     this.twin.reset();
     this.subagents.reset();
     this.state = null;
     this.#retiredEpochs.clear();
-    this.pendingSend = false;
-    this.#disconnected = false;
-    this.isTalker = false;
-    this.live = false;
+    this.#deliveredQueueIds.clear();
+    this.pendingSend = this.#disconnected = this.isTalker = this.live = false;
     this.liveLabel = "Working";
     this.title = title;
     this.queued = [];
+    this.dispatched = [];
     this.#jobs = [];
-    this.budget = null;
-    this.taskBudget = null;
+    this.budget = this.taskBudget = this.#localStart = null;
     this.context.reset();
+    this.workerContext.reset();
     this.#usage = emptyTokenUsage();
     this.lastPrompt = "";
-    this.#localStart = null;
   }
   begin(prompt: string): void {
     this.thread.beginRun(prompt, nowIso());
@@ -167,7 +174,6 @@ export class TaskView {
       }
     } finally {
       this.thread.restoring = false;
-      this.worker.transcript.restoring = false;
       this.#syncSubagents();
     }
   }
@@ -180,6 +186,8 @@ export class TaskView {
     const worker = (info as { worker?: { state?: SessionState; acceptance?: never } })?.worker;
     if (worker?.acceptance) this.worker.acceptance(worker.acceptance);
     if (worker?.state) this.worker.attachState(worker.state, info?.sessionId);
+    const twin = (info as { twin?: { running?: boolean } })?.twin;
+    if (twin?.running === false) this.twin.settleIdle();
   }
 
   applyState(input: SessionState): void {
@@ -189,23 +197,15 @@ export class TaskView {
     this.state = state;
     this.pendingSend = false;
     this.#disconnected = false;
-    this.queued = state.queue
-      .filter((item) => item.state === "pending")
-      .map((item) => ({
-        id: item.id,
-        text: item.text,
-        mode: item.mode,
-        state: "pending" as const,
-        ...(item.attachments ? { attachments: item.attachments } : {}),
-        ...(item.contexts ? { contexts: item.contexts } : {}),
-      }));
+    this.queued = notices.pendingQueueItems(state);
+    this.dispatched = notices.dispatchedQueueMessages(state, this.#deliveredQueueIds);
     this.#jobs = state.jobs;
-    syncThreadApprovals(this.thread.items, state, (item) => this.thread.push(item));
+    notices.syncThreadApprovals(this.thread.items, state, (item) => this.thread.push(item));
+    this.questions.syncState(state, state.sessionId);
     this.live = state.running;
     if (state.approvals.length > 0) this.liveLabel = "Awaiting approval";
+    else if ((state.questions?.length ?? 0) > 0) this.liveLabel = "Waiting for your answer";
   }
-
-  /** The core process went away: the run on screen is no longer streaming. */
   coreLost(): void {
     this.thread.pendingCalls = [];
     this.thread.interruptTools();
@@ -217,7 +217,6 @@ export class TaskView {
     this.#disconnected = true;
     this.liveLabel = "Core restarting";
   }
-
   error(event: ErrorEvent): void {
     if (event.sessionId) {
       if (event.code === "run_failed") this.#rollbackLocal();
@@ -227,15 +226,7 @@ export class TaskView {
       this.thread.pendingCalls = [];
       if (event.code === "run_failed") this.pendingSend = false;
     }
-    this.thread.push({
-      kind: "error",
-      id: nextId("err"),
-      text: event.message,
-      code: event.code,
-      at: nowIso(),
-      ...(event.limit ? { limit: event.limit } : {}),
-      ...(event.resetAt ? { resetAt: event.resetAt } : {}),
-    });
+    this.thread.push(notices.eventErrorItem(event));
   }
   apply(event: SessionEvent): void {
     this.#usage = tokenUsageEvent(this.#usage, event);
@@ -248,69 +239,34 @@ export class TaskView {
     switch (event.type) {
       case "worker.acceptance":
         this.worker.acceptance(event.acceptance);
-        return;
+        break;
       case "hook.finished":
         this.hookRuns = [...this.hookRuns.slice(-49), event.hook];
-        return;
+        break;
       case "subagent.started":
       case "subagent.event":
       case "subagent.finished":
         this.subagents.apply(event);
         this.#syncSubagents();
-        return;
+        break;
       case "worker.event":
-        if (
-          event.event.type === "subagent.started" ||
-          event.event.type === "subagent.event" ||
-          event.event.type === "subagent.finished"
-        ) {
-          this.subagents.apply(event.event, event);
-          this.#syncSubagents();
-          return;
-        }
-        if (
-          event.event.type === "session.started" &&
-          this.#localStart === "continuation" &&
-          !restoring
-        ) {
-          this.#localStart = null;
-          this.pendingSend = false;
-          this.thread.abortContinuation();
-          this.thread.settleNotices();
-          this.live = this.state?.running ?? false;
-        }
-        this.worker.apply(event);
-        this.#syncSubagents();
-        if (event.event.type === "context.usage") {
-          const threshold = this.context.apply(event.event);
-          if (threshold !== undefined && !restoring) toast.show(contextWarning(threshold));
-        } else if (event.event.type === "context.compacted") this.context.compacted();
-        else if (
-          event.event.type === "tool.finished" &&
-          hasWorkerCheckpoint(event.event.result) &&
-          !restoring
-        )
-          this.#hooks.checkpointSaved();
-        return;
+        this.#workerEvent(event, restoring);
+        break;
       case "tool.output":
         this.thread.toolOutput(event.callId, event.text);
-        return;
+        break;
       case "session.state":
         this.applyState(event.state);
-        return;
+        break;
       case "session.started":
         this.#started(event);
-        return;
+        break;
       case "steer.applied":
-        this.thread.push({
-          kind: "message",
-          id: nextId("msg"),
-          text: event.text,
-          ...(event.actor ? { actor: event.actor } : {}),
-          at: nowIso(),
-        });
+        if (event.queueId) this.#deliverQueue(event.queueId);
+        this.thread.push(notices.steerMessageItem(event.text, event.actor));
         return;
       case "notice.applied":
+        if (this.isTalker) return;
         this.thread.note(
           "terminal",
           t("The model received the background command result"),
@@ -328,13 +284,14 @@ export class TaskView {
         this.liveLabel = "Thinking";
         return;
       case "tool_call.progress":
-        this.thread.progressToolCall(event.index, event.name, event.delta);
-        this.live = true;
-        this.liveLabel = "Preparing a call";
+        if (this.thread.progressToolCall(event.index, event.name, event.delta, event.timestamp)) {
+          this.live = true;
+          this.liveLabel = "Preparing a call";
+        }
         return;
       case "message.started":
       case "message.delta":
-        this.thread.appendText(event.type === "message.delta" ? event.text : "");
+        this.thread.appendText(event.type === "message.delta" ? event.text : "", event.timestamp);
         this.live = true;
         this.liveLabel = "Writing";
         return;
@@ -347,10 +304,11 @@ export class TaskView {
           event.timestamp,
           event.reasoningStartedAt,
         );
-        if (event.toolCalls.length > 0) this.liveLabel = "Working";
+        if (event.toolCalls.some((call) => !isInternalCoordinationTool(call.name)))
+          this.liveLabel = "Working";
         return;
       case "message.reset":
-        this.thread.messageReset();
+        this.thread.messageReset("main", event.reason);
         this.live = true;
         return;
       case "translation.failed":
@@ -365,7 +323,7 @@ export class TaskView {
       case "input.translated":
         return;
       case "model.fallback": {
-        const notice = fallbackNotice(event);
+        const notice = notices.fallbackNotice(event);
         this.thread.note("refresh", notice.label, notice.meta, notice.details);
         if (!restoring) toast.show(notice.toast);
         return;
@@ -378,21 +336,30 @@ export class TaskView {
         return;
       case "tool.started":
         this.live = true;
+        if (isInternalCoordinationTool(event.call.name)) {
+          this.liveLabel = "Thinking";
+          return;
+        }
         this.liveLabel = "Working";
-        this.thread.startTool(event.call);
+        this.thread.startTool(event.call, "main", event.timestamp);
         this.#syncSubagents();
+        return;
+      case "tool.explained":
+        this.thread.explainTool(event.callId, event.explanation);
+        return;
+      case "session.titled":
+        this.title = event.title;
         return;
       case "tool.finished": {
-        const { checkpoint } = this.thread.finishTool(event.call, event.result);
+        if (isInternalCoordinationTool(event.call.name)) return;
+        const done = this.thread.finishTool(event.call, event.result, "main", event.timestamp);
         this.#syncSubagents();
-        if (checkpoint && !restoring) this.#hooks.checkpointSaved();
+        if (done.checkpoint && !restoring) this.#hooks.checkpointSaved();
         return;
       }
-      case "context.usage": {
-        const threshold = this.context.apply(event);
-        if (threshold !== undefined && !restoring) toast.show(contextWarning(threshold));
+      case "context.usage":
+        applyContextUsage(this.context, event, restoring || this.isTalker);
         return;
-      }
       case "context.compacted":
         this.context.compacted();
         this.thread.note(
@@ -406,25 +373,26 @@ export class TaskView {
         this.liveLabel = "Thinking";
         return;
       case "approval.requested":
-        this.thread.push({
-          kind: "approval",
-          id: nextId("apr"),
-          sessionId: event.sessionId,
-          approval: event.approval,
-          state: "pending",
-        });
+        this.thread.push(notices.approvalRequestedItem(event.sessionId, event.approval));
         this.liveLabel = "Awaiting approval";
         return;
       case "approval.resolved":
         this.thread.resolveApproval(event.id, event.choice, event.by);
         if (this.busy) this.liveLabel = "Working";
         return;
+      case "question.requested":
+      case "question.resolved": {
+        const action = this.questions.applyEvent(event);
+        if (action === "requested") this.liveLabel = "Waiting for your answer";
+        else if (this.busy) this.liveLabel = "Working";
+        return;
+      }
       case "job.started":
         this.upsertJob(event.job);
         return;
       case "job.finished":
         this.upsertJob(event.job);
-        this.thread.push(jobNotice(event.job));
+        this.thread.push(notices.jobNotice(event.job));
         if (event.checkpoint !== undefined && !restoring) this.#hooks.checkpointSaved();
         return;
       case "task.budget":
@@ -434,8 +402,11 @@ export class TaskView {
         this.budget = event.budget;
         return;
       case "run.interrupted":
-        this.thread.finishRun(interruptedResult(event.sessionId), event.timestamp ?? event.at);
-        this.thread.push(interruptedNotice(event.reason, event.at));
+        this.thread.finishRun(
+          notices.interruptedResult(event.sessionId),
+          event.timestamp ?? event.at,
+        );
+        this.thread.push(notices.interruptedNotice(event.reason, event.at));
         this.live = false;
         this.liveLabel = "Interrupted";
         return;
@@ -444,8 +415,42 @@ export class TaskView {
         return;
     }
   }
+  #workerEvent(event: Extract<SessionEvent, { type: "worker.event" }>, restoring: boolean): void {
+    if (
+      event.event.type === "subagent.started" ||
+      event.event.type === "subagent.event" ||
+      event.event.type === "subagent.finished"
+    ) {
+      this.subagents.apply(event.event, event);
+      this.#syncSubagents();
+      return;
+    }
+    if (
+      event.event.type === "session.started" &&
+      this.#localStart === "continuation" &&
+      !restoring
+    ) {
+      this.#localStart = null;
+      this.pendingSend = false;
+      this.thread.abortContinuation();
+      this.thread.settleNotices();
+      this.live = this.state?.running ?? false;
+    }
+    this.worker.apply(event);
+    this.#syncSubagents();
+    if (event.event.type === "context.usage")
+      applyContextUsage(this.workerContext, event.event, restoring);
+    else if (event.event.type === "context.compacted") this.workerContext.compacted();
+    else if (
+      event.event.type === "tool.finished" &&
+      hasWorkerCheckpoint(event.event.result) &&
+      !restoring
+    )
+      this.#hooks.checkpointSaved();
+  }
   #started(event: Extract<SessionEvent, { type: "session.started" }>): void {
     this.isTalker = event.role === "talker";
+    if (event.queueId) this.#deliverQueue(event.queueId);
     const prompt = event.prompt ?? "";
     const local = this.#localStart !== null && !event.queueId && !this.thread.restoring;
     this.#localStart = null;
@@ -454,11 +459,11 @@ export class TaskView {
     if (local) this.thread.startClock(event.timestamp);
     else if (event.continuation) this.thread.continueRun(event.timestamp);
     else if (event.resumed || event.internal) {
-      this.thread.beginRun(null, undefined, event.timestamp);
-      if (event.resumed) this.thread.push(resumedNotice());
+      this.thread.beginRun(null, undefined, event.timestamp, undefined, this.worker.running);
+      if (event.resumed) this.thread.push(notices.resumedNotice());
     } else {
       const at = new Date(event.timestamp ?? Date.now()).toISOString();
-      this.thread.beginRun(prompt, at, event.timestamp, event.actor);
+      this.thread.beginRun(prompt, at, event.timestamp, event.actor, this.worker.running);
       this.lastPrompt = prompt;
       if (event.actor !== "twin") this.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
     }
@@ -468,10 +473,11 @@ export class TaskView {
     this.liveLabel = "Thinking";
   }
   #finished(result: AgentRunResult, timestamp?: number): void {
-    this.thread.finishRun(result, timestamp);
+    if (this.isTalker && this.worker.running) this.thread.finishTalkerTurn(timestamp);
+    else this.thread.finishRun(result, timestamp);
     this.#syncSubagents();
     if (result.budget) this.budget = result.budget;
-    if (result.stopReason === "budget") this.thread.push(budgetNotice(result));
+    if (result.stopReason === "budget") this.thread.push(notices.budgetNotice(result));
     this.live = false;
     this.liveLabel = "Done";
   }
@@ -481,9 +487,13 @@ export class TaskView {
     else if (this.#localStart === "continuation") this.thread.abortContinuation();
     this.#localStart = null;
   }
+  #deliverQueue(id: string): void {
+    this.#deliveredQueueIds.add(id);
+    if (this.dispatched.length > 0)
+      this.dispatched = this.dispatched.filter((item) => item.queueId !== id);
+  }
   #syncSubagents(): void {
     if (this.thread.restoring) return;
     this.subagents.syncActions(this.thread);
-    this.subagents.syncActions(this.worker.transcript);
   }
 }

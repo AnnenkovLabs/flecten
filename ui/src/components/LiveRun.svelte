@@ -46,7 +46,7 @@
     <span class="live-dot"></span>
     <span class="live-dot-satellite"></span>
   </span>
-  <span>{label}</span>
+  <span class="live-label">{label}</span>
   {#if meta}
     <span class="live-meta">{meta}</span>
   {/if}
@@ -58,25 +58,33 @@
     isolation: isolate;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: fit-content;
     max-width: 100%;
-    margin-top: 12px;
-    color: var(--text-2);
-    font-size: 13.5px;
+    min-height: 28px;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
     animation: live-in 180ms var(--ease) both;
   }
 
   @keyframes live-in {
-    from { opacity: 0; transform: translateY(3px); }
-    to { opacity: 1; transform: none; }
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   .live-dot-wrap {
     position: relative;
     display: block;
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
     flex: none;
     filter: url(#goo-tight);
   }
@@ -117,9 +125,24 @@
     }
   }
 
+  .live-label {
+    background: linear-gradient(
+      90deg,
+      var(--muted) 0%,
+      var(--text) 45%,
+      var(--muted) 90%
+    );
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: live-shimmer 2.4s linear infinite;
+  }
+
   .live-meta {
     overflow: hidden;
     color: var(--muted);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -129,11 +152,31 @@
     0%,
     100% {
       opacity: 0.4;
-      transform: scale(0.92);
     }
     50% {
       opacity: 1;
-      transform: scale(1.12);
+    }
+  }
+
+  @keyframes live-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -120% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .live-dot,
+    .live-dot-satellite,
+    .live-label {
+      animation: none;
+    }
+
+    .live-label {
+      background: none;
+      color: var(--text-2);
     }
   }
 </style>

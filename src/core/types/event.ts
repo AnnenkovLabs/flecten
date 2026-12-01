@@ -1,5 +1,6 @@
 import type { HistoryEdited, HistorySelected } from "../../../shared/message-branches";
 import type { ModelSelected } from "../../../shared/model-choice";
+import type { PendingQuestion, QuestionResolution } from "../../../shared/question";
 import type { SessionState } from "../../../shared/session-state";
 import type { SubagentEnvelope } from "../../../shared/subagents";
 import type { TwinActivity } from "../../../shared/twin-activity";
@@ -28,7 +29,7 @@ export type LeafSessionEvent =
   | {
       type: "usage.unavailable";
       sessionId: SessionId;
-      purpose?: "translation" | "vision" | "compaction";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
       provider?: string;
       model?: string;
     }
@@ -131,6 +132,18 @@ export type LeafSessionEvent =
   | { type: "tool.output"; sessionId: SessionId; callId: string; text: string }
   | { type: "tool.started"; sessionId: SessionId; call: ToolCall }
   | {
+      type: "tool.explained";
+      sessionId: SessionId;
+      callId: string;
+      explanation: string;
+    }
+  | {
+      type: "session.titled";
+      sessionId: SessionId;
+      title: string;
+      source: "auto" | "user";
+    }
+  | {
       type: "tool.finished";
       sessionId: SessionId;
       call: ToolCall;
@@ -200,7 +213,7 @@ export type LeafSessionEvent =
       type: "usage";
       sessionId: SessionId;
       usage: Usage;
-      purpose?: "translation" | "vision" | "compaction";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
       provider?: string;
       model?: string;
       durationMs?: number;
@@ -227,6 +240,16 @@ export type LeafSessionEvent =
       by: "user" | "timeout" | "aborted" | "policy" | "persistence";
       feedback?: string;
       sessionGrant?: import("../../security/session-grant").SessionGrant;
+    }
+  | {
+      type: "question.requested";
+      sessionId: SessionId;
+      question: PendingQuestion;
+    }
+  | {
+      type: "question.resolved";
+      sessionId: SessionId;
+      resolution: QuestionResolution;
     }
   | {
       type: "error";

@@ -15,11 +15,24 @@ import { withModelChoice } from "./session-models";
 import { subagentModelFactory } from "./subagent-models";
 import { askTalkerTool, criterionTool, type WorkerRequest, workerTool } from "./worker-tool";
 
-const INSPECTION_TOOLS = new Set(["read", "grep", "glob", "memory", "skill", "module"]);
+const TALKER_TOOLS = new Set([
+  "ask",
+  "read",
+  "grep",
+  "glob",
+  "lsp",
+  "web_search",
+  "web_fetch",
+  "memory",
+  "skill",
+  "module",
+]);
 
 export interface ConversationOptions {
   events: readonly Event[];
   twin?: import("./session-twin").TwinRuntime;
+  /** Minimum delay between automatic Worker progress wake-ups to Talker (defaults to 2.5 min). */
+  progressIntervalMs?: number;
   configure(
     options: SessionOptions,
     execute: (request: WorkerRequest, context: ToolContext) => Promise<unknown>,
@@ -62,9 +75,7 @@ export async function conversationOptions(
     [
       ...talkerSource
         .list()
-        .filter(
-          (tool) => INSPECTION_TOOLS.has(tool.name) && (options.memory || tool.name !== "memory"),
-        )
+        .filter((tool) => TALKER_TOOLS.has(tool.name) && (options.memory || tool.name !== "memory"))
         .map((tool) => (tool.name === "module" ? moduleInspection(tool) : tool)),
       control,
     ],

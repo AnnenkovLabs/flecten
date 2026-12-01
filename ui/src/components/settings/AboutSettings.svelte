@@ -33,6 +33,8 @@
   });
   const diagnostics = $derived(diagnosticsPath(settings.info?.cwd));
   const telemetryEnabled = $derived(config?.telemetry?.enabled ?? true);
+  const telemetryDiagnostics = $derived(telemetryEnabled && (config?.telemetry?.diagnostics ?? true));
+  const telemetryUsage = $derived(telemetryEnabled && (config?.telemetry?.usage ?? true));
   const telemetryInfo = $derived(settings.info?.telemetry);
   let bundlePath = $state("");
   let copyError = $state("");
@@ -56,13 +58,32 @@
     return t("Active");
   }
 
-  function patchTelemetry(patch: { enabled?: boolean; endpoint?: string | undefined }): void {
+  function patchTelemetry(patch: {
+    enabled?: boolean;
+    diagnostics?: boolean;
+    usage?: boolean;
+    endpoint?: string | undefined;
+  }): void {
     if (!config) return;
-    const enabled = patch.enabled ?? config.telemetry?.enabled ?? true;
-    const endpoint =
-      "endpoint" in patch ? patch.endpoint : config.telemetry?.endpoint;
+    let enabled = patch.enabled ?? config.telemetry?.enabled ?? true;
+    let diagnostics =
+      patch.diagnostics ?? (patch.enabled !== undefined ? patch.enabled : (config.telemetry?.diagnostics ?? true));
+    let usage =
+      patch.usage ?? (patch.enabled !== undefined ? patch.enabled : (config.telemetry?.usage ?? true));
+    if (patch.diagnostics !== undefined || patch.usage !== undefined) {
+      enabled = diagnostics || usage;
+    } else if (!enabled) {
+      diagnostics = false;
+      usage = false;
+    } else if (!diagnostics && !usage) {
+      diagnostics = true;
+      usage = true;
+    }
+    const endpoint = "endpoint" in patch ? patch.endpoint : config.telemetry?.endpoint;
     config.telemetry = {
       enabled,
+      diagnostics,
+      usage,
       ...(endpoint ? { endpoint } : {}),
     };
   }
@@ -160,6 +181,16 @@
       <span>{t("Version")}</span>
       <span>{VERSION}</span>
     </div>
+    <div class="st-about-row">
+      <span>{t("Onboarding")}</span>
+      <button
+        class="st-btn st-btn--quiet st-btn--sm"
+        type="button"
+        onclick={() => settings.reopenOnboarding()}
+      >
+        {t("Show onboarding again")}
+      </button>
+    </div>
   </div>
 
   <details class="st-details">
@@ -252,6 +283,24 @@
         <input type="checkbox" checked={telemetryEnabled} onchange={(event) => patchTelemetry({ enabled: event.currentTarget.checked })} />
         <span class="st-switch-track" aria-hidden="true"></span>
       </label>
+      <div class="telemetry-categories">
+        <label class="st-switch telemetry-sub">
+          <span class="st-switch-copy">
+            <strong>{t("Stability and error diagnostics")}</strong>
+            <span>{t("Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.")}</span>
+          </span>
+          <input type="checkbox" checked={telemetryDiagnostics} onchange={(event) => patchTelemetry({ diagnostics: event.currentTarget.checked })} />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+        <label class="st-switch telemetry-sub">
+          <span class="st-switch-copy">
+            <strong>{t("Feature usage metrics")}</strong>
+            <span>{t("Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.")}</span>
+          </span>
+          <input type="checkbox" checked={telemetryUsage} onchange={(event) => patchTelemetry({ usage: event.currentTarget.checked })} />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
       {#if telemetryInfo?.disabledByEnv}
         <p class="st-hint">{t("Paused by DO_NOT_TRACK or FLECTEN_TELEMETRY=0.")}</p>
       {/if}
@@ -304,6 +353,8 @@
   .update-actions { display: flex; }
   .telemetry-card { display: grid; gap: 12px; padding: 16px; }
   .telemetry-card > * + * { border-top: 0; }
+  .telemetry-categories { display: grid; gap: 8px; padding: 10px 0 2px 14px; border-left: 1px solid var(--line); }
+  .telemetry-sub { min-height: 38px; }
   .telemetry-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .about-actions { flex-wrap: wrap; }
 </style>

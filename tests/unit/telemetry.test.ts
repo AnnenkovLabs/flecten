@@ -450,4 +450,42 @@ describe("PostHogClient batching and backoff", () => {
       server.stop(true);
     }
   });
+
+  test("shutdown flushes events enqueued while an earlier flush is still in flight", async () => {
+    const delivered: string[] = [];
+    let releaseFirst!: () => void;
+    let calls = 0;
+    const client = new PostHogClient({
+      getTarget: () => ({ apiKey: "phc_local", batchUrl: "http://127.0.0.1:9999/batch/" }),
+      flushIntervalMs: 0,
+      fetchImpl: (async (_url, init) => {
+        calls += 1;
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          batch: Array<{ event: string }>;
+        };
+        if (calls === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+        }
+        delivered.push(...payload.batch.map((item) => item.event));
+        return Response.json({ status: 1 });
+      }) as typeof fetch,
+    });
+    const item = (event: string) => ({
+      event,
+      distinct_id: "anon_1",
+      timestamp: new Date().toISOString(),
+      uuid: crypto.randomUUID(),
+      properties: {},
+    });
+    client.enqueue(item("app.started"));
+    const firstFlush = client.flush();
+    client.enqueue(item("app.shutdown"));
+    const closing = client.shutdown();
+    releaseFirst();
+    await Promise.all([firstFlush, closing]);
+    expect(delivered).toEqual(["app.started", "app.shutdown"]);
+    expect(client.queueLength).toBe(0);
+  });
 });

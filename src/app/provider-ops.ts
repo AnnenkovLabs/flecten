@@ -6,6 +6,7 @@ import { discoverProvider, testProvider } from "../providers/discovery";
 import { modelMetadata } from "../providers/model-metadata";
 import { type ProbeResult, probeModel } from "../providers/probe";
 import { resolveApiKey } from "../providers/registry";
+import { pickFallbackModel, reconcileProviderModels } from "./provider-model-reconcile";
 import { draftProviderConfig, redactProviderError } from "./provider-secrets";
 import type { AppInfo, AppService, CatalogSummary } from "./service-types";
 
@@ -180,22 +181,13 @@ export function providerOps(context: ProviderOpsContext): ProviderOps {
       }
       const merged = actualizeModels(definition.models, discovered);
       const active = id === next.provider;
-      const warnings = [...result.warnings];
-      const removed = merged.removed.filter((modelId) => {
-        if (!(active && modelId === next.model)) return true;
-        const kept = definition.models[modelId];
-        if (kept) merged.models[modelId] = kept;
-        warnings.push(
-          `Active model "${modelId}" is no longer returned by the provider. Kept in your config; select another model if needed.`,
-        );
-        return false;
-      });
       definition.models = merged.models;
       definition.modelMetadataBaseline = structuredClone(discovered);
-      const probedModel = active ? next.model : (modelIds[0] as string);
-      if (active && next.variant && !definition.models[probedModel]?.variants?.[next.variant]) {
-        delete next.variant;
-      }
+      const warnings = [...result.warnings, ...reconcileProviderModels(next, id)];
+      const removed = merged.removed;
+      const probedModel = active
+        ? next.model
+        : (pickFallbackModel(definition.models) ?? (modelIds[0] as string));
       let probe: ProbeResult;
       try {
         probe = await probeModel(definition, probedModel);

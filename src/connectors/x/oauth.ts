@@ -175,49 +175,52 @@ export class XAuthorization {
       .map((item) => item.trim())
       .find((item) => item.startsWith(`${cookieName}=`))
       ?.slice(cookieName.length + 1);
-    return this.vault.update(async (stored) => {
-      const pending = stored.pending[stateId];
-      if (!pending || !binding || !matches(hash(binding), pending.browserBinding))
+    const pending = await this.vault.update((stored) => {
+      const entry = stored.pending[stateId];
+      if (!entry || !binding || !matches(hash(binding), entry.browserBinding))
         throw new OAuthFailure(
           "invalid_request",
           "OAuth state or browser binding expired. Start again from ChatGPT.",
         );
-      const redirect = new URL(this.x.config.redirectUri);
-      redirect.searchParams.set("state", pending.clientState);
-      redirect.searchParams.set("iss", this.x.config.baseUrl);
-      if (parameters.has("error")) {
-        redirect.searchParams.set("error", "access_denied");
-      } else {
-        const code = parameters.get("code");
-        if (!code || parameters.getAll("code").length !== 1)
-          throw new OAuthFailure("invalid_request", "Missing X authorization code.");
-        const grant = await this.x.exchange(
-          {
-            grant_type: "authorization_code",
-            code,
-            redirect_uri: `${this.x.config.baseUrl}/auth/callback`,
-            code_verifier: pending.upstreamVerifier,
-          },
-          request.signal,
-        );
-        const authorizationCode = secret();
+      delete stored.pending[stateId];
+      return entry;
+    });
+    const redirect = new URL(this.x.config.redirectUri);
+    redirect.searchParams.set("state", pending.clientState);
+    redirect.searchParams.set("iss", this.x.config.baseUrl);
+    if (parameters.has("error")) {
+      redirect.searchParams.set("error", "access_denied");
+    } else {
+      const code = parameters.get("code");
+      if (!code || parameters.getAll("code").length !== 1)
+        throw new OAuthFailure("invalid_request", "Missing X authorization code.");
+      const grant = await this.x.exchange(
+        {
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: `${this.x.config.baseUrl}/auth/callback`,
+          code_verifier: pending.upstreamVerifier,
+        },
+        request.signal,
+      );
+      const authorizationCode = secret();
+      await this.vault.update((stored) => {
         stored.codes[hash(authorizationCode)] = {
           codeChallenge: pending.codeChallenge,
           grant,
           expiresAt: Date.now() + 60_000,
         };
-        redirect.searchParams.set("code", authorizationCode);
-      }
-      delete stored.pending[stateId];
-      return new Response(null, {
-        status: 302,
-        headers: {
-          location: redirect.toString(),
-          "cache-control": "no-store",
-          "referrer-policy": "no-referrer",
-          "set-cookie": this.#cookie(stateId, "", 0),
-        },
       });
+      redirect.searchParams.set("code", authorizationCode);
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: redirect.toString(),
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "set-cookie": this.#cookie(stateId, "", 0),
+      },
     });
   }
 

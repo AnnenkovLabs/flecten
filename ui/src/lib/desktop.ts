@@ -24,6 +24,12 @@ export interface PickedFile {
   kind: string;
 }
 
+export interface LoadedImage {
+  dataUrl: string;
+  mime: string;
+  size: number;
+}
+
 export interface DesktopBridge {
   setLocale?: (locale: string) => void;
   setInterfaceScale?: (percentage: number) => void;
@@ -31,9 +37,12 @@ export interface DesktopBridge {
   chooseProject?: () => Promise<string | null>;
   selectProject?: (path: string | null, sessionId?: string) => Promise<string>;
   removeProject?: (path: string) => Promise<void>;
+  revealPath?: (path: string) => Promise<void>;
   pickAttachments?: () => Promise<PickedFile[]>;
   pasteImage?: () => Promise<PickedFile | null>;
   describePaths?: (paths: string[]) => Promise<PickedFile[]>;
+  readImage?: (path: string) => Promise<LoadedImage | null>;
+  saveEditedImage?: (dataUrl: string, baseName?: string) => Promise<PickedFile | null>;
   pathForFile?: (file: File) => string;
   findInPage?: (text: string) => Promise<number>;
   openExternal?: (url: string) => Promise<void>;
@@ -67,6 +76,13 @@ export async function chooseProject(): Promise<string | null> {
   return (await window.desktop?.chooseProject?.()) ?? null;
 }
 
+export async function revealPath(path: string): Promise<void> {
+  if (!window.desktop?.revealPath) {
+    throw new Error(t("Folder selection is available in the app"));
+  }
+  await window.desktop.revealPath(path);
+}
+
 /** Explicit OAuth/elicitation consent is the only caller. The shell validates http(s). */
 export async function openExternal(url: string): Promise<void> {
   if (!window.desktop?.openExternal)
@@ -80,6 +96,17 @@ export async function pickAttachments(): Promise<PickedFile[]> {
 
 export async function pasteImage(): Promise<PickedFile | null> {
   return (await window.desktop?.pasteImage?.()) ?? null;
+}
+
+export async function readImage(path: string): Promise<LoadedImage | null> {
+  return (await window.desktop?.readImage?.(path)) ?? null;
+}
+
+export async function saveEditedImage(
+  dataUrl: string,
+  baseName?: string,
+): Promise<PickedFile | null> {
+  return (await window.desktop?.saveEditedImage?.(dataUrl, baseName)) ?? null;
 }
 
 /** Highlights matches in the thread with Chromium find-in-page. Returns null outside Electron. */

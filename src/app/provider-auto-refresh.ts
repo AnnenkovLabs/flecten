@@ -5,6 +5,7 @@ import { actualizeModels } from "../providers/actualize";
 import { catalogStatus, syncCatalog } from "../providers/catalog";
 import { discoverProvider } from "../providers/discovery";
 import { resolveApiKey } from "../providers/registry";
+import { reconcileProviderModels } from "./provider-model-reconcile";
 import { configSecrets, providerSecrets, redactSecrets } from "./provider-secrets";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -93,9 +94,6 @@ export function providerAutoRefresh(context: RefreshContext) {
       target.models = actualizeModels(provider.models, refreshed.models, {
         baseline: started.models,
       }).models;
-      const activeModel = provider.models[next.model];
-      if (next.provider === id && !target.models[next.model] && activeModel)
-        target.models[next.model] = activeModel;
       target.modelMetadataBaseline = { ...provider.modelMetadataBaseline, ...result.models };
       for (const [modelId, incoming] of Object.entries(result.models)) {
         const currentModel: ModelConfig | undefined = provider.models[modelId];
@@ -132,12 +130,7 @@ export function providerAutoRefresh(context: RefreshContext) {
       for (const id of refreshed.removed) {
         if (!target.models[id] && provider.models[id]) delete target.modelMetadataBaseline[id];
       }
-      if (
-        next.provider === id &&
-        next.variant &&
-        !target.models[next.model]?.variants?.[next.variant]
-      )
-        delete next.variant;
+      reconcileProviderModels(next, id);
       changed = true;
       return next;
     });

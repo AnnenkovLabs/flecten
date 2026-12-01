@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { t } from "../lib/i18n.svelte";
   import { formatDuration } from "../lib/agent";
   import { countLabel } from "../lib/format";
+  import { i18n, t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
-  import { groupActions } from "../lib/run/action-groups";
+  import { buildRunEntries } from "../lib/run/action-groups";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
+  import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
   import FileChangeChip from "./FileChangeChip.svelte";
   import Icon from "./Icon.svelte";
@@ -15,24 +16,43 @@
   interface Props {
     id: string;
     summary: RunSummary;
-    onOpenChanges: () => void;
+    searchActive?: boolean;
+    searchFocus?: RunSearchFocus | undefined;
+    onOpenChanges: (path?: string) => void;
   }
 
-  let { id, summary, onOpenChanges }: Props = $props();
+  let { id, summary, searchActive = false, searchFocus, onOpenChanges }: Props = $props();
   let expanded = $state(false);
   let detailsMounted = $state(false);
   $effect(() => {
     if (expanded) detailsMounted = true;
   });
   let wasFailed = false;
+  let wasSearchActive = false;
   let now = $state(Date.now());
-  const duration = $derived(summary.live && summary.startedAt !== undefined
-    ? formatDuration(Math.max(0, now - summary.startedAt))
-    : summary.duration);
+  const timeFormat = $derived(new Intl.DateTimeFormat(i18n.locale, { timeStyle: "medium" }));
+  const timeRange = $derived.by(() => {
+    if (summary.startedAt === undefined || !Number.isFinite(summary.startedAt)) return "";
+    const start = timeFormat.format(new Date(summary.startedAt));
+    if (summary.finishedAt !== undefined && Number.isFinite(summary.finishedAt)) {
+      return `${start} - ${timeFormat.format(new Date(summary.finishedAt))}`;
+    }
+    return start;
+  });
+  const summaryTooltip = $derived(
+    `${expanded ? t("Hide actions") : t("Show actions")}${timeRange ? ` · ${timeRange}` : ""}`,
+  );
+  const duration = $derived(
+    summary.live && summary.startedAt !== undefined
+      ? formatDuration(Math.max(0, now - summary.startedAt))
+      : summary.duration,
+  );
   $effect(() => {
     if (!summary.live || summary.startedAt === undefined) return;
     now = Date.now();
-    const timer = setInterval(() => { now = Date.now(); }, 100);
+    const timer = setInterval(() => {
+      now = Date.now();
+    }, 100);
     return () => clearInterval(timer);
   });
   const latest = $derived(summary.list.at(-1));
@@ -44,7 +64,12 @@
   const liveReasoningLine = $derived(
     liveReasoning ? reasoningPreviewLine(liveReasoning.reasoning) : "",
   );
-  const preview = $derived(summary.list.filter((action) => (action.tool === "task" && action.running) || action.id === latest?.id));
+  const preview = $derived(
+    summary.list.filter(
+      (action) => (action.tool === "task" && action.running) || action.id === latest?.id,
+    ),
+  );
+  const timeline = $derived(buildRunEntries(summary.turns, summary.list));
   const additions = $derived(summary.files.reduce((sum, file) => sum + file.add, 0));
   const deletions = $derived(summary.files.reduce((sum, file) => sum + (file.del ?? 0), 0));
 
@@ -60,42 +85,57 @@
     if (summary.failed && !wasFailed) expanded = true;
     wasFailed = summary.failed === true;
   });
+  $effect(() => {
+    if ((searchActive && !wasSearchActive) || searchFocus) expanded = true;
+    wasSearchActive = searchActive;
+  });
 </script>
 
-<div class="run">
-  <button
-    class="run-summary"
-    type="button"
-    aria-expanded={expanded}
-    aria-controls={detailsId}
-    data-tooltip={expanded ? t("Hide actions") : t("Show actions")}
-    onclick={() => (expanded = !expanded)}
-  >
-    <span class="run-status" aria-hidden="true">
-      {#if summary.live}
-        <span class="run-live-dot"></span>
-      {:else}
-        <span class="run-check" class:is-failed={summary.failed} class:is-stopped={summary.stopped}>
-          <Icon
-            name={summary.failed ? "x" : summary.stopped ? "stop" : "check"}
-            size={14}
-            stroke={2}
-          />
-        </span>
-      {/if}
-    </span>
-    <span>{summary.live ? t("Working") : summary.failed ? t("Error") : summary.stopped ? t("Stopped") : t("Worked")} {duration}</span>
-    <span class="sep" aria-hidden="true">·</span>
-    <span>{actionLabel}</span>
-    <span class="chevron" class:is-open={expanded}>
-      <Icon name="chevron-right" size={13} />
-    </span>
-  </button>
+<div class="run" class:is-live={summary.live} class:is-expanded={expanded}>
+  <div class="run-head">
+    <button
+      class="run-summary"
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={detailsId}
+      data-tooltip={summaryTooltip}
+      onclick={() => (expanded = !expanded)}
+    >
+      <span class="run-status" aria-hidden="true">
+        {#if summary.live}
+          <span class="run-live-dot"></span>
+        {:else}
+          <span class="run-check" class:is-failed={summary.failed} class:is-stopped={summary.stopped}>
+            <Icon
+              name={summary.failed ? "x" : summary.stopped ? "stop" : "check"}
+              size={14}
+              stroke={2}
+            />
+          </span>
+        {/if}
+      </span>
+      <span class="run-title">
+        {summary.live
+          ? t("Working")
+          : summary.failed
+            ? t("Error")
+            : summary.stopped
+              ? t("Stopped")
+              : t("Worked")} {duration}
+      </span>
+      <span class="sep" aria-hidden="true">·</span>
+      <span class="run-count">{actionLabel}</span>
+      <span class="chevron" class:is-open={expanded}>
+        <Icon name="chevron-right" size={12} />
+      </span>
+    </button>
+  </div>
 
   {#if summary.live && !expanded && (latest || liveReasoningLine)}
     <div class="run-preview">
       {#if liveReasoningLine && !latest?.running}
         <div class="run-thinking-preview">
+          <span class="run-thinking-icon" aria-hidden="true"><Icon name="brain" size={14} /></span>
           <span class="run-thinking-label">{t("Thinking")}</span>
           <span class="run-thinking-text">{liveReasoningLine}</span>
         </div>
@@ -107,42 +147,35 @@
 
   <div class="run-details" id={detailsId} use:expandable={expanded}>
     {#if detailsMounted}
-    {#if summary.turns.length > 0}
-      {#each summary.turns as turn (turn.index)}
-        <div class="turn">
-          {#if turn.reasoning.length > 0}
-            <ReasoningBlock
-              text={turn.reasoning}
-              streaming={turn.reasoningStreaming ?? false}
-              startedAt={turn.reasoningStartedAt}
-              reasoningMs={turn.reasoningMs}
-            />
-          {/if}
-          {#each groupActions(turn.actions) as entry (entry.kind === "group" ? entry.id : entry.action.id)}
-            {#if entry.kind === "group"}
-              <RunActionGroup group={entry} />
-            {:else}
-              <RunActionRow action={entry.action} />
-            {/if}
-          {/each}
-        </div>
-      {/each}
-    {:else}
-      {#each groupActions(summary.list) as entry (entry.kind === "group" ? entry.id : entry.action.id)}
-        {#if entry.kind === "group"}
-          <RunActionGroup group={entry} />
+      {#each timeline as entry (entry.kind === "action" ? entry.action.id : entry.id)}
+        {#if entry.kind === "reasoning"}
+          <ReasoningBlock
+            text={entry.turn.reasoning}
+            streaming={entry.turn.reasoningStreaming ?? false}
+            startedAt={entry.turn.reasoningStartedAt}
+            reasoningMs={entry.turn.reasoningMs}
+            turnIndex={entry.turn.index}
+            searchOpen={searchFocus?.turnIndex === entry.turn.index}
+          />
+        {:else if entry.kind === "group"}
+          <RunActionGroup
+            group={entry}
+            searchFocus={searchFocus?.groupId === entry.id ? searchFocus : undefined}
+          />
         {:else}
-          <RunActionRow action={entry.action} />
+          <RunActionRow
+            action={entry.action}
+            searchFocus={searchFocus?.actionId === entry.action.id ? searchFocus : undefined}
+          />
         {/if}
       {/each}
-    {/if}
-    {#if summary.files.length > 0}
-      <div class="file-changes">
-        {#each summary.files as file (file.path)}
-          <FileChangeChip {file} onOpen={onOpenChanges} />
-        {/each}
-      </div>
-    {/if}
+      {#if summary.files.length > 0}
+        <div class="file-changes">
+          {#each summary.files as file (file.path)}
+            <FileChangeChip {file} onOpen={() => onOpenChanges(file.path)} />
+          {/each}
+        </div>
+      {/if}
     {/if}
   </div>
 
@@ -151,46 +184,74 @@
   {/if}
 
   {#if summary.files.length > 0 && !expanded}
-    <button class="run-files" type="button" onclick={onOpenChanges}>
-      <Icon name="file" size={13} />
-      <span>{countLabel(summary.files.length, "file")}</span>
-      <span class="add">+{additions}</span>
-      {#if deletions}<span class="del">−{deletions}</span>{/if}
-      <Icon name="chevron-right" size={12} />
-    </button>
+    <div class="run-files-row">
+      <button class="run-files" type="button" onclick={() => onOpenChanges(summary.files[0]?.path)}>
+        <Icon name="file" size={13} />
+        <span>{countLabel(summary.files.length, "file")}</span>
+        <span class="add">+{additions}</span>
+        {#if deletions}<span class="del">−{deletions}</span>{/if}
+        <Icon name="chevron-right" size={12} />
+      </button>
+    </div>
   {/if}
 </div>
 
 <style>
   .run {
-    margin-top: 16px;
+    margin-top: 10px;
+  }
+
+  .run-head {
+    display: flex;
+    align-items: center;
+    min-width: 0;
   }
 
   .run-summary {
     display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
+    max-width: 100%;
+    min-height: 28px;
+    margin-left: -6px;
+    padding: 2px 8px 2px 6px;
+    border-radius: 6px;
     color: var(--muted);
-    min-height: 36px;
-    font-size: 12.5px;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
     line-height: 1.4;
     text-align: left;
     transition:
+      background var(--t-touch) var(--ease),
       color var(--t-touch) var(--ease);
   }
 
   .run-summary:hover {
+    background: rgba(240, 239, 237, 0.04);
     color: var(--text-2);
+  }
+
+  .run-summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
   }
 
   .run-status {
     display: grid;
     place-items: center;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     flex: none;
+  }
+
+  .run-title {
+    white-space: nowrap;
+  }
+
+  .run-count {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .run-live-dot {
@@ -232,8 +293,8 @@
   .run-check {
     display: grid;
     place-items: center;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     color: var(--success);
   }
 
@@ -248,8 +309,17 @@
   .chevron {
     display: grid;
     place-items: center;
-    margin-left: 1px;
-    transition: transform 180ms var(--ease);
+    width: 14px;
+    height: 14px;
+    flex: none;
+    opacity: 0.7;
+    transition:
+      transform 180ms var(--ease),
+      opacity 150ms var(--ease);
+  }
+
+  .run-summary:hover .chevron {
+    opacity: 1;
   }
 
   .chevron.is-open {
@@ -260,51 +330,98 @@
     color: rgba(240, 239, 237, 0.24);
   }
 
-  .run-details {
+  .run-details,
+  .run-preview {
     display: grid;
-    gap: 2px;
+    gap: 1px;
     margin: 2px 0 0 7px;
-    padding-left: 15px;
-    border-left: 1px solid var(--line-strong);
+    padding: 2px 0 2px 10px;
+    border-left: 1px solid var(--line);
   }
 
-  .turn {
-    display: grid;
-    gap: 2px;
-  }
-
-  .turn + .turn {
-    margin-top: 2px;
-  }
-
-  .run-preview { margin-left: 22px; }
   .run-thinking-preview {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     min-width: 0;
-    padding: 4px 0;
+    min-height: 28px;
+    padding: 2px 6px;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.4;
   }
-  .run-thinking-label { flex: none; color: var(--text-2); }
-  .run-thinking-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .run-files { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding-inline: 7px; border-radius: 6px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .run-files:hover { background: var(--raised); }
+
+  .run-thinking-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--muted);
+  }
+
+  .run-thinking-label {
+    flex: none;
+    color: var(--text-2);
+    font-weight: 450;
+  }
+
+  .run-thinking-text {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .run-files-row {
+    margin: 4px 0 0 24px;
+  }
+
+  .run-files {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    background: rgba(240, 239, 237, 0.02);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.07),
+      inset 0 1px 0 rgba(255, 255, 255, 0.055);
+    color: var(--text-2);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background var(--t-touch) var(--ease),
+      box-shadow var(--t-touch) var(--ease);
+  }
+
+  .run-files:hover {
+    background: rgba(240, 239, 237, 0.045);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .run-files:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
   .run-text {
-    max-width: 68ch;
-    margin-top: 14px;
+    max-width: none;
+    margin-top: 12px;
     color: var(--text-body);
-    font-size: 16px;
-    line-height: 1.65;
+    font-size: calc(14.5px * var(--text-scale, 1));
+    line-height: 1.62;
     text-wrap: pretty;
   }
 
   .file-changes {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 6px;
+    gap: 6px;
+    padding: 6px 0 2px 6px;
   }
 </style>

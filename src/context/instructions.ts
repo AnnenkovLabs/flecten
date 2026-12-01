@@ -1,10 +1,12 @@
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import instructionDiscovery from "../../prompts/project-instruction-discovery.md" with {
   type: "text",
 };
 import instructionLimit from "../../prompts/project-instruction-limit.md" with { type: "text" };
-import { HarnessError } from "../errors";
+import { parseRuleFrontmatter } from "../tools/util/scoped-instructions";
 import { canonicalPath } from "../util/canonical-path";
 import { oneLine } from "../util/text";
 import { discoverNestedInstructions } from "./instruction-discovery";
@@ -41,6 +43,7 @@ export interface InstructionLocations {
 const DEFAULT_NESTED_DEPTH = 3;
 const DEFAULT_NESTED_FILES = 32;
 const MAX_INSTRUCTION_BYTES = 65_536;
+const MAX_IMPORTS_PER_FILE = 8;
 
 interface DefaultInstructionLocations {
   readonly managed: readonly string[];
@@ -50,6 +53,31 @@ interface DefaultInstructionLocations {
   readonly nested: boolean;
   readonly nestedMaxDepth: number;
   readonly nestedMaxFiles: number;
+}
+
+function ancestorProjectFiles(cwd: string): string[] {
+  const dirs: string[] = [];
+  let cursor = resolve(cwd);
+  const { root } = parse(cursor);
+  let foundGit = false;
+  for (let depth = 0; depth < 8; depth += 1) {
+    dirs.push(cursor);
+    if (existsSync(join(cursor, ".git"))) {
+      foundGit = true;
+      break;
+    }
+    if (cursor === root) break;
+    const parent = dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  // Only walk parent directories when inside a git repo so broad parent folders never bleed in.
+  const scopeDirs = foundGit ? dirs.reverse() : [resolve(cwd)];
+  const files: string[] = [];
+  for (const dir of scopeDirs) {
+    files.push(join(dir, "AGENTS.md"), join(dir, "CLAUDE.md"));
+  }
+  return files;
 }
 
 export function defaultInstructionLocations(cwd: string): DefaultInstructionLocations {
@@ -76,31 +104,72 @@ export function defaultInstructionLocations(cwd: string): DefaultInstructionLoca
       join(home, ".config", "flecten", "AGENTS.md"),
       join(home, ".flecten", "AGENTS.md"),
     ],
-    project: [join(cwd, "AGENTS.md"), join(cwd, "CLAUDE.md")],
-    local: [join(cwd, "AGENTS.local.md")],
+    project: ancestorProjectFiles(cwd),
+    local: [join(cwd, "AGENTS.local.md"), join(cwd, "CLAUDE.local.md")],
     nested: false,
     nestedMaxDepth: DEFAULT_NESTED_DEPTH,
     nestedMaxFiles: DEFAULT_NESTED_FILES,
   };
 }
 
-async function readTextFile(path: string, available: number): Promise<string | undefined> {
+async function readTextFile(
+  path: string,
+  budget: { remaining: number; limited: boolean },
+  allowTruncate = true,
+): Promise<string | undefined> {
+  if (budget.remaining <= 0) {
+    budget.limited = true;
+    return undefined;
+  }
   const file = Bun.file(path);
   if (!(await file.exists())) return undefined;
   let bytes: ArrayBuffer;
   try {
-    bytes = await file.slice(0, available + 1).arrayBuffer();
+    bytes = await file.slice(0, budget.remaining + 1).arrayBuffer();
   } catch {
     return undefined;
   }
-  if (bytes.byteLength > available) {
-    throw new HarnessError(
-      "invalid_input",
-      `Instruction sources exceed the ${MAX_INSTRUCTION_BYTES}-byte startup budget at ${path}. Reduce the instruction files or select a narrower project folder.`,
-    );
+  if (bytes.byteLength > budget.remaining) {
+    budget.limited = true;
+    if (!allowTruncate) return undefined;
+    const truncated = new TextDecoder()
+      .decode(new Uint8Array(bytes, 0, budget.remaining))
+      .trimEnd();
+    budget.remaining = 0;
+    if (truncated.length === 0) return undefined;
+    return `${truncated}\n\n[Instruction file truncated at startup budget; use read on ${path} to inspect the rest.]`;
   }
   const text = new TextDecoder().decode(bytes).trim();
-  return text.length > 0 ? text : undefined;
+  if (text.length === 0) return undefined;
+  budget.remaining = Math.max(0, budget.remaining - Buffer.byteLength(text));
+  return text;
+}
+
+async function expandImports(
+  baseFile: string,
+  text: string,
+  seen: Set<string>,
+  budget: { remaining: number; limited: boolean },
+): Promise<string> {
+  const baseDir = dirname(baseFile);
+  const lines = text.split("\n");
+  const extra: string[] = [];
+  let imports = 0;
+  for (const line of lines) {
+    if (imports >= MAX_IMPORTS_PER_FILE || budget.remaining <= 0) break;
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("@") || trimmed.length < 3 || trimmed.includes(" ")) continue;
+    const rel = trimmed.slice(1);
+    if (rel.startsWith("/") || rel.startsWith("~") || rel.includes("..")) continue;
+    const target = canonicalPath(join(baseDir, rel));
+    if (seen.has(target)) continue;
+    const imported = await readTextFile(target, budget);
+    if (!imported) continue;
+    seen.add(target);
+    imports += 1;
+    extra.push(`<!-- imported from ${rel} -->\n${imported}`);
+  }
+  return extra.length > 0 ? `${text}\n\n${extra.join("\n\n")}` : text;
 }
 
 async function readSources(
@@ -113,18 +182,43 @@ async function readSources(
   for (const candidate of paths) {
     const path = canonicalPath(candidate);
     if (seen.has(path)) continue;
-    let text: string | undefined;
+    const raw = await readTextFile(path, budget, kind !== "nested");
+    if (raw === undefined) continue;
+    seen.add(path);
+    const text = await expandImports(path, raw, seen, budget);
+    sources.push({ kind, path, text });
+  }
+  return sources;
+}
+
+async function readUnscopedProjectRules(
+  cwd: string,
+  seen: Set<string>,
+  budget: { remaining: number; limited: boolean },
+): Promise<InstructionSource[]> {
+  const sources: InstructionSource[] = [];
+  for (const segments of [
+    [".flecten", "rules"],
+    [".claude", "rules"],
+  ] as const) {
+    const dir = join(cwd, ...segments);
+    let entries: string[];
     try {
-      text = await readTextFile(path, budget.remaining);
-    } catch (error) {
-      if (kind !== "nested" || !(error instanceof HarnessError)) throw error;
-      budget.limited = true;
+      entries = (await readdir(dir)).filter((name) => name.endsWith(".md")).sort();
+    } catch {
       continue;
     }
-    if (text === undefined) continue;
-    budget.remaining -= Buffer.byteLength(text);
-    seen.add(path);
-    sources.push({ kind, path, text });
+    for (const name of entries) {
+      const candidate = canonicalPath(join(dir, name));
+      if (seen.has(candidate)) continue;
+      const raw = await readTextFile(candidate, budget);
+      if (!raw) continue;
+      const parsed = parseRuleFrontmatter(raw);
+      // Path-scoped rules are injected lazily by `read` when matching files are accessed.
+      if (parsed.paths.length > 0 || !parsed.body) continue;
+      seen.add(candidate);
+      sources.push({ kind: "project", path: candidate, text: parsed.body });
+    }
   }
   return sources;
 }
@@ -218,6 +312,9 @@ export async function loadInstructions(
   for (const kind of ["managed", "user", "project", "local"] as const) {
     sources.push(...(await readSources(kind, locations[kind] ?? defaults[kind], seen, budget)));
   }
+  if (locations.project === undefined) {
+    sources.push(...(await readUnscopedProjectRules(cwd, seen, budget)));
+  }
 
   if (locations.nested ?? defaults.nested) {
     const nested = await discoverNestedInstructions(
@@ -225,7 +322,7 @@ export async function loadInstructions(
       limit(locations.nestedMaxDepth ?? defaults.nestedMaxDepth, 16),
       limit(locations.nestedMaxFiles ?? defaults.nestedMaxFiles, DEFAULT_NESTED_FILES),
     );
-    budget.limited = nested.limited;
+    budget.limited ||= nested.limited;
     sources.push(...(await readSources("nested", nested.paths, seen, budget)));
   }
 

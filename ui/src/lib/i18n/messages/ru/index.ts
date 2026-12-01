@@ -13,10 +13,12 @@ import part17 from "./editor";
 import part18 from "./editor-2";
 import part19 from "./editor-3";
 import hooks from "./hooks";
+import imageEditor from "./image-editor";
 import marketplace from "./marketplace";
 import messageHistory from "./message-history";
 import modelDefaults from "./model-defaults";
 import modules from "./modules";
+import onboarding from "./onboarding";
 import projects from "./projects";
 import providerProtection from "./provider-protection";
 import part13 from "./providers";
@@ -29,14 +31,17 @@ import part10 from "./settings-3";
 import part11 from "./settings-4";
 import storageMigration from "./storage-migration";
 import part12 from "./tasks";
+import toolDocks from "./tool-docks";
 import tools from "./tools";
 import twin from "./twin";
 import twinCorrection from "./twin-correction";
 
 import vision from "./vision";
+import webSearch from "./web-search";
 import workerAcceptance from "./worker-acceptance";
 
 export default {
+  ...onboarding,
   ...providerProtection,
   ...storageMigration,
   ...workerAcceptance,
@@ -46,11 +51,14 @@ export default {
   ...dictionary,
   ...approvals,
   ...hooks,
+  ...imageEditor,
   ...vision,
+  ...webSearch,
   ...modelDefaults,
   ...modules,
   ...marketplace,
   ...messageHistory,
+  ...toolDocks,
   ...tools,
   ...context,
   ...part0,

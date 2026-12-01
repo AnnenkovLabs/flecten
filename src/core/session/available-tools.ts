@@ -1,0 +1,262 @@
+import { join, resolve } from "node:path";
+import type { PermissionEngine } from "../../security/permissions";
+import type { SandboxPolicy } from "../../security/sandbox";
+import type { PermissionAction } from "../../security/types";
+import { ToolRegistry } from "../../tools/registry";
+import type { Tool, ToolLimits } from "../../tools/types";
+import { compileModelProfile } from "./model-profile";
+import type { SessionOptions } from "./options";
+
+const UNWIRED_MEMORY = new Set(["memory"]);
+const NETWORK_TOOLS = new Set(["web_fetch", "web_search"]);
+const DEFAULT_LIMITS: ToolLimits = {
+  maxOutputBytes: 50_000,
+  maxOutputLines: 2_000,
+  bashTimeoutMs: 120_000,
+  readLimitLines: 2_000,
+};
+
+function stripDoneMemory(tool: Tool): Tool {
+  const params = tool.parameters as {
+    properties?: Record<string, unknown>;
+    required?: unknown;
+    [key: string]: unknown;
+  };
+  if (!params.properties || !("memoryCandidates" in params.properties)) return tool;
+  const { memoryCandidates: _, ...restProps } = params.properties;
+  return {
+    ...tool,
+    parameters: {
+      ...params,
+      properties: restProps,
+      ...(Array.isArray(params.required)
+        ? { required: params.required.filter((key) => key !== "memoryCandidates") }
+        : {}),
+    },
+  };
+}
+
+const HASHLINE_HINT =
+  " In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start.";
+
+/** Hash-anchored edits only exist for hashline profiles; other models never see the parameter. */
+function editForProfile(tool: Tool, hashline: boolean): Tool {
+  if (hashline) return { ...tool, description: `${tool.description}${HASHLINE_HINT}` };
+  const params = tool.parameters as {
+    properties?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  if (!params.properties || !("hashEdits" in params.properties)) return tool;
+  const { hashEdits: _, ...properties } = params.properties;
+  return { ...tool, parameters: { ...params, properties } };
+}
+
+/**
+ * OpenAI GPT-5+ and Codex families are post-trained on `apply_patch`; all other models
+ * perform best with `edit` + `write`. Hiding the unused family keeps schemas compact and
+ * avoids tool-selection hesitation while keeping both resolvable for replay/aliases.
+ */
+export function usesPatchTool(modelId?: string): boolean {
+  return compileModelProfile(modelId).editFormat === "apply_patch";
+}
+
+function unconditionalActionOf(tool: Tool): PermissionAction | undefined {
+  if (tool.source === "mcp" || tool.name === "tool_catalog") return undefined;
+  if (tool.source === "skill") return "skill";
+  if (NETWORK_TOOLS.has(tool.name)) return "network";
+  if (tool.name === "bash" || tool.name === "terminal" || tool.name === "jobs") return "shell";
+  if (tool.name === "write" || tool.name === "edit" || tool.name === "apply_patch") {
+    return "write";
+  }
+  if (tool.name === "read" || tool.name === "grep" || tool.name === "glob" || tool.name === "lsp") {
+    return "read";
+  }
+  return undefined;
+}
+
+/**
+ * Tools that cannot succeed or do not fit the active model/policy before a run begins.
+ * Hidden from provider tool specs while staying resolvable for replay and permission checks.
+ */
+export function hiddenToolSpecs(
+  tools: ToolRegistry,
+  options: {
+    cwd: string;
+    model?: string | undefined;
+    provider?: string | undefined;
+    hasQuestions?: boolean | undefined;
+    hasDiagnostics?: boolean | undefined;
+    headless?: boolean | undefined;
+    hasModules?: boolean | undefined;
+    hasSkills?: boolean | undefined;
+    permissions?: PermissionEngine | undefined;
+    sandbox?: SandboxPolicy | undefined;
+  },
+): Set<string> {
+  const hidden = new Set<string>();
+  const {
+    cwd,
+    model,
+    provider,
+    hasQuestions,
+    hasDiagnostics,
+    headless,
+    hasModules,
+    hasSkills,
+    permissions,
+    sandbox,
+  } = options;
+
+  if (model !== undefined || provider !== undefined) {
+    const profile = compileModelProfile(model, provider);
+    if (profile.editFormat === "apply_patch") {
+      if (tools.get("apply_patch")) {
+        hidden.add("edit");
+        if (!profile.keepWriteWithPatch) hidden.add("write");
+      }
+    } else if (tools.get("edit") || tools.get("write")) {
+      hidden.add("apply_patch");
+    }
+  }
+  if (hasQuestions === false || headless) hidden.add("ask");
+  if (hasDiagnostics === false) hidden.add("lsp");
+  if (headless) {
+    if (!hasModules) hidden.add("module");
+    if (!hasSkills) hidden.add("skill");
+  }
+
+  for (const tool of tools.list()) {
+    if (sandbox && !sandbox.allowNetwork && NETWORK_TOOLS.has(tool.name)) {
+      hidden.add(tool.name);
+      continue;
+    }
+    if (!permissions) continue;
+    const action = unconditionalActionOf(tool);
+    if (!action) continue;
+    const decision = permissions.check({
+      action,
+      tool: tool.name,
+      cwd,
+      safety: "unbounded",
+    });
+    if (decision.policy === "deny") {
+      hidden.add(tool.name);
+    }
+  }
+  return hidden;
+}
+
+export function sessionToolsForRun(
+  tools: ToolRegistry,
+  options: {
+    cwd: string;
+    hasMemory: boolean;
+    model?: string | undefined;
+    provider?: string | undefined;
+    hasQuestions?: boolean | undefined;
+    hasDiagnostics?: boolean | undefined;
+    headless?: boolean | undefined;
+    hasModules?: boolean | undefined;
+    hasSkills?: boolean | undefined;
+    limits?: ToolLimits | undefined;
+    permissions?: PermissionEngine | undefined;
+    sandbox?: SandboxPolicy | undefined;
+  },
+): ToolRegistry {
+  const hashline = compileModelProfile(options.model, options.provider).editFormat === "hashline";
+  let base = (options.hasMemory ? tools : tools.without(UNWIRED_MEMORY)).reshape((tool) =>
+    tool.name === "edit" ? editForProfile(tool, hashline) : tool,
+  );
+  const hidden = hiddenToolSpecs(base, options);
+  if (!options.hasMemory && base.get("done")) {
+    const prevBase = base;
+    const visible = new Set(prevBase.specs().map((spec) => spec.name));
+    const mergedHidden = new Set(hidden);
+    for (const tool of prevBase.list()) {
+      if (!visible.has(tool.name) && !(prevBase.deferredMcp && tool.source === "mcp")) {
+        mergedHidden.add(tool.name);
+      }
+    }
+    base = new ToolRegistry(
+      prevBase.list().map((tool) => (tool.name === "done" ? stripDoneMemory(tool) : tool)),
+      {
+        limits: options.limits ?? DEFAULT_LIMITS,
+        deferredMcp: prevBase.deferredMcp,
+        ...(mergedHidden.size > 0 ? { hidden: mergedHidden } : {}),
+        authorize: (tool, context) => prevBase.authorize(tool.name, context),
+      },
+    );
+    return base;
+  }
+  return hidden.size > 0 ? base.hideSpecs(hidden) : base;
+}
+
+export function resolveRunTools(
+  options: Pick<
+    SessionOptions,
+    "tools" | "cwd" | "model" | "permissions" | "sandbox" | "limits" | "modules"
+  > & { providerId?: string | undefined },
+  hasMemory: boolean,
+  summaryWake: boolean,
+  extras?: {
+    hasQuestions?: boolean;
+    hasDiagnostics?: boolean;
+    headless?: boolean;
+    hasModules?: boolean;
+    hasSkills?: boolean;
+  },
+): ToolRegistry {
+  if (summaryWake) return new ToolRegistry([], { limits: options.limits });
+  const headless =
+    extras?.headless ??
+    (options as { headless?: boolean }).headless ??
+    process.env.FLECTEN_CLI_HEADLESS === "1";
+  const modCatalog = (options.modules as { catalog?: { modules?: { size: number } } } | undefined)
+    ?.catalog?.modules;
+  const hasModules =
+    extras?.hasModules ?? (modCatalog ? modCatalog.size > 0 : Boolean(options.modules));
+  const hasSkills = extras?.hasSkills ?? Boolean(options.tools.get("skill"));
+  return sessionToolsForRun(options.tools, {
+    cwd: options.cwd,
+    model: options.model,
+    provider: options.providerId,
+    hasMemory,
+    hasQuestions: extras?.hasQuestions,
+    hasDiagnostics: extras?.hasDiagnostics,
+    headless,
+    hasModules,
+    hasSkills,
+    limits: options.limits,
+    permissions: options.permissions,
+    sandbox: options.sandbox,
+  });
+}
+
+export function sessionDiagnosticsAvailable(diagnostics: unknown): boolean {
+  const probe = diagnostics as { hasLanguageServer?: () => boolean } | undefined;
+  return probe?.hasLanguageServer?.() ?? Boolean(diagnostics);
+}
+
+export function stateScratchOverride(sessionId: string): { scratchDir?: string } {
+  const stateDir = process.env.FLECTEN_STATE_DIR?.trim();
+  return stateDir ? { scratchDir: join(resolve(stateDir), "scratch", sessionId) } : {};
+}
+
+export function sessionApprovalGates(
+  options: Pick<SessionOptions, "approvalTimeoutMs" | "approvalSessionId" | "inheritedApprovals">,
+  sessionId: string,
+  questions: {
+    gate(id: string): NonNullable<import("../../tools/types").ToolContext["questions"]>;
+  },
+  approvals: {
+    gate(id: string): NonNullable<import("../../tools/types").ToolContext["approvals"]>;
+  },
+) {
+  const id = options.approvalSessionId ?? sessionId;
+  const ask = options.approvalTimeoutMs !== 0;
+  const approval = options.inheritedApprovals ?? (ask ? approvals.gate(id) : undefined);
+  return {
+    ...(ask ? { questions: questions.gate(id) } : {}),
+    ...(approval ? { approvals: approval } : {}),
+  };
+}

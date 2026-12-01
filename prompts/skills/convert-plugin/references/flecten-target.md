@@ -207,7 +207,7 @@ Available inside the iframe via `window.flecten`:
   - Including `"interface.styles"` allows runtime CSS injection (`{ type: "interface.styles", css: "..." }`, up to 256,000 chars).
 - Prefer stable DOM placement targets: `[data-harness-region="shell"|"titlebar"|"sidebar"|"workspace"|"header"|"composer"]`.
 - `placement.position`: `"replace" | "before" | "after" | "prepend" | "append"`.
-- Emergency recovery: user can press `Ctrl+Shift+F12` or **Restore native interface** at any time.
+- Emergency recovery: user can press `Ctrl+Shift+F12` at any time to restore the native interface (and press again to resume module interfaces).
 
 ### E. Hooks (`hooks`)
 

@@ -188,7 +188,7 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
     await panel.getByRole("button", { name: "Back to task", exact: true }).click();
     await page.locator("#prompt").fill("Review the checkout and keep it on one screen.");
     await page.locator("#prompt").press("Enter");
-    await expect(page.locator(".run-check")).toBeVisible();
+    await expect(page.locator(".run-check").first()).toBeVisible();
     const sessions = await readdir(join(h.cwd, ".flecten/sessions"), { withFileTypes: true });
     const sessionId = sessions.find((entry) => entry.isDirectory())?.name;
     if (!sessionId) throw new Error("The checkout review did not create a task session");
@@ -229,7 +229,6 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       }, event);
       await expect(work).toBeVisible();
       await expect(work).toHaveAttribute("data-state", "revise");
-      await expect(work.locator(".work-round")).toHaveText(`Corrections: ${corrections} / 4`);
       const portrait = work.locator("canvas");
       await expect(portrait).toHaveAttribute("data-emotion", emotion);
       await expect(portrait).toHaveAttribute("data-renderer", "webgl");
@@ -238,9 +237,10 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       expect(rendered.colored).toBeGreaterThan(20);
       expect(rendered.hash).not.toBe(previousEmotionHash);
       previousEmotionHash = rendered.hash;
-      if ((await work.getAttribute("open")) === null) {
-        await work.locator(":scope > summary").click();
+      if ((await work.getAttribute("data-open")) === null) {
+        await work.locator(".twin-perch-trigger").click();
       }
+      await expect(work.locator(".work-round")).toHaveText(`Corrections: ${corrections}`);
       const latest = work.locator(".work-dialogue article").last();
       await expect(latest.locator("blockquote")).toHaveText(voice);
       await latest.getByText("Instructions to Worker", { exact: true }).click();
@@ -258,7 +258,9 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
         await latest.scrollIntoViewIfNeeded();
         await expect(latest.locator("details p")).toBeVisible();
         expect(
-          await work.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+          await work
+            .locator(".twin-popover")
+            .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
         ).toBe(true);
         expect(
           await work
@@ -273,8 +275,8 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       await latest.getByText("Instructions to Worker", { exact: true }).click();
     }
 
-    if ((await work.getAttribute("open")) !== null) {
-      await work.locator(":scope > summary").click();
+    if ((await work.getAttribute("data-open")) !== null) {
+      await work.locator(".twin-perch-trigger").click();
     }
 
     // Verify Twin chat message blob wrapped in 3D GLSL shader with rounded-rectangle furry contour

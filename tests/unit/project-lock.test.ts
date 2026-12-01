@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lockProject } from "../../src/app/project-lock";
+import { lockProject, readProjectLock } from "../../src/app/project-lock";
 import { ProjectLockedError } from "../../src/errors";
 
 const roots: string[] = [];
@@ -116,6 +116,36 @@ describe("project lock", () => {
     await writeHolder(root, otherProcess().pid);
     lock.release();
     expect(await Bun.file(lockFile(root)).exists()).toBe(true);
+  });
+
+  test("publishes broker endpoint atomically while held and ignores after release", async () => {
+    const root = await project();
+    const lock = await lockProject(root);
+    await lock.publishEndpoint({
+      socket: "/tmp/flecten-test.sock",
+      secret: "abc123",
+      protocolVersion: 1,
+    });
+    const holder = JSON.parse(await readFile(lockFile(root), "utf8"));
+    expect(holder.pid).toBe(process.pid);
+    expect(holder.socket).toBe("/tmp/flecten-test.sock");
+    expect(holder.secret).toBe("abc123");
+    expect(holder.protocolVersion).toBe(1);
+    if (process.platform !== "win32") expect((await stat(lockFile(root))).mode & 0o777).toBe(0o600);
+    lock.release();
+    await lock.publishEndpoint({ socket: "/tmp/other.sock", secret: "def", protocolVersion: 1 });
+    expect(await Bun.file(lockFile(root)).exists()).toBe(false);
+  });
+
+  test("readProjectLock returns live foreign holder and null for dead or self", async () => {
+    const root = await project();
+    const other = otherProcess();
+    await writeHolder(root, other.pid);
+    const live = await readProjectLock(root);
+    expect(live?.pid).toBe(other.pid);
+    other.kill();
+    await other.exited;
+    expect(await readProjectLock(root)).toBeNull();
   });
 
   test.skipIf(!permissionsEnforced())("a read-only project runs unlocked", async () => {

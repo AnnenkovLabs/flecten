@@ -14,6 +14,7 @@ export const QueueItemSchema = z.object({
   mode: QueueItemModeSchema,
   actor: QueueItemActorSchema.optional(),
   createdAt: z.number().int().nonnegative(),
+  dispatchedAt: z.number().int().nonnegative().optional(),
   attachments: AttachmentsSchema.optional(),
   attachmentSnapshot: AttachmentSnapshotSchema.optional(),
   contexts: ContextReferencesSchema.optional(),

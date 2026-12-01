@@ -4,7 +4,7 @@ import { ExpectedOutputSchema } from "./outputs";
 export const bashSpec = {
   name: "bash",
   description:
-    "Run a shell command in a fresh Bash process for builds, tests, git, package managers and runtime checks. Foreground calls run sequentially with workspace snapshots; prefer grep (symbol-ranked, AST-expanded, BM25-backed), glob and read over shell rg, grep, find, ls, cat, head, tail or sed, and edit, write or apply_patch over shell file rewrites. Set cwd instead of relying on cd from earlier calls; shell state does not persist. TMPDIR and FLECTEN_SCRATCH identify session scratch, shared across calls, jobs and restarts. Use FLECTEN_SCRATCH paths for files also read by file tools. Returns command exit status and duration; a zero exit is not verification of expected files. Set expectedOutputs to verify artifacts. Foreground timeout kills the process tree. Set background=true for servers or long builds, then use jobs; a job id means started. Use terminal for interactive stdin or persistent shell state.",
+    "Run a shell command in a fresh Bash process for builds, tests, git, package managers, and runtime checks (prefer grep, glob, read, edit, write, and apply_patch over shell file/search commands). Chain dependent steps sequentially with && and set cwd instead of relying on cd from earlier calls. TMPDIR and FLECTEN_SCRATCH point to persistent session scratch. Foreground calls snapshot the workspace and kill the process tree on timeout; set background=true for servers or long builds and inspect with jobs; pass expectedOutputs on foreground calls to verify produced files beyond exit code 0.",
   schema: z
     .object({
       command: z.string().min(1).describe("Bash command; quote paths and arguments for the shell"),

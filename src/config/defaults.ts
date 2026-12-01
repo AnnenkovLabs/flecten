@@ -137,6 +137,7 @@ export function defaultConfig(): HarnessConfig {
     budgets: {},
     update: { channel: "beta", autoCheck: true, autoDownload: true, installOnQuit: true },
     telemetry: { enabled: true },
+    onboarding: { completed: false },
     commands: { dirs: [] },
     modes: { dirs: [] },
     subagents: { dirs: [] },

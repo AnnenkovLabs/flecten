@@ -3,28 +3,47 @@
  * a window event instead of passing callbacks through every level, like task rename does.
  */
 
+import type { QuestionAnswer } from "../../../../shared/question";
+
 export type ApprovalChoice = "allow_once" | "allow_session" | "allow_always" | "deny";
 
 export interface RunIntents {
   approval(sessionId: string, id: string, choice: ApprovalChoice, feedback?: string): void;
+  questionAnswer?(sessionId: string, id: string, answers: QuestionAnswer[], note?: string): void;
+  questionDismiss?(sessionId: string, id: string, note?: string): void;
   cancelTool(callId: string): void;
   continueTask(): void;
+  compactContext?(): void;
   stopJob(id: string): void;
-  stopWorker?(): void;
 }
 
 const APPROVAL = "flecten:approval";
+const QUESTION_ANSWER = "flecten:question-answer";
+const QUESTION_DISMISS = "flecten:question-dismiss";
 const CANCEL_TOOL = "flecten:tool-cancel";
 const CONTINUE = "flecten:task-continue";
-const STOP_WORKER = "flecten:worker-stop";
+const COMPACT = "flecten:context-compact";
 const STOP_JOB = "flecten:job-stop";
 export const OPEN_SUBAGENT = "flecten:subagent-open";
 export function openSubagent(id: string): void {
   emit(OPEN_SUBAGENT, { id });
 }
 
-function emit(name: string, detail: Record<string, string>): void {
+function emit(name: string, detail: Record<string, unknown>): void {
   window.dispatchEvent(new CustomEvent(name, { detail }));
+}
+
+export function answerQuestion(
+  sessionId: string,
+  id: string,
+  answers: QuestionAnswer[],
+  note?: string,
+): void {
+  emit(QUESTION_ANSWER, { sessionId, id, answers, ...(note !== undefined ? { note } : {}) });
+}
+
+export function dismissQuestion(sessionId: string, id: string, note?: string): void {
+  emit(QUESTION_DISMISS, { sessionId, id, ...(note !== undefined ? { note } : {}) });
 }
 
 export function answerApproval(
@@ -44,8 +63,8 @@ export function continueTask(): void {
   emit(CONTINUE, {});
 }
 
-export function stopWorker(): void {
-  emit(STOP_WORKER, {});
+export function compactContext(): void {
+  emit(COMPACT, {});
 }
 
 export function stopJob(id: string): void {
@@ -84,6 +103,29 @@ export function listenIntents(target: RunIntents): () => void {
       },
     ],
     [
+      QUESTION_ANSWER,
+      (event) => {
+        const { sessionId, id, answers, note } = detailOf(event);
+        if (typeof sessionId === "string" && typeof id === "string" && Array.isArray(answers)) {
+          target.questionAnswer?.(
+            sessionId,
+            id,
+            answers as QuestionAnswer[],
+            typeof note === "string" ? note : undefined,
+          );
+        }
+      },
+    ],
+    [
+      QUESTION_DISMISS,
+      (event) => {
+        const { sessionId, id, note } = detailOf(event);
+        if (typeof sessionId === "string" && typeof id === "string") {
+          target.questionDismiss?.(sessionId, id, typeof note === "string" ? note : undefined);
+        }
+      },
+    ],
+    [
       CANCEL_TOOL,
       (event) => {
         const { callId } = detailOf(event);
@@ -91,7 +133,7 @@ export function listenIntents(target: RunIntents): () => void {
       },
     ],
     [CONTINUE, () => target.continueTask()],
-    [STOP_WORKER, () => target.stopWorker?.()],
+    [COMPACT, () => target.compactContext?.()],
     [
       STOP_JOB,
       (event) => {

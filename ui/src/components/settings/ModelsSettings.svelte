@@ -1,11 +1,16 @@
 <script lang="ts">
   import type { ModelChoice } from "../../../../shared/model-choice";
+  import type { WebSearchProviderId } from "../../../../shared/web-search";
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { agentModelProviders, subagentModelRoles } from "../../lib/settings/model-defaults";
   import ModelDefaultRow from "./ModelDefaultRow.svelte";
+  import SmallTasksSettings from "./SmallTasksSettings.svelte";
   import TranslationSettings from "./TranslationSettings.svelte";
   import VisionSettings from "./VisionSettings.svelte";
+  import WebSearchDefaultSettings from "./WebSearchDefaultSettings.svelte";
+
+  let { onOpenSearchProvider }: { onOpenSearchProvider?: (id: WebSearchProviderId) => void } = $props();
 
   const config = $derived(settings.settings);
   const providers = $derived(config ? agentModelProviders(config) : []);
@@ -51,6 +56,15 @@
     config.subagents.models ??= {};
     if (choice) config.subagents.models[role] = choice;
     else delete config.subagents.models[role];
+  }
+
+  function setTwin(choice: ModelChoice | undefined): void {
+    if (!config) return;
+    if (choice) config.twin = { ...config.twin, model: choice };
+    else if (config.twin) {
+      delete config.twin.model;
+      if (Object.keys(config.twin).length === 0) delete config.twin;
+    }
   }
 </script>
 
@@ -98,7 +112,18 @@
         {/each}
       </div>
     </div>
+    <div class="st-group">
+      <h3 class="st-group-title">Twin</h3>
+      <div class="st-card">
+        <ModelDefaultRow title={t("Twin model")}
+          description={t("Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.")}
+          {providers} choice={config.twin?.model} fallback={main} inherit={t("Use main model")}
+          onChange={setTwin} />
+      </div>
+    </div>
+    <SmallTasksSettings {config} />
     <VisionSettings {config} />
+    <WebSearchDefaultSettings {config} onConfigure={onOpenSearchProvider} />
     {#if !enabled}<TranslationSettings {config} />{/if}
   </section>
 {/if}

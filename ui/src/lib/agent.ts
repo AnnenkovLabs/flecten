@@ -1,3 +1,4 @@
+import { countLabel } from "./format";
 import { t } from "./i18n.svelte";
 import { oneLine, streamingField } from "./partial-json";
 import { presentationIcon, toolArgs, toolName, toolSubject } from "./tool-presentation";
@@ -7,6 +8,7 @@ import type {
   DiffFile,
   FileKind,
   IconName,
+  PatchFileEntry,
   RunAction,
   RunActionDetail,
   TerminalLine,
@@ -100,6 +102,13 @@ export interface FileDiffData {
   hunks: DiffFile["hunks"];
 }
 
+export interface PatchDiffData {
+  kind: "patch";
+  files: PatchFileEntry[];
+  add: number;
+  del: number;
+}
+
 export interface TerminalData {
   kind: "terminal";
   command: string;
@@ -132,6 +141,32 @@ export function fileDiff(result: AgentToolResult | undefined): FileDiffData | un
     add: typeof data.add === "number" ? data.add : 0,
     del: typeof data.del === "number" ? data.del : 0,
     hunks: data.hunks as DiffFile["hunks"],
+  };
+}
+
+export function patchDiff(result: AgentToolResult | undefined): PatchDiffData | undefined {
+  const data = record(result?.data);
+  if (data?.kind !== "patch" || !Array.isArray(data.files)) return undefined;
+  const files: PatchFileEntry[] = [];
+  for (const item of data.files) {
+    const entry = record(item);
+    if (!entry || typeof entry.path !== "string") continue;
+    const state =
+      entry.state === "A" || entry.state === "D" || entry.state === "R" ? entry.state : "M";
+    files.push({
+      path: entry.path,
+      ...(typeof entry.from === "string" ? { from: entry.from } : {}),
+      state,
+      add: typeof entry.add === "number" ? entry.add : 0,
+      del: typeof entry.del === "number" ? entry.del : 0,
+      hunks: Array.isArray(entry.hunks) ? (entry.hunks as DiffFile["hunks"]) : [],
+    });
+  }
+  return {
+    kind: "patch",
+    files,
+    add: typeof data.add === "number" ? data.add : files.reduce((s, f) => s + f.add, 0),
+    del: typeof data.del === "number" ? data.del : files.reduce((s, f) => s + f.del, 0),
   };
 }
 
@@ -170,7 +205,55 @@ export function baseName(path: string): string {
 }
 
 /** Tools whose `path` names one project file the card can open. */
-const FILE_TOOLS: ReadonlySet<string> = new Set(["read", "write", "edit"]);
+const FILE_TOOLS: ReadonlySet<string> = new Set(["read", "write", "edit", "lsp"]);
+
+function actionMeta(
+  call: AgentToolCall,
+  data: Record<string, unknown>,
+  patch?: PatchDiffData,
+): string {
+  if (patch && patch.files.length > 0) return countLabel(patch.files.length, "file");
+  if (call.name === "read" && data.kind === "read") {
+    const start = typeof data.start === "number" ? data.start : 0;
+    const end = typeof data.end === "number" ? data.end : 0;
+    if (start > 0 && end >= start) return `L${start}-${end}`;
+  }
+  if (call.name === "glob" && typeof data.count === "number") {
+    return countLabel(data.count, "file");
+  }
+  if (call.name === "grep" && typeof data.count === "number") {
+    return t("Matches: {0}", [data.count]);
+  }
+  if (call.name === "lsp" && data.kind === "lsp") {
+    const op = typeof data.op === "string" ? data.op : "";
+    const count = typeof data.count === "number" ? data.count : undefined;
+    if (op === "diagnostics" && count !== undefined) {
+      return count === 0 ? t("Clean") : t("Issues: {0}", [count]);
+    }
+    if (count !== undefined) return t("Results: {0}", [count]);
+  }
+  if (call.name === "web_search" && Array.isArray(data.results)) {
+    return t("Results: {0}", [data.results.length]);
+  }
+  if (call.name === "ask" && data.kind === "question") {
+    if (data.status === "answered") return t("Answered");
+    if (data.status === "dismissed") return t("Dismissed");
+    if (data.status === "pending" && data.background === true) return t("Asked in background");
+  }
+  if (call.name === "todo" && data.kind === "todo") {
+    const stats = record(data.stats);
+    if (
+      stats &&
+      typeof stats.completed === "number" &&
+      typeof stats.total === "number" &&
+      stats.total > 0
+    ) {
+      return `${stats.completed}/${stats.total}`;
+    }
+  }
+  const count = typeof data.count === "number" ? data.count : undefined;
+  return count === undefined ? "" : t("Matches: {0}", [count]);
+}
 
 function actionDetail(
   call: AgentToolCall,
@@ -179,9 +262,15 @@ function actionDetail(
 ): RunActionDetail {
   const terminal = terminalData(result);
   const diff = fileDiff(result);
+  const patch = patchDiff(result);
   const elapsed = result?.durationMs ?? durationMs;
   const file = FILE_TOOLS.has(call.name) ? stringArg(call, "path") : undefined;
-  const line = call.name === "read" ? numberArg(call, "offset") : undefined;
+  const line =
+    call.name === "read"
+      ? numberArg(call, "offset")
+      : call.name === "lsp"
+        ? numberArg(call, "line")
+        : undefined;
   return {
     ...(call.args === undefined ? {} : { input: call.args }),
     ...(file ? { file } : {}),
@@ -192,6 +281,7 @@ function actionDetail(
     ...(result?.fullOutputPath ? { fullOutputPath: result.fullOutputPath } : {}),
     ...(terminal ? { exitCode: terminal.exitCode } : {}),
     ...(diff ? { hunks: diff.hunks } : {}),
+    ...(patch ? { patchFiles: patch.files } : {}),
     ...(elapsed > 0 ? { durationMs: elapsed } : {}),
   };
 }
@@ -202,9 +292,11 @@ export function toolAction(
   durationMs = 0,
 ): RunAction {
   const diff = fileDiff(result);
+  const patch = patchDiff(result);
   const data = toolArgs(result?.data);
-  const count = typeof data.count === "number" ? data.count : undefined;
   const cancelled = data.cancelled === true || terminalData(result)?.aborted === true;
+  const add = diff ? diff.add : patch ? patch.add : undefined;
+  const del = diff ? diff.del : patch ? patch.del : undefined;
   return {
     id: call.id,
     tool: call.name,
@@ -214,12 +306,13 @@ export function toolAction(
     },
     subject: toolSubject(call),
     get meta() {
-      return count === undefined ? "" : t("Matches: {0}", [count]);
+      return actionMeta(call, data, patch);
     },
     duration: result ? formatDuration(result.durationMs ?? durationMs) : "",
     state: cancelled ? "cancelled" : result ? (result.ok ? "succeeded" : "failed") : "queued",
     ...(result && !result.ok ? { failed: true } : {}),
-    ...(diff ? { add: diff.add, del: diff.del } : {}),
+    ...(add !== undefined ? { add } : {}),
+    ...(del !== undefined ? { del } : {}),
     detail: actionDetail(call, result, durationMs),
   };
 }

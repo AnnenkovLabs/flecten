@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { shellPaths } from "../../security/shell-paths";
 import type { PermissionAction, PermissionRequest } from "../../security/types";
-import { parseApplyPatch } from "../../tools/apply-patch/run";
+import { parseApplyPatch } from "../../tools/apply-patch/parse";
 import type { Tool, ToolContext } from "../../tools/types";
 import { isInside } from "../../tools/util/paths";
 import { isObject } from "../../util/json";
@@ -13,15 +13,14 @@ const FILE_ACTIONS: Record<string, PermissionAction> = {
   read: "read",
   grep: "read",
   glob: "read",
+  lsp: "read",
   write: "write",
   edit: "write",
   apply_patch: "write",
-  delete: "write",
-  move: "write",
 };
-const INTERNAL = new Set(["ask", "ask_talker", "done", "task"]);
+const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "todo"]);
 const TERMINAL_READ = new Set(["read", "list"]);
-const JOBS_READ = new Set(["list", "output", "wait"]);
+const JOBS_READ = new Set(["list", "status", "output", "wait"]);
 
 function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction | undefined {
   if (tool.source === "mcp") return "mcp";
@@ -35,10 +34,13 @@ function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction 
   if (tool.name === "memory")
     return ["save", "forget", "reconcile"].includes(String(args.operation)) ? "write" : "read";
   if (tool.name === "worker") return args.operation === "status" ? "read" : "write";
-  if (tool.name === "todo") return args.op === "list" ? "read" : "write";
   if (tool.name === "terminal") return TERMINAL_READ.has(String(args.op)) ? "read" : "shell";
-  if (tool.name === "jobs") return JOBS_READ.has(String(args.op)) ? "read" : "shell";
-  if (tool.name === "bash") return "shell";
+  if (tool.name === "jobs") {
+    const isRemote =
+      Boolean(args.remote) || (typeof args.id === "string" && args.id.startsWith("remote-"));
+    return !isRemote && JOBS_READ.has(String(args.op)) ? "read" : "shell";
+  }
+  if (tool.name === "bash" || tool.name === "batch_exec") return "shell";
   if (["web", "web_fetch", "web_search"].includes(tool.name)) return "network";
   return FILE_ACTIONS[tool.name] ?? (tool.mutating ? "write" : "read");
 }
@@ -60,7 +62,6 @@ async function canonical(path: string): Promise<string> {
 
 function pathsFor(name: string, args: Record<string, unknown>): string[] {
   if (name === "memory") return [".flecten/memory.json"];
-  if (name === "move") return [String(args.from), String(args.to)];
   if (name === "apply_patch")
     return parseApplyPatch(String(args.patch)).flatMap((file) => [
       file.path,
@@ -152,7 +153,9 @@ export async function permissionRequest(
   };
   const target =
     action === "shell"
-      ? (command ?? args.op)
+      ? (command ??
+        args.op ??
+        (tool.name === "batch_exec" ? (args.why ?? "batch_exec") : undefined))
       : paths.length
         ? paths.join(" → ")
         : (args.url ?? args.query ?? args.name ?? args.id ?? args.operation ?? args.op);

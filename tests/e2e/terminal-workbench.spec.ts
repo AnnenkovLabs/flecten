@@ -107,3 +107,102 @@ test("native multi-tab terminal works in IDE and Agent views with zero shortcut 
     await h.close();
   }
 });
+
+test("Ctrl+` toggles bottom terminal across harness views while ignoring overlays and settings", async () => {
+  const h = await launchApp({
+    reply: "Ready.",
+  });
+  const { page, app } = h;
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      localStorage.setItem("flecten.locale", "en");
+    });
+    await page.reload();
+    const prompt = page.locator("#prompt");
+    await prompt.waitFor();
+
+    // 1. Start screen: Ctrl+` opens the bottom drawer, runs a command, and closes restoring focus.
+    await prompt.focus();
+    await page.keyboard.press("Control+Backquote");
+    const drawer = page.getByTestId("terminal-drawer");
+    await expect(drawer).toBeVisible();
+
+    const drawerHost = drawer.locator(".term-viewport:not([hidden]) .terminal-host");
+    await expect(drawerHost).toBeVisible();
+    await drawerHost.locator(".xterm-helper-textarea").focus();
+    await page.keyboard.type("printf 'GLOBAL_DRAWER_OK\\n'");
+    await page.keyboard.press("Enter");
+    await expect(drawerHost).toContainText("GLOBAL_DRAWER_OK", { timeout: 10_000 });
+
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toHaveCount(0);
+    await expect(prompt).toBeFocused();
+
+    // 2. Settings modal open: Ctrl+` must NOT open the terminal drawer.
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await expect(page.locator("dialog[open]")).toBeVisible();
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+    // 3. Active chat thread: Ctrl+` opens the bottom drawer with the same live terminal tab.
+    await prompt.fill("Hello");
+    await prompt.press("Enter");
+    await expect(page.locator(".answer").last()).toBeVisible();
+
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toBeVisible();
+    await expect(drawerHost).toContainText("GLOBAL_DRAWER_OK");
+
+    for (const [width, height] of [
+      [1480, 940],
+      [1180, 640],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0]?.setContentSize(size[0], size[1]),
+        [width, height] as const,
+      );
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+      await hiddenScreenshot(
+        h,
+        test.info().outputPath(`global-terminal-thread-${width}x${height}.png`),
+      );
+    }
+
+    // 4. Twin panel: bottom terminal drawer works there too.
+    await page.getByRole("button", { name: /Twin/i }).first().click();
+    await expect(page.getByTestId("twin-page")).toBeVisible();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toHaveCount(0);
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Control+Backquote");
+    await expect(drawer).toHaveCount(0);
+
+    // Return to task, open the full Terminal tab, and verify Ctrl+` closes it without duplicating drawers.
+    await page.getByRole("button", { name: "Back to task" }).click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await expect(page.locator("#pane-terminal")).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await page.keyboard.press("Control+Backquote");
+    await expect(page.locator("#pane-terminal")).toBeHidden();
+    await expect(drawer).toHaveCount(0);
+
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await app
+      .evaluate(({ BrowserWindow }) => {
+        for (const win of BrowserWindow.getAllWindows()) win.destroy();
+      })
+      .catch(() => undefined);
+    await h.close();
+  }
+});

@@ -1,10 +1,10 @@
 import { formatDuration } from "../agent";
 import { formatNumber } from "../format";
 import { t } from "../i18n.svelte";
-import type { RunAction } from "../types";
+import type { RunAction, RunTurn } from "../types";
 
 /** Tools that only look around the project: a streak of them reads as one step. */
-const EXPLORE_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "glob"]);
+const EXPLORE_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "glob", "lsp"]);
 
 /** Shortest streak shown as a group; a single call stays a plain row. */
 const MIN_GROUP = 2;
@@ -21,17 +21,24 @@ export interface ActionGroup {
 }
 
 export type ActionEntry = { kind: "action"; action: RunAction } | ActionGroup;
+export type RunTimelineEntry = { kind: "reasoning"; id: string; turn: RunTurn } | ActionEntry;
 
 function isExplore(action: RunAction): boolean {
   return action.tool !== undefined && EXPLORE_TOOLS.has(action.tool);
 }
 
+function isHiddenRoutineAction(action: RunAction): boolean {
+  return action.tool === "todo" && !action.failed;
+}
+
 function groupLabel(actions: readonly RunAction[]): string {
   const reads = actions.filter((action) => action.tool === "read").length;
-  const searches = actions.length - reads;
+  const lsp = actions.filter((action) => action.tool === "lsp").length;
+  const searches = actions.length - reads - lsp;
   const parts: string[] = [];
   if (reads > 0) parts.push(t("Files read: {0}", [formatNumber(reads)]));
   if (searches > 0) parts.push(t("Searches: {0}", [formatNumber(searches)]));
+  if (lsp > 0) parts.push(t("Symbol checks: {0}", [formatNumber(lsp)]));
   return parts.join(" · ");
 }
 
@@ -64,6 +71,7 @@ export function groupActions(actions: readonly RunAction[]): ActionEntry[] {
     streak = [];
   };
   for (const action of actions) {
+    if (isHiddenRoutineAction(action)) continue;
     if (isExplore(action)) {
       streak.push(action);
       continue;
@@ -73,4 +81,31 @@ export function groupActions(actions: readonly RunAction[]): ActionEntry[] {
   }
   flush();
   return entries;
+}
+
+/**
+ * Flattens turns into one chronological work timeline so consecutive read/search turns without
+ * intervening reasoning fold into a single explore group instead of fragmented one-row turns.
+ */
+export function buildRunEntries(
+  turns: readonly RunTurn[],
+  fallbackList: readonly RunAction[],
+): RunTimelineEntry[] {
+  if (turns.length === 0) return groupActions(fallbackList);
+  const timeline: RunTimelineEntry[] = [];
+  let pendingActions: RunAction[] = [];
+  const flushActions = (): void => {
+    if (pendingActions.length === 0) return;
+    timeline.push(...groupActions(pendingActions));
+    pendingActions = [];
+  };
+  for (const turn of turns) {
+    if (turn.reasoning.length > 0) {
+      flushActions();
+      timeline.push({ kind: "reasoning", id: `reasoning-${turn.index}`, turn });
+    }
+    if (turn.actions.length > 0) pendingActions.push(...turn.actions);
+  }
+  flushActions();
+  return timeline;
 }

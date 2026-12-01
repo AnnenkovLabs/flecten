@@ -18,6 +18,7 @@ uniform float uGrey;
 uniform float uFall;
 uniform float uImpact;
 uniform vec2 uReach;
+uniform vec2 uCover;          // left/right paw covering eyes 0..1
 uniform float uHearts;
 uniform float uHeartTime;
 uniform vec4 uRipple;       // dir xyz (body space, unit), age s in w (<0 none)
@@ -29,6 +30,8 @@ uniform float uFur;         // fur growth 0 (liquid droplet) .. 1 (+ overshoot)
 uniform float uEyes;        // eye scale 0 .. 1
 uniform float uLift;        // body height above the floor (hop)
 uniform float uLimbs;       // feet + paws grow out of the droplet 0..1
+uniform float uSit;         // 0 standing .. 1 seated on a ledge with dangling legs
+uniform vec2 uFeet;         // left/right dangling leg swing angles (rad) when seated
 uniform vec3 uBend;         // v11 jelly: lateral (x) and fore-aft (z) offset of the top of the body, twist (rad), grows with height
 uniform vec3 uCam;
 uniform vec3 uTarget;
@@ -39,6 +42,7 @@ const float H0 = 0.15;
 
 float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 float sdEllipsoid(vec3 p, vec3 r) { float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.0) / k1; }
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r; }
 float sdRoundCone(vec3 p, float r1, float r2, float h) {
   vec2 q = vec2(length(p.xz), p.y);
   float b = (r1 - r2) / h, a = sqrt(1.0 - b * b), k = dot(q, vec2(-b, a));
@@ -61,7 +65,7 @@ vec3 toBody(vec3 p) {
   p.y = (p.y + 1.0) / contactScale - 1.0;
   p.xz *= sqrt(contactScale);
   p.y += 1.0 - uLift;
-  p.xz = rot(uYaw) * p.xz;
+  p.xz = rot(-uYaw) * p.xz;
   p.xy = rot(uTilt.x) * p.xy;
   p.yz = rot(uTilt.y) * p.yz;
   float s = uSquash; p.y /= s; p.xz *= sqrt(s);
@@ -75,23 +79,64 @@ vec3 bendQ(vec3 q) { float w = bendW(q.y); q.xz -= uBend.xy * w; q.xz = rot(uBen
 vec3 unbendQ(vec3 q) { float w = bendW(q.y); q.xz = rot(-uBend.z * w) * q.xz; q.xz += uBend.xy * w; return q; }
 float sdBody(vec3 q) {
   vec3 qb = q; float tb = smoothstep(0.55, 1.45, q.y); qb.x -= uTuft * 0.22 * tb * tb;
+  qb.xz *= 1.0 - 0.055 * uSit * smoothstep(-0.1, -0.88, q.y);
   float d = sdRoundCone(qb, 1.0, 0.07, 1.36);
+  if (uSit > 0.01) {
+    float seated = -smin(-d, q.y + 0.90, 0.16);
+    d = mix(d, seated, uSit);
+  }
   float lb = uLimbs;
-  if (q.y < -0.2 && lb > 0.02) {
-    vec3 fc = mix(vec3(0.24, -0.78, 0.22), vec3(0.37, -0.91, 0.46), lb);
-    vec3 fR = vec3(0.26, 0.15, 0.31) * mix(0.35, 1.0, lb);
-    d = smin(d, sdEllipsoid(q - vec3(-fc.x, fc.y, fc.z), fR), 0.08);
-    d = smin(d, sdEllipsoid(q - fc, fR), 0.08);
+  if (q.y < -0.15 && lb > 0.02) {
+    if (uSit < 0.99) {
+      vec3 fc = mix(vec3(0.24, -0.78, 0.22), vec3(0.37, -0.91, 0.46), lb);
+      vec3 fR = vec3(0.26, 0.15, 0.31) * mix(0.35, 1.0, lb);
+      float standFeet = min(
+        sdEllipsoid(q - vec3(-fc.x, fc.y, fc.z), fR),
+        sdEllipsoid(q - fc, fR)
+      );
+      d = smin(d, standFeet + uSit * 2.0, 0.08);
+    }
+    if (uSit > 0.01) {
+      float legScale = mix(0.35, 1.0, lb) * uSit;
+      for (int i = 0; i < 2; i++) {
+        float sx = i == 0 ? -1.0 : 1.0;
+        float swing = i == 0 ? uFeet.x : uFeet.y;
+        vec3 lp = q - vec3(sx * 0.37, -0.74, 0.62);
+        lp.xz = rot(-sx * 0.18) * lp.xz;
+        lp.yz = rot(-(0.42 + swing)) * lp.yz;
+        float thigh = sdEllipsoid(lp - vec3(0.0, -0.22, 0.02), vec3(0.175, 0.27, 0.185) * legScale);
+        float paw = sdEllipsoid(lp - vec3(0.0, -0.43, 0.13), vec3(0.195, 0.135, 0.235) * legScale);
+        d = smin(d, smin(thigh, paw, 0.08), 0.09);
+      }
+    }
   }
   for (int i = 0; i < 2; i++) {
     float sx = i == 0 ? -1.0 : 1.0;
     if (lb < 0.02) break;
     float reach = i == 0 ? uReach.x : uReach.y;
-    vec3 a = q - vec3(sx * (mix(0.6, 0.74, lb) - reach * 0.10), -0.3 + reach * 0.12, 0.3 + reach * 0.28);
-    if (dot(a, a) > 0.95 * 0.95) continue;
-    a.xy = gArmR[i] * a.xy;
-    a.yz = gArmF[i] * a.yz;
-    d = smin(d, sdEllipsoid(a - vec3(0.0, -0.17, 0.0), vec3(0.165, 0.26 + reach * 0.20, 0.17) * mix(0.4, 1.0, lb)), 0.09);
+    float cov = clamp(i == 0 ? uCover.x : uCover.y, 0.0, 1.0);
+    float armScale = mix(0.4, 1.0, lb);
+    vec3 sh0 = vec3(sx * (mix(0.6, 0.74, lb) - reach * 0.10), -0.3 + reach * 0.12, 0.3 + reach * 0.28);
+    vec3 a = q - sh0;
+    float maxR = cov > 0.001 ? 1.25 : 0.95;
+    if (dot(a, a) > maxR * maxR) continue;
+    float armD = 1e4;
+    if (cov < 0.25) {
+      vec3 ar = a;
+      ar.xy = gArmR[i] * ar.xy;
+      ar.yz = gArmF[i] * ar.yz;
+      armD = sdEllipsoid(ar - vec3(0.0, -0.17, 0.0), vec3(0.165, 0.26 + reach * 0.20, 0.17) * armScale);
+    }
+    if (cov > 0.001) {
+      float arc = sin(cov * PI);
+      vec3 sh = mix(sh0, vec3(sx * 0.64, -0.20, 0.58), cov);
+      vec3 tip = mix(vec3(sx * 0.86, -0.52, 0.44), vec3(sx * 0.35, -0.01, 1.07), cov) + vec3(sx * 0.10, -0.03, 0.14) * arc;
+      float forearm = sdCapsule(q, sh, tip, 0.155 * armScale);
+      float paw = sdEllipsoid(q - tip, vec3(0.215, 0.205, 0.13) * mix(0.72, 1.0, cov) * armScale);
+      float coverD = smin(forearm, paw, 0.08);
+      armD = cov < 0.25 ? mix(armD, coverD, smoothstep(0.0, 0.22, cov)) : coverD;
+    }
+    d = smin(d, armD, 0.09);
   }
   return d;
 }
@@ -105,8 +150,6 @@ float furLen(vec3 q) {
   float tuft = smoothstep(0.95, 1.5, q.y);
   return mix(1.0, 0.55, face) * mix(1.0, 0.42, eyes * uEyes) * (1.0 + 1.6 * tuft);
 }
-float noiseT(vec2 uv) { return texture(uNoise, uv).r; }
-float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec2 strandUV(vec3 q) {
   vec3 d = normalize(q - vec3(0.0, 0.1, 0.0));
   float th = atan(d.z, d.y), ph = acos(clamp(d.x, -1.0, 1.0));
@@ -206,19 +249,18 @@ void main() {
   vec3 rd = normalize(uv.x * uu + uv.y * vv + uFocal * ww);
   float fur = max(uFur, 0.0);
   float H = H0 * fur;
-  vec3 bc = vec3(0.0, mix(0.2 + uLift, -0.03, uFall), uFall * 0.9); float br = 1.95 + uFall * 0.45;
+  vec3 bc = vec3(0.0, mix(0.2 + uLift, -0.03, uFall) - uSit * 0.12, uFall * 0.9 + uSit * 0.12); float br = 1.95 + uFall * 0.45 + uSit * 0.35;
   vec3 oc = ro - bc; float b = dot(oc, rd), c = dot(oc, oc) - br * br, disc = b * b - c;
   vec4 acc = vec4(0.0);
   if (disc > 0.0) {
     float t = max(-b - sqrt(disc), 0.0), tEnd = -b + sqrt(disc);
-    float shellH = max(H * 2.6, 0.003);
     float tShell = -1.0;
     vec3 rob = toBody(ro), rdb = toBody(ro + rd) - rob;
     for (int i = 0; i < 64; i++) {
       vec3 q = bendQ(rob + rdb * t);
-      float d = sdBody(q) - shellH;
-      if (d < 0.002) { tShell = t; break; }
-      t += max(d * 0.7, 0.004);
+      float d = sdBody(q) - max(H * furLen(q), 0.003);
+      if (d < 0.001) { tShell = t; break; }
+      t += max(d * 0.48, 0.002);
       if (t > tEnd) break;
     }
     float tEye = 1e9; int eyeI = -1; bool tearHit = false;
@@ -240,22 +282,20 @@ void main() {
     }
     if (tShell > 0.0 || tEye < 1e8) {
       if (tShell < 0.0) tShell = tEye;
-      float stp = max(H, 0.02) / 11.0;
-      float tt = tShell + stp * hash2(gl_FragCoord.xy * 0.731 + 3.1);
+      float stp = max(H, 0.02) / 16.0;
+      float tt = tShell;
+      float uvScale = clamp(uRes.y / 440.0, 0.58, 1.0);
       bool hitBody = false; vec3 qHit = vec3(0.0);
       bool ctx = false;
       vec3 N = vec3(0.0, 0.0, 1.0); float sh = 1.0, ao = 1.0;
       vec3 lightA = vec3(0.0), sssC = vec3(0.0); float rimB = 0.0, specB = 0.0;
       float patchK = 0.0, blushK = 0.0, mK = 0.0, eyeLift = 0.0;
       vec3 V = -rd;
-      int nIt = fur > 0.02 ? 170 : 40;
-      float dE = 0.0, tE = -1.0, slope = 0.0; int iE = 0;
-      for (int i = 0; i < 170; i++) {
+      int nIt = fur > 0.02 ? 160 : 40;
+      for (int i = 0; i < 160; i++) {
         if (i >= nIt || tt > tEye) break;
         vec3 q = bendQ(rob + rdb * tt);
-        float d;
-        if (i - iE >= 3 || tE < 0.0) { float dn = sdBody(q); if (tE >= 0.0) slope = (dn - dE) / max(tt - tE, 1e-5); dE = dn; tE = tt; iE = i; d = dn; }
-        else d = dE + slope * (tt - tE);
+        float d = sdBody(q);
         if (d < 0.0) { hitBody = true; qHit = q; break; }
         float L = H * furLen(q);
         if (d < L) {
@@ -301,16 +341,19 @@ void main() {
           // around the eyes the strands lean away from the eye (like lashes), so the eye stays clear
           for (int k = 0; k < 2; k++) { vec3 de = q - eyeC(k); float w = (1.0 - smoothstep(ER * 0.9, ER * 1.7, length(de))) * uEyes; g = mix(g, normalize(de) * 1.6, w); }
           vec3 ct = g - N * dot(N, g);
-          vec2 s = strandUV(q + ct * (0.12 + 0.14 * tuftK) * u * u);
-          // clumping: strand tips converge on clump centres
-          vec2 cs = s * 36.0; vec2 ci = floor(cs);
-          vec2 cc = (ci + 0.5 + 0.45 * (vec2(hash2(ci), hash2(ci + 17.3)) - 0.5)) / 36.0;
-          vec2 s2 = mix(s, cc, 0.38 * u * u);
-          float n = noiseT(s2);
-          float clump = noiseT(s * 0.11 + 0.37);
+          vec2 s = strandUV(q + ct * (0.12 + 0.14 * tuftK) * u * u) * uvScale;
+          // smooth continuous clumping keeps crisp volumetric tufts without hard cell-border popping
+          vec2 clumpOff = (vec2(
+            textureLod(uNoise, s * 0.14 + vec2(0.13, 0.29), 0.0).r,
+            textureLod(uNoise, s * 0.14 + vec2(0.61, 0.47), 0.0).r
+          ) - 0.5) * 0.028;
+          vec2 s2 = s + clumpOff * u * u;
+          float edgeLod = 0.35 * (1.0 - clamp(dot(N, V), 0.0, 1.0));
+          float n = textureLod(uNoise, s2, edgeLod).r;
+          float clump = textureLod(uNoise, s * 0.11 + 0.37, 0.0).r;
           float len = 0.4 + 0.6 * n * (0.75 + 0.45 * clump);
-          float dens = smoothstep(u - 0.05, u + 0.03, len);
-          if (uFur < 0.7) { float grow = clamp(uFur / 0.7, 0.0, 1.0); dens *= smoothstep(1.0 - grow, 1.0 - grow + 0.2, noiseT(s * 0.5 + 0.71)); }
+          float dens = smoothstep(u - 0.055, u + 0.035, len);
+          if (uFur < 0.7) { float grow = clamp(uFur / 0.7, 0.0, 1.0); dens *= smoothstep(1.0 - grow, 1.0 - grow + 0.2, textureLod(uNoise, s * 0.5 + 0.71, 0.0).r); }
           float m = mK;
           if (dens > 0.001 || m > 0.0) {
             float gw = clamp(uFur, 0.0, 1.0);
@@ -326,13 +369,15 @@ void main() {
             float selfOcc = mix(mix(0.8, 0.36, gw * gw), 1.0, u * u);
             vec3 lit = col * (lightA + sssC * u) * selfOcc + CB * rimB * 0.9 * u * (0.6 + 0.4 * n) + CK * specB * u;
             lit += uGlow * vec3(0.78, 0.64, 1.0) * 0.45 * (1.0 - u * 0.6) * selfOcc;
-            float a = clamp(dens * 0.5, 0.0, 1.0);
+            float a = clamp(dens * 0.37, 0.0, 1.0);
             acc.rgb += (1.0 - acc.a) * a * lit;
             acc.a += (1.0 - acc.a) * a;
             if (acc.a > 0.985) break;
           }
+          tt += stp;
+        } else {
+          tt += max((d - L) * 0.5, stp);
         }
-        tt += stp * (d > H * 2.7 ? 3.0 : 1.0);
         if (tt > tEnd) break;
       }
       if (tEye < 1e8 && acc.a < 0.985 && !hitBody) {
@@ -358,13 +403,13 @@ void main() {
       }
     }
   }
-  if (acc.a < 0.999 && rd.y < 0.0) {
+  if (acc.a < 0.999 && rd.y < 0.0 && uSit < 0.99) {
     float tf = (-1.0 - ro.y) / rd.y;
     vec3 pf = ro + rd * tf;
     float dB = sdBody(bendQ(toBody(pf + vec3(0.0, 0.02, 0.0))));
     float lift = clamp(uLift / 0.8, 0.0, 1.0);
     float shA = (0.5 * (1.0 - smoothstep(-0.05, 0.75 + lift * 0.4, dB)) + 0.38 * (1.0 - smoothstep(0.0, 0.14 + lift * 0.3, dB)) * (1.0 - lift)) * (1.0 - 0.6 * lift);
-    acc.a += (1.0 - acc.a) * clamp(shA, 0.0, 0.9);
+    acc.a += (1.0 - acc.a) * clamp(shA * (1.0 - uSit), 0.0, 0.9);
   }
   float grey = dot(acc.rgb, vec3(0.2126, 0.7152, 0.0722));
   acc.rgb = mix(acc.rgb, vec3(grey * 0.63), uGrey);

@@ -71,10 +71,40 @@ const WINDOWS_ENV_ALLOWLIST = [
   "OS",
 ];
 
+export const CONTAINER_TOOLCHAIN_ENV = [
+  "VIRTUAL_ENV",
+  "CONDA_PREFIX",
+  "PYTHONPATH",
+  "GOPATH",
+  "CARGO_HOME",
+  "RUSTUP_HOME",
+  "JAVA_HOME",
+  "NODE_PATH",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "CC",
+  "CXX",
+  "PKG_CONFIG_PATH",
+] as const;
+
 export function defaultTerminalEnvAllowlist(
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   return platform === "win32" ? [...ENV_ALLOWLIST, ...WINDOWS_ENV_ALLOWLIST] : [...ENV_ALLOWLIST];
+}
+
+export function fullTerminalEnvAllowlist(
+  platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  return [
+    ...new Set([
+      ...defaultTerminalEnvAllowlist(platform),
+      ...CONTAINER_TOOLCHAIN_ENV,
+      ...Object.keys(env),
+    ]),
+  ];
 }
 
 export function defaultTerminalShell(platform: NodeJS.Platform = process.platform): string {

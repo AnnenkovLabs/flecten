@@ -158,9 +158,11 @@ function configFor(
   modules?: LaunchOptions["modules"],
   conversation: LaunchOptions["conversation"] = false,
   permissionRules: LaunchOptions["permissionRules"] = [],
+  onboardingRequired = false,
 ): unknown {
   return {
     useDefaults: false,
+    ...(onboardingRequired ? { onboarding: { completed: false } } : {}),
     provider: "e2e",
     model: "e2e-model",
     providers: {
@@ -203,7 +205,12 @@ function attachConsoleErrors(page: Page, errors: string[]): void {
   page.on("pageerror", (error) => errors.push(`[pageerror] ${error.message}`));
 }
 
-function launchEnvironment(cwd: string, configPath: string, user?: string): Record<string, string> {
+function launchEnvironment(
+  cwd: string,
+  configPath: string,
+  user?: string,
+  onboardingRequired = false,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
@@ -211,6 +218,8 @@ function launchEnvironment(cwd: string, configPath: string, user?: string): Reco
   env.FLECTEN_CWD = cwd;
   env.FLECTEN_CONFIG = configPath;
   env.FLECTEN_HEADLESS = "1";
+  if (onboardingRequired) delete env.FLECTEN_SKIP_ONBOARDING;
+  else env.FLECTEN_SKIP_ONBOARDING = "1";
   if (user) {
     env.USER = user;
     env.USERNAME = user;
@@ -232,6 +241,7 @@ function launchEnvironment(cwd: string, configPath: string, user?: string): Reco
 
 export interface LaunchOptions {
   migration?: "manual";
+  onboardingRequired?: boolean;
   projectless?: boolean;
   projectTrust?: "unknown" | "trusted" | "untrusted";
   /** Exercise the normal desktop profile instead of an explicitly selected config file. */
@@ -312,7 +322,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
       writeFileSync(join(cwd, "README.md"), `# Flecten E2E\n\n${README_MARKER}\n`);
       writeFileSync(
         configPath,
-        `${JSON.stringify(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules), null, 2)}\n`,
+        `${JSON.stringify(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired), null, 2)}\n`,
       );
     }
     if (!options.projectless) setProjectTrust(userData, cwd, options.projectTrust ?? "trusted");
@@ -356,7 +366,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
       );
     }
 
-    const env = launchEnvironment(cwd, configPath, options.user);
+    const env = launchEnvironment(cwd, configPath, options.user, options.onboardingRequired);
     if (options.projectless) delete env.FLECTEN_CWD;
     if (options.appProfile) {
       delete env.FLECTEN_CONFIG;

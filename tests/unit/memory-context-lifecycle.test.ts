@@ -96,7 +96,10 @@ afterEach(async () => {
 });
 
 test("idle compaction captures evidence before it disappears, then restores memory without another model call", async () => {
-  const long = "A detailed design explanation with concrete working behavior. ".repeat(150);
+  const long = Array.from(
+    { length: 150 },
+    (_, idx) => `Design note ${idx + 1} records subsystem ${idx + 1} behavior and evidence.`,
+  ).join(" ");
   const run = await fixture([
     answer(long),
     answer(long),
@@ -232,7 +235,10 @@ test("background recall and compaction obey deny policies without an approval re
       { action: "write", tool: "memory", policy: "deny" },
     ],
   });
-  const long = "Detailed completed work. ".repeat(300);
+  const long = Array.from(
+    { length: 300 },
+    (_, idx) => `Completed work item ${idx + 1} verified step ${idx + 1}.`,
+  ).join(" ");
   const run = await fixture(
     [
       answer(long),
@@ -261,7 +267,10 @@ test("an idle checkpoint failure survives compaction and event replay with autom
       { action: "write", tool: "memory", policy: "auto" },
     ],
   });
-  const long = "A detailed explanation with concrete working behavior. ".repeat(150);
+  const long = Array.from(
+    { length: 150 },
+    (_, idx) => `Explanation ${idx + 1} documents concrete behavior ${idx + 1}.`,
+  ).join(" ");
   const run = await fixture(
     [
       answer(long),

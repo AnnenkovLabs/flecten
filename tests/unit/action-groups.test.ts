@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { groupActions } from "../../ui/src/lib/run/action-groups";
-import type { RunAction } from "../../ui/src/lib/types";
+import { buildRunEntries, groupActions } from "../../ui/src/lib/run/action-groups";
+import type { RunAction, RunTurn } from "../../ui/src/lib/types";
 
 function call(id: string, tool: string | undefined, extra: Partial<RunAction> = {}): RunAction {
   return {
@@ -80,5 +80,25 @@ describe("action groups", () => {
     if (failed?.kind !== "group") throw new Error("expected a group");
     expect(failed.failed).toBe(true);
     expect(failed.duration).toBe("");
+  });
+
+  test("buildRunEntries folds consecutive explore turns across reasoning-less boundaries", () => {
+    const turns: RunTurn[] = [
+      { index: 1, reasoning: "Inspect files", actions: [call("r1", "read")] },
+      { index: 2, reasoning: "", actions: [call("r2", "grep"), call("r3", "read")] },
+      { index: 3, reasoning: "", actions: [call("e1", "edit")] },
+      { index: 4, reasoning: "Verify", actions: [call("b1", "bash")] },
+    ];
+    const entries = buildRunEntries(turns, []);
+    expect(entries.map((entry) => entry.kind)).toEqual([
+      "reasoning",
+      "group",
+      "action",
+      "reasoning",
+      "action",
+    ]);
+    const group = entries[1];
+    if (group?.kind !== "group") throw new Error("expected cross-turn explore group");
+    expect(group.actions.map((action) => action.id)).toEqual(["r1", "r2", "r3"]);
   });
 });

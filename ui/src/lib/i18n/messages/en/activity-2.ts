@@ -99,4 +99,26 @@ export default {
   "Close search": "Close search",
   times: "times",
   " {0} s": [" ", 0, " s"],
+  "Out of credits": "Out of credits",
+  "Authentication failed": "Authentication failed",
+  "Your API key was rejected or is missing. Check the key in Providers.":
+    "Your API key was rejected or is missing. Check the key in Providers.",
+  "Access denied": "Access denied",
+  "This key does not have permission for the selected model or endpoint.":
+    "This key does not have permission for the selected model or endpoint.",
+  "Model not found": "Model not found",
+  "The provider could not find this model or endpoint. Choose another model in Providers.":
+    "The provider could not find this model or endpoint. Choose another model in Providers.",
+  "Blocked by safety policy": "Blocked by safety policy",
+  "The provider's safety filter blocked this request. Rephrase your prompt and try again.":
+    "The provider's safety filter blocked this request. Rephrase your prompt and try again.",
+  "Context window is full": "Context window is full",
+  "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.":
+    "The conversation still exceeds the model limit after split compaction. Compact history or start a new task.",
+  "Invalid request": "Invalid request",
+  "The provider rejected the request parameters. Check your model settings or attachments.":
+    "The provider rejected the request parameters. Check your model settings or attachments.",
+  "Usage limit reached": "Usage limit reached",
+  "Open Providers": "Open Providers",
+  "Compact context": "Compact context",
 } as const;

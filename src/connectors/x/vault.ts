@@ -5,8 +5,8 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { chmod, readFile } from "node:fs/promises";
+import { atomicWrite } from "../../util/atomic";
 import { Mutex } from "../../util/mutex";
 import { emptyState, type OAuthState, VaultState } from "./state";
 
@@ -79,12 +79,7 @@ export class OAuthVault {
       const cipher = createCipheriv("aes-256-gcm", this.#key, nonce);
       cipher.setAAD(Buffer.from("x-chatgpt-oauth-v1"));
       const ciphertext = Buffer.concat([cipher.update(JSON.stringify(state)), cipher.final()]);
-      await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
-      const temporary = `${this.#path}.${secret()}.tmp`;
-      await writeFile(temporary, Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]), {
-        mode: 0o600,
-      });
-      await rename(temporary, this.#path);
+      await atomicWrite(this.#path, Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]), 0o600);
       this.#state = state;
       return result;
     });

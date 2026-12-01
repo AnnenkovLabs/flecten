@@ -1,10 +1,32 @@
 import { z } from "zod";
 import { RemoteTargetSchema } from "./remote-schema";
 
+const RemoteTargetParamSchema = z
+  .object({
+    host: z.string(),
+    user: z.string().optional(),
+    port: z.number().optional(),
+    cwd: z.string().describe("Absolute Linux path"),
+    python: z.string().optional(),
+  })
+  .strict();
+
+const jobsParametersSchema = z
+  .object({
+    op: z.enum(["list", "submit", "status", "output", "wait", "stop"]),
+    remote: RemoteTargetParamSchema.optional(),
+    argv: z.array(z.string()).optional(),
+    id: z.string().optional(),
+    lines: z.number().optional().describe("default 80"),
+    offset: z.number().optional(),
+    timeoutMs: z.number().optional(),
+  })
+  .strict();
+
 export const jobsSpec = {
   name: "jobs",
   description:
-    "Inspect local jobs started with bash background=true, or submit a detached Linux remote job through an explicit SSH target and argv. Remote handles are saved before submission and survive reconnects; status reconciles the same PID/start identity and atomic exit record. Reuse a saved remote id after transport failure; never resubmit the workload blindly. list includes saved remote handles, output reads bounded logs, wait is bounded, stop targets the owned process group. Local jobs notify automatically; remote jobs require status/wait. A started handle is not verified success.",
+    "Inspect `bash background=true` jobs or detached SSH jobs. Local auto-notifies; remote needs `status`/`wait` (started != success). `submit` takes `remote` (abs Linux `cwd`) + `argv` and saves `id` first: reuse `id` on error, never resubmit blindly. `status|output|wait|stop` need `id`.",
   schema: z
     .object({
       op: z
@@ -54,6 +76,7 @@ export const jobsSpec = {
           message: "remote and argv are only valid for submit; other operations use the saved id",
         });
     }),
+  parametersSchema: jobsParametersSchema,
 };
 
 export type JobsArgs = z.infer<typeof jobsSpec.schema>;

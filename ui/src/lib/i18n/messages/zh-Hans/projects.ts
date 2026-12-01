@@ -10,6 +10,7 @@ export default {
   "Show Less": "显示更少",
   "New task in {0}": ["在 ", 0, " 中新建任务"],
   "Remove from sidebar": "从侧边栏移除",
+  "Open in file manager": "在文件管理器中打开",
   "Change project trust": "更改项目信任",
   "Project access": "项目访问",
   "Continue without trusting this folder?": "不信任此文件夹并继续？",
