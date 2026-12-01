@@ -65,13 +65,19 @@ test("Computer installs from a folder, receives real desktop pixels and hands in
     const dialog = page.locator("dialog.settings-dialog");
     await dialog.getByRole("button", { name: "Modules", exact: true }).click();
     await dialog.getByRole("button", { name: "Installed", exact: false }).click();
+    await dialog.getByText("Or enter a folder path", { exact: true }).click();
     await dialog
       .getByLabel("Module folder", { exact: true })
       .fill(join(import.meta.dirname, "../fixtures/modules/computer-use"));
-    await dialog.getByRole("button", { name: "Install from folder", exact: true }).click();
-    await dialog.getByRole("button", { name: "Trust this version", exact: true }).click();
-    // Wait for the persisted trust response and settings reload before starting model work.
-    await expect(dialog.getByRole("button", { name: "Disable", exact: true })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Install", exact: true }).click();
+    const computerToggle = dialog.getByRole("checkbox", {
+      name: "Enable module computer-use",
+      exact: true,
+    });
+    await expect(computerToggle).not.toBeChecked();
+    await computerToggle.click({ force: true });
+    // Wait for the persisted trust/enable response and settings reload before starting model work.
+    await expect(computerToggle).toBeChecked();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.locator("#prompt").fill("Activate computer-use for this task");
     await page.locator("#prompt").press("Enter");

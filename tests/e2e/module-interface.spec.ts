@@ -27,17 +27,28 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
     const dialog = page.locator("dialog.settings-dialog");
     await dialog.getByRole("button", { name: "Modules", exact: true }).click();
     await dialog.getByRole("button", { name: "Installed", exact: false }).click();
+    await dialog.getByText("Or enter a folder path", { exact: true }).click();
     await dialog
       .getByLabel("Module folder", { exact: true })
       .fill(join(import.meta.dirname, "../fixtures/modules/studio-harness"));
-    await dialog.getByRole("button", { name: "Install from folder", exact: true }).click();
-    await dialog.getByRole("button", { name: "Trust this version", exact: true }).click();
+    await dialog.getByRole("button", { name: "Install", exact: true }).click();
+    const studioToggle = dialog.getByRole("checkbox", {
+      name: "Enable module studio-harness",
+      exact: true,
+    });
+    await expect(studioToggle).not.toBeChecked();
+    await studioToggle.click({ force: true });
+    await expect(studioToggle).toBeChecked();
     await dialog.getByText("Contents and location", { exact: true }).click();
-    await dialog.getByLabel("Reload local changes automatically", { exact: true }).check();
+    const devToggle = dialog.getByRole("checkbox", {
+      name: "Reload local changes automatically",
+      exact: true,
+    });
+    await devToggle.click({ force: true });
+    await expect(devToggle).toBeChecked();
     await expect(
-      dialog.getByLabel("Reload local changes automatically", { exact: true }),
+      dialog.getByRole("checkbox", { name: "Use module interface", exact: true }),
     ).toBeChecked();
-    await dialog.getByRole("button", { name: "Use module interface", exact: true }).click();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     const frame = page.frameLocator('iframe[title="Studio harness"]');
     await expect(

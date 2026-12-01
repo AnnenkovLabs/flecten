@@ -20,7 +20,6 @@
   let filter = $state<HookEvent | "all">("all");
   let selected = $state<HookCommandSettings | null>(null);
   let pendingDelete = $state<HookCommandSettings | null>(null);
-  let editor: HTMLDivElement | undefined = $state();
   const entries = $derived(HOOK_NAMES.flatMap((event) => (config?.hooks?.[event] ?? []).map((hook, index) => ({ event, hook, index }))));
   const visibleEvents = $derived(HOOK_NAMES.filter((event) => (filter === "all" || filter === event) && entries.some((entry) => entry.event === event)));
   const canAdd = $derived((config?.hooks?.[event]?.length ?? 0) < hookLimit());
@@ -34,7 +33,7 @@
     selected = config.hooks[target].at(-1) ?? null;
     filter = "all";
     await tick();
-    editor?.querySelector<HTMLInputElement>("input")?.focus();
+    workspace?.querySelector<HTMLInputElement>(".hook-editor input")?.focus();
   }
   async function removeHook(target: HookEvent, index: number): Promise<void> {
     if (!config?.hooks) return;
@@ -58,7 +57,7 @@
     filter = "all";
     if (hookCanBlock(target)) hook.async = false; else hook.failClosed = false;
     await tick();
-    editor?.querySelector<HTMLButtonElement>("[data-hook-event]")?.focus();
+    workspace?.querySelector<HTMLButtonElement>(".hook-editor [data-hook-event]")?.focus();
   }
 </script>
 
@@ -92,7 +91,7 @@
                 <span class="st-hint hook-state">{hook.enabled ? t("Enabled") : t("Disabled")}</span>
               </div>
               {#if expanded}
-                <div class="hook-editor-wrap" bind:this={editor}>
+                <div class="hook-editor-wrap">
                   <HookEditor {hook} event={current} {index} onchangeevent={(target) => changeEvent(current, index, target)} />
                   <div class="hook-actions">
                     <button class="st-btn st-btn--quiet st-btn--sm" type="button" disabled={index === 0 || settings.saving} onclick={() => { if (config.hooks) config.hooks[current] = moveHook(config.hooks[current], index, -1); }}><Icon name="arrow-up" size={13} />{t("Move up")}</button>

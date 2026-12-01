@@ -37,6 +37,8 @@ test("settings expose modules without the retired plugin section", async () => {
     await expect(dialog.getByRole("button", { name: "Плагины", exact: true })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Модули", exact: true }).click();
     await dialog.getByRole("button", { name: "Установленные", exact: false }).click();
+    await expect(dialog.getByRole("button", { name: "Выбрать папку", exact: true })).toBeVisible();
+    await dialog.getByText("Или указать путь вручную", { exact: true }).click();
     await expect(dialog.getByLabel("Папка модуля", { exact: true })).toBeVisible();
     await snapshot(h, "modules-without-plugins");
     const search = dialog.getByLabel("Поиск по разделам и полям", { exact: true });
