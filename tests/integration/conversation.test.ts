@@ -17,7 +17,19 @@ const fixtures: Array<{ cwd: string; session: { dispose(): Promise<void> } }> = 
 afterEach(async () => {
   for (const fixture of fixtures.splice(0)) {
     await fixture.session.dispose();
-    await rm(fixture.cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        await rm(fixture.cwd, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code;
+        if ((code === "EBUSY" || code === "EPERM") && attempt < 19) {
+          await Bun.sleep(100);
+          continue;
+        }
+        if (code !== "EBUSY" && code !== "EPERM") throw error;
+      }
+    }
   }
 });
 const answer = (text: string) => [
