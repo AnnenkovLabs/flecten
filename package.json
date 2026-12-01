@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "connector:x": "bun --env-file=connectors/x-chatgpt/.env src/connectors/x/server.ts",
     "cli": "bun src/cli/index.ts",
     "app": "bun run build:ui && bun run build:agent && bun scripts/launch-electron.mjs",
     "app:dev": "bun scripts/dev-desktop.mjs",

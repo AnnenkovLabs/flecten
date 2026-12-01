@@ -121,8 +121,6 @@ Core test suites: `extension-runtime`, `skill-lifecycle`, `mcp-oauth`, `mcp-elic
 
 ## References
 
-A standalone OAuth MCP connector for searching and reading X from ChatGPT lives in [connectors/x-chatgpt](../connectors/x-chatgpt/README.md) and runs independently via `bun run connector:x`.
-
 - [Agent Skills specification](https://agentskills.io/specification)
 - [MCP lifecycle](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle)
 - [MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports)

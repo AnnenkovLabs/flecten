@@ -44,7 +44,6 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/vision.ts`, `src/core/session/vision.ts`, `src/core/loop/vision.ts` | Vision helper selection, image description fallback for text-only models, caching, and cost accounting |
 | `src/skills/` | Skill discovery, SHA-256 trust, catalog, activation, `allowed-tools` scoping, resources, and replay |
 | `src/mcp/` | SDK transports, OAuth PKCE, health checks, tool/resource/prompt catalogs, and elicitation |
-| `src/connectors/x/` | Standalone HTTP MCP server for X in ChatGPT, OAuth bridge, encrypted token store, and read-only X API client |
 | `src/modules/`, `src/core/modules/`, `src/app/modules.ts` | SDK/MCP module bundles, session/project platform services, hot-loading, dependency graph, trust, and append-only context |
 | `src/modules/marketplace.ts`, `marketplace-download.ts`, `shared/module-marketplace.ts` | Built-in and HTTPS module catalogs, package verification, dependency resolution, and marketplace IPC |
 | `src/marketplace/index.json` | Empty built-in catalog compiled into the binary with no implicit remote seeding |

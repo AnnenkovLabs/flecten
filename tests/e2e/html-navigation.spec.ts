@@ -1,17 +1,26 @@
-import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { SummaryHtmlStream } from "../../ui/src/lib/markdown/summary-tokenizer";
 import { environmentProblem, launchApp, README_MARKER } from "./fixtures";
 
+const NAVIGATION_SUMMARY_HTML = [
+  "<h2>Подключение инструментов</h2>",
+  "<p>Добавьте MCP-сервер в настройках. Доступ к его инструментам настраивается отдельно.</p>",
+  '<p><button type="button" data-summary-action="navigate" data-summary-payload="flecten://settings/mcp">Настроить MCP</button>',
+  '<a href="flecten://settings/permissions">Проверить права</a></p>',
+  "<h3>Посмотреть результат работы</h3>",
+  '<p><a href="flecten://panel/changes">Открыть изменения</a> ·',
+  '<a href="flecten://panel/history">История изменений</a> ·',
+  '<a href="flecten://panel/terminal">Терминал</a></p>',
+  '<p><a href="flecten://file?path=README.md&amp;line=2">Открыть README.md</a> или',
+  '<a href="flecten://models">выбрать модель</a> для следующего запроса.</p>',
+  '<button type="button" data-summary-action="copy" data-summary-payload="README.md">Копировать путь</button>',
+].join("\n");
+
 test("model HTML opens real harness menus, panels and files through buttons and links", async () => {
   const problem = environmentProblem();
   test.skip(Boolean(problem), problem);
-  const example = await readFile(
-    new URL("../../examples/html-outputs/harness-navigation.html", import.meta.url),
-    "utf8",
-  );
   const harness = await launchApp({
-    reply: `<summary>${example}</summary>`,
+    reply: `<summary>${NAVIGATION_SUMMARY_HTML}</summary>`,
     models: { "e2e-model": { name: "HTML model", context: 128000, output: 8192, tools: true } },
   });
   try {
