@@ -13,8 +13,8 @@
   <a href="docs/i18n/README.ru.md"><img src="https://img.shields.io/badge/lang-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-a6c19f?style=flat-square" alt="Читать на русском"></a>
 </p>
 
-<p><strong>Talk to your coding agent at human speed while it edits, checks, and ships in the background.</strong><br>
-Built for real engineering flow: interactive UI inside replies, an opinionated 3D clone that guards your taste, and codebase search that hits the exact function on turn one.</p>
+<p><strong>While Talker talks with you, Worker works for you.</strong><br>
+Talk to your coding agent at human speed while it edits, checks, and ships in the background: interactive UI inside replies, an opinionated 3D clone that guards your taste, and codebase search that hits the exact function on turn one.</p>
 
 <br>
 
@@ -46,8 +46,8 @@ Built for real engineering flow: interactive UI inside replies, an opinionated 3
 
 | | | |
 | :--- | :--- | :--- |
-| **[Interactive HTML Answers](#interactive-html-answers)**<br>Clickable tables, tabs, filters, and two-way actions right inside chat replies. | **[Talker and Worker](#talker-and-worker)**<br>Chat stays sub-second and wide open while code edits and checks run in parallel. | **[Twin (3D Digital Clone)](#twin)**<br>Learns your standards from 10 AI tools and barges in before weak code ships. |
-| **[Sniper Search and Speed](#sniper-search-and-speed)**<br>AST + BM25 search, function-aware reads, shared read memory, ~90% cache reuse. | **[Built for Daily Flow](#built-for-daily-flow)**<br>10-second providers, ChatGPT-style branches, rollback for **even shell commands**, built-in IDE. | **[Under the Hood](#under-the-hood)**<br>Hot-load modules, quote-verified memory with zero fan-fiction, 114-term slang dictionary. |
+| **[Interactive HTML Answers](#interactive-html-answers)**<br>Don't just read answers, click them. Sortable tables, tabs, and buttons send your picks straight back to the agent. | **[Talker and Worker](#talker-and-worker)**<br>While Talker talks with you, Worker works for you. Sub-second chat stays open while edits and checks run in parallel. | **[Twin (3D Digital Clone)](#twin)**<br>Your taste on autopilot. Learns your standards from 10 AI tools and stops weak code in your own voice. |
+| **[Sniper Search and Speed](#sniper-search-and-speed)**<br>Finds the exact function on turn one, not turn five. AST + BM25 search, function-aware reads, ~90% cache reuse. | **[Built for Daily Flow](#built-for-daily-flow)**<br>Everything one click away and reversible. 10-second providers, ChatGPT-style branches, rollback for **even shell commands**, built-in IDE. | **[Under the Hood](#under-the-hood)**<br>Extend it live, never repeat yourself. Hot-load modules, project memory that remembers your rules and lessons with zero fan-fiction, 114-term slang dictionary. |
 
 <br>
 
@@ -60,6 +60,8 @@ Built for real engineering flow: interactive UI inside replies, an opinionated 3
 </p>
 
 ## Interactive HTML Answers
+
+> **Don't read walls of Markdown. Click inside the answer, and the agent acts.**
 
 Most coding harnesses dump a wall of Markdown text and leave you copying file paths by hand or typing `"yes, do option 2"`. In Flecten, the model renders real **interactive mini-apps** directly inside the reply: sortable and filterable tables, comparison tabs, sliders, checkboxes, diagrams, and action buttons wired to your project.
 
@@ -96,6 +98,8 @@ Badge: HTML · CSS · JS      CTA: [Apply both fixes]       - After timer       
 
 ## Talker and Worker
 
+> **While Talker talks with you, Worker works for you.**
+
 In a single-loop harness, a simple follow-up question gets trapped behind a ten-minute refactor. Wait until tool calls finish, hope the model still remembers what you asked at the top of the prompt, or hit Stop and wipe half its progress.
 
 Flecten splits the job in two like an engineering lead and a focused builder:
@@ -130,6 +134,8 @@ LANE 2 · WORKER IN BACKGROUND (parallel · never freezes chat)
 ---
 
 ## Twin
+
+> **You don't have to watch the agent like a hawk. Twin catches bad work in your own voice, and the model thinks it came straight from you.**
 
 <img src="docs/assets/readme/twin-furious.png" align="right" width="175" alt="3D render of Twin in furious mode: a small round lilac furry mascot with furrowed brows, glowing dark eyes, rosy cheeks, and an angry frown">
 
@@ -181,6 +187,8 @@ Flecten scans up to **50,000 deduplicated messages** locally first and distills 
 </p>
 
 ## Sniper Search and Speed
+
+> **Search that hands the agent the exact function on turn one, instead of burning five turns reading tests and changelogs.**
 
 Ordinary agents waste the first five turns poking blindly through tests, changelogs, and lookalike filenames before they ever touch the real function. Flecten treats search and context like latency-critical systems code so the agent lands on the right block on turn one and keeps prompt caches warm.
 
@@ -236,6 +244,8 @@ ORDINARY SEARCH (184 noisy hits)                FLECTEN AST + BM25 (25-40 ms)
 
 ### Any provider connected in 10 seconds
 
+> **Pick a provider, paste a key, start coding. No config archaeology.**
+
 Zero hand-editing fragile config files. Pick a service from the live built-in catalog of dozens of providers with automatic model capabilities and pricing, connect local servers (Ollama, LM Studio, vLLM, LocalAI) detected automatically on your machine, or paste any custom endpoint. Sitting behind a restricted corporate gateway that blocks model-list discovery? Flip off automatic discovery and add the model in two clicks.
 
 <p align="center">
@@ -245,6 +255,8 @@ Zero hand-editing fragile config files. Pick a service from the live built-in ca
 ---
 
 ### Message branching like classic ChatGPT
+
+> **Try two ideas side by side without throwing away either one.**
 
 **Want to take back an instruction or compare two directions side by side?** Edit any past user message just like classic ChatGPT and fork a clean alternate continuation. Switch freely between versions with `< 1 / 2 >` at any moment without losing earlier runs or even an unsent draft sitting in the input box.
 
@@ -288,6 +300,8 @@ DIALOGUE BRANCHES (like classic ChatGPT)        FILE + COMMAND UNDO (no Git need
 
 ### Full built-in IDE one click away
 
+> **One click from chat to code, diffs, and terminal, with zero alt-tabbing.**
+
 No alt-tabbing back and forth just to tweak three lines or read a diff. Click **IDE** at the top center (or any link inside an interactive HTML answer) to open a crisp workspace with a fast file explorer, syntax editor, inline split diffs for every agent change, line review comments, live terminals, and the agent conversation docked neatly on the right.
 
 <p align="center">
@@ -308,11 +322,15 @@ No alt-tabbing back and forth just to tweak three lines or read a diff. Click **
 
 ### Hot-load modules that can even reshape the UI
 
+> **Plug in new tools, hooks, or a whole custom UI without restarting the app.**
+
 Need custom tools, lifecycle hooks, automated review passes, or even desktop automation (`Computer Use` with screenshot capture, mouse actions, and keyboard input)? Drop a module into Flecten, toggle it on at runtime with zero app restart, and keep your prompt cache intact. Modules can even install a **custom full UI surface** so teams or builders can skin and extend Flecten itself without maintaining a fork.
 
 ---
 
 ### Honest quote-verified Memory (zero fan-fiction)
+
+> **Correct the agent once, and future chats in this project actually remember the lesson, with zero background bots making things up.**
 
 Most "AI memory" systems run a noisy background summarizer after every chat that slowly drifts into hallucinated rules and contradicts last week's preferences. Flecten takes the opposite engineering route:
 
@@ -324,6 +342,8 @@ Most "AI memory" systems run a noisy background summarizer after every chat that
 ---
 
 ### Zero-latency slang and broken-layout Dictionary
+
+> **Type fast, use slang, forget your keyboard layout. Flecten fixes it in 0 ms before a single token is spent.**
 
 Every developer writes shorthand like `fix auth flow`, `make it pop`, or forgets to switch keyboard layouts and sends `ghbdtn` or `rfr ltkf?`. Flecten ships with a curated **114-term built-in engineering dictionary** spanning English, Russian, and Ukrainian slang plus instant broken keyboard-layout recovery (`EN <-> RU/UK`) in **0 ms** before any token hits the API. Your team can add project acronyms and internal jargon right alongside it so models understand you verbatim on the first try without burning extra explanation turns.
 
@@ -345,6 +365,8 @@ No sales essays for table stakes. Just the checklist:
 ---
 
 ## Self-Healing Error Handling
+
+> **When an API flakes out, Flecten recovers quietly instead of dropping your task halfway.**
 
 Providers stall, drop streams mid-JSON, rotate rate limits, and hit output ceilings. Flecten absorbs those bumps quietly in the background:
 
