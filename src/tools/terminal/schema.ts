@@ -8,7 +8,13 @@ export const terminalParametersSchema = z
     command: z.string().optional().describe("run: shell command to execute"),
     input: z.string().optional().describe("write: raw stdin; include newline to submit"),
     cwd: z.string().optional().describe("Working directory when creating a terminal"),
-    timeoutMs: z.number().int().positive().max(600_000).optional().describe("run: wait timeout ms"),
+    timeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .max(600_000)
+      .optional()
+      .describe("run: wait timeout ms (default from terminal settings, max 600000)"),
   })
   .strict();
 
@@ -44,7 +50,7 @@ export const terminalSpec = {
         .positive()
         .max(600_000)
         .optional()
-        .describe("run: wait timeout in milliseconds; uses terminal settings when omitted"),
+        .describe("run: wait timeout in milliseconds (default from terminal settings, max 600000)"),
     })
     .strict()
     .superRefine((args, context) => {

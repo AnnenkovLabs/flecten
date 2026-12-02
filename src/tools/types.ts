@@ -83,6 +83,8 @@ export interface ToolContext {
   signal: AbortSignal;
   logDir: string;
   reportOutput?(text: string): void;
+  /** Extends an active tool's inactivity deadline when streaming structured progress. */
+  reportProgress?(): void;
   limits: ToolLimits;
   reads: ReadTracker;
   diagnostics?: import("./diagnostics/types").FileDiagnostics | undefined;

@@ -48,6 +48,7 @@ export class McpHealth {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #controller: AbortController | undefined;
   #running = false;
+  #inFlight: Promise<void> | undefined;
   #started = false;
 
   constructor(options: McpHealthOptions) {
@@ -78,9 +79,24 @@ export class McpHealth {
     void this.#attempt();
   }
 
+  markReady(): void {
+    if (this.#closed()) return;
+    this.#started = true;
+    this.#clearTimer();
+    this.#consecutiveFailures = 0;
+    this.#lastError = undefined;
+    this.#nextRetryAt = undefined;
+    this.#counters.attempts += 1;
+    this.#counters.successes += 1;
+    this.#state = "ready";
+  }
+
   async reconnect(): Promise<void> {
     if (this.#closed()) throw new Error("MCP health is closed");
-    if (this.#running) return;
+    if (this.#running) {
+      await this.#inFlight;
+      return;
+    }
     this.#started = true;
     this.#clearTimer();
     this.#consecutiveFailures = 0;
@@ -108,6 +124,16 @@ export class McpHealth {
 
   async #attempt(): Promise<void> {
     if (this.#closed() || this.#running) return;
+    const run = this.#runAttempt();
+    this.#inFlight = run;
+    try {
+      await run;
+    } finally {
+      if (this.#inFlight === run) this.#inFlight = undefined;
+    }
+  }
+
+  async #runAttempt(): Promise<void> {
     this.#running = true;
     this.#timer = undefined;
     this.#nextRetryAt = undefined;
@@ -150,6 +176,7 @@ export class McpHealth {
       this.#timer = undefined;
       void this.#attempt();
     }, delay);
+    this.#timer.unref?.();
   }
 
   #setState(state: McpHealthState): void {

@@ -117,7 +117,7 @@ export function createTwinScene(
   }
 
   function contextRestored(): void {
-    renderer?.dispose();
+    renderer?.dispose(false);
     renderer = undefined;
     lost = false;
     delete canvas.dataset.error;

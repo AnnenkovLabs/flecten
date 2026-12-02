@@ -4,7 +4,7 @@ import { estimateMessages, estimateTokens, PROFILE_3 } from "../context";
 import type { UsagePrice } from "../core/session/budget";
 import { parseSubagentResult } from "../core/subagents/result";
 import type { SubagentChildRequest, SubagentChildResult } from "../core/subagents/types";
-import type { Message } from "../core/types";
+import type { Message, ReasoningEffort } from "../core/types";
 import { addUsage, emptyUsage } from "../core/types/message";
 import { type ProviderResponse, responseOfError } from "../providers/response";
 import type { ModelProvider } from "../providers/types";
@@ -16,6 +16,8 @@ export async function formatSubagentReport(input: {
   provider: ModelProvider;
   providerId?: string;
   model: string;
+  reasoning?: ReasoningEffort;
+  variant?: string;
   history: readonly Message[];
   maxTokens: number;
   price: UsagePrice;
@@ -83,6 +85,14 @@ export async function formatSubagentReport(input: {
   let count = 0;
   let ended = false;
   let error: string | undefined;
+  const inheritedModel =
+    request.parentModel !== undefined &&
+    ((!request.spec.model && !request.spec.provider) ||
+      (input.model === request.parentModel.model &&
+        (!input.providerId || input.providerId === request.parentModel.provider)));
+  const reasoning =
+    input.reasoning ?? (inheritedModel ? request.parentModel?.reasoning : undefined);
+  const variant = input.variant ?? (inheritedModel ? request.parentModel?.variant : undefined);
   try {
     for await (const event of input.provider.stream(
       {
@@ -98,6 +108,8 @@ export async function formatSubagentReport(input: {
         ],
         toolChoice: "required",
         maxTokens: Math.max(1, Math.min(input.maxTokens, outputTokens)),
+        ...(reasoning ? { reasoning } : {}),
+        ...(variant ? { variant } : {}),
       },
       request.signal,
     )) {

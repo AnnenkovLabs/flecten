@@ -27,7 +27,7 @@ import {
   type ProviderConfig,
   ProviderConfigSchema,
 } from "./schema";
-import { loadSecrets, saveSecrets } from "./secrets";
+import { loadSecrets, type Secrets, saveSecrets, withFileLock } from "./secrets";
 
 export const CONFIG_FILE = "flecten.config.json";
 
@@ -107,9 +107,12 @@ export async function loadConfig(cwd: string, explicitPath?: string): Promise<Ha
   const directory = dirname(profile);
   migrateDataDirectory(directory);
   if (!existsSync(profile)) {
-    // Import existing settings once. Project files never override the global profile afterward.
-    const existing = await loadConfigFile(cwd, undefined, false);
-    await saveConfigFile(directory, existing, { path: profile });
+    await withFileLock(`${profile}.lock`, async () => {
+      if (existsSync(profile)) return;
+      // Import existing settings once. Project files never override the global profile afterward.
+      const existing = await loadConfigFile(cwd, undefined, false);
+      await saveConfigFileUnlocked(directory, existing, { path: profile });
+    });
   }
   return loadConfigFile(directory, profile);
 }
@@ -263,15 +266,25 @@ async function saveConfigFile(
 ): Promise<string> {
   options.signal?.throwIfAborted();
   const path = projectConfigPath(cwd, options.path);
+  const target = await realpath(path).catch(() => path);
+  return withFileLock(
+    `${target}.lock`,
+    () => saveConfigFileUnlocked(cwd, config, { ...options, path }),
+    options.signal,
+  );
+}
+
+async function saveConfigFileUnlocked(
+  cwd: string,
+  config: HarnessConfig,
+  options: { clearSecrets?: string[]; path?: string; signal?: AbortSignal } = {},
+): Promise<string> {
+  options.signal?.throwIfAborted();
+  const path = projectConfigPath(cwd, options.path);
   const parsed = HarnessConfigSchema.parse(config);
   parsed.schemaVersion = CONFIG_SCHEMA_VERSION;
-  const secretNames = [
-    ...Object.keys(parsed.providers),
-    ...WEB_SEARCH_PROVIDER_IDS.map(webSearchSecretKey),
-  ];
-  const secrets = await loadSecrets(cwd, secretNames);
+  const secrets: Secrets = {};
   const cleared = new Set(options.clearSecrets ?? []);
-  for (const id of cleared) delete secrets[id];
   for (const [id, provider] of Object.entries(parsed.providers)) {
     if (cleared.has(id)) {
       delete provider.apiKey;

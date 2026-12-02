@@ -92,14 +92,22 @@ export class ThreadViewport {
     };
   }
 
-  row = (element: HTMLElement, id: string): { destroy(): void } => {
-    this.#rows.set(id, element);
+  row = (element: HTMLElement, id: string): { update(nextId: string): void; destroy(): void } => {
+    let currentId = id;
+    this.#rows.set(currentId, element);
     this.#observer?.observe(element);
     this.#schedule();
     return {
+      update: (nextId: string) => {
+        if (nextId === currentId) return;
+        if (this.#rows.get(currentId) === element) this.#rows.delete(currentId);
+        currentId = nextId;
+        this.#rows.set(currentId, element);
+        this.#schedule();
+      },
       destroy: () => {
         this.#observer?.unobserve(element);
-        if (this.#rows.get(id) === element) this.#rows.delete(id);
+        if (this.#rows.get(currentId) === element) this.#rows.delete(currentId);
       },
     };
   };

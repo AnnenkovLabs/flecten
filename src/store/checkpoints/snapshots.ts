@@ -73,7 +73,6 @@ export class WorkspaceSnapshots {
   #tree: string | undefined;
   #dirty = true;
   #lastSnapshot: Snapshot | undefined;
-  #lastCaptureAt = 0;
 
   markDirty(): void {
     this.#dirty = true;
@@ -83,7 +82,6 @@ export class WorkspaceSnapshots {
   restoreCached(snapshot: Snapshot): void {
     if (snapshot.forced.length === 0) {
       this.#lastSnapshot = snapshot;
-      this.#lastCaptureAt = Date.now();
       this.#dirty = false;
     }
   }
@@ -124,13 +122,15 @@ export class WorkspaceSnapshots {
     const signal = AbortSignal.timeout(Math.max(1, request.deadline - Date.now()));
     return this.#mutex
       .run(async () => {
+        const scan = await this.#scan(request.deadline);
+        if (typeof scan === "string") return failure(scan);
         if (
           request.reusePrevious &&
           !request.include?.length &&
           !this.#dirty &&
           this.#lastSnapshot &&
           this.#lastSnapshot.forced.length === 0 &&
-          Date.now() - this.#lastCaptureAt <= 2500
+          scan.length === 0
         ) {
           return {
             ok: true,
@@ -138,18 +138,26 @@ export class WorkspaceSnapshots {
           } satisfies SnapshotResult;
         }
         const forced = request.include?.length
-          ? await this.#ignoredUnder(request.include, request.deadline)
+          ? await this.#ignoredUnder(request.include, request.deadline, this.#limits.maxPaths + 1)
           : [];
-        const scan = await this.#scan(request.deadline);
-        if (typeof scan === "string") return failure(scan);
-        const stale = await this.#update([...new Set([...scan, ...forced])], request.deadline);
-        if (typeof stale === "string") return failure(stale);
+        const updated = await this.#update(scan, request.deadline, forced);
+        if (typeof updated === "string") {
+          await this.#forceRemove(forced);
+          return failure(updated);
+        }
         const tree = await this.#writeTree(request.deadline);
-        if (tree === undefined) return failure("could not write snapshot");
-        const snapshot: Snapshot = { tree, stale, forced, tookMs: Date.now() - started };
-        if (forced.length === 0) {
+        if (tree === undefined) {
+          await this.#forceRemove(updated.forced);
+          return failure("could not write snapshot");
+        }
+        const snapshot: Snapshot = {
+          tree,
+          stale: updated.stale,
+          forced: updated.forced,
+          tookMs: Date.now() - started,
+        };
+        if (updated.forced.length === 0) {
           this.#lastSnapshot = snapshot;
-          this.#lastCaptureAt = Date.now();
         }
         return {
           ok: true,
@@ -165,14 +173,17 @@ export class WorkspaceSnapshots {
   /** Drops the ignored files a capture added, so the private index stays as small as git's. */
   async release(snapshot: Snapshot, deadline = Date.now() + 1500): Promise<void> {
     if (snapshot.forced.length === 0) return;
-    const cleanup = this.#mutex.run(async () => {
-      await this.#git.run(["update-index", "--force-remove", "-z", "--stdin"], {
-        input: nulInput(snapshot.forced),
-        deadline: Date.now() + 1500,
-      });
-      this.#dirty = true;
-    });
+    const cleanup = this.#mutex.run(() => this.#forceRemove(snapshot.forced));
     await abortable(cleanup, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
+  }
+
+  async #forceRemove(paths: readonly string[]): Promise<void> {
+    if (paths.length === 0) return;
+    await this.#git.run(["update-index", "--force-remove", "-z", "--stdin"], {
+      input: nulInput(paths),
+      deadline: Date.now() + 1500,
+    });
+    this.#dirty = true;
   }
 
   /** Ignored files under workspace-relative paths, up to `limit` entries. */
@@ -212,8 +223,7 @@ export class WorkspaceSnapshots {
     if (typeof updated === "string") return updated;
     const tree = await this.#writeTree(deadline);
     if (tree === undefined) return "could not write snapshot";
-    this.#lastSnapshot = { tree, stale: updated, forced: [], tookMs: 0 };
-    this.#lastCaptureAt = Date.now();
+    this.#lastSnapshot = { tree, stale: updated.stale, forced: [], tookMs: 0 };
     return undefined;
   }
 
@@ -288,8 +298,12 @@ export class WorkspaceSnapshots {
     return nulList(out.stdout).slice(0, limit);
   }
 
-  /** Hashes the listed paths into the index; returns the paths left stale. */
-  async #update(paths: readonly string[], deadline: number): Promise<Map<string, string> | string> {
+  /** Hashes tracked and optional ignored paths into the index; oversized ignored paths degrade to stale. */
+  async #update(
+    paths: readonly string[],
+    deadline: number,
+    forced: readonly string[] = [],
+  ): Promise<{ stale: Map<string, string>; forced: string[] } | string> {
     if (paths.length > this.#limits.maxPaths) return WORKSPACE_LIMIT;
     const stale = new Map<string, string>();
     const ready: string[] = [];
@@ -315,24 +329,78 @@ export class WorkspaceSnapshots {
         } else ready.push(path);
       }
     }
+    const seen = new Set(paths);
+    const extra = forced.filter((path) => !seen.has(path));
+    const indexedForced: string[] = [];
+    for (let start = 0; start < extra.length; start += LSTAT_BATCH) {
+      if (Date.now() >= deadline) {
+        for (const path of extra.slice(start)) stale.set(path, "timeout");
+        break;
+      }
+      const batch = extra.slice(start, start + LSTAT_BATCH);
+      const infos = await Promise.all(
+        batch.map((path) =>
+          path.endsWith("/") ? null : lstat(join(this.#git.workTree, path)).catch(() => null),
+        ),
+      );
+      for (const [index, path] of batch.entries()) {
+        const info = infos[index];
+        const stamp = info ? `${info.size}:${info.mtimeMs}` : "missing";
+        stamps.set(path, stamp);
+        const size = info?.isFile() ? info.size : 0;
+        const overBudget =
+          ready.length >= this.#limits.maxPaths || bytes + size > this.#limits.maxCaptureBytes;
+        if (
+          overBudget ||
+          path.endsWith("/") ||
+          (info && (!info.isFile() || info.size > this.#limits.maxFileBytes))
+        ) {
+          stale.set(path, stamp);
+          continue;
+        }
+        bytes += size;
+        ready.push(path);
+        indexedForced.push(path);
+      }
+    }
     for (let start = 0; start < ready.length; start += this.#limits.chunkPaths) {
       const chunk = ready.slice(start, start + this.#limits.chunkPaths);
       if (Date.now() >= deadline) {
         for (const path of ready.slice(start)) stale.set(path, stamps.get(path) ?? "missing");
         break;
       }
-      const out = await this.#git.run(["update-index", "--add", "--remove", "-z", "--stdin"], {
-        input: nulInput(chunk),
-        deadline,
-      });
-      if (out.code !== 0 || out.timedOut) {
-        await this.#git.clearLock();
-        for (const path of chunk) stale.set(path, stamps.get(path) ?? "missing");
-        continue;
-      }
-      this.#dirty = true;
+      await this.#updateChunk(chunk, stamps, stale, deadline);
     }
-    return stale;
+    return { stale, forced: indexedForced };
+  }
+
+  async #updateChunk(
+    chunk: readonly string[],
+    stamps: ReadonlyMap<string, string>,
+    stale: Map<string, string>,
+    deadline: number,
+  ): Promise<void> {
+    if (chunk.length === 0) return;
+    if (Date.now() >= deadline) {
+      for (const path of chunk) stale.set(path, stamps.get(path) ?? "missing");
+      return;
+    }
+    const out = await this.#git.run(["update-index", "--add", "--remove", "-z", "--stdin"], {
+      input: nulInput(chunk),
+      deadline,
+    });
+    if (out.code === 0 && !out.timedOut) {
+      this.#dirty = true;
+      return;
+    }
+    await this.#git.clearLock();
+    if (out.timedOut || chunk.length === 1) {
+      for (const path of chunk) stale.set(path, stamps.get(path) ?? "missing");
+      return;
+    }
+    const mid = Math.floor(chunk.length / 2);
+    await this.#updateChunk(chunk.slice(0, mid), stamps, stale, deadline);
+    await this.#updateChunk(chunk.slice(mid), stamps, stale, deadline);
   }
 
   async #writeTree(deadline: number): Promise<string | undefined> {

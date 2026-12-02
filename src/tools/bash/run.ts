@@ -27,13 +27,12 @@ import type { OsSandboxContext, ToolContext } from "../types";
 import { resolveToolPath } from "../util/paths";
 import { prepareScratch, scratchEnvironment } from "../util/scratch";
 import { startBackgroundBash } from "./background";
+import { createCollector, finalizeCollector, startCollector } from "./collector";
 import { verifyOutputs } from "./outputs";
 import type { BashArgs } from "./schema";
 
-const MAX_COLLECT = 2 * 1024 * 1024;
-const MAX_HEAD_COLLECT = 1024 * 1024;
-const MAX_TAIL_COLLECT = 1024 * 1024;
 const SIGTERM_GRACE_MS = 1_500;
+const POST_EXIT_DRAIN_MS = 500;
 const MAX_TIMEOUT_MS = 600_000;
 const SANDBOX_TRUNCATION_MARKER = "\n[output truncated]";
 const NON_INTERACTIVE_ENV: Record<string, string> = {
@@ -84,87 +83,6 @@ const defaultSandboxDeps: BashSandboxDeps = {
   detect: detectSandbox,
   run: runSandboxed,
 };
-
-interface OutputCollector {
-  headBytes: number;
-  headChunks: Uint8Array[];
-  tailBytes: number;
-  tailChunks: Uint8Array[];
-  omittedBytes: number;
-  truncated: boolean;
-}
-
-function createCollector(): OutputCollector {
-  return {
-    headBytes: 0,
-    headChunks: [],
-    tailBytes: 0,
-    tailChunks: [],
-    omittedBytes: 0,
-    truncated: false,
-  };
-}
-
-function finalizeCollector(state: OutputCollector): string {
-  const decoder = new TextDecoder();
-  if (!state.truncated) {
-    return decoder.decode(Buffer.concat(state.headChunks));
-  }
-  const head = decoder.decode(Buffer.concat(state.headChunks));
-  const tail = decoder.decode(Buffer.concat(state.tailChunks));
-  const omittedKb = Math.max(1, Math.round(state.omittedBytes / 1024));
-  return `${head}\n[... ${omittedKb} KiB of middle output omitted; tail preserved below ...]\n${tail}`;
-}
-
-/** Keeps both the first 1 MiB (head) and rolling last 1 MiB (tail) so late errors are never lost. */
-async function collect(
-  stream: ReadableStream<Uint8Array>,
-  state: OutputCollector,
-  log: ProcessOutputLog | undefined,
-  channel: "stdout" | "stderr",
-): Promise<void> {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) {
-    await log?.write(decoder.decode(chunk, { stream: true }), channel);
-    let rest: Uint8Array = chunk;
-    if (!state.truncated && state.headBytes < MAX_HEAD_COLLECT) {
-      const take = Math.min(rest.length, MAX_HEAD_COLLECT - state.headBytes);
-      state.headChunks.push(rest.subarray(0, take));
-      state.headBytes += take;
-      rest = rest.subarray(take);
-      if (rest.length === 0) continue;
-    }
-    if (!state.truncated && state.headBytes + state.tailBytes + rest.length <= MAX_COLLECT) {
-      state.headChunks.push(rest);
-      state.headBytes += rest.length;
-      continue;
-    }
-    state.truncated = true;
-    if (rest.length >= MAX_TAIL_COLLECT) {
-      state.omittedBytes += state.tailBytes + (rest.length - MAX_TAIL_COLLECT);
-      state.tailChunks = [rest.subarray(rest.length - MAX_TAIL_COLLECT)];
-      state.tailBytes = MAX_TAIL_COLLECT;
-      continue;
-    }
-    state.tailChunks.push(rest);
-    state.tailBytes += rest.length;
-    while (state.tailBytes > MAX_TAIL_COLLECT && state.tailChunks.length > 0) {
-      const oldest = state.tailChunks[0];
-      if (!oldest) break;
-      const excess = state.tailBytes - MAX_TAIL_COLLECT;
-      if (oldest.length <= excess) {
-        state.tailChunks.shift();
-        state.tailBytes -= oldest.length;
-        state.omittedBytes += oldest.length;
-      } else {
-        state.tailChunks[0] = oldest.subarray(excess);
-        state.tailBytes -= excess;
-        state.omittedBytes += excess;
-      }
-    }
-  }
-  await log?.write(decoder.decode(), channel);
-}
 
 function terminateGracefully(pid: number, isolated: boolean): ReturnType<typeof setTimeout> {
   killProcessTree(pid, "SIGTERM", isolated);
@@ -280,6 +198,7 @@ async function runBashSandboxed(
       ...(policy.readDeniedPaths ? { readDeniedPaths: policy.readDeniedPaths } : {}),
       command: requestedShell && requestedShell.length > 0 ? requestedShell : "bash",
       args: ["-lc", args.command],
+      timeoutMs,
       signal: controller.signal,
       detection,
       resourceLimits,
@@ -304,9 +223,9 @@ async function runBashSandboxed(
   const truncated = result.output.endsWith(SANDBOX_TRUNCATION_MARKER);
   const raw = truncated ? result.output.slice(0, -SANDBOX_TRUNCATION_MARKER.length) : result.output;
   data.truncated = truncated;
-  data.timedOut = timedOut;
+  data.timedOut = timedOut || result.timedOut === true;
   data.aborted = signal.aborted;
-  data.exitCode = data.aborted ? 130 : timedOut ? 124 : result.exitCode;
+  data.exitCode = data.aborted ? 130 : data.timedOut ? 124 : result.exitCode;
   data.output = normalizeOutput(raw, data.exitCode);
   data.sandboxed = true;
   data.durationMs = Math.round(performance.now() - started);
@@ -340,7 +259,10 @@ export async function runBash(
     return { ok: false, output: "", error: `Working directory not found: ${args.cwd ?? "."}` };
   }
 
-  const timeoutMs = Math.min(args.timeoutMs ?? context.limits.bashTimeoutMs, MAX_TIMEOUT_MS);
+  const timeoutMs = Math.max(
+    1,
+    Math.min(args.timeoutMs ?? context.limits.bashTimeoutMs, MAX_TIMEOUT_MS),
+  );
   await prepareScratch(context.scratchDir);
   const resourceLimits = context.terminals?.settings.limits ?? DEFAULT_TERMINAL_SETTINGS.limits;
   const log = context.logDir
@@ -378,7 +300,24 @@ export async function runBash(
     }
   }
 
+  if (context.signal.aborted) {
+    await log?.close();
+    const data: BashData = {
+      kind: "terminal",
+      command: args.command,
+      exitCode: 130,
+      output: "",
+      truncated: false,
+      timedOut: false,
+      aborted: true,
+      sandboxed: false,
+      durationMs: 0,
+    };
+    return finish({ ...resultFor(data, timeoutMs), ...(log ? { fullOutputPath: log.path } : {}) });
+  }
+
   const setsid = process.platform === "win32" ? null : Bun.which("setsid");
+  const detached = setsid === null && process.platform !== "win32";
   const execution = shellCommand(shell, args.command);
   const started = performance.now();
   const scope = createProcessScope();
@@ -394,6 +333,7 @@ export async function runBash(
         ...(context.env ?? process.env),
         ...NON_INTERACTIVE_ENV,
         ...(context.env ?? {}),
+        PWD: cwd,
         ...scratchEnvironment(context.scratchDir),
         LIQUID: "1",
         FLECTEN: "1",
@@ -401,6 +341,7 @@ export async function runBash(
       },
       stdout: "pipe",
       stderr: "pipe",
+      ...(detached ? { detached: true } : {}),
     });
   let proc: ReturnType<typeof spawn>;
   try {
@@ -410,7 +351,7 @@ export async function runBash(
     await log?.close();
     throw error;
   }
-  const isolated = setsid !== null;
+  const isolated = setsid !== null || detached;
   let resourceError: string | undefined;
   const monitor = new ResourceMonitor(
     () => ({ pid: proc.pid, isolated }),
@@ -441,20 +382,30 @@ export async function runBash(
   else context.signal.addEventListener("abort", abort, { once: true });
 
   const state = createCollector();
-  const readers = [
-    collect(proc.stdout, state, log, "stdout"),
-    collect(proc.stderr, state, log, "stderr"),
-  ] as const;
+  const stdoutReader = startCollector(proc.stdout, state, log, "stdout");
+  const stderrReader = startCollector(proc.stderr, state, log, "stderr");
+  const readers = [stdoutReader.done, stderrReader.done] as const;
   let exitCode: number;
   try {
-    [, , exitCode] = await Promise.all([readers[0], readers[1], exited]);
+    exitCode = await exited;
+    const drained = await Promise.race([
+      Promise.all(readers).then(() => true),
+      Bun.sleep(POST_EXIT_DRAIN_MS).then(() => false),
+    ]);
+    if (!drained) {
+      killProcessTree(proc.pid, "SIGKILL", isolated);
+      stdoutReader.cancel();
+      stderrReader.cancel();
+    }
   } finally {
     clearTimeout(timer);
     if (killGrace) clearTimeout(killGrace);
     monitor.stop();
     context.signal.removeEventListener("abort", abort);
     killProcessTree(proc.pid, "SIGKILL", isolated);
-    await Promise.allSettled(readers);
+    stdoutReader.cancel();
+    stderrReader.cancel();
+    await Promise.race([Promise.allSettled(readers), Bun.sleep(200)]);
     await log?.close();
   }
   const combined = finalizeCollector(state);

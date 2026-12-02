@@ -1,4 +1,5 @@
 import { markdownExcerpt } from "../util/markdown";
+import { truncateMiddle } from "../util/truncate";
 import { estimateMessages, estimateTokens } from "./tokenizer";
 import {
   type CompactFailureCode,
@@ -21,6 +22,9 @@ const HASH_OFFSET = 0xcbf29ce484222325n;
 const HASH_PRIME = 0x100000001b3n;
 const HASH_MASK = 0xffffffffffffffffn;
 const SUMMARY_OVERHEAD = 4;
+const ERROR_PRUNE_MIN_TOKENS = 1_500;
+const ERROR_EXCERPT_MIN_TOKENS = 512;
+const MIN_SUMMARY_TARGET_TOKENS = 400;
 
 const defaultBreakers = new WeakMap<Summarize, CompactionState>();
 
@@ -89,12 +93,15 @@ function pruneOldToolOutputs(
 
   for (const index of toolIndexes) {
     const message = result[index];
-    if (message?.role !== "tool" || message.isError === true || kept.has(index)) continue;
-    if (estimateTokens(message.content, profile).tokens <= maxTokens) continue;
+    if (message?.role !== "tool" || kept.has(index)) continue;
+    const isError = message.isError === true;
+    const threshold = isError ? Math.max(maxTokens, ERROR_PRUNE_MIN_TOKENS) : maxTokens;
+    if (estimateTokens(message.content, profile).tokens <= threshold) continue;
 
-    const maxChars = Math.max(120, Math.floor(maxTokens * profile.charsPerToken));
+    const targetTokens = isError ? Math.max(maxTokens, ERROR_EXCERPT_MIN_TOKENS) : maxTokens;
+    const maxChars = Math.max(120, Math.floor(targetTokens * profile.charsPerToken));
     const content = markdownExcerpt(
-      "Earlier tool result",
+      isError ? "Earlier tool error" : "Earlier tool result",
       [
         ["Source tool", message.name],
         ["Tool call identifier", message.toolCallId],
@@ -103,7 +110,7 @@ function pruneOldToolOutputs(
       message.content,
       maxChars,
     );
-    if (content === message.content) continue;
+    if (!content || content === message.content) continue;
 
     const next: ContextToolMessage = { ...message, content };
     result[index] = next;
@@ -111,6 +118,44 @@ function pruneOldToolOutputs(
   }
 
   return { messages: result, pruned };
+}
+
+/** Trim oversized messages in the kept tail so the continuation summary still has room to fit. */
+function fitTailToBudget(
+  messages: readonly ContextMessage[],
+  maxTailTokens: number,
+  profile: TokenProfile,
+): ContextMessage[] {
+  const result = messages.slice();
+  let total = estimateMessages(result, profile).tokens;
+  if (total <= maxTailTokens || result.length === 0) return result;
+
+  const ranked = result
+    .map((msg, index) => ({
+      index,
+      role: msg.role,
+      tokens: estimateTokens(msg.content, profile).tokens,
+    }))
+    .filter((entry) => entry.tokens > 128)
+    .sort((left, right) => {
+      if (left.role === "tool" && right.role !== "tool") return -1;
+      if (left.role !== "tool" && right.role === "tool") return 1;
+      return right.tokens - left.tokens;
+    });
+
+  for (const entry of ranked) {
+    if (total <= maxTailTokens) break;
+    const msg = result[entry.index];
+    if (!msg) continue;
+    const needed = total - maxTailTokens;
+    const targetTokens = Math.max(64, entry.tokens - needed);
+    const maxBytes = Math.max(256, Math.floor(targetTokens * profile.charsPerToken));
+    const truncated = truncateMiddle(msg.content, maxBytes);
+    if (!truncated.truncated || truncated.text.length >= msg.content.length) continue;
+    result[entry.index] = { ...msg, content: truncated.text };
+    total = estimateMessages(result, profile).tokens;
+  }
+  return result;
 }
 
 function totalEstimate(
@@ -204,11 +249,21 @@ export async function compactMessages(
     profile,
   );
 
-  const currentEstimate = estimateMessages(currentMessages, profile);
   const systemEstimate = estimateTokens(input.system, profile);
+  const available = Math.max(0, effectiveLimit - systemEstimate.tokens);
+  const reservedForSummary = Math.min(MIN_SUMMARY_TARGET_TOKENS, Math.floor(available * 0.4));
+  const maxTailTokens = Math.max(0, available - reservedForSummary);
+  const fittedCurrent =
+    estimateMessages(currentMessages, profile).tokens > maxTailTokens
+      ? fitTailToBudget(currentMessages, maxTailTokens, profile)
+      : currentMessages;
+  const currentEstimate = estimateMessages(fittedCurrent, profile);
   const summaryContext: SummarizeContext = {
     profile,
-    targetTokens: Math.max(0, effectiveLimit - systemEstimate.tokens - currentEstimate.tokens),
+    targetTokens: Math.max(
+      reservedForSummary,
+      effectiveLimit - systemEstimate.tokens - currentEstimate.tokens,
+    ),
     archiveMessages: oldMessages,
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   };
@@ -229,7 +284,7 @@ export async function compactMessages(
     return failed(breaker, "summarize_failed", "summarizer returned an empty summary", true);
   }
 
-  const estimated = totalEstimate(input.system, currentMessages, profile, summary);
+  const estimated = totalEstimate(input.system, fittedCurrent, profile, summary);
   if (!input.force && estimated.tokens >= before.tokens) {
     return failed(breaker, "no_reduction", "compaction did not reduce the context", true);
   }
@@ -239,7 +294,7 @@ export async function compactMessages(
 
   return {
     ok: true,
-    messages: currentMessages,
+    messages: fittedCurrent,
     summary,
     pruned: prunedOld.pruned,
     compacted: true,

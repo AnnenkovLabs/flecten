@@ -1,0 +1,220 @@
+import type { SessionState } from "../../../../shared/session-state";
+import type { ContextMeter } from "../context-meter.svelte";
+import type { MessageKey } from "../i18n/catalogs";
+import type { AgentBudget, AgentEvent, AgentInfo, AgentRunResult } from "../types";
+import { applyContextUsage } from "./context-view";
+import { type DeltaBatcher, tryBatchSubagentDelta, tryBatchWorkerDelta } from "./delta-batcher";
+import * as notices from "./notices";
+import type { SubagentsView } from "./subagents.svelte";
+import type { ThreadView } from "./thread.svelte";
+import { hasCheckpoint as hasWorkerCheckpoint } from "./thread-artifacts";
+import type { TwinView } from "./twin-view.svelte";
+import type { WorkerView } from "./worker.svelte";
+
+type SubagentEvent = Extract<
+  AgentEvent,
+  { type: "subagent.started" | "subagent.event" | "subagent.finished" }
+>;
+type WorkerEnvelope = Extract<AgentEvent, { type: "worker.event" }>;
+
+export interface WorkerEventHost {
+  deltas: DeltaBatcher;
+  worker: WorkerView;
+  workerContext: ContextMeter;
+  subagents: SubagentsView;
+  syncSubagents(ids?: Iterable<string>): void;
+  syncSubagentCall(callId: string): void;
+  interruptSubagents(): void;
+  abortLocalContinuation(): void;
+  checkpointSaved(): void;
+}
+
+export function applySubagentEvent(
+  host: Pick<WorkerEventHost, "subagents" | "syncSubagents">,
+  event: SubagentEvent,
+  timing: Pick<AgentEvent, "timestamp" | "reasoningStartedAt">,
+): void {
+  host.subagents.apply(event, timing);
+  if (event.type === "subagent.started") host.syncSubagents([event.subagent.id]);
+  else if (event.type === "subagent.finished") host.syncSubagents([event.id]);
+}
+
+export function applyWorkerEvent(
+  host: WorkerEventHost,
+  event: WorkerEnvelope,
+  restoring: boolean,
+): void {
+  const inner = event.event;
+  if (
+    inner.type === "subagent.started" ||
+    inner.type === "subagent.event" ||
+    inner.type === "subagent.finished"
+  ) {
+    if (
+      !restoring &&
+      inner.type === "subagent.event" &&
+      tryBatchSubagentDelta(host.deltas, inner, event.timestamp)
+    ) {
+      return;
+    }
+    if (!restoring) host.deltas.flush();
+    applySubagentEvent(host, inner, event);
+    return;
+  }
+  if (
+    !restoring &&
+    tryBatchWorkerDelta(host.deltas, inner as never, event.timestamp, host.worker.running, () =>
+      host.worker.markThinking(),
+    )
+  ) {
+    return;
+  }
+  if (!restoring) host.deltas.flush();
+  if (inner.type === "session.started" && !restoring) {
+    host.abortLocalContinuation();
+  }
+  host.worker.apply(event);
+  if (inner.type === "tool.started" || inner.type === "tool.finished") {
+    host.syncSubagentCall(inner.call.id);
+  } else if (inner.type === "run.interrupted") {
+    host.interruptSubagents();
+  } else if (inner.type === "session.finished") {
+    host.syncSubagents();
+  }
+  if (inner.type === "context.usage") applyContextUsage(host.workerContext, inner, restoring);
+  else if (inner.type === "context.compacted") host.workerContext.compacted();
+  else if (inner.type === "tool.finished" && hasWorkerCheckpoint(inner.result) && !restoring) {
+    host.checkpointSaved();
+  }
+}
+
+export interface AttachHost {
+  budget: AgentBudget | null;
+  taskBudget: AgentBudget | null;
+  context: ContextMeter;
+  worker: WorkerView;
+  twin: TwinView;
+  applyState(state: SessionState): void;
+}
+
+export function attachViewInfo(host: AttachHost, info: AgentInfo | undefined): void {
+  if (info?.budget) host.budget = info.budget;
+  if (info?.taskBudget) host.taskBudget = info.taskBudget;
+  if (info?.context) host.context.apply(info.context);
+  if (info?.sessionState) host.applyState(info.sessionState);
+  const worker = (info as { worker?: { state?: SessionState; acceptance?: never } })?.worker;
+  if (worker?.acceptance) host.worker.acceptance(worker.acceptance);
+  if (worker?.state) host.worker.attachState(worker.state, info?.sessionId);
+  const twin = (info as { twin?: { running?: boolean } })?.twin;
+  if (twin?.running === false) host.twin.settleIdle();
+}
+
+export interface StartHost {
+  isTalker: boolean;
+  thread: ThreadView;
+  worker: WorkerView;
+  lastPrompt: string;
+  title: string;
+  budget: AgentBudget | null;
+  pendingSend: boolean;
+  live: boolean;
+  get liveLabel(): string;
+  set liveLabel(label: MessageKey);
+}
+
+export function applySessionStarted(
+  host: StartHost,
+  event: Extract<AgentEvent, { type: "session.started" }>,
+  hooks: { deliverQueue(id: string): void; consumeLocalStart(hasQueueId: boolean): boolean },
+): void {
+  host.isTalker = event.role === "talker";
+  if (event.queueId) hooks.deliverQueue(event.queueId);
+  const prompt = event.prompt ?? "";
+  const local = hooks.consumeLocalStart(Boolean(event.queueId));
+  if (!event.internal) host.worker.settleContinuation();
+  host.thread.settleNotices();
+  if (local) host.thread.startClock(event.timestamp);
+  else if (event.continuation) host.thread.continueRun(event.timestamp);
+  else if (event.resumed || event.internal) {
+    host.thread.beginRun(null, undefined, event.timestamp, undefined, host.worker.running);
+    if (event.resumed) host.thread.push(notices.resumedNotice());
+  } else {
+    const at = new Date(event.timestamp ?? Date.now()).toISOString();
+    host.thread.beginRun(prompt, at, event.timestamp, event.actor, host.worker.running);
+    host.lastPrompt = prompt;
+    if (event.actor !== "twin") host.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
+  }
+  if (event.budget) host.budget = event.budget;
+  host.pendingSend = false;
+  host.live = true;
+  host.liveLabel = "Thinking";
+}
+
+export interface FinishHost {
+  isTalker: boolean;
+  thread: ThreadView;
+  worker: WorkerView;
+  budget: AgentBudget | null;
+  live: boolean;
+  get liveLabel(): string;
+  set liveLabel(label: MessageKey);
+}
+
+export function applySessionFinished(
+  host: FinishHost,
+  result: AgentRunResult,
+  timestamp: number | undefined,
+  syncSubagents: () => void,
+): void {
+  if (host.isTalker && host.worker.running) host.thread.finishTalkerTurn(timestamp);
+  else host.thread.finishRun(result, timestamp);
+  syncSubagents();
+  if (result.budget) host.budget = result.budget;
+  if (result.stopReason === "budget") host.thread.push(notices.budgetNotice(result));
+  host.live = false;
+  host.liveLabel = "Done";
+}
+
+export interface ResetHost {
+  generation: number;
+  thread: ThreadView;
+  questions: { reset(): void };
+  hookRuns: unknown[];
+  worker: WorkerView;
+  twin: TwinView;
+  subagents: SubagentsView;
+  state: SessionState | null;
+  pendingSend: boolean;
+  isTalker: boolean;
+  live: boolean;
+  get liveLabel(): string;
+  set liveLabel(label: MessageKey);
+  title: string;
+  queued: unknown[];
+  dispatched: unknown[];
+  budget: AgentBudget | null;
+  taskBudget: AgentBudget | null;
+  context: ContextMeter;
+  workerContext: ContextMeter;
+  lastPrompt: string;
+}
+
+export function resetTaskView(host: ResetHost, title: string): void {
+  host.generation += 1;
+  host.thread.clear();
+  host.questions.reset();
+  host.hookRuns = [];
+  host.worker.reset();
+  host.twin.reset();
+  host.subagents.reset();
+  host.state = null;
+  host.pendingSend = host.isTalker = host.live = false;
+  host.liveLabel = "Working";
+  host.title = title;
+  host.queued = [];
+  host.dispatched = [];
+  host.budget = host.taskBudget = null;
+  host.context.reset();
+  host.workerContext.reset();
+  host.lastPrompt = "";
+}

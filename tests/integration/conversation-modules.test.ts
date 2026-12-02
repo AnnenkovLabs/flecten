@@ -192,16 +192,17 @@ test("Talker exposes module inspection without activation, invocation or deactiv
       (f.requests[0]?.tools ?? []) as Array<{
         function: {
           name: string;
-          parameters: { oneOf: Array<{ properties: { operation: { const: string } } }> };
+          parameters: {
+            oneOf?: Array<{ properties: { operation: { const: string } } }>;
+            properties?: { operation?: { enum?: string[] } };
+          };
         };
       }>
     ).find((tool) => tool.function.name === "module");
-    expect(tool?.function.parameters.oneOf.map((item) => item.properties.operation.const)).toEqual([
-      "list",
-      "status",
-      "tools",
-      "read",
-    ]);
+    const ops =
+      tool?.function.parameters.properties?.operation?.enum ??
+      tool?.function.parameters.oneOf?.map((item) => item.properties.operation.const);
+    expect(ops).toEqual(["list", "status", "tools", "read"]);
   } finally {
     await f.close();
     await rm(f.cwd, { recursive: true, force: true });

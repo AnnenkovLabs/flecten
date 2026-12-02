@@ -82,7 +82,7 @@ describe("apply_patch", () => {
     const result = await runApplyPatch({ patch }, context(cwd, { reads }));
     expect(result.ok).toBe(true);
     expect(await readFile(join(cwd, "a.txt"), "utf8")).toBe("one\ntwo changed\nthree\n");
-    expect(await readFile(join(cwd, "added.txt"), "utf8")).toBe("hello\nworld");
+    expect(await readFile(join(cwd, "added.txt"), "utf8")).toBe("hello\nworld\n");
     expect(await readFile(join(cwd, "moved/b.txt"), "utf8")).toBe("alpha\nbeta\n");
     await expect(readFile(join(cwd, "doomed.txt"), "utf8")).rejects.toThrow();
     await expect(readFile(join(cwd, "b.txt"), "utf8")).rejects.toThrow();

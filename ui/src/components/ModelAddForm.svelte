@@ -69,6 +69,7 @@
     disabled={adding}
     aria-invalid={draftError ? "true" : undefined}
     onkeydown={(event) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();

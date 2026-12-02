@@ -16,6 +16,8 @@ export interface SessionPoolOptions {
   maxActive(): number;
   /** Refresh live catalogs before a run reads its tool and instruction snapshot. */
   beforeRun?(): Promise<void>;
+  /** Called after an idle session handle is evicted so external resources (e.g. log FDs) can close. */
+  onEvict?(sessionId: SessionId): void | Promise<void>;
   secrets?(): readonly string[];
 }
 
@@ -374,12 +376,18 @@ export class SessionPool implements SessionHandle {
     return [...handles];
   }
 
-  /** Idle handles without queue, approvals or jobs are closed when there are too many. */
+  /** Idle handles without queue, approvals, jobs or active subagents are closed when there are too many. */
   #evictIdle(): void {
-    const idle = [...this.#handles.entries()].filter(([, handle]) => {
-      if (handle === this.#focused) return false;
-      const status = handle.peek();
-      return !status.running && status.queue === 0 && status.approvals === 0 && status.jobs === 0;
+    const idle = [...this.#handles.entries()].filter(([sessionId, handle]) => {
+      if (handle === this.#focused || this.#editing.has(sessionId) || handle.isBusy()) return false;
+      const status = handle.peek() as ReturnType<SessionHandle["peek"]> & { subagents?: number };
+      return (
+        !status.running &&
+        status.queue === 0 &&
+        status.approvals === 0 &&
+        status.jobs === 0 &&
+        (status.subagents ?? 0) === 0
+      );
     });
     if (idle.length <= MAX_IDLE_HANDLES) return;
     idle.sort(([, left], [, right]) => (this.#used.get(left) ?? 0) - (this.#used.get(right) ?? 0));
@@ -387,7 +395,12 @@ export class SessionPool implements SessionHandle {
       this.#handles.delete(sessionId);
       this.#summaryInteractions.clear(sessionId);
       this.#journal.forget(sessionId);
-      void handle.dispose().catch(() => undefined);
+      void handle
+        .dispose()
+        .catch(() => undefined)
+        .finally(() => {
+          void Promise.resolve(this.#options.onEvict?.(sessionId)).catch(() => undefined);
+        });
     }
   }
 }

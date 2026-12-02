@@ -87,6 +87,7 @@
             bind:value={focus}
             placeholder={t("For example: database migration, without test logs")}
             onkeydown={(event) => {
+              if (event.isComposing || event.keyCode === 229) return;
               if (event.key === "Enter") {
                 event.preventDefault();
                 compact();

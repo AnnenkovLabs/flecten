@@ -228,7 +228,7 @@ function idleResponse(response: Response, idleMs: number): Response {
     cancel(reason) {
       clearTimeout(timer);
       timer = undefined;
-      return reader.cancel(reason);
+      return reader.cancel(reason).catch(() => undefined);
     },
   });
 

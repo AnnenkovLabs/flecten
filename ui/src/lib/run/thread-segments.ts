@@ -1,3 +1,4 @@
+import { formatDuration } from "../agent";
 import type {
   DiffFile,
   PendingToolCall,
@@ -367,6 +368,59 @@ export function refreshSegment(segment: RunSegment, live: boolean, timestamp = D
     ),
     live,
   };
+}
+
+/** Updates only duration and turns during reasoning streaming without re-cloning action/file lists. */
+export function refreshReasoningSegment(
+  segment: RunSegment,
+  live: boolean,
+  timestamp = Date.now(),
+): void {
+  segment.item.summary = {
+    ...segment.item.summary,
+    duration: formatDuration(Math.max(0, timestamp - (segment.startedAt || timestamp))),
+    turns: visibleTurns(segment.turns),
+    live,
+  };
+}
+
+/** Replaces a single action in place across segment maps and published summary without full cloning. */
+export function syncSegmentAction(segment: RunSegment, callId: string, action: RunAction): boolean {
+  if (!segment.actions.has(callId)) return false;
+  segment.actions.set(callId, action);
+  const turn = segment.actionTurns.get(callId);
+  if (turn) {
+    const pos = turn.actions.findIndex((entry) => entry.id === callId);
+    if (pos >= 0) turn.actions[pos] = action;
+  }
+  const summary = segment.item.summary;
+  const listIndex = summary.list.findIndex((entry) => entry.id === callId);
+  if (listIndex >= 0) summary.list[listIndex] = action;
+  for (const visibleTurn of summary.turns) {
+    const pos = visibleTurn.actions.findIndex((entry) => entry.id === callId);
+    if (pos >= 0) {
+      visibleTurn.actions[pos] = action;
+      break;
+    }
+  }
+  return true;
+}
+
+export function syncWorkerAction(
+  items: readonly ThreadItem[],
+  callId: string,
+  action: RunAction,
+): boolean {
+  let updated = false;
+  for (const row of items) {
+    if (row.kind !== "worker") continue;
+    const index = row.actions.findIndex((entry) => entry.id === callId);
+    if (index >= 0) {
+      row.actions[index] = action;
+      updated = true;
+    }
+  }
+  return updated;
 }
 
 export function interruptSegmentTools(segment: RunSegment): void {

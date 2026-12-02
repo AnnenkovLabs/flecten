@@ -48,9 +48,17 @@ function waitForMarker(
 ): Promise<WaitOutcome> {
   if (signal.aborted) return Promise.resolve("settled");
   if (!session.snapshot().running) return Promise.resolve("settled");
-  const currentPlain = () =>
-    Bun.stripANSI(session.outputSince(outputCursor)).replaceAll("\r\n", "\n").replaceAll("\r", "");
-  if (commandCompletion(currentPlain(), marker)) return Promise.resolve("settled");
+  const overlap = marker.length + 128;
+  let scanCursor = outputCursor;
+  const hasCompletion = (): boolean => {
+    const endCursor = session.outputCursor;
+    const rawTail = session.outputSince(scanCursor);
+    const plain = Bun.stripANSI(rawTail).replaceAll("\r\n", "\n").replaceAll("\r", "");
+    if (commandCompletion(plain, marker)) return true;
+    scanCursor = Math.max(outputCursor, endCursor - overlap);
+    return false;
+  };
+  if (hasCompletion()) return Promise.resolve("settled");
   return new Promise((resolve) => {
     let settled = false;
     let lastOutput = Date.now();
@@ -73,7 +81,7 @@ function waitForMarker(
       session.checkWaitingForInput().then(
         (state) => {
           probing = false;
-          if (state.waiting && !commandCompletion(currentPlain(), marker)) finish("input");
+          if (state.waiting && !hasCompletion()) finish("input");
         },
         () => {
           probing = false;
@@ -83,7 +91,7 @@ function waitForMarker(
     const unsubscribe = session.onEvent((event) => {
       if (event.type === "data") {
         lastOutput = Date.now();
-        if (commandCompletion(currentPlain(), marker)) stop();
+        if (hasCompletion()) stop();
       } else if (event.type === "exit" || event.type === "error") stop();
     });
     signal.addEventListener("abort", stop, { once: true });

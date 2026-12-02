@@ -48,6 +48,7 @@
   }
 
   function keydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();

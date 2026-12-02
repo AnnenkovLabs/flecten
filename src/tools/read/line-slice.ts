@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import type { ToolResult } from "../../core/types";
-import type { Encoding } from "../util/encoding";
+import { decodeFileBytes, type Encoding } from "../util/encoding";
 
 /** A long physical line has its own advancing character cursor; UTF-8 output remains intact.
  * ponytail: a character cursor rescans preceding bytes; add an inode-bound byte cursor for multi-GB lines.
@@ -70,8 +70,8 @@ export async function readLineSlice(
     try {
       const file = Bun.file(path);
       if (file.size <= 20 * 1024 * 1024) {
-        const raw = Buffer.from(await file.arrayBuffer()).toString("utf8");
-        reads.record(path, raw);
+        const decoded = decodeFileBytes(new Uint8Array(await file.arrayBuffer()));
+        reads.record(path, decoded.text);
       }
     } catch {
       // Ignore read tracker recording failure on unstatable files.

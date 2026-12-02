@@ -17,6 +17,8 @@ export const DEFAULT_BOUNDS = Object.freeze({ width: 1480, height: 940 });
 export const MIN_SIZE = Object.freeze({ width: 1180, height: 640 });
 /** How much of the window must stay on a display to keep its saved position. */
 const MIN_VISIBLE = 64;
+/** Frameless titlebar drag strip that must remain reachable inside a display work area. */
+const TITLEBAR_HEIGHT = 54;
 
 /**
  * A second launch focuses the first window instead of starting a second sidecar over the same
@@ -49,13 +51,23 @@ function visibleOn(bounds, display) {
   const area = display.workArea;
   return (
     overlap(bounds.x, bounds.width, area.x, area.width) >= MIN_VISIBLE &&
-    overlap(bounds.y, bounds.height, area.y, area.height) >= MIN_VISIBLE
+    bounds.y >= area.y &&
+    bounds.y + TITLEBAR_HEIGHT <= area.y + area.height
   );
+}
+
+function clampSize(size, display) {
+  const area = display?.workArea;
+  if (!area) return size;
+  return {
+    width: Math.min(size.width, area.width),
+    height: Math.min(size.height, area.height),
+  };
 }
 
 /**
  * Bounds saved at the last close. A position is kept only while a connected display still shows
- * the window; otherwise the window keeps its size and the system centers it.
+ * the window titlebar; sizes clamp to the display work area so windows never open larger than the screen.
  */
 export function restoredBounds(file, displays) {
   let saved;
@@ -73,11 +85,16 @@ export function restoredBounds(file, displays) {
     height: Math.max(MIN_SIZE.height, saved.height),
   };
   const maximized = saved.maximized === true;
-  if (!isInteger(saved.x) || !isInteger(saved.y)) return { ...size, maximized };
-  const bounds = { x: saved.x, y: saved.y, ...size };
-  return displays.some((display) => visibleOn(bounds, display))
-    ? { ...bounds, maximized }
-    : { ...size, maximized };
+  if (!isInteger(saved.x) || !isInteger(saved.y)) {
+    return { ...clampSize(size, displays[0]), maximized };
+  }
+  const match = displays.find((display) => {
+    const clamped = clampSize(size, display);
+    return visibleOn({ x: saved.x, y: saved.y, ...clamped }, display);
+  });
+  return match
+    ? { x: saved.x, y: saved.y, ...clampSize(size, match), maximized }
+    : { ...clampSize(size, displays[0]), maximized };
 }
 
 /** Saves the normal (not maximized) bounds when the window closes; a temp file and a rename keep it whole. */

@@ -1,5 +1,6 @@
-import { existsSync, lstatSync, statSync } from "node:fs";
-import { canonicalExistingPath } from "../util/canonical-path";
+import { existsSync, lstatSync, readlinkSync, statSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { canonicalExistingPath, canonicalPath } from "../util/canonical-path";
 import { permissionPath } from "./permission-request-key";
 import { DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES } from "./sandbox";
 
@@ -10,12 +11,28 @@ export interface SandboxProtection {
   readDeniedPaths?: string[];
 }
 
+function isSymlink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 function resources(paths: readonly string[], root: string): string[] {
   const result = new Set<string>();
   for (const path of paths) {
     const full = permissionPath(path, root);
     result.add(full);
-    if (existsSync(full)) result.add(canonicalExistingPath(full));
+    if (existsSync(full)) {
+      result.add(canonicalExistingPath(full));
+    } else if (isSymlink(full)) {
+      try {
+        const target = readlinkSync(full);
+        const resolved = isAbsolute(target) ? target : resolve(dirname(full), target);
+        result.add(canonicalPath(resolved));
+      } catch {}
+    }
   }
   return [...result];
 }
@@ -42,15 +59,31 @@ export function sandboxProtection(policy: SandboxProtection): {
   };
 }
 
+function bwrapMountTarget(path: string): string | undefined {
+  if (!existsSync(path)) return undefined;
+  // bwrap refuses to bind-mount directly onto a symlink destination; protect its canonical target.
+  const target = isSymlink(path) ? canonicalExistingPath(path) : path;
+  if (!existsSync(target) || isSymlink(target)) return undefined;
+  return target;
+}
+
 export function bubblewrapProtectionArgs(policy: SandboxProtection): string[] {
   const protection = sandboxProtection(policy);
   const args: string[] = [];
-  for (const path of protection.readOnly)
-    if (existsSync(path) && !lstatSync(path).isSymbolicLink()) args.push("--ro-bind", path, path);
+  const seenReadOnly = new Set<string>();
+  const seenReadDenied = new Set<string>();
+  for (const path of protection.readOnly) {
+    const target = bwrapMountTarget(path);
+    if (!target || seenReadOnly.has(target)) continue;
+    seenReadOnly.add(target);
+    args.push("--ro-bind", target, target);
+  }
   for (const path of protection.readDenied) {
-    if (!existsSync(path) || lstatSync(path).isSymbolicLink()) continue;
-    if (statSync(path).isDirectory()) args.push("--tmpfs", path, "--remount-ro", path);
-    else args.push("--ro-bind", "/dev/null", path);
+    const target = bwrapMountTarget(path);
+    if (!target || seenReadDenied.has(target)) continue;
+    seenReadDenied.add(target);
+    if (statSync(target).isDirectory()) args.push("--tmpfs", target, "--remount-ro", target);
+    else args.push("--ro-bind", "/dev/null", target);
   }
   return args;
 }

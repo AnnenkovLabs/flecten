@@ -13,4 +13,10 @@ export default {
     "Скерувати: передати після поточного виклику без зупинки",
   "Stopping after the current step. Click again to stop it immediately.":
     "Зупинка після поточного кроку. Повторне натискання перерве його негайно.",
+  "Message is too long (maximum {0} characters).": [
+    "Повідомлення занадто довге (максимум ",
+    0,
+    " символів).",
+  ],
+  "Clipboard image format is not supported.": "Формат зображення з буфера обміну не підтримується.",
 } as const;

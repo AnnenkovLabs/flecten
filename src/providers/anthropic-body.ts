@@ -183,8 +183,22 @@ export function buildAnthropicBody(
   const ttl = promptCacheTtl(runtime, model);
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
   const hasTools = request.tools.length > 0;
+  let orderedTools = request.tools;
+  let cacheToolIndex = request.tools.length - 1;
+  if (hasTools) {
+    const staticTools = request.tools.filter(
+      (tool) => !tool.name.startsWith("mcp_") && !tool.deferLoading,
+    );
+    const dynamicTools = request.tools
+      .filter((tool) => tool.name.startsWith("mcp_") || tool.deferLoading)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (dynamicTools.length > 0 && staticTools.length > 0) {
+      orderedTools = [...staticTools, ...dynamicTools];
+      cacheToolIndex = staticTools.length - 1;
+    }
+  }
   const tools = hasTools
-    ? request.tools.map((tool, index) => {
+    ? orderedTools.map((tool, index) => {
         const strict = strictTools ? strictSchema(tool.parameters) : undefined;
         return {
           name: tool.name,
@@ -192,9 +206,7 @@ export function buildAnthropicBody(
           input_schema: strict?.strict ? strict.schema : anthropicSchema(tool.parameters),
           ...(strict?.strict ? { strict: true } : {}),
           ...(tool.deferLoading ? { defer_loading: true } : {}),
-          ...(caching && index === request.tools.length - 1
-            ? { cache_control: cacheControl(ttl) }
-            : {}),
+          ...(caching && index === cacheToolIndex ? { cache_control: cacheControl(ttl) } : {}),
         };
       })
     : undefined;

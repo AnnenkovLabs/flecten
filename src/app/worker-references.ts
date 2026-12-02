@@ -1,5 +1,7 @@
 import type { Event, SessionEvent, ToolCall } from "../core/types";
 
+const MAX_LATEST_REFERENCES = 1_024;
+
 /** Display identifiers never depend on provider identifiers or another chat's calls. */
 export class WorkerReferences {
   readonly #latest = new Map<string, string>();
@@ -17,7 +19,7 @@ export class WorkerReferences {
     let event: SessionEvent = input;
     const call = (value: ToolCall): ToolCall => ({ ...value, id: this.#reference(value.id) });
     if (input.type === "message.finished") {
-      for (const item of input.toolCalls) this.#latest.set(item.id, `w_${crypto.randomUUID()}`);
+      for (const item of input.toolCalls) this.#setLatest(item.id, `w_${crypto.randomUUID()}`);
       event = { ...input, toolCalls: input.toolCalls.map(call) };
     } else if (input.type === "tool.started") {
       const shown = call(input.call);
@@ -44,11 +46,22 @@ export class WorkerReferences {
     return event;
   }
 
+  #setLatest(raw: string, reference: string): void {
+    this.#latest.delete(raw);
+    this.#latest.set(raw, reference);
+    if (this.#latest.size <= MAX_LATEST_REFERENCES) return;
+    for (const [key, mapped] of this.#latest) {
+      if (this.#latest.size <= MAX_LATEST_REFERENCES) break;
+      if (key === raw || this.#active.has(mapped)) continue;
+      this.#latest.delete(key);
+    }
+  }
+
   #reference(raw: string): string {
     let reference = this.#latest.get(raw);
     if (!reference) {
       reference = `w_${crypto.randomUUID()}`;
-      this.#latest.set(raw, reference);
+      this.#setLatest(raw, reference);
     }
     return reference;
   }

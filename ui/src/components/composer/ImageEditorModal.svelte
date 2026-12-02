@@ -243,6 +243,7 @@
   }
 
   function onDialogKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
     const typingText = document.activeElement === textInputEl;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -308,6 +309,7 @@
   }
 
   function onTextKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       editor.commitTextDraft();

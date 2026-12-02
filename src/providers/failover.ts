@@ -1,6 +1,18 @@
 import type { FailoverConfig, ProviderConfig } from "../config/schema";
 import { HarnessError } from "../errors";
-import { CONTEXT_CODES, kindFromProviderCode, NETWORK_CODES, QUOTA_CODES } from "./failover-codes";
+import {
+  CONTEXT_CODES,
+  collectErrorCodes,
+  hasRequestImages,
+  isRecord,
+  kindFromProviderCode,
+  messageOf,
+  NETWORK_CODES,
+  numberValue,
+  QUOTA_CODES,
+  stripRequestImages,
+  waitWithSignal,
+} from "./failover-codes";
 import { retryDelayMs } from "./http";
 import type { LimitKind } from "./limit-windows";
 import { type ProviderResponse, ProviderResponseError } from "./response";
@@ -74,6 +86,9 @@ export class ProviderFailure extends HarnessError {
         retryable: error.retryable,
         response: error.response,
         ...(error.status === undefined ? {} : { status: error.status }),
+        ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
+        ...(error.limitKind === undefined ? {} : { limitKind: error.limitKind }),
+        ...(error.resetAt === undefined ? {} : { resetAt: error.resetAt }),
         ...(code === undefined ? {} : { providerCode: code }),
         cause: error,
       });
@@ -93,14 +108,22 @@ export class ProviderFailure extends HarnessError {
     if (error instanceof StreamError) {
       const code = error.providerCode;
       const fallback: ProviderFailureKind =
-        error.kind === "rate_limit" || error.kind === "server" || error.kind === "network"
-          ? error.kind
-          : code
-            ? "invalid"
-            : "unknown";
+        error.limitKind === "billing"
+          ? "quota"
+          : error.kind === "rate_limit" ||
+              error.kind === "server" ||
+              error.kind === "network" ||
+              error.kind === "timeout"
+            ? error.kind
+            : code
+              ? "invalid"
+              : "unknown";
       return new ProviderFailure(kindFromProviderCode(code, fallback), error.message, {
         retryable: error.retryable,
         ...(error.status === undefined ? {} : { status: error.status }),
+        ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
+        ...(error.limitKind === undefined ? {} : { limitKind: error.limitKind }),
+        ...(error.resetAt === undefined ? {} : { resetAt: error.resetAt }),
         ...(code === undefined ? {} : { providerCode: code }),
         cause: error,
       });
@@ -155,40 +178,12 @@ function transportKind(error: TransportError): ProviderFailureKind {
   return classifyStatusKind(error.status, error.bodyText);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function numberValue(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function messageOf(error: Record<string, unknown>): string {
-  return typeof error.message === "string" ? error.message : "provider request failed";
-}
-
-function collectCodes(value: unknown, output: string[], depth = 0): void {
-  if (depth > 4) return;
-  if (Array.isArray(value)) {
-    for (const entry of value) collectCodes(entry, output, depth + 1);
-    return;
-  }
-  if (!isRecord(value)) return;
-  for (const key of ["code", "type", "status"]) {
-    const entry = value[key];
-    if (typeof entry === "string") output.push(entry.toLowerCase());
-  }
-  for (const key of ["error", "details", "response"]) {
-    collectCodes(value[key], output, depth + 1);
-  }
-}
-
 export function structuredErrorCodes(bodyText: string): string[] {
   if (!bodyText) return [];
   try {
     const parsed = JSON.parse(bodyText) as unknown;
     const output: string[] = [];
-    collectCodes(parsed, output);
+    collectErrorCodes(parsed, output);
     return output;
   } catch {
     return [];
@@ -312,24 +307,6 @@ export interface FailoverStreamOptions {
   stopOn?: (failure: ProviderFailure) => boolean;
 }
 
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    const abort = (): void => {
-      clearTimeout(timer);
-      reject(signal?.reason instanceof Error ? signal.reason : new Error("aborted"));
-    };
-    signal?.addEventListener("abort", abort, { once: true });
-  });
-}
-
 export async function* streamWithFailover(
   options: FailoverStreamOptions,
 ): AsyncGenerator<ModelEvent> {
@@ -342,7 +319,7 @@ export async function* streamWithFailover(
         : { failureThreshold: config.failureThreshold }),
       ...(config?.cooldownMs === undefined ? {} : { cooldownMs: config.cooldownMs }),
     });
-  const sleep = options.sleep ?? wait;
+  const sleep = options.sleep ?? waitWithSignal;
   const random = options.random ?? Math.random;
   const budget = options.budget ?? { remaining: config?.retryBudget ?? 2 };
   let lastFailure: ProviderFailure | undefined;
@@ -367,6 +344,15 @@ export async function* streamWithFailover(
         return;
       } catch (error) {
         if (options.signal?.aborted) {
+          if (
+            options.signal.reason instanceof TransportError &&
+            options.signal.reason.reason === "timeout"
+          ) {
+            throw new ProviderFailure("timeout", options.signal.reason.message, {
+              retryable: true,
+              cause: error,
+            });
+          }
           throw new ProviderFailure("aborted", "provider failover aborted", { cause: error });
         }
         const failure = ProviderFailure.from(error);
@@ -401,6 +387,7 @@ export interface FailoverModelProviderOptions {
   primary: FailoverTarget;
   plan(primary: FailoverTarget): FailoverTarget[];
   resolve(target: FailoverTarget): ModelProvider;
+  supportsImages?: (target: FailoverTarget) => boolean;
   config?: FailoverConfig;
   onAttempt?: (attempt: FailoverAttempt) => void;
 }
@@ -437,10 +424,22 @@ export function createFailoverProvider(
         else if (attempt.skipped) routeReason ??= "circuit_open";
         options.onAttempt?.(attempt);
       };
+      const hasImages = hasRequestImages(request);
+      const rawPlan = options.plan(primary);
+      const effectivePlan = (() => {
+        if (!hasImages || !options.supportsImages || rawPlan.length <= 1) return rawPlan;
+        const [first, ...rest] = rawPlan;
+        const visionFallbacks = rest.filter((target) => options.supportsImages?.(target) !== false);
+        return first && visionFallbacks.length > 0 ? [first, ...visionFallbacks] : rawPlan;
+      })();
       async function* run(target: FailoverTarget): AsyncGenerator<ModelEvent> {
-        const adapted =
+        const isPrimary = target.provider === primary.provider && target.model === primary.model;
+        let adapted =
           target.model === request.model ? request : { ...request, model: target.model };
-        let announced = target.provider === primary.provider && target.model === primary.model;
+        if (!isPrimary && hasImages && options.supportsImages?.(target) === false) {
+          adapted = stripRequestImages(adapted, target.model);
+        }
+        let announced = isPrimary;
         const current = options.resolve(target);
         selected = current;
         for await (const event of current.stream(adapted, signal)) {
@@ -453,12 +452,12 @@ export function createFailoverProvider(
           yield event;
         }
         lastUsed = target;
-        if (target.provider === primary.provider && target.model === primary.model) {
+        if (isPrimary) {
           budget.remaining = config?.retryBudget ?? 2;
         }
       }
       yield* streamWithFailover({
-        plan: options.plan(primary),
+        plan: effectivePlan,
         run,
         signal,
         ...(config === undefined ? {} : { config }),

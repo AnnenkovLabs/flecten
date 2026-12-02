@@ -126,7 +126,11 @@ export async function runWrite(
       error: `Cannot write ${args.path}: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  context.reads.record(path, content);
+  const recorded =
+    existed && encoding === "utf-8" && bomBytes === 3 && !content.startsWith("\uFEFF")
+      ? `\uFEFF${content}`
+      : content;
+  context.reads.record(path, recorded);
 
   if (checkpointId && context.checkpoints) {
     try {

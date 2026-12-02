@@ -1,6 +1,12 @@
 import { canonicalPath } from "../util/canonical-path";
 import { newId } from "../util/ids";
 import {
+  hasScopedPermitRule,
+  POLICY_ORDER,
+  resolveActionRule,
+  ruleSpecificity,
+} from "./permission-eval";
+import {
   grantLabel,
   matchesPermissionRule,
   permissionPath,
@@ -12,6 +18,7 @@ import type {
   ApprovalChoice,
   ApprovalDecision,
   PendingApproval,
+  PermissionAction,
   PermissionDecision,
   PermissionEngineOptions,
   PermissionPolicy,
@@ -19,7 +26,7 @@ import type {
   PermissionRule,
 } from "./types";
 
-const ORDER: Record<PermissionPolicy, number> = { deny: 3, ask: 2, allow: 1, auto: 0 };
+const ORDER = POLICY_ORDER;
 
 export class PermissionEngine {
   private rules: PermissionRule[];
@@ -90,6 +97,12 @@ export class PermissionEngine {
   }
   decide(request: PermissionRequest): PermissionDecision {
     return this.evaluate(request, true);
+  }
+  isUnconditionallyDenied(action: PermissionAction, tool: string, cwd: string): boolean {
+    if (this.parent?.isUnconditionallyDenied(action, tool, cwd)) return true;
+    const own = this.actionPolicy({ action, tool, cwd, safety: "unbounded" });
+    if (own.policy !== "deny") return false;
+    return !hasScopedPermitRule(this.rules, action, tool, cwd);
   }
 
   private evaluate(request: PermissionRequest, createApproval: boolean): PermissionDecision {
@@ -170,36 +183,7 @@ export class PermissionEngine {
         ? (this.parent?.sharedDirectoryRules(request.sessionId ?? "") ?? [])
         : []),
     ].filter((rule) => rule.risk === undefined && matchesPermissionRule(rule, request, path));
-    const denied = matches.find((rule) => rule.policy === "deny");
-    if (denied) return { policy: "deny", reason: this.explain(denied, request) };
-    if (request.humanOnly)
-      return {
-        policy: "ask",
-        reason: "Provider protection requires human approval for this exact operation.",
-        humanOnly: true,
-      };
-    const checkpoint = matches.find((rule) => rule.policy === "ask" && rule.checkpoint);
-    if (checkpoint)
-      return { policy: "ask", reason: this.explain(checkpoint, request), humanOnly: true };
-    matches.sort(
-      (a, b) =>
-        this.specificity(b) - this.specificity(a) ||
-        (b.pathPrefix?.length ?? 0) - (a.pathPrefix?.length ?? 0) ||
-        ORDER[b.policy] - ORDER[a.policy],
-    );
-    const rule = matches[0];
-    if (!rule)
-      return {
-        policy: "ask",
-        reason: `${request.tool}: no matching rule; approval required.`,
-      };
-    if (rule.policy === "auto" && request.safety !== "bounded")
-      return {
-        policy: "ask",
-        reason: `${request.tool}: unbounded operation requires independent review or user approval.`,
-        review: true,
-      };
-    return { policy: rule.policy, reason: this.explain(rule, request) };
+    return resolveActionRule(matches, request, (rule, req) => this.explain(rule, req));
   }
   private sharedDirectoryRules(sessionId: string): PermissionRule[] {
     return [
@@ -217,7 +201,7 @@ export class PermissionEngine {
   }
 
   private specificity(rule: PermissionRule): number {
-    return (rule.requestKey ? 8 : 0) + (rule.pathPrefix ? 2 : 0) + (rule.tool ? 1 : 0);
+    return ruleSpecificity(rule);
   }
 
   private riskPolicy(

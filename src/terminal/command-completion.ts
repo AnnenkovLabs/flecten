@@ -20,6 +20,10 @@ export function commandWithCompletion(command: string, shell: string, marker: st
       // PowerShell -Command reports the last pipeline's success as 0/1.
       // LASTEXITCODE is sticky across cmdlets and cannot represent that status.
       return `${crlfCommand(command)}\r\n$__liquidCode = if ($?) { 0 } else { 1 }; Write-Output ("${marker}" + $__liquidCode + ":")\r\n`;
+    case "fish":
+      return `${command}\nprintf '\\n%s%s\\n' '${marker}' $status\n`;
+    case "nu":
+      return `${command}\nprint $"\\n${marker}($env.LAST_EXIT_CODE? | default 0)\\n"\n`;
     default:
       return `${command}\nprintf '\\n${marker}%s\\n' "$?"\n`;
   }

@@ -1,5 +1,6 @@
 import type { ModelConfig, StructuredOutputFormat } from "../config/schema";
 import { isObject } from "../util/json";
+import { flattenRootObject, jsonPointer } from "./schema-flatten";
 
 export type Warn = (message: string) => void;
 
@@ -95,19 +96,19 @@ function strictNode(value: unknown): StrictNode {
   if (isObject(value.properties)) {
     const explicitRequired = Array.isArray(value.required)
       ? value.required.filter((entry): entry is string => typeof entry === "string")
-      : undefined;
-    const requiredSet = explicitRequired ? new Set(explicitRequired) : undefined;
+      : [];
+    const requiredSet = new Set(explicitRequired);
     const properties: Record<string, unknown> = {};
     for (const [name, schema] of Object.entries(value.properties)) {
       const transformed = strictNode(schema);
       if (!transformed.ok) return transformed;
-      properties[name] =
-        requiredSet && !requiredSet.has(name) ? makeNullable(transformed.value) : transformed.value;
+      properties[name] = !requiredSet.has(name)
+        ? makeNullable(transformed.value)
+        : transformed.value;
     }
-    const required = explicitRequired ?? [];
     output.type = "object";
     output.properties = properties;
-    output.required = [...new Set([...required, ...Object.keys(properties)])];
+    output.required = [...new Set([...explicitRequired, ...Object.keys(properties)])];
     output.additionalProperties = false;
   } else if (value.type === "object") {
     output.properties = {};
@@ -131,7 +132,8 @@ const anthropicMemo = new WeakMap<Record<string, unknown>, Record<string, unknow
 export function strictSchema(parameters: Record<string, unknown>): StrictSchemaResult {
   const hit = strictMemo.get(parameters);
   if (hit) return hit;
-  const result = strictNode(parameters);
+  const flattened = flattenRootObject(parameters, parameters);
+  const result = strictNode(flattened);
   if (!result.ok) {
     const fallback: StrictSchemaResult = {
       schema: parameters,
@@ -174,23 +176,12 @@ export function jsonSchemaFormat(
   return { schema: format.schema, strict: false };
 }
 
-function pointer(value: string, root: unknown): unknown {
-  if (!value.startsWith("#/")) return undefined;
-  let current: unknown = root;
-  for (const raw of value.slice(2).split("/")) {
-    const key = raw.split("~1").join("/").split("~0").join("~");
-    if (!isObject(current)) return undefined;
-    current = current[key];
-  }
-  return current;
-}
-
 function clone(value: unknown, root: unknown, seen: Set<string>): unknown {
   if (Array.isArray(value)) return value.map((entry) => clone(entry, root, seen));
   if (!isObject(value)) return value;
   let output: Record<string, unknown> = {};
   if (typeof value.$ref === "string" && !seen.has(value.$ref)) {
-    const target = pointer(value.$ref, root);
+    const target = jsonPointer(value.$ref, root);
     if (isObject(target)) {
       const resolved = clone(target, root, new Set([...seen, value.$ref]));
       if (isObject(resolved)) output = resolved;
@@ -208,7 +199,7 @@ export function anthropicSchema(schema: Record<string, unknown>): Record<string,
   const hit = anthropicMemo.get(schema);
   if (hit) return hit;
   const cloned = clone(schema, schema, new Set());
-  const output = isObject(cloned) ? cloned : {};
+  const output = isObject(cloned) ? flattenRootObject(cloned, cloned) : {};
   if (output.type === undefined && isObject(output.properties)) output.type = "object";
   anthropicMemo.set(schema, output);
   return output;
@@ -229,7 +220,7 @@ export function openaiSchema(schema: Record<string, unknown>): Record<string, un
   const hit = openaiMemo.get(schema);
   if (hit) return hit;
   const cloned = stripFormatNode(clone(schema, schema, new Set()));
-  const output = isObject(cloned) ? cloned : {};
+  const output = isObject(cloned) ? flattenRootObject(cloned, cloned) : {};
   if (output.type === undefined && isObject(output.properties)) output.type = "object";
   openaiMemo.set(schema, output);
   return output;
@@ -251,7 +242,22 @@ const GEMINI_DROP = new Set([
   "minContains",
   "maxContains",
   "uniqueItems",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+  "examples",
+  "prefixItems",
+  "readOnly",
+  "writeOnly",
+  "deprecated",
+  "minProperties",
+  "maxProperties",
+  "contentMediaType",
+  "contentEncoding",
 ]);
+
+const GEMINI_STRING_FORMATS = new Set(["enum", "date-time"]);
+const GEMINI_NUMBER_FORMATS = new Set(["int32", "int64", "float", "double"]);
 
 function mergeAllOf(branches: unknown[]): Record<string, unknown> {
   const output: Record<string, unknown> = {};
@@ -273,6 +279,13 @@ function mergeAllOf(branches: unknown[]): Record<string, unknown> {
     }
   }
   return output;
+}
+
+function isGeminiFormatSupported(type: unknown, format: unknown): boolean {
+  if (typeof format !== "string") return false;
+  if (type === "string") return GEMINI_STRING_FORMATS.has(format);
+  if (type === "number" || type === "integer") return GEMINI_NUMBER_FORMATS.has(format);
+  return false;
 }
 
 function geminiNode(value: unknown): unknown {
@@ -309,24 +322,97 @@ function geminiNode(value: unknown): unknown {
   if ("const" in output) {
     if (output.enum === undefined && typeof output.const === "string") {
       output.enum = [output.const];
+      output.type ??= "string";
     }
     delete output.const;
   }
   if (Array.isArray(output.type)) {
     const types = output.type.filter((entry): entry is string => typeof entry === "string");
+    const hasNull = types.includes("null");
     const nonNull = types.filter((entry) => entry !== "null");
-    if (types.includes("null")) output.nullable = true;
-    if (nonNull.length === 1) output.type = nonNull[0];
-    else if (nonNull.length > 1) {
+    if (nonNull.length === 1) {
+      output.type = nonNull[0];
+      if (hasNull) output.nullable = true;
+    } else if (nonNull.length > 1) {
       delete output.type;
-      output.anyOf = nonNull.map((entry) => ({ type: entry }));
-    } else delete output.type;
+      delete output.nullable;
+      output.anyOf = nonNull.map((entry) => ({
+        type: entry,
+        ...(hasNull ? { nullable: true } : {}),
+      }));
+    } else {
+      delete output.type;
+    }
+  }
+  if (Array.isArray(output.anyOf)) {
+    const hadNull = output.anyOf.some((entry) => isObject(entry) && entry.type === "null");
+    const nonNull = output.anyOf.filter((entry) => !(isObject(entry) && entry.type === "null"));
+    const wantsNull = hadNull || output.nullable === true;
+    delete output.nullable;
+    if (nonNull.length === 1 && isObject(nonNull[0])) {
+      const description = typeof output.description === "string" ? output.description : undefined;
+      delete output.anyOf;
+      Object.assign(output, nonNull[0]);
+      if (description && output.description === undefined) output.description = description;
+      if (wantsNull && !Array.isArray(output.anyOf)) output.nullable = true;
+    } else if (nonNull.length > 1) {
+      output.anyOf = wantsNull
+        ? nonNull.map((entry) =>
+            isObject(entry) && !Array.isArray(entry.anyOf) ? { ...entry, nullable: true } : entry,
+          )
+        : nonNull;
+    } else {
+      delete output.anyOf;
+    }
+  }
+  if (output.type === "null") {
+    output.type = "string";
+    output.nullable = true;
+  }
+  if (output.type === undefined && isObject(output.properties)) {
+    output.type = "object";
+  }
+  if (Array.isArray(output.enum)) {
+    if (output.type !== undefined && output.type !== "string") {
+      delete output.enum;
+    } else {
+      const hasNull = output.enum.some((entry) => entry === null);
+      const strings = [
+        ...new Set(
+          output.enum
+            .filter((entry) => entry !== null && entry !== undefined)
+            .map((entry) => String(entry)),
+        ),
+      ];
+      if (hasNull && !Array.isArray(output.anyOf)) output.nullable = true;
+      if (strings.length > 0) {
+        output.enum = strings;
+        output.type = "string";
+      } else {
+        delete output.enum;
+      }
+    }
+  }
+  if (output.type === "array" && !isObject(output.items)) {
+    output.items =
+      Array.isArray(output.items) && isObject(output.items[0])
+        ? output.items[0]
+        : { type: "string" };
+  }
+  if ("format" in output && !isGeminiFormatSupported(output.type, output.format)) {
+    delete output.format;
   }
   return output;
 }
 
 export function geminiSchema(schema: Record<string, unknown>): Record<string, unknown> {
   const cloned = clone(schema, schema, new Set());
-  const transformed = geminiNode(cloned);
-  return isObject(transformed) ? transformed : {};
+  const flattened = isObject(cloned) ? flattenRootObject(cloned, cloned) : {};
+  const transformed = geminiNode(flattened);
+  if (!isObject(transformed)) return {};
+  const result = Array.isArray(transformed.anyOf)
+    ? flattenRootObject(transformed, transformed)
+    : transformed;
+  if (result.type === undefined && isObject(result.properties)) result.type = "object";
+  return result;
 }

@@ -18,7 +18,7 @@ export const bashSpec = {
         .positive()
         .max(600_000)
         .optional()
-        .describe("Timeout in milliseconds"),
+        .describe("Timeout in milliseconds (default 120000, max 600000)"),
       background: z
         .boolean()
         .optional()

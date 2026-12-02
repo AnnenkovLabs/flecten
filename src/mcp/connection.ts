@@ -1,12 +1,9 @@
-import { resolve } from "node:path";
-import { Client, type Tool as McpTool } from "@modelcontextprotocol/client";
-import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { Client, Tool as McpTool } from "@modelcontextprotocol/client";
 import { redact } from "../util/redact";
 import {
   isHttpServerConfig,
   type McpHttpServerConfig,
   type McpServerConfig,
-  type McpStdioServerConfig,
   parseMcpServerConfig,
 } from "./config";
 import type { McpElicitationBroker } from "./elicitation";
@@ -22,11 +19,10 @@ import {
 import { DEFAULT_MCP_CATALOG_BUDGET, renderMcpCatalogs } from "./prompt";
 import { type McpPrompt, McpPromptCatalog } from "./prompts";
 import { type McpResource, McpResourceCatalog, type McpResourceTemplate } from "./resources";
-import { sdkRequestClient } from "./sdk-catalogs";
+import { connectStdio } from "./stdio-connection";
 import { listHttpTools, type McpToolDefinition } from "./tools";
 
-const CLIENT_INFO = { name: "flecten", version: "0.1.0" };
-const MAX_STDERR = 8000;
+export const CLIENT_INFO = { name: "flecten", version: "0.1.0" };
 const MAX_LOG_LINES = 50;
 const MAX_LOG_LINE = 1000;
 
@@ -114,34 +110,8 @@ export function pushMcpLog(connection: McpConnection, message: string): void {
   connection.status.logs = connection.logs.slice(-10);
 }
 
-function connectionOptions(
-  config: McpStdioServerConfig,
-  elicitation: boolean,
-): ConstructorParameters<typeof Client>[1] {
-  const mode =
-    config.protocol === "auto"
-      ? "auto"
-      : config.protocol === "legacy"
-        ? "legacy"
-        : { pin: config.protocol };
-  return {
-    listMaxPages: 4,
-    versionNegotiation: {
-      mode,
-      probe: { timeoutMs: Math.min(config.timeoutMs, 10_000), maxRetries: 0 },
-    },
-    ...(elicitation ? { capabilities: { elicitation: {} } } : {}),
-  };
-}
-
 function errorText(error: unknown): string {
   return redact(error instanceof Error ? error.message : String(error));
-}
-
-function connectError(error: unknown, stderr: string): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const detail = stderr.trim();
-  return redact(detail ? `${message}\n${detail.slice(-2000)}` : message);
 }
 
 function replace<T>(target: T[], source: readonly T[]): void {
@@ -212,10 +182,14 @@ export function refreshInstructions(connection: McpConnection, options: McpSessi
 export async function loadCatalogs(connection: McpConnection, signal?: AbortSignal): Promise<void> {
   const catalogs = connection.catalogs;
   if (catalogs === undefined) return;
+  const caps = connection.httpClient?.capabilities ?? connection.sdk?.getServerCapabilities();
+  const hasResources = caps === undefined || caps.resources !== undefined;
+  const hasPrompts = caps === undefined || caps.prompts !== undefined;
+  const bounded = signal ?? AbortSignal.timeout(connection.config.timeoutMs);
   const [resources, templates, prompts] = await Promise.all([
-    optional(() => catalogs.resources.listAllResources(signal)),
-    optional(() => catalogs.resources.listAllResourceTemplates(signal)),
-    optional(() => catalogs.prompts.listAllPrompts(signal)),
+    hasResources ? optional(() => catalogs.resources.listAllResources(bounded)) : undefined,
+    hasResources ? optional(() => catalogs.resources.listAllResourceTemplates(bounded)) : undefined,
+    hasPrompts ? optional(() => catalogs.prompts.listAllPrompts(bounded)) : undefined,
   ]);
   if (resources !== undefined) replace(catalogs.resourceItems, resources);
   if (templates !== undefined) replace(catalogs.resourceTemplates, templates);
@@ -255,7 +229,7 @@ export async function loadConnectionTools(
   }
 }
 
-function scheduleCatalogRefresh(
+export function scheduleCatalogRefresh(
   connection: McpConnection,
   options: McpSessionOptions,
   onChange: () => void,
@@ -288,107 +262,6 @@ export function scheduleToolsRefresh(connection: McpConnection, onChange: () => 
     .then(run);
 }
 
-async function connectStdio(
-  id: string,
-  config: McpStdioServerConfig,
-  cwd: string,
-  options: McpSessionOptions,
-  onChange: () => void,
-): Promise<{ connection?: McpConnection; status: McpServerStatus }> {
-  let client: Client | undefined;
-  let stderr = "";
-  try {
-    client = new Client(CLIENT_INFO, connectionOptions(config, options.elicitation !== undefined));
-    const transport = new StdioClientTransport({
-      command: config.command,
-      args: config.args,
-      env: { ...getDefaultEnvironment(), ...config.env },
-      cwd: resolve(cwd, config.cwd ?? "."),
-      stderr: "pipe",
-      maxBufferSize: 10 * 1024 * 1024,
-    });
-    transport.stderr?.on("data", (chunk: Uint8Array | string) => {
-      stderr = `${stderr}${String(chunk)}`.slice(-MAX_STDERR);
-    });
-    await client.connect(transport, { timeout: Math.min(config.timeoutMs, 15_000) });
-    const protocol = client.getNegotiatedProtocolVersion();
-    const status: McpServerStatus = {
-      id,
-      state: "ready",
-      tools: 0,
-      ...(protocol ? { protocol } : {}),
-      ...(config.readOnly === true ? { readOnly: true } : {}),
-    };
-    const connection: McpConnection = {
-      id,
-      config,
-      status,
-      tools: [],
-      diagnostics: [],
-      logs: [],
-      sdk: client,
-      ...(protocol ? { protocol } : {}),
-    };
-    if (stderr.trim().length > 0) pushMcpLog(connection, stderr.trim());
-    await loadConnectionTools(connection);
-
-    const capabilities = client.getServerCapabilities();
-    if (capabilities?.resources !== undefined || capabilities?.prompts !== undefined) {
-      const adapter = sdkRequestClient(client);
-      connection.catalogs = {
-        resources: new McpResourceCatalog(adapter),
-        prompts: new McpPromptCatalog(adapter),
-        resourceItems: [],
-        resourceTemplates: [],
-        promptItems: [],
-      };
-      await loadCatalogs(connection);
-      refreshInstructions(connection, options);
-      connection.catalogs.resources.onChange(() =>
-        scheduleCatalogRefresh(connection, options, onChange),
-      );
-      connection.catalogs.prompts.onChange(() =>
-        scheduleCatalogRefresh(connection, options, onChange),
-      );
-    } else {
-      refreshInstructions(connection, options);
-    }
-
-    client.setNotificationHandler("notifications/tools/list_changed", () => {
-      scheduleToolsRefresh(connection, onChange);
-    });
-    if (options.elicitation !== undefined) {
-      const broker = options.elicitation;
-      client.setRequestHandler("elicitation/create", async (request, context) => {
-        try {
-          return await broker.request(
-            id,
-            request.params,
-            AbortSignal.any([context.mcpReq.signal, AbortSignal.timeout(config.timeoutMs)]),
-          );
-        } catch {
-          return { action: "decline" as const };
-        }
-      });
-    }
-
-    return {
-      connection,
-      status,
-    };
-  } catch (error) {
-    await client?.close().catch(() => undefined);
-    return {
-      status: {
-        id,
-        state: "failed",
-        tools: 0,
-        error: connectError(error, stderr),
-      },
-    };
-  }
-}
-
 async function connectHttp(
   id: string,
   config: McpHttpServerConfig,
@@ -415,6 +288,7 @@ async function connectHttp(
     diagnostics: [],
     logs: [],
   };
+  let health: McpHealth | undefined;
   const broker = options.elicitation;
   const client = new StreamableHttpClient({
     url: config.url,
@@ -423,6 +297,7 @@ async function connectHttp(
     ...(config.protocolVersion === undefined ? {} : { protocolVersion: config.protocolVersion }),
     ...(tokenProvider === undefined ? {} : { tokenProvider }),
     retry: { attempts: 1 },
+    onDegraded: (error) => health?.markDegraded(error),
     ...(broker
       ? {
           onRequest: (method: string, params: unknown, signal: AbortSignal) => {
@@ -442,7 +317,7 @@ async function connectHttp(
     promptItems: [],
   };
 
-  const health = new McpHealth({
+  health = new McpHealth({
     ...(options.health ?? {}),
     connect: async (signal) => {
       await client.connect(signal);

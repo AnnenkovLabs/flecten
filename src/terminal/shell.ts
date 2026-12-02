@@ -209,6 +209,9 @@ export function buildEnvironment(
         : cwd;
   }
   if (env.TERM === undefined) env.TERM = "xterm-256color";
+  if (env.PAGER === undefined) env.PAGER = "cat";
+  if (env.GIT_PAGER === undefined) env.GIT_PAGER = "cat";
+  if (env.GIT_TERMINAL_PROMPT === undefined) env.GIT_TERMINAL_PROMPT = "0";
   env.SHELL = shell;
   env.PWD = cwd;
   return env;

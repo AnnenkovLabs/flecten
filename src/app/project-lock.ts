@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
-import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { migrateDataDirectory } from "../config/data-directory";
@@ -12,6 +13,8 @@ import { isObject } from "../util/json";
 /** How long a starting core waits for the previous core of the project to let go, in ms. */
 export const LOCK_WAIT_MS = 5_000;
 const POLL_MS = 100;
+const TAKEOVER_STALE_MS = 5_000;
+const ENDPOINT_PROBE_MS = 300;
 
 /** The project folder takes no lock file: the core runs unlocked rather than not at all. */
 const UNLOCKABLE = new Set(["EACCES", "EPERM", "EROFS", "ENOTSUP", "ENOSYS", "EINVAL", "EXDEV"]);
@@ -21,6 +24,7 @@ const HolderSchema = z.object({
   pid: z.number().int().positive(),
   token: z.string().min(1),
   startedAt: z.string(),
+  startTime: z.string().min(1).optional(),
   socket: z.string().min(1).optional(),
   secret: z.string().min(1).optional(),
   protocolVersion: z.number().int().positive().optional(),
@@ -57,22 +61,81 @@ function parseHolder(text: string): LockHolder | null {
   }
 }
 
-/** Signal 0 only asks whether the process exists; EPERM means it does, under another user. */
-function alive(pid: number): boolean {
+export interface LinuxProcStat {
+  state: string;
+  startTime: string;
+}
+
+/** Parses `/proc/<pid>/stat` fields 3 (state) and 22 (starttime) while tolerating spaces/parens in comm. */
+export function parseLinuxProcStat(raw: string): LinuxProcStat | null {
+  const closeParen = raw.lastIndexOf(")");
+  if (closeParen < 0) return null;
+  const fields = raw
+    .slice(closeParen + 2)
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+  const state = fields[0];
+  const startTime = fields[19];
+  if (!state || !startTime) return null;
+  return { state, startTime };
+}
+
+function readLinuxProcStat(pid: number): LinuxProcStat | null {
+  if (process.platform !== "linux") return null;
+  try {
+    return parseLinuxProcStat(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function probeSocket(address: string, timeoutMs = ENDPOINT_PROBE_MS): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const socket = createConnection(address);
+    let settled = false;
+    const done = (live: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(live);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+/** Signal 0 asks whether the process exists; Linux also detects zombies and PID reuse via /proc. */
+function checkPid(pid: number, expectedStartTime?: string): "alive" | "dead" | "eperm" {
+  let eperm = false;
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
-    return codeOf(error) === "EPERM";
+    if (codeOf(error) === "EPERM") eperm = true;
+    else return "dead";
   }
+  const proc = readLinuxProcStat(pid);
+  if (proc !== null) {
+    if (proc.state === "Z" || proc.state === "X") return "dead";
+    if (expectedStartTime !== undefined && proc.startTime !== expectedStartTime) return "dead";
+  }
+  return eperm ? "eperm" : "alive";
 }
 
 /**
  * A lock with this process's pid and another token is left by an earlier core that had the
  * same pid, as a container restart gives; any other holder counts while its process lives.
  */
-function holds(holder: LockHolder | null): holder is LockHolder {
-  return holder !== null && holder.pid !== process.pid && alive(holder.pid);
+async function holds(holder: LockHolder | null): Promise<boolean> {
+  if (holder === null || holder.pid === process.pid) return false;
+  const status = checkPid(holder.pid, holder.startTime);
+  if (status === "alive") return true;
+  if (status === "dead") return false;
+  // Another user now owns this PID: verify broker endpoint liveness if published so PID reuse cannot deadlock.
+  if (holder.socket) return probeSocket(holder.socket);
+  return true;
 }
 
 /** Reads the current live lock holder for a project, or null when unlocked or stale. */
@@ -81,10 +144,10 @@ export async function readProjectLock(root: string): Promise<LockHolder | null> 
   const text = await readFile(path, "utf8").catch(() => null);
   if (text === null) return null;
   const holder = parseHolder(text);
-  return holds(holder) ? holder : null;
+  return (await holds(holder)) ? holder : null;
 }
 
-/** Publishes a whole lock file in one step; falls back to exclusive create on FAT32/exFAT/SMB. */
+/** Publishes a whole lock file in one step; falls back to exclusive create when link() is unsupported. */
 async function create(path: string, self: LockHolder): Promise<boolean> {
   const payload = JSON.stringify(self);
   const temp = `${path}.${self.token}.tmp`;
@@ -95,7 +158,7 @@ async function create(path: string, self: LockHolder): Promise<boolean> {
   } catch (error) {
     const code = codeOf(error);
     if (code === "EEXIST") return false;
-    if (process.platform === "win32" && NO_HARDLINK.has(code)) {
+    if (NO_HARDLINK.has(code)) {
       try {
         await writeFile(path, payload, { mode: 0o600, flag: "wx" });
         return true;
@@ -110,25 +173,57 @@ async function create(path: string, self: LockHolder): Promise<boolean> {
   }
 }
 
+function sameHolder(left: LockHolder | null, right: LockHolder | null): boolean {
+  if (left === null && right === null) return true;
+  if (left === null || right === null) return false;
+  return left.token === right.token && left.pid === right.pid;
+}
+
 /**
- * Moves a dead core's lock aside and checks it is the lock that was judged dead: a lock
- * another core published in between goes back under its name.
+ * Coordinates dead-lock cleanup with an exclusive takeover guard so two simultaneous starters
+ * cannot race and clobber the winner's freshly published live lock.
  */
 async function takeOver(path: string, stale: LockHolder | null): Promise<void> {
-  const aside = `${path}.${randomUUID()}.stale`;
+  const guardPath = `${path}.takeover`;
+  let guardOwned = false;
   try {
-    await renameWithRetry(path, aside);
+    const handle = await open(guardPath, "wx", 0o600);
+    await handle.close();
+    guardOwned = true;
   } catch (error) {
-    if (codeOf(error) === "ENOENT") return;
-    throw error;
+    if (codeOf(error) === "EEXIST") {
+      const info = await stat(guardPath).catch(() => null);
+      if (info && Date.now() - info.mtimeMs >= TAKEOVER_STALE_MS) {
+        await rm(guardPath, { force: true });
+      }
+      return;
+    }
+    if (!NO_HARDLINK.has(codeOf(error))) throw error;
   }
-  const moved = parseHolder(await readFile(aside, "utf8").catch(() => ""));
-  if (moved !== null && moved.token !== stale?.token) {
-    await link(aside, path)
-      .catch(() => writeFile(path, JSON.stringify(moved), { mode: 0o600, flag: "wx" }))
-      .catch(() => undefined);
+
+  try {
+    const currentText = await readFile(path, "utf8").catch(() => null);
+    if (currentText === null) return;
+    const current = parseHolder(currentText);
+    if (!sameHolder(current, stale) && (await holds(current))) return;
+
+    const aside = `${path}.${randomUUID()}.stale`;
+    try {
+      await renameWithRetry(path, aside);
+    } catch (error) {
+      if (codeOf(error) === "ENOENT") return;
+      throw error;
+    }
+    const moved = parseHolder(await readFile(aside, "utf8").catch(() => ""));
+    if (moved !== null && !sameHolder(moved, stale) && (await holds(moved))) {
+      await link(aside, path)
+        .catch(() => writeFile(path, JSON.stringify(moved), { mode: 0o600, flag: "wx" }))
+        .catch(() => undefined);
+    }
+    await rm(aside, { force: true });
+  } finally {
+    if (guardOwned) await rm(guardPath, { force: true });
   }
-  await rm(aside, { force: true });
 }
 
 function held(path: string, self: LockHolder): ProjectLock {
@@ -175,10 +270,12 @@ function held(path: string, self: LockHolder): ProjectLock {
 export async function lockProject(root: string, waitMs = LOCK_WAIT_MS): Promise<ProjectLock> {
   migrateDataDirectory(root);
   const { flecten, lock: path } = projectPaths(root);
+  const startTime = readLinuxProcStat(process.pid)?.startTime;
   const self: LockHolder = {
     pid: process.pid,
     token: randomUUID(),
     startedAt: new Date().toISOString(),
+    ...(startTime ? { startTime } : {}),
   };
   const deadline = Date.now() + waitMs;
   try {
@@ -188,8 +285,7 @@ export async function lockProject(root: string, waitMs = LOCK_WAIT_MS): Promise<
       const text = await readFile(path, "utf8").catch(() => null);
       if (text === null) continue;
       const holder = parseHolder(text);
-      if (!holds(holder)) {
-        // ponytail: a core that starts during another core's takeover may share the lock; one app instance makes that moot.
+      if (holder === null || !(await holds(holder))) {
         await takeOver(path, holder);
         continue;
       }

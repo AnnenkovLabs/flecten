@@ -1,5 +1,8 @@
 import { HarnessError } from "../errors";
 import { isObject } from "../util/json";
+import type { LimitKind } from "./limit-windows";
+import { parseRateLimit, type RateLimitState, recordRateLimit } from "./rate-limit";
+import { isSemanticSseProgress, readWithIdleTimeout } from "./sse-idle";
 import {
   assessStream,
   type StreamErrorKind,
@@ -17,14 +20,21 @@ const RATE_LIMIT_ERROR_CODES = new Set([
   "too_many_requests",
   "resource_exhausted",
   "quota_exceeded",
+  "usage_limit_reached",
+  "usage_limit_exceeded",
 ]);
 
 export const NON_RETRYABLE_ERROR_CODES = new Set([
   "invalid_request",
   "invalid_request_error",
+  "invalid_argument",
+  "failed_precondition",
   "bad_request",
   "authentication_error",
+  "unauthenticated",
   "permission_error",
+  "permission_denied",
+  "not_found",
   "not_found_error",
   "context_length_exceeded",
   "context_window_exceeded",
@@ -35,6 +45,7 @@ export const NON_RETRYABLE_ERROR_CODES = new Set([
   "content_policy_violation",
   "insufficient_quota",
   "insufficient_credits",
+  "billing_error",
   "billing_hard_limit_reached",
   "billing_not_active",
   "payment_required",
@@ -110,23 +121,35 @@ export function classifyStreamError(
   const rawMessage = typeof err.message === "string" ? err.message.trim() : "";
   const code = typeof err.code === "string" ? err.code.trim().toLowerCase() : "";
   const type = typeof err.type === "string" ? err.type.trim().toLowerCase() : "";
-  const status = typeof err.status === "number" ? err.status : undefined;
+  const statusText = typeof err.status === "string" ? err.status.trim().toLowerCase() : "";
+  const status =
+    typeof err.status === "number"
+      ? err.status
+      : typeof err.code === "number"
+        ? err.code
+        : undefined;
   const overflow = isContextOverflowPayload(status, payload);
-  const markers = [code, type].filter(Boolean);
+  const markers = [code, type, statusText].filter(Boolean);
+  const nonRetryableMarker = markers.find((m) => NON_RETRYABLE_ERROR_CODES.has(m));
+  const rateLimitMarker = markers.find((m) => RATE_LIMIT_ERROR_CODES.has(m));
   const providerCode = overflow
     ? "context_length_exceeded"
-    : (markers.find((m) => NON_RETRYABLE_ERROR_CODES.has(m)) ?? (code || type || undefined));
+    : status === 402
+      ? (nonRetryableMarker ?? "payment_required")
+      : (nonRetryableMarker ?? rateLimitMarker ?? (code || type || statusText || undefined));
   let kind: StreamErrorKind = "server";
-  if (status === 429 || markers.some((m) => RATE_LIMIT_ERROR_CODES.has(m))) {
-    kind = "rate_limit";
-  } else if (
+  if (
     overflow ||
-    (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) ||
-    markers.some((m) => NON_RETRYABLE_ERROR_CODES.has(m))
+    status === 402 ||
+    nonRetryableMarker !== undefined ||
+    (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429)
   ) {
     kind = "unknown";
+  } else if (status === 429 || rateLimitMarker !== undefined) {
+    kind = "rate_limit";
   }
-  const tag = code && code !== type ? `${type || "error"} (${code})` : type || code;
+  const primary = type || statusText;
+  const tag = code && code !== primary ? `${primary || "error"} (${code})` : primary || code;
   const message = rawMessage
     ? tag
       ? `${tag}: ${rawMessage}`
@@ -142,6 +165,25 @@ export function classifyStreamError(
   };
 }
 
+/** Extracts rate-limit/cooldown metadata from HTTP 200 SSE errors and records cooldowns. */
+export function recordSseRateLimit(
+  payload: unknown,
+  runtime: { providerId?: string },
+  model?: string,
+  quotaGroup?: string,
+  statusHint?: number,
+): RateLimitState | undefined {
+  const limit = parseRateLimit({
+    ...(statusHint === undefined ? {} : { status: statusHint }),
+    body: payload,
+  });
+  if (!limit?.limited) return undefined;
+  if (runtime.providerId) {
+    recordRateLimit(runtime.providerId, limit, model, quotaGroup);
+  }
+  return limit;
+}
+
 export interface SseMessage {
   event: string;
   data: string;
@@ -151,8 +193,11 @@ function isStopReason(reason: StreamFinishReason): reason is StopReason {
   return reason === "end" || reason === "tool_use" || reason === "max_tokens";
 }
 
-function retryKind(kind: StreamErrorKind): "network" | "rate_limit" | "server" | "unknown" {
-  if (kind === "timeout" || kind === "network") return "network";
+function retryKind(
+  kind: StreamErrorKind,
+): "network" | "timeout" | "rate_limit" | "server" | "unknown" {
+  if (kind === "timeout") return "timeout";
+  if (kind === "network") return "network";
   if (kind === "rate_limit") return "rate_limit";
   if (kind === "server") return "server";
   return "unknown";
@@ -162,13 +207,19 @@ export interface StreamErrorOptions {
   cause?: unknown;
   providerCode?: string | undefined;
   status?: number | undefined;
+  retryAfterMs?: number | undefined;
+  resetAt?: number | undefined;
+  limitKind?: LimitKind | undefined;
 }
 
 export class StreamError extends HarnessError {
-  readonly kind: "network" | "rate_limit" | "server" | "unknown";
+  readonly kind: "network" | "timeout" | "rate_limit" | "server" | "unknown";
   readonly retryable: boolean;
   readonly providerCode: string | undefined;
   readonly status: number | undefined;
+  readonly retryAfterMs: number | undefined;
+  readonly resetAt: number | undefined;
+  readonly limitKind: LimitKind | undefined;
 
   constructor(message: string, kind: StreamErrorKind, options: StreamErrorOptions = {}) {
     super(
@@ -186,9 +237,12 @@ export class StreamError extends HarnessError {
     );
     this.name = "StreamError";
     this.kind = retryKind(kind);
-    this.retryable = this.kind !== "unknown";
+    this.retryable = this.kind !== "unknown" && options.limitKind !== "billing";
     this.providerCode = options.providerCode;
     this.status = options.status;
+    this.retryAfterMs = options.retryAfterMs;
+    this.resetAt = options.resetAt;
+    this.limitKind = options.limitKind;
   }
 }
 
@@ -247,53 +301,6 @@ export class StreamEvents {
   }
 }
 
-function readWithIdleTimeout(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  idleTimeoutMs: number | undefined,
-  signal: AbortSignal | undefined,
-): ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> {
-  if (!idleTimeoutMs || idleTimeoutMs <= 0) return reader.read();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(
-        signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"),
-      );
-    };
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", onAbort);
-      void reader.cancel().catch(() => undefined);
-      reject(new StreamError(`provider stream stalled after ${idleTimeoutMs}ms`, "timeout"));
-    }, idleTimeoutMs);
-    if (signal?.aborted) {
-      onAbort();
-      return;
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 export async function* parseSse(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
@@ -301,6 +308,9 @@ export async function* parseSse(
 ): AsyncGenerator<SseMessage> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  const hasIdleTimeout = typeof idleTimeoutMs === "number" && idleTimeoutMs > 0;
+  let progressDeadline = hasIdleTimeout ? Date.now() + idleTimeoutMs : undefined;
+  let streamDone = false;
   let buffer = "";
   let skipLf = false;
   let event = "";
@@ -308,7 +318,11 @@ export async function* parseSse(
 
   function* dispatch(): Generator<SseMessage> {
     if (data.length > 0) {
-      yield { event, data: data.join("\n") };
+      const msg: SseMessage = { event, data: data.join("\n") };
+      if (hasIdleTimeout && isSemanticSseProgress(msg)) {
+        progressDeadline = Date.now() + idleTimeoutMs;
+      }
+      yield msg;
     }
     event = "";
     data = [];
@@ -332,8 +346,18 @@ export async function* parseSse(
 
   try {
     while (!signal?.aborted) {
-      const { done, value } = await readWithIdleTimeout(reader, idleTimeoutMs, signal);
-      if (done) break;
+      const remaining = progressDeadline === undefined ? undefined : progressDeadline - Date.now();
+      const { done, value } = await readWithIdleTimeout(
+        reader,
+        remaining,
+        idleTimeoutMs,
+        signal,
+        (ms) => new StreamError(`provider stream stalled after ${ms}ms`, "timeout"),
+      );
+      if (done) {
+        streamDone = true;
+        break;
+      }
       const chunk = decoder.decode(value, { stream: true });
       let cursor = 0;
       if (skipLf) {
@@ -376,6 +400,11 @@ export async function* parseSse(
         : new DOMException("Aborted", "AbortError");
     }
   } finally {
-    reader.releaseLock();
+    if (!streamDone) {
+      await reader.cancel().catch(() => undefined);
+    }
+    try {
+      reader.releaseLock();
+    } catch {}
   }
 }

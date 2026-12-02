@@ -5,15 +5,36 @@ import type { Event } from "../core/types";
 import { assertSessionId } from "../store/events/index";
 import type { SessionStorage } from "./session-storage";
 
+const MAX_TRACKED_SESSIONS = 128;
+
 /** A chat keeps its explicit choice, or the model its saved runs already used. */
 export function sessionModels(storage: SessionStorage) {
   const choices = new Map<string, ModelChoice>();
   const loaded = new Map<string, Promise<void>>();
   const modes = new Map<string, boolean>();
+  const order = new Set<string>();
   let writes = Promise.resolve();
+
+  const forget = (id: string): void => {
+    order.delete(id);
+    choices.delete(id);
+    loaded.delete(id);
+    modes.delete(id);
+  };
+
+  const touch = (id: string): void => {
+    order.delete(id);
+    order.add(id);
+    while (order.size > MAX_TRACKED_SESSIONS) {
+      const oldest = order.values().next().value;
+      if (oldest === undefined || oldest === id) break;
+      forget(oldest);
+    }
+  };
 
   const load = (id: string): Promise<void> => {
     assertSessionId(id);
+    touch(id);
     let pending = loaded.get(id);
     if (!pending) {
       pending = (async () => {
@@ -37,7 +58,9 @@ export function sessionModels(storage: SessionStorage) {
   };
   return {
     load,
+    forget,
     config(config: HarnessConfig, id?: string): HarnessConfig {
+      if (id && order.has(id)) touch(id);
       const choice =
         (id ? choices.get(id) : undefined) ??
         (((id ? modes.get(id) : undefined) ?? config.conversation?.enabled)
@@ -49,14 +72,18 @@ export function sessionModels(storage: SessionStorage) {
     conversation: (config: HarnessConfig, id?: string) =>
       (id ? modes.get(id) : undefined) ?? Boolean(config.conversation?.enabled),
     note(event: Event) {
-      if (event.type === "session.started" && event.role !== "worker")
+      if (event.type === "session.started" && event.role !== "worker") {
+        touch(event.sessionId);
         modes.set(event.sessionId, event.role === "talker");
+      }
       if (
         event.type === "session.started" &&
         event.role === undefined &&
         !choices.has(event.sessionId)
-      )
+      ) {
+        touch(event.sessionId);
         choices.set(event.sessionId, ModelChoiceSchema.parse(event));
+      }
     },
     select(id: string, input: ModelChoice) {
       const choice = ModelChoiceSchema.parse(input);
@@ -64,6 +91,7 @@ export function sessionModels(storage: SessionStorage) {
         await load(id);
         const event = { type: "model.selected" as const, sessionId: id, ...choice };
         await storage.persist(event);
+        touch(id);
         choices.set(id, choice);
         return event;
       });

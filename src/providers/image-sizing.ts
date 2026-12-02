@@ -25,7 +25,9 @@ const OPENAI_PATCH_PREFIXES = [
 export function visionSizingProfile(protocol: Protocol, modelId: string): VisionSizingProfile {
   if (protocol === "anthropic-messages") return "anthropic";
   if (protocol === "gemini") return "gemini";
-  const leaf = (modelId.trim().toLowerCase().split("/").at(-1) ?? "").trim();
+  const normalized = modelId.trim().toLowerCase();
+  const leaf = (normalized.split("/").at(-1) ?? "").trim();
+  if (normalized.startsWith("anthropic/") || leaf.startsWith("claude")) return "anthropic";
   if (OPENAI_PATCH_PREFIXES.some((prefix) => leaf.startsWith(prefix))) return "openai-patch";
   return "openai-tile";
 }

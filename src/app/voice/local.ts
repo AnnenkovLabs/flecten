@@ -19,14 +19,14 @@ const WorkerError = z.object({ error: z.string().max(8192) });
 const PACKAGES = { "faster-whisper": "faster-whisper==1.2.1", vosk: "vosk==0.3.45" };
 
 export function localVoiceHome(): string {
-  const explicit = productEnv("VOICE_HOME");
+  const explicit = productEnv("VOICE_HOME")?.trim();
   if (explicit) return explicit;
   const cache =
     process.platform === "win32"
-      ? (process.env.LOCALAPPDATA ?? homedir())
+      ? process.env.LOCALAPPDATA?.trim() || homedir()
       : process.platform === "darwin"
         ? join(homedir(), "Library", "Caches")
-        : (process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"));
+        : process.env.XDG_CACHE_HOME?.trim() || join(homedir(), ".cache");
   const preferred = join(cache, "flecten", "voice");
   const legacy = join(cache, "liquid-harness", "voice");
   return !existsSync(preferred) && existsSync(legacy) ? legacy : preferred;

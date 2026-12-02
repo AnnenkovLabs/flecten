@@ -135,7 +135,7 @@ describe("strict tools and structured output", () => {
         strict: true,
         schema: {
           type: "object",
-          properties: { answer: { type: "string" } },
+          properties: { answer: { type: ["string", "null"] } },
           required: ["answer"],
           additionalProperties: false,
         },

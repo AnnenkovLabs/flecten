@@ -29,7 +29,7 @@ export async function deliverToolMedia(
       ],
       "Media returned by this tool is attached to this message.",
     );
-    messages.push({ role: "user", content: text, images });
+    messages.push({ role: "user", content: text, images, synthetic: true });
     options.emit({ type: "notice.applied", text, attachments });
   }
 }

@@ -15,14 +15,22 @@ import type { Phase } from "../run-machine";
 import { toast } from "../toast.svelte";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentJob, AgentRunResult } from "../types";
 import { applyContextUsage, unifiedContextView } from "./context-view";
+import { createViewDeltaBatcher, type DeltaBatcher, tryBatchMainDelta } from "./delta-batcher";
 import { isInternalCoordinationTool } from "./internal-tools";
 import * as notices from "./notices";
 import { QuestionsView } from "./questions.svelte";
 import { SubagentsView } from "./subagents.svelte";
 import { ThreadView } from "./thread.svelte";
-import { hasCheckpoint as hasWorkerCheckpoint } from "./thread-artifacts";
 import { conversationUsage, emptyTokenUsage, tokenUsageEvent } from "./token-usage";
 import { TwinView } from "./twin-view.svelte";
+import {
+  applySessionFinished,
+  applySessionStarted,
+  applySubagentEvent,
+  applyWorkerEvent,
+  attachViewInfo,
+  resetTaskView,
+} from "./view-worker-event";
 import { WorkerView } from "./worker.svelte";
 
 export type SessionEvent = Extract<AgentEvent, { sessionId: string }>;
@@ -75,9 +83,16 @@ export class TaskView {
   #localStart: "message" | "continuation" | null = null;
   #retiredEpochs = new Set<string>();
   #deliveredQueueIds = new Set<string>();
+  readonly #deltas: DeltaBatcher;
   generation = 0;
   constructor(hooks: ViewHooks) {
     this.#hooks = hooks;
+    this.#deltas = createViewDeltaBatcher(this.thread, this.subagents, (ids) =>
+      this.#syncSubagents(ids),
+    );
+  }
+  flush(): void {
+    this.#deltas.flush();
   }
   get phase(): Phase {
     return this.state?.phase ?? "idle";
@@ -112,27 +127,14 @@ export class TaskView {
     this.#liveLabel = label;
   }
   reset(title = ""): void {
-    this.generation += 1;
-    this.thread.clear();
-    this.questions.reset();
-    this.hookRuns = [];
-    this.worker.reset();
-    this.twin.reset();
-    this.subagents.reset();
-    this.state = null;
+    this.#deltas.clear();
+    resetTaskView(this, title);
     this.#retiredEpochs.clear();
     this.#deliveredQueueIds.clear();
-    this.pendingSend = this.#disconnected = this.isTalker = this.live = false;
-    this.liveLabel = "Working";
-    this.title = title;
-    this.queued = [];
-    this.dispatched = [];
+    this.#disconnected = false;
     this.#jobs = [];
-    this.budget = this.taskBudget = this.#localStart = null;
-    this.context.reset();
-    this.workerContext.reset();
+    this.#localStart = null;
     this.#usage = emptyTokenUsage();
-    this.lastPrompt = "";
   }
   begin(prompt: string): void {
     this.thread.beginRun(prompt, nowIso());
@@ -165,6 +167,7 @@ export class TaskView {
   }
   /** Rebuilds the thread from stored and replayed events without toasts. */
   restore(events: readonly AgentEvent[]): void {
+    this.#deltas.clear();
     this.thread.restoring = true;
     try {
       for (const event of events) {
@@ -179,18 +182,11 @@ export class TaskView {
   }
   /** The core's view of the task after a rebuild: queue, jobs, budget and live approvals. */
   attach(info: AgentInfo | undefined): void {
-    if (info?.budget) this.budget = info.budget;
-    if (info?.taskBudget) this.taskBudget = info.taskBudget;
-    if (info?.context) this.context.apply(info.context);
-    if (info?.sessionState) this.applyState(info.sessionState);
-    const worker = (info as { worker?: { state?: SessionState; acceptance?: never } })?.worker;
-    if (worker?.acceptance) this.worker.acceptance(worker.acceptance);
-    if (worker?.state) this.worker.attachState(worker.state, info?.sessionId);
-    const twin = (info as { twin?: { running?: boolean } })?.twin;
-    if (twin?.running === false) this.twin.settleIdle();
+    attachViewInfo(this, info);
   }
 
   applyState(input: SessionState): void {
+    this.#deltas.flush();
     const state = SessionStateSchema.parse(input);
     if (!newerSessionState(this.state, state, this.#retiredEpochs)) return;
     if (this.state && this.state.epoch !== state.epoch) this.#retiredEpochs.add(this.state.epoch);
@@ -207,17 +203,19 @@ export class TaskView {
     else if ((state.questions?.length ?? 0) > 0) this.liveLabel = "Waiting for your answer";
   }
   coreLost(): void {
+    this.#deltas.flush();
     this.thread.pendingCalls = [];
     this.thread.interruptTools();
     this.live = false;
     this.pendingSend = false;
     this.worker.disconnected();
     this.twin.disconnected();
-    this.subagents.disconnected();
+    this.#interruptSubagents();
     this.#disconnected = true;
     this.liveLabel = "Core restarting";
   }
   error(event: ErrorEvent): void {
+    this.#deltas.flush();
     if (event.sessionId) {
       if (event.code === "run_failed") this.#rollbackLocal();
       this.#localStart = null;
@@ -236,31 +234,48 @@ export class TaskView {
     }
     if (event.type !== "provider.retry") clearRetry();
     const restoring = this.thread.restoring;
+    if (!restoring) {
+      if (event.type === "worker.event") {
+        this.#workerEvent(event, false);
+        return;
+      }
+      if (
+        tryBatchMainDelta(this.#deltas, event as never, (label) => {
+          this.live = true;
+          this.liveLabel = label;
+        })
+      )
+        return;
+      this.#deltas.flush();
+    }
     switch (event.type) {
       case "worker.acceptance":
         this.worker.acceptance(event.acceptance);
-        break;
+        return;
       case "hook.finished":
         this.hookRuns = [...this.hookRuns.slice(-49), event.hook];
-        break;
+        return;
       case "subagent.started":
       case "subagent.event":
       case "subagent.finished":
-        this.subagents.apply(event);
-        this.#syncSubagents();
-        break;
+        applySubagentEvent(
+          { subagents: this.subagents, syncSubagents: (ids) => this.#syncSubagents(ids) },
+          event,
+          event,
+        );
+        return;
       case "worker.event":
         this.#workerEvent(event, restoring);
-        break;
+        return;
       case "tool.output":
         this.thread.toolOutput(event.callId, event.text);
-        break;
+        return;
       case "session.state":
         this.applyState(event.state);
-        break;
+        return;
       case "session.started":
         this.#started(event);
-        break;
+        return;
       case "steer.applied":
         if (event.queueId) this.#deliverQueue(event.queueId);
         this.thread.push(notices.steerMessageItem(event.text, event.actor));
@@ -342,7 +357,7 @@ export class TaskView {
         }
         this.liveLabel = "Working";
         this.thread.startTool(event.call, "main", event.timestamp);
-        this.#syncSubagents();
+        this.#syncSubagentCall(event.call.id);
         return;
       case "tool.explained":
         this.thread.explainTool(event.callId, event.explanation);
@@ -353,7 +368,7 @@ export class TaskView {
       case "tool.finished": {
         if (isInternalCoordinationTool(event.call.name)) return;
         const done = this.thread.finishTool(event.call, event.result, "main", event.timestamp);
-        this.#syncSubagents();
+        this.#syncSubagentCall(event.call.id);
         if (done.checkpoint && !restoring) this.#hooks.checkpointSaved();
         return;
       }
@@ -407,6 +422,7 @@ export class TaskView {
           event.timestamp ?? event.at,
         );
         this.thread.push(notices.interruptedNotice(event.reason, event.at));
+        this.#interruptSubagents();
         this.live = false;
         this.liveLabel = "Interrupted";
         return;
@@ -416,70 +432,41 @@ export class TaskView {
     }
   }
   #workerEvent(event: Extract<SessionEvent, { type: "worker.event" }>, restoring: boolean): void {
-    if (
-      event.event.type === "subagent.started" ||
-      event.event.type === "subagent.event" ||
-      event.event.type === "subagent.finished"
-    ) {
-      this.subagents.apply(event.event, event);
-      this.#syncSubagents();
-      return;
-    }
-    if (
-      event.event.type === "session.started" &&
-      this.#localStart === "continuation" &&
-      !restoring
-    ) {
-      this.#localStart = null;
-      this.pendingSend = false;
-      this.thread.abortContinuation();
-      this.thread.settleNotices();
-      this.live = this.state?.running ?? false;
-    }
-    this.worker.apply(event);
-    this.#syncSubagents();
-    if (event.event.type === "context.usage")
-      applyContextUsage(this.workerContext, event.event, restoring);
-    else if (event.event.type === "context.compacted") this.workerContext.compacted();
-    else if (
-      event.event.type === "tool.finished" &&
-      hasWorkerCheckpoint(event.event.result) &&
-      !restoring
-    )
-      this.#hooks.checkpointSaved();
+    applyWorkerEvent(
+      {
+        deltas: this.#deltas,
+        worker: this.worker,
+        workerContext: this.workerContext,
+        subagents: this.subagents,
+        syncSubagents: (ids) => this.#syncSubagents(ids),
+        syncSubagentCall: (callId) => this.#syncSubagentCall(callId),
+        interruptSubagents: () => this.#interruptSubagents(),
+        abortLocalContinuation: () => {
+          if (this.#localStart !== "continuation") return;
+          this.#localStart = null;
+          this.pendingSend = false;
+          this.thread.abortContinuation();
+          this.thread.settleNotices();
+          this.live = this.state?.running ?? false;
+        },
+        checkpointSaved: () => this.#hooks.checkpointSaved(),
+      },
+      event,
+      restoring,
+    );
   }
   #started(event: Extract<SessionEvent, { type: "session.started" }>): void {
-    this.isTalker = event.role === "talker";
-    if (event.queueId) this.#deliverQueue(event.queueId);
-    const prompt = event.prompt ?? "";
-    const local = this.#localStart !== null && !event.queueId && !this.thread.restoring;
-    this.#localStart = null;
-    if (!event.internal) this.worker.settleContinuation();
-    this.thread.settleNotices();
-    if (local) this.thread.startClock(event.timestamp);
-    else if (event.continuation) this.thread.continueRun(event.timestamp);
-    else if (event.resumed || event.internal) {
-      this.thread.beginRun(null, undefined, event.timestamp, undefined, this.worker.running);
-      if (event.resumed) this.thread.push(notices.resumedNotice());
-    } else {
-      const at = new Date(event.timestamp ?? Date.now()).toISOString();
-      this.thread.beginRun(prompt, at, event.timestamp, event.actor, this.worker.running);
-      this.lastPrompt = prompt;
-      if (event.actor !== "twin") this.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
-    }
-    if (event.budget) this.budget = event.budget;
-    this.pendingSend = false;
-    this.live = true;
-    this.liveLabel = "Thinking";
+    applySessionStarted(this, event, {
+      deliverQueue: (id) => this.#deliverQueue(id),
+      consumeLocalStart: (hasQueueId) => {
+        const local = this.#localStart !== null && !hasQueueId && !this.thread.restoring;
+        this.#localStart = null;
+        return local;
+      },
+    });
   }
   #finished(result: AgentRunResult, timestamp?: number): void {
-    if (this.isTalker && this.worker.running) this.thread.finishTalkerTurn(timestamp);
-    else this.thread.finishRun(result, timestamp);
-    this.#syncSubagents();
-    if (result.budget) this.budget = result.budget;
-    if (result.stopReason === "budget") this.thread.push(notices.budgetNotice(result));
-    this.live = false;
-    this.liveLabel = "Done";
+    applySessionFinished(this, result, timestamp, () => this.#syncSubagents());
   }
   #rollbackLocal(): void {
     if (this.#localStart === "message" && this.thread.items.at(-1)?.kind === "message")
@@ -492,8 +479,16 @@ export class TaskView {
     if (this.dispatched.length > 0)
       this.dispatched = this.dispatched.filter((item) => item.queueId !== id);
   }
-  #syncSubagents(): void {
+  #interruptSubagents(): void {
+    const ids = this.subagents.interruptRunning();
+    if (ids.length > 0) this.#syncSubagents(ids);
+  }
+  #syncSubagentCall(callId: string): void {
+    const ids = this.subagents.idsByCallId(callId);
+    if (ids.length > 0) this.#syncSubagents(ids);
+  }
+  #syncSubagents(ids?: Iterable<string>): void {
     if (this.thread.restoring) return;
-    this.subagents.syncActions(this.thread);
+    this.subagents.syncActions(this.thread, ids);
   }
 }

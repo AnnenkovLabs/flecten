@@ -50,6 +50,7 @@ const USAGE_MARKERS = new Set(["usage_limit_reached", "usage_limit_exceeded"]);
 /** Money, not time: the request fails until the balance or plan changes. */
 const BILLING_MARKERS = new Set([
   "insufficient_quota",
+  "billing_error",
   "billing_hard_limit_reached",
   "billing_not_active",
   "payment_required",

@@ -8,6 +8,7 @@ import { ToolRegistry } from "../tools/registry";
 import type { ToolContext } from "../tools/types";
 import { ReadTracker } from "../tools/util/read-tracker";
 import { moduleInspection } from "./module-inspection";
+import type { PromptStability } from "./prompt-stability";
 import { modelContext } from "./provider-state";
 import { systemPrompt } from "./session-config";
 import { sessionModelOptions, sessionModelTools } from "./session-model-options";
@@ -47,6 +48,7 @@ export async function conversationOptions(
   execute: (request: WorkerRequest, context: ToolContext) => Promise<unknown>,
   projectRoot?: string | null,
   choice?: ModelChoice,
+  promptStability?: PromptStability,
 ) {
   const reads = options.reads ?? new ReadTracker();
   options.reads = reads;
@@ -113,7 +115,7 @@ export async function conversationOptions(
             })),
     },
   );
-  const [talker, worker] = await Promise.all([
+  const [rawTalker, rawWorker] = await Promise.all([
     systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot),
     systemPrompt(
       options.cwd,
@@ -124,6 +126,12 @@ export async function conversationOptions(
       projectRoot,
     ),
   ]);
+  const talker = promptStability
+    ? promptStability.stabilizeRole(options.sessionId, "talker", rawTalker, talkerTools)
+    : rawTalker;
+  const worker = promptStability
+    ? promptStability.stabilizeRole(options.sessionId, "worker", rawWorker, workerTools)
+    : rawWorker;
   const { reasoning: _talkerDefaultReasoning, ...talkerBase } = options;
   const talkerReasoning = config.conversation?.talker?.reasoning;
   return {

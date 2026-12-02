@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readFile, unlink } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, open, readFile, stat, unlink } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { productEnv } from "../../shared/environment.cjs";
 import { projectPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
@@ -11,8 +12,14 @@ export type SecretBackend = "keychain" | "file";
 
 const SERVICE = "flecten";
 const LEGACY_SERVICE = "liquid-harness";
+const LOCK_STALE_MS = 15_000;
+const LOCK_WAIT_MS = 10_000;
+const LOCK_POLL_MS = 25;
+const UNLOCKABLE_LOCK = new Set(["EACCES", "EPERM", "EROFS", "ENOTSUP", "ENOSYS", "EINVAL"]);
+
 let forcedBackend: SecretBackend | undefined;
 let detectedBackend: SecretBackend | undefined;
+const inProcessLocks = new Map<string, Promise<unknown>>();
 
 export function setSecretBackend(backend: SecretBackend | undefined): void {
   forcedBackend = backend;
@@ -46,6 +53,116 @@ export function secretBackend(): SecretBackend {
 
 export function secretsPath(cwd: string): string {
   return join(projectPaths(cwd).flecten, "secrets.json");
+}
+
+function lockKey(path: string): string {
+  return resolve(path);
+}
+
+function errorCode(error: unknown): string {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+    ? error.code
+    : "";
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return errorCode(error) === "EPERM";
+  }
+}
+
+async function isStaleLock(lockPath: string): Promise<boolean> {
+  try {
+    const info = await stat(lockPath);
+    if (Date.now() - info.mtimeMs >= LOCK_STALE_MS) return true;
+    const raw = await readFile(lockPath, "utf8");
+    const parsed = JSON.parse(raw) as { pid?: unknown };
+    if (typeof parsed.pid === "number" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+      return !pidAlive(parsed.pid);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Serializes read-modify-write file updates both within a process and across sidecars. */
+export async function withFileLock<T>(
+  lockPath: string,
+  fn: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const key = lockKey(lockPath);
+  const previous = inProcessLocks.get(key) ?? Promise.resolve();
+  let releaseQueue!: () => void;
+  const gate = new Promise<void>((done) => {
+    releaseQueue = done;
+  });
+  const tail = previous.then(() => gate);
+  inProcessLocks.set(key, tail);
+
+  await previous;
+  try {
+    signal?.throwIfAborted();
+    let acquired = false;
+    try {
+      await mkdir(dirname(lockPath), { recursive: true });
+      const deadline = Date.now() + LOCK_WAIT_MS;
+      while (!acquired) {
+        signal?.throwIfAborted();
+        try {
+          const handle = await open(lockPath, "wx", 0o600);
+          try {
+            await handle.writeFile(
+              JSON.stringify({ pid: process.pid, createdAt: Date.now() }),
+              "utf8",
+            );
+          } finally {
+            await handle.close();
+          }
+          acquired = true;
+        } catch (error) {
+          const code = errorCode(error);
+          if (UNLOCKABLE_LOCK.has(code)) break;
+          if (code !== "EEXIST") throw error;
+          if (await isStaleLock(lockPath)) {
+            await unlink(lockPath).catch(() => undefined);
+            continue;
+          }
+          if (Date.now() >= deadline) {
+            await unlink(lockPath).catch(() => undefined);
+            break;
+          }
+          await sleep(LOCK_POLL_MS, undefined, signal ? { signal } : undefined);
+        }
+      }
+    } catch (error) {
+      if (!UNLOCKABLE_LOCK.has(errorCode(error))) throw error;
+    }
+
+    try {
+      return await fn();
+    } finally {
+      if (acquired) await unlink(lockPath).catch(() => undefined);
+    }
+  } finally {
+    releaseQueue();
+    if (inProcessLocks.get(key) === tail) inProcessLocks.delete(key);
+  }
+}
+
+function secretsLockPath(cwd: string): string {
+  return `${secretsPath(cwd)}.lock`;
+}
+
+export async function waitForSecretWrites(cwd: string): Promise<void> {
+  await inProcessLocks.get(lockKey(secretsLockPath(cwd)));
 }
 
 function account(cwd: string, name: string): string {
@@ -133,17 +250,22 @@ function keychainDelete(name: string, service = SERVICE): void {
   } catch {}
 }
 
-export async function loadSecrets(cwd: string, names: string[] = []): Promise<Secrets> {
+async function readSecretsFile(path: string): Promise<Secrets> {
   const output: Secrets = {};
   try {
     // Bun.file().json() never settled on Windows for a missing file; node:fs rejects with ENOENT.
-    const value = JSON.parse(await readFile(secretsPath(cwd), "utf8")) as unknown;
+    const value = JSON.parse(await readFile(path, "utf8")) as unknown;
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       for (const [key, entry] of Object.entries(value)) {
         if (typeof entry === "string" && entry.length > 0) output[key] = entry;
       }
     }
   } catch {}
+  return output;
+}
+
+export async function loadSecrets(cwd: string, names: string[] = []): Promise<Secrets> {
+  const output = await readSecretsFile(secretsPath(cwd));
   if (secretBackend() === "keychain") {
     for (const name of names) {
       const key = account(cwd, name);
@@ -159,21 +281,41 @@ export async function saveSecrets(
   secrets: Secrets,
   options: { deletes?: string[] } = {},
 ): Promise<void> {
-  if (secretBackend() === "keychain") {
-    let ok = true;
-    for (const name of options.deletes ?? []) {
-      keychainDelete(account(cwd, name));
-      keychainDelete(account(cwd, name), LEGACY_SERVICE);
+  const path = secretsPath(cwd);
+  await withFileLock(secretsLockPath(cwd), async () => {
+    const deletes = new Set(options.deletes ?? []);
+    const existing = await readSecretsFile(path);
+
+    if (secretBackend() === "keychain") {
+      let ok = true;
+      for (const name of deletes) {
+        keychainDelete(account(cwd, name));
+        keychainDelete(account(cwd, name), LEGACY_SERVICE);
+      }
+      for (const [name, value] of Object.entries(secrets)) {
+        if (!keychainSet(account(cwd, name), value)) ok = false;
+      }
+      if (ok) {
+        for (const name of deletes) delete existing[name];
+        for (const name of Object.keys(secrets)) delete existing[name];
+        if (Object.keys(existing).length > 0) {
+          await atomicWrite(path, `${JSON.stringify(existing, null, 2)}\n`, 0o600);
+        } else {
+          await unlink(path).catch(() => undefined);
+        }
+        return;
+      }
     }
-    for (const [name, value] of Object.entries(secrets)) {
-      if (!keychainSet(account(cwd, name), value)) ok = false;
-    }
-    if (ok) {
-      try {
-        await unlink(secretsPath(cwd));
-      } catch {}
+
+    const merged: Secrets = { ...existing, ...secrets };
+    for (const name of deletes) delete merged[name];
+    if (
+      Object.keys(merged).length === 0 &&
+      Object.keys(existing).length === 0 &&
+      Object.keys(secrets).length === 0
+    ) {
       return;
     }
-  }
-  await atomicWrite(secretsPath(cwd), `${JSON.stringify(secrets, null, 2)}\n`, 0o600);
+    await atomicWrite(path, `${JSON.stringify(merged, null, 2)}\n`, 0o600);
+  });
 }

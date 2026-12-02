@@ -83,6 +83,8 @@ function formatRemainingSymbols(symbols: readonly CodeSymbol[], shownEnd: number
 
 interface Streamed {
   lines: string[];
+  lineLengths: number[];
+  lineClipped: boolean[];
   total: number;
   complete: boolean;
   hasMore: boolean;
@@ -108,8 +110,13 @@ async function streamLines(
 ): Promise<Streamed> {
   const decoder = new TextDecoder(encoding);
   const lines: string[] = [];
+  const lineLengths: number[] = [];
+  const lineClipped: boolean[] = [];
   let fullText: string | undefined = wantFull ? "" : undefined;
   let partial = "";
+  let lineFullLen = 0;
+  let lineEndedWithCr = false;
+  let lineWasClipped = false;
   let total = 0;
   let hasMore = false;
   let stopped = false;
@@ -118,21 +125,33 @@ async function streamLines(
   let remaining = maxOutputBytes;
 
   const append = (text: string): void => {
-    if (text.length > 0) lineHasContent = true;
+    if (text.length > 0) {
+      lineHasContent = true;
+      lineEndedWithCr = text.endsWith("\r");
+    }
     if (total + 1 < offset || total + 1 >= offset + limit) return;
+    lineFullLen += text.length;
     const take = Math.min(text.length, Math.max(0, remaining - partial.length));
     partial += text.slice(0, take);
-    if (take < text.length) clipped = true;
+    if (take < text.length) {
+      clipped = true;
+      lineWasClipped = true;
+    }
   };
 
   const push = (): void => {
     total += 1;
     if (total >= offset && total < offset + limit) {
       lines.push(stripCarriageReturn(partial));
+      lineLengths.push(Math.max(0, lineFullLen - (lineEndedWithCr ? 1 : 0)));
+      lineClipped.push(lineWasClipped);
       remaining -= partial.length;
     }
     if (total >= offset + limit) hasMore = true;
     partial = "";
+    lineFullLen = 0;
+    lineEndedWithCr = false;
+    lineWasClipped = false;
     lineHasContent = false;
   };
 
@@ -165,6 +184,8 @@ async function streamLines(
 
   return {
     lines,
+    lineLengths,
+    lineClipped,
     total,
     complete: !stopped,
     hasMore,
@@ -234,7 +255,7 @@ export async function runRead(
     return {
       ok: false,
       output: "",
-      error: `${args.path} looks binary (NUL bytes in the first ${SAMPLE_BYTES} bytes); refusing to read it`,
+      error: `${args.path} looks binary (non-text bytes in the first ${SAMPLE_BYTES} bytes); refusing to read it`,
     };
   }
 
@@ -359,6 +380,7 @@ export async function runRead(
       ? { offset, limit, symbols: [] as CodeSymbol[] }
       : alignReadBounds(path, streamed.fullText, offset, limit);
   let selectedLines = streamed.lines.slice(0, limit);
+  let fromFullText = tailLines !== undefined && streamed.fullText !== undefined;
   if (streamed.fullText !== undefined && (aligned.offset !== offset || aligned.limit !== limit)) {
     const allLines = streamed.fullText
       .split("\n")
@@ -367,16 +389,23 @@ export async function runRead(
     offset = aligned.offset;
     limit = aligned.limit;
     selectedLines = allLines.slice(offset - 1, offset - 1 + limit);
+    fromFullText = true;
   }
 
   let hadLongLine = false;
   const numbered = selectedLines
     .map((line, index) => {
       const lineNo = offset + index;
-      if (line.length > MAX_DISPLAY_LINE_CHARS) {
+      const wasClipped = !fromFullText && streamed.lineClipped[index] === true;
+      const fullLen = wasClipped
+        ? Math.max(line.length, streamed.lineLengths[index] ?? line.length)
+        : line.length;
+      if (line.length > MAX_DISPLAY_LINE_CHARS || wasClipped) {
         hadLongLine = true;
-        const clipped = `${line.slice(0, MAX_DISPLAY_LINE_CHARS)}... [line truncated, ${line.length} chars; use offset=${lineNo} and characterOffset=${MAX_DISPLAY_LINE_CHARS} to inspect]`;
-        return context.hashline
+        const preview =
+          line.length > MAX_DISPLAY_LINE_CHARS ? line.slice(0, MAX_DISPLAY_LINE_CHARS) : line;
+        const clipped = `${preview}... [line truncated, ${fullLen} chars; use offset=${lineNo} and characterOffset=${preview.length} to inspect]`;
+        return context.hashline && !wasClipped
           ? `${lineNo}:${hashLine(line)}|${clipped}`
           : `${lineNo}: ${clipped}`;
       }

@@ -244,10 +244,10 @@ function blockAnchorSimilarity(
 ): number {
   const actualCount = endLine - startLine - 1;
   const searchCount = needle.length - 2;
-  const linesToCheck = Math.min(actualCount, searchCount);
-  if (linesToCheck <= 0) return 1.0;
+  // Never match blocks of different line counts so interior lines are never silently dropped.
+  if (actualCount !== searchCount || actualCount <= 0) return 0;
   let total = 0;
-  for (let offset = 1; offset <= linesToCheck; offset += 1) {
+  for (let offset = 1; offset <= actualCount; offset += 1) {
     const actual = (spans[startLine + offset]?.text ?? "").trim();
     const expected = (needle[offset] ?? "").trim();
     const maxLen = Math.max(actual.length, expected.length);
@@ -257,7 +257,7 @@ function blockAnchorSimilarity(
     }
     total += 1 - levenshtein(actual, expected) / maxLen;
   }
-  return total / linesToCheck;
+  return total / actualCount;
 }
 
 function findBlockAnchorMatches(
@@ -272,64 +272,37 @@ function findBlockAnchorMatches(
   if (firstTrimmed.length === 0 || lastTrimmed.length === 0) return [];
 
   const candidates: Array<{ startLine: number; endLine: number }> = [];
-  for (let i = 0; i < spans.length; i += 1) {
+  for (let i = 0; i + needle.length <= spans.length; i += 1) {
     if ((spans[i]?.text ?? "").trim() !== firstTrimmed) continue;
-    for (let j = i + 2; j < spans.length; j += 1) {
-      if ((spans[j]?.text ?? "").trim() === lastTrimmed) {
-        const size = j - i + 1;
-        if (size * 2 >= needle.length && size <= needle.length * 2) {
-          candidates.push({ startLine: i, endLine: j });
-        }
-        break;
-      }
+    const j = i + needle.length - 1;
+    if ((spans[j]?.text ?? "").trim() === lastTrimmed) {
+      candidates.push({ startLine: i, endLine: j });
     }
   }
   if (candidates.length === 0) return [];
 
-  if (candidates.length === 1) {
-    const only = candidates[0];
-    if (!only) return [];
-    const similarity = blockAnchorSimilarity(spans, only.startLine, only.endLine, needle);
-    if (similarity >= SINGLE_ANCHOR_SIMILARITY) {
+  const threshold = candidates.length === 1 ? SINGLE_ANCHOR_SIMILARITY : MULTI_ANCHOR_SIMILARITY;
+  const matched: Match[] = [];
+  for (const candidate of candidates) {
+    const score = blockAnchorSimilarity(spans, candidate.startLine, candidate.endLine, needle);
+    if (score >= threshold) {
       const range = spanRange(
         body,
         spans,
-        only.startLine,
-        only.endLine - only.startLine + 1,
+        candidate.startLine,
+        candidate.endLine - candidate.startLine + 1,
         trailingNewline,
       );
-      return range ? [range] : [];
-    }
-    return [];
-  }
-
-  let best: { startLine: number; endLine: number } | undefined;
-  let bestScore = -1;
-  let tied = false;
-  for (const candidate of candidates) {
-    const score = blockAnchorSimilarity(spans, candidate.startLine, candidate.endLine, needle);
-    if (score > bestScore) {
-      bestScore = score;
-      best = candidate;
-      tied = false;
-    } else if (score === bestScore) {
-      tied = true;
+      if (range) matched.push(range);
     }
   }
-  if (!best || tied || bestScore < MULTI_ANCHOR_SIMILARITY) return [];
-  const range = spanRange(
-    body,
-    spans,
-    best.startLine,
-    best.endLine - best.startLine + 1,
-    trailingNewline,
-  );
-  return range ? [range] : [];
+  return matched;
 }
 
 /**
  * OpenCode-style fuzzy fallbacks after the unicode stage: whitespace, escape, trimmedBoundary,
- * then the anchor strategies contextAware and blockAnchor, which need a unique match.
+ * then the anchor strategies contextAware and blockAnchor. Multiple matches at any stage are
+ * returned directly so the caller reports ambiguity rather than falling through to a fuzzier stage.
  * Uses indexLineSpans so exact [start, end] offsets preserve CRLF line endings.
  */
 export function findFuzzyMatches(
@@ -340,28 +313,28 @@ export function findFuzzyMatches(
   const spans = indexLineSpans(body);
 
   const whitespace = findWhitespaceMatches(body, spans, oldString);
-  if (whitespace.length === 1 || (replaceAll && whitespace.length > 0)) {
+  if (whitespace.length > 0) {
     return { matches: whitespace, strategy: "whitespace" };
   }
 
   const escaped = findEscapeMatches(body, spans, oldString);
-  if (escaped.length === 1 || (replaceAll && escaped.length > 0)) {
+  if (escaped.length > 0) {
     return { matches: escaped, strategy: "escape" };
   }
 
   const trimmed = findTrimmedBoundaryMatches(body, spans, oldString);
-  if (trimmed.length === 1 || (replaceAll && trimmed.length > 0)) {
+  if (trimmed.length > 0) {
     return { matches: trimmed, strategy: "trimmedBoundary" };
   }
 
   if (!replaceAll) {
     const contextAware = findContextAwareMatches(body, spans, oldString);
-    if (contextAware.length === 1) {
+    if (contextAware.length > 0) {
       return { matches: contextAware, strategy: "contextAware" };
     }
 
     const blockAnchor = findBlockAnchorMatches(body, spans, oldString);
-    if (blockAnchor.length === 1) {
+    if (blockAnchor.length > 0) {
       return { matches: blockAnchor, strategy: "blockAnchor" };
     }
   }

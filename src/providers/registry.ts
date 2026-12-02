@@ -110,6 +110,12 @@ function createSingleProvider(
     ...(timeoutMs ? { timeoutMs } : {}),
     ...(idleTimeoutMs ? { idleTimeoutMs } : {}),
   });
+  const mergedTransport = {
+    ...transport,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
+  };
+  const effectiveDefinition: ProviderConfig = { ...definition, transport: mergedTransport };
   const baseRuntime: ProviderRuntime = {
     providerId: id,
     protocol: definition.protocol,
@@ -130,7 +136,7 @@ function createSingleProvider(
         }
       : providerFetch,
     ...(apiKey ? { apiKey } : {}),
-    config: definition,
+    config: effectiveDefinition,
     modelConfig: (model) => definition.models[model],
   };
 
@@ -233,6 +239,14 @@ export function createProvider(config: HarnessConfig, providerId?: string): Acti
     primary: { provider: id, model: config.model },
     ...(config.failover === undefined ? {} : { config: config.failover }),
     resolve,
+    supportsImages: (target) => {
+      const model = config.providers[target.provider]?.models[target.model];
+      if (!model) return true;
+      if (model.vision === false) return false;
+      if (model.vision === true) return true;
+      const listed = model.modalities?.input;
+      return !listed?.length || listed.includes("image");
+    },
     plan: (primary) =>
       buildFailoverPlan(primary, config.failover, {
         [id]: {

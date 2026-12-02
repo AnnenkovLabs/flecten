@@ -21,7 +21,7 @@ export function createTwinRenderer(canvas: HTMLCanvasElement) {
   let disposed = false;
   const locations = new Map<string, WebGLUniformLocation | null>();
 
-  function dispose(): void {
+  function dispose(releaseContext = true): void {
     if (disposed) return;
     disposed = true;
     for (const shader of shaders) gl.deleteShader(shader);
@@ -29,6 +29,9 @@ export function createTwinRenderer(canvas: HTMLCanvasElement) {
     if (buffer) gl.deleteBuffer(buffer);
     if (texture) gl.deleteTexture(texture);
     locations.clear();
+    if (releaseContext && !gl.isContextLost()) {
+      gl.getExtension?.("WEBGL_lose_context")?.loseContext();
+    }
   }
 
   function compile(kind: number, source: string): WebGLShader {

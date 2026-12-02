@@ -13,10 +13,25 @@ import {
 } from "./provider-state";
 import { inputModalities } from "./service-policy";
 import { usagePrice } from "./session-config";
-import { visionOptions } from "./vision";
+import { visionOptions, visionTarget } from "./vision";
+
+function usableVisionOptions(config: HarnessConfig) {
+  try {
+    const target = visionTarget(config);
+    const variant = config.vision?.variant;
+    if (variant) {
+      const model = config.providers[target.provider]?.models[target.model];
+      if (!model?.variants?.[variant]) return undefined;
+    }
+    return visionOptions(config);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Rebuild model-dependent transport and capabilities from the owning chat's config. */
 export function sessionModelOptions(config: HarnessConfig, provider?: ModelProvider) {
+  const vision = usableVisionOptions(config);
   return {
     provider: provider ?? configuredProvider(config).provider,
     providerId: config.provider,
@@ -38,7 +53,7 @@ export function sessionModelOptions(config: HarnessConfig, provider?: ModelProvi
         : undefined;
     },
     modalities: inputModalities(config),
-    vision: visionOptions(config),
+    ...(vision ? { vision } : {}),
   };
 }
 

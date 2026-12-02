@@ -8,9 +8,9 @@ import {
   supportsPromptCacheKey,
 } from "./compat";
 import { endpoint, postStream } from "./http";
-import { buildResponsesBody } from "./openai-responses-body";
+import { buildResponsesBody, stripOrphanReasoningItems } from "./openai-responses-body";
 import { defaultWarn, type Warn } from "./schema";
-import { classifyStreamError, parseSse, StreamEvents } from "./sse";
+import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
 import type { ModelEvent, ModelProvider, ProviderRuntime } from "./types";
 
@@ -25,10 +25,22 @@ interface StreamCall {
   itemId: string;
   callId: string;
   index: number;
+  kind: "function_call" | "custom_tool_call";
   name: string;
   arguments: string;
   done: boolean;
   emitted: boolean;
+}
+
+function isToolCallItem(item: Record<string, unknown>): boolean {
+  return item.type === "function_call" || item.type === "custom_tool_call";
+}
+
+function toolItemRawArgs(item: Record<string, unknown>): string {
+  if (item.type === "custom_tool_call") {
+    if (typeof item.input === "string") return item.input;
+  }
+  return typeof item.arguments === "string" ? item.arguments : "";
 }
 
 function readUsage(value: unknown): ModelEvent | undefined {
@@ -122,6 +134,7 @@ export function createOpenAiResponses(
       const outputItems: unknown[] = [];
       let usage: ModelEvent | undefined;
       let terminal: Record<string, unknown> | undefined;
+      let terminalType = "";
       let sawTerminal = false;
       let sawText = false;
       let sawReasoning = false;
@@ -135,6 +148,24 @@ export function createOpenAiResponses(
           name: call.name,
           args: call.arguments.trim().length > 0 ? parseToolArgs(call.arguments) : {},
         };
+      };
+
+      const failStream = (payload: unknown, fallback: string): never => {
+        const classified = classifyStreamError(payload, fallback);
+        const limit = recordSseRateLimit(
+          payload,
+          runtime,
+          apiModel(request),
+          model?.quotaGroup,
+          classified.status ?? (classified.kind === "rate_limit" ? 429 : undefined),
+        );
+        return events.fail(classified.kind, classified.message, {
+          providerCode: classified.providerCode,
+          status: classified.status,
+          retryAfterMs: limit?.retryAfterMs,
+          resetAt: limit?.resetAt,
+          limitKind: limit?.kind,
+        });
       };
 
       try {
@@ -154,11 +185,7 @@ export function createOpenAiResponses(
 
           const type = typeof event.type === "string" ? event.type : message.event;
           if (type === "error" || (type === "" && isObject(event.error))) {
-            const classified = classifyStreamError(event, "provider stream error");
-            events.fail(classified.kind, classified.message, {
-              providerCode: classified.providerCode,
-              status: classified.status,
-            });
+            failStream(event, "provider stream error");
           }
 
           if (type === "response.output_text.delta" && typeof event.delta === "string") {
@@ -179,18 +206,19 @@ export function createOpenAiResponses(
 
           if (type === "response.output_item.added" && isObject(event.item)) {
             const item = event.item;
-            if (item.type === "function_call") {
+            if (isToolCallItem(item)) {
               const itemId = typeof item.id === "string" ? item.id : "";
               const callId = typeof item.call_id === "string" ? item.call_id : itemId;
               const index =
                 typeof event.output_index === "number" ? event.output_index : calls.size;
               const key = itemId || callId || `idx_${index}`;
               const name = typeof item.name === "string" ? item.name : "";
-              const initial = typeof item.arguments === "string" ? item.arguments : "";
+              const initial = toolItemRawArgs(item);
               calls.set(key, {
                 itemId,
                 callId: callId || key,
                 index,
+                kind: item.type === "custom_tool_call" ? "custom_tool_call" : "function_call",
                 name,
                 arguments: initial,
                 done: false,
@@ -202,7 +230,10 @@ export function createOpenAiResponses(
             continue;
           }
 
-          if (type === "response.function_call_arguments.delta") {
+          if (
+            type === "response.function_call_arguments.delta" ||
+            type === "response.custom_tool_call_input.delta"
+          ) {
             const itemId = typeof event.item_id === "string" ? event.item_id : "";
             const call =
               calls.get(itemId) ??
@@ -220,7 +251,10 @@ export function createOpenAiResponses(
             continue;
           }
 
-          if (type === "response.function_call_arguments.done") {
+          if (
+            type === "response.function_call_arguments.done" ||
+            type === "response.custom_tool_call_input.done"
+          ) {
             const itemId = typeof event.item_id === "string" ? event.item_id : "";
             const call =
               calls.get(itemId) ??
@@ -228,7 +262,15 @@ export function createOpenAiResponses(
                 ? calls.get(`idx_${event.output_index}`)
                 : undefined);
             if (call) {
-              if (typeof event.arguments === "string") call.arguments = event.arguments;
+              const finalized =
+                type === "response.custom_tool_call_input.done"
+                  ? typeof event.input === "string"
+                    ? event.input
+                    : undefined
+                  : typeof event.arguments === "string"
+                    ? event.arguments
+                    : undefined;
+              if (finalized !== undefined) call.arguments = finalized;
               call.done = true;
               const toolEvent = emitCall(call);
               if (toolEvent) yield events.emit(toolEvent);
@@ -239,12 +281,13 @@ export function createOpenAiResponses(
           if (type === "response.output_item.done" && isObject(event.item)) {
             const item = event.item;
             outputItems.push(item);
-            if (item.type === "function_call") {
+            if (isToolCallItem(item)) {
               const itemId = typeof item.id === "string" ? item.id : "";
               const callId = typeof item.call_id === "string" ? item.call_id : itemId;
               const index =
                 typeof event.output_index === "number" ? event.output_index : calls.size;
               const key = itemId || callId || `idx_${index}`;
+              const rawArgs = toolItemRawArgs(item);
               let call =
                 calls.get(key) ??
                 (callId ? calls.get(callId) : undefined) ??
@@ -254,14 +297,15 @@ export function createOpenAiResponses(
                   itemId,
                   callId: callId || key,
                   index,
+                  kind: item.type === "custom_tool_call" ? "custom_tool_call" : "function_call",
                   name: typeof item.name === "string" ? item.name : "",
-                  arguments: typeof item.arguments === "string" ? item.arguments : "",
+                  arguments: rawArgs,
                   done: true,
                   emitted: false,
                 };
                 calls.set(key, call);
               } else {
-                if (typeof item.arguments === "string") call.arguments = item.arguments;
+                if (rawArgs.length > 0 || !call.arguments) call.arguments = rawArgs;
                 if (typeof item.name === "string" && !call.name) call.name = item.name;
                 if (callId && !call.callId) call.callId = callId;
                 call.done = true;
@@ -286,6 +330,7 @@ export function createOpenAiResponses(
 
           if (type === "response.completed" || type === "response.incomplete") {
             terminal = isObject(event.response) ? event.response : {};
+            terminalType = type;
             sawTerminal = true;
             break;
           }
@@ -294,11 +339,7 @@ export function createOpenAiResponses(
             const failure = isObject(event.response) ? event.response : event;
             const nextUsage = readUsage(failure.usage);
             if (nextUsage) usage = nextUsage;
-            const classified = classifyStreamError(failure, "response failed");
-            events.fail(classified.kind, classified.message, {
-              providerCode: classified.providerCode,
-              status: classified.status,
-            });
+            failStream(failure, "response failed");
           }
         }
       } catch (error) {
@@ -313,37 +354,82 @@ export function createOpenAiResponses(
       }
 
       if (Array.isArray(terminal?.output)) {
+        const seenItemIds = new Set(
+          outputItems.flatMap((entry) =>
+            isObject(entry) && typeof entry.id === "string" && entry.id.length > 0
+              ? [entry.id]
+              : [],
+          ),
+        );
+        const hasMessageItem = outputItems.some(
+          (entry) => isObject(entry) && entry.type === "message",
+        );
         for (const item of terminal.output) {
           if (!isObject(item)) continue;
-          if (item.type === "function_call") {
-            const itemId = typeof item.id === "string" ? item.id : "";
+          const itemId = typeof item.id === "string" ? item.id : "";
+          const itemComplete =
+            item.status !== "incomplete" &&
+            (terminalType === "response.completed" || item.status === "completed");
+          if (isToolCallItem(item)) {
             const callId = typeof item.call_id === "string" ? item.call_id : itemId;
             const key = itemId || callId || `idx_${calls.size}`;
-            if (
-              !calls.has(key) &&
-              !(callId && [...calls.values()].some((c) => c.callId === callId))
-            ) {
+            const rawArgs = toolItemRawArgs(item);
+            const existing =
+              calls.get(key) ??
+              (callId ? calls.get(callId) : undefined) ??
+              [...calls.values()].find(
+                (c) => (callId && c.callId === callId) || (itemId && c.itemId === itemId),
+              );
+            if (existing) {
+              if (!existing.emitted) {
+                if (
+                  rawArgs.length > 0 &&
+                  (!existing.done ||
+                    existing.arguments.trim().length === 0 ||
+                    rawArgs !== existing.arguments)
+                ) {
+                  existing.arguments = rawArgs;
+                }
+                if (typeof item.name === "string" && item.name) existing.name = item.name;
+                if (callId) existing.callId = callId;
+                if (itemId) existing.itemId = itemId;
+                if (itemComplete) existing.done = true;
+              }
+            } else {
               calls.set(key, {
                 itemId,
                 callId: callId || key,
                 index: calls.size,
+                kind: item.type === "custom_tool_call" ? "custom_tool_call" : "function_call",
                 name: typeof item.name === "string" ? item.name : "",
-                arguments: typeof item.arguments === "string" ? item.arguments : "",
-                done: true,
+                arguments: rawArgs,
+                done: itemComplete,
                 emitted: false,
               });
             }
-          } else if (item.type === "message" && !sawText) {
-            const text = itemText(item);
-            if (text.length > 0) {
-              sawText = true;
-              yield events.emit({ type: "text", delta: text });
+          } else if (item.type === "message") {
+            if ((itemId && !seenItemIds.has(itemId)) || (!itemId && !hasMessageItem)) {
+              outputItems.push(item);
+              if (itemId) seenItemIds.add(itemId);
             }
-          } else if (item.type === "reasoning" && !sawReasoning) {
-            const text = itemReasoning(item);
-            if (text.length > 0) {
-              sawReasoning = true;
-              yield events.emit({ type: "reasoning", delta: text });
+            if (!sawText) {
+              const text = itemText(item);
+              if (text.length > 0) {
+                sawText = true;
+                yield events.emit({ type: "text", delta: text });
+              }
+            }
+          } else if (item.type === "reasoning") {
+            if (itemId && !seenItemIds.has(itemId) && outputItems.length === 0) {
+              outputItems.push(item);
+              seenItemIds.add(itemId);
+            }
+            if (!sawReasoning) {
+              const text = itemReasoning(item);
+              if (text.length > 0) {
+                sawReasoning = true;
+                yield events.emit({ type: "reasoning", delta: text });
+              }
             }
           }
         }
@@ -359,28 +445,39 @@ export function createOpenAiResponses(
       if (outputItems.length > 0) {
         const recordedIds = new Set(
           outputItems.flatMap((item) =>
-            isObject(item) && item.type === "function_call" && typeof item.call_id === "string"
+            isObject(item) && isToolCallItem(item) && typeof item.call_id === "string"
               ? [item.call_id]
               : [],
           ),
         );
         for (const call of emittedCalls) {
           if (recordedIds.has(call.callId)) continue;
-          outputItems.push({
-            type: "function_call",
-            ...(call.itemId ? { id: call.itemId } : {}),
-            call_id: call.callId,
-            name: call.name,
-            arguments: call.arguments.trim().length > 0 ? call.arguments : "{}",
-          });
+          outputItems.push(
+            call.kind === "custom_tool_call"
+              ? {
+                  type: "custom_tool_call",
+                  ...(call.itemId ? { id: call.itemId } : {}),
+                  call_id: call.callId,
+                  name: call.name,
+                  input: call.arguments,
+                }
+              : {
+                  type: "function_call",
+                  ...(call.itemId ? { id: call.itemId } : {}),
+                  call_id: call.callId,
+                  name: call.name,
+                  arguments: call.arguments.trim().length > 0 ? call.arguments : "{}",
+                },
+          );
         }
       }
       const nextUsage = readUsage(terminal?.usage);
       if (nextUsage) usage = nextUsage;
-      if (outputItems.length > 0) {
+      const cleanedItems = stripOrphanReasoningItems(outputItems);
+      if (cleanedItems.length > 0) {
         yield events.emit({
           type: "provider_data",
-          data: { kind: "openai-responses", items: outputItems },
+          data: { kind: "openai-responses", items: cleanedItems },
         });
       }
       if (usage) yield events.emit(usage);

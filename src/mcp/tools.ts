@@ -35,6 +35,8 @@ export const McpCallToolResultSchema = z.object({
 export interface McpToolCallOptions {
   signal: AbortSignal;
   timeoutMs: number;
+  maxTotalTimeoutMs?: number;
+  onProgress?: () => void;
   meta?: Record<string, unknown>;
 }
 
@@ -93,13 +95,26 @@ export async function listHttpTools(
   return tools;
 }
 
+let nextProgressToken = 1;
+
 export function httpToolCaller(client: StreamableHttpClient): McpToolCaller {
   return {
     async callTool(name, args, options) {
+      const progressToken = `mcp-progress-${nextProgressToken++}`;
+      const meta = { ...(options.meta ?? {}), progressToken };
       const result = await client.request(
         "tools/call",
-        { name, arguments: args, ...(options.meta ? { _meta: options.meta } : {}) },
-        { signal: options.signal, timeoutMs: options.timeoutMs },
+        { name, arguments: args, _meta: meta },
+        {
+          signal: options.signal,
+          timeoutMs: options.timeoutMs,
+          resetTimeoutOnProgress: true,
+          progressToken,
+          ...(options.maxTotalTimeoutMs === undefined
+            ? {}
+            : { maxTotalTimeoutMs: options.maxTotalTimeoutMs }),
+          ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+        },
       );
       const parsed = McpCallToolResultSchema.safeParse(result);
       if (!parsed.success) {
@@ -126,7 +141,8 @@ export function mcpToolName(serverId: string, name: string): string {
 }
 
 function byteLength(base64: string): number {
-  return Math.max(0, Math.floor((base64.length * 3) / 4));
+  const clean = base64.replace(/\s+/g, "");
+  return Math.max(0, Math.floor((clean.length * 3) / 4));
 }
 
 export function mcpBlockText(block: unknown): string {
@@ -256,6 +272,8 @@ export function createMcpTool(
   const parameters = parametersOf(tool);
   if (!parameters) return undefined;
   const readOnly = access.readOnly === true;
+  // Allow progress-resetting tools to run past a single inactivity window up to a bounded ceiling.
+  const maxTotalTimeoutMs = Math.max(config.timeoutMs, Math.min(config.timeoutMs * 5, 600_000));
 
   return {
     name,
@@ -285,6 +303,8 @@ export function createMcpTool(
         const result = await caller.callTool(tool.name, args as Record<string, unknown>, {
           signal: context.signal,
           timeoutMs: config.timeoutMs,
+          maxTotalTimeoutMs,
+          ...(context.reportProgress ? { onProgress: context.reportProgress } : {}),
           ...(context.invocationOrigin
             ? { meta: { "flecten.dev/invocation-origin": context.invocationOrigin } }
             : {}),

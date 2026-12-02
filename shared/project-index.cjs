@@ -25,6 +25,12 @@ const indexSchema = z.object({
   selected: z.string().nullable(),
   projects: z.array(projectSchema),
 });
+const rawIndexSchema = z.object({
+  version: z.literal(1),
+  selected: z.unknown().optional(),
+  projects: z.array(z.unknown()),
+});
+const UNSUPPORTED_DIR_SYNC_CODES = new Set(["EINVAL", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EROFS"]);
 
 function canonicalProjectPath(path) {
   if (typeof path !== "string" || !isAbsolute(path))
@@ -65,7 +71,16 @@ function replaceIndexFile(temp, target) {
 
 function readProjectIndex(profile) {
   try {
-    return indexSchema.parse(JSON.parse(readFileSync(join(profile, "projects.json"), "utf8")));
+    const raw = JSON.parse(readFileSync(join(profile, "projects.json"), "utf8"));
+    const top = rawIndexSchema.parse(raw);
+    const projects = [];
+    for (const entry of top.projects) {
+      const parsed = projectSchema.safeParse(entry);
+      if (parsed.success) projects.push(parsed.data);
+    }
+    const selected =
+      typeof top.selected === "string" && isAbsolute(top.selected) ? top.selected : null;
+    return { version: 1, selected, projects };
   } catch (error) {
     if (error.code === "ENOENT") return { version: 1, selected: null, projects: [] };
     throw new Error("Cannot read the project index. Restore projects.json from a backup.", {
@@ -115,17 +130,19 @@ function syncPath(path, directory) {
         fsyncSync(handle);
       } catch (error) {
         if (directory && process.platform === "win32" && error.code === "EPERM") return;
+        if (directory && UNSUPPORTED_DIR_SYNC_CODES.has(error.code)) return;
         throw error;
       }
     } finally {
       closeSync(handle);
     }
   } catch (error) {
-    // ponytail: unsupported Windows directory sync keeps file durability; verify names on reopen.
+    // ponytail: unsupported directory sync keeps file durability; verify names on reopen.
     if (
       directory &&
-      process.platform === "win32" &&
-      ["EISDIR", "EINVAL", "ENOTSUP", "ENOSYS"].includes(error.code)
+      ((process.platform === "win32" &&
+        ["EISDIR", "EINVAL", "ENOTSUP", "ENOSYS"].includes(error.code)) ||
+        UNSUPPORTED_DIR_SYNC_CODES.has(error.code))
     )
       return;
     throw error;

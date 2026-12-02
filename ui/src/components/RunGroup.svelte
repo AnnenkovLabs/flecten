@@ -48,12 +48,16 @@
       : summary.duration,
   );
   $effect(() => {
-    if (!summary.live || summary.startedAt === undefined) return;
-    now = Date.now();
-    const timer = setInterval(() => {
+    const startedAt = summary.startedAt;
+    if (!summary.live || startedAt === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
       now = Date.now();
-    }, 100);
-    return () => clearInterval(timer);
+      const delay = now - startedAt >= 10_000 ? 1000 : 100;
+      timer = setTimeout(tick, delay);
+    };
+    tick();
+    return () => clearTimeout(timer);
   });
   const latest = $derived(summary.list.at(-1));
   const liveReasoning = $derived(
@@ -69,7 +73,13 @@
       (action) => (action.tool === "task" && action.running) || action.id === latest?.id,
     ),
   );
-  const timeline = $derived(buildRunEntries(summary.turns, summary.list));
+  let cachedTimeline: ReturnType<typeof buildRunEntries> = [];
+  const timeline = $derived.by(() => {
+    if (!detailsMounted) return [];
+    if (!expanded) return cachedTimeline;
+    cachedTimeline = buildRunEntries(summary.turns, summary.list);
+    return cachedTimeline;
+  });
   const additions = $derived(summary.files.reduce((sum, file) => sum + file.add, 0));
   const deletions = $derived(summary.files.reduce((sum, file) => sum + (file.del ?? 0), 0));
 

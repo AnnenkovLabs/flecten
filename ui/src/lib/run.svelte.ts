@@ -18,6 +18,7 @@ import { t } from "./i18n.svelte";
 import { IdeWorkspace } from "./ide.svelte";
 import { ModuleStore } from "./modules/store.svelte";
 import { applyPreferences, preferences } from "./preferences.svelte";
+import { rejectOversizedPrompt } from "./prompt-limit";
 import { TaskActivity } from "./run/activity.svelte";
 import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
@@ -216,6 +217,7 @@ export class RunStore implements TaskHost, ModelHost {
     contexts: ContextReference[] = [],
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
+    if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.#sessionId;
     if (this.history.changing) return false;
     if (!this.view.busy || !sessionId) return this.start(text, attachments, contexts);
@@ -245,6 +247,7 @@ export class RunStore implements TaskHost, ModelHost {
     continuation = false,
   ): boolean {
     if (this.busy || this.migration.snapshot) return false;
+    if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.ensureSession();
     if (continuation) this.view.beginContinuation();
     else this.view.begin(text);

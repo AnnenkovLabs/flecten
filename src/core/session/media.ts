@@ -27,10 +27,17 @@ function assertMedia(
   }
 }
 
+function canDescribeImages(options: Pick<SessionOptions, "vision">): boolean {
+  if (!options.vision) return false;
+  const probe = options.vision as { available?: () => boolean };
+  return probe.available ? probe.available() : true;
+}
+
 export function assertHistoryMedia(messages: readonly Message[], options: SessionOptions): void {
+  const describeImages = canDescribeImages(options);
   for (const message of messages)
     if (message.role === "user")
-      assertMedia(message.images ?? [], options.modalities, Boolean(options.vision));
+      assertMedia(message.images ?? [], options.modalities, describeImages);
 }
 
 export async function sessionAttachments(
@@ -40,12 +47,13 @@ export async function sessionAttachments(
   snapshot?: AttachmentSnapshot,
   input: { strict?: boolean } = {},
 ) {
+  const describeImages = canDescribeImages(options);
   if (snapshot) {
     const saved = AttachmentSnapshotSchema.parse(snapshot);
     if (!options.loadMedia && saved.media.length > 0)
       throw new Error("Saved attachments cannot be restored by this session.");
     const parts = (await options.loadMedia?.(sessionId, saved.media)) ?? [];
-    assertMedia(parts, options.modalities, Boolean(options.vision));
+    assertMedia(parts, options.modalities, describeImages);
     return {
       parts,
       blocks: saved.blocks,
@@ -57,7 +65,7 @@ export async function sessionAttachments(
     cwd: options.cwd,
     ...input,
     modalities: options.modalities,
-    describeImages: Boolean(options.vision),
+    describeImages,
   });
   const media =
     loaded.parts.length > 0 ? ((await options.saveMedia?.(sessionId, loaded.parts)) ?? []) : [];
@@ -91,7 +99,7 @@ export async function sessionAttachments(
 export function toolMediaOptions(options: SessionOptions, sessionId: string) {
   return {
     async saveMedia(parts: readonly ImagePart[]) {
-      assertMedia(parts, options.modalities, Boolean(options.vision));
+      assertMedia(parts, options.modalities, canDescribeImages(options));
       if (!options.saveMedia)
         throw new Error("Tool media requires durable session attachment storage");
       return options.saveMedia(sessionId, parts);

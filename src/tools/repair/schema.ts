@@ -1,5 +1,5 @@
 import { isObject } from "../../util/json";
-import { FIELD_ALIASES, PATH_KEYS } from "./aliases";
+import { fieldAliasesFor, PATH_KEYS } from "./aliases";
 
 export type JsonSchemaNode = {
   type?: string | string[];
@@ -125,7 +125,7 @@ export function applyAliases(
   }
   if (!isObject(value) || !schema.properties) return;
 
-  const aliases = FIELD_ALIASES[toolName] ?? {};
+  const aliases = fieldAliasesFor(toolName, value);
   for (const [canonical, candidates] of Object.entries(aliases)) {
     if (!(canonical in schema.properties)) continue;
     if (!isEmptyValue(value[canonical])) continue;
@@ -184,7 +184,7 @@ export function dropUnknown(
   }
   if (!isObject(value) || !schema.properties) return;
 
-  const aliases = FIELD_ALIASES[toolName] ?? {};
+  const aliases = fieldAliasesFor(toolName, value);
   for (const key of Object.keys(value)) {
     if (key in schema.properties) {
       dropUnknown(value[key], schema.properties[key] ?? {}, toolName, notes);

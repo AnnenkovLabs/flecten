@@ -25,6 +25,12 @@ const DATA_URL_PREFIXES = [
   { prefix: "data:image/jpeg;base64,", ext: ".jpg" },
   { prefix: "data:image/webp;base64,", ext: ".webp" },
 ];
+const CLIPBOARD_IMAGE_TYPES = [
+  { mime: "image/png", ext: ".png" },
+  { mime: "image/jpeg", ext: ".jpg" },
+  { mime: "image/webp", ext: ".webp" },
+  { mime: "image/gif", ext: ".gif" },
+];
 const MAX_READ_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_SAVE_IMAGE_BYTES = 10 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".webm"]);
@@ -141,6 +147,44 @@ export function saveEditedImageFile(dataUrl, baseName) {
   return { path, name, size: buffer.length, kind: "image" };
 }
 
+/** Reads a supported image (PNG, JPEG, WebP, GIF, or native image) from the OS clipboard into a temp file. */
+export async function pasteClipboardImage(clipboard) {
+  const items = typeof clipboard.read === "function" ? await clipboard.read() : [];
+  let matched = null;
+  for (const item of items) {
+    for (const candidate of CLIPBOARD_IMAGE_TYPES) {
+      if (Array.isArray(item?.types) && item.types.includes(candidate.mime)) {
+        matched = { item, ...candidate };
+        break;
+      }
+    }
+    if (matched) break;
+  }
+  if (!matched) {
+    if (typeof clipboard.readImage === "function") {
+      const native = clipboard.readImage();
+      if (native && !native.isEmpty()) {
+        const buffer = native.toPNG();
+        if (buffer.length > MAX_SAVE_IMAGE_BYTES) {
+          throw new Error("Clipboard image exceeds the 10 MiB limit.");
+        }
+        const directory = makeTempDir();
+        const path = join(directory, "clipboard.png");
+        writeFileSync(path, buffer, { mode: 0o600 });
+        return { path, name: "clipboard.png", size: buffer.length, kind: "image" };
+      }
+    }
+    return null;
+  }
+  const blob = await matched.item.getType(matched.mime);
+  if (blob.size > MAX_SAVE_IMAGE_BYTES) throw new Error("Clipboard image exceeds the 10 MiB limit.");
+  const directory = makeTempDir();
+  const name = `clipboard${matched.ext}`;
+  const path = join(directory, name);
+  writeFileSync(path, Buffer.from(await blob.arrayBuffer()), { mode: 0o600 });
+  return { path, name, size: statSync(path).size, kind: "image" };
+}
+
 export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMain, isTrusted }) {
   ipcMain.handle("flecten:pick-attachments", async (event) => {
     if (!isTrusted(event)) return [];
@@ -175,14 +219,6 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
 
   ipcMain.handle("flecten:paste-image", async (event) => {
     if (!isTrusted(event)) return null;
-    const items = await clipboard.read();
-    const image = items.find((item) => item.types.includes("image/png"));
-    if (!image) return null;
-    const blob = await image.getType("image/png");
-    if (blob.size > 10 * 1024 * 1024) throw new Error("Clipboard image exceeds the 10 MiB limit.");
-    const directory = makeTempDir();
-    const path = join(directory, "clipboard.png");
-    writeFileSync(path, Buffer.from(await blob.arrayBuffer()), { mode: 0o600 });
-    return { path, name: "clipboard.png", size: statSync(path).size, kind: "image" };
+    return pasteClipboardImage(clipboard);
   });
 }

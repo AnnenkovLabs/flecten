@@ -187,14 +187,14 @@ export async function createAppService(
     projectRoot !== null,
   );
 
-  function refreshExtensions(explicit = true): Promise<void> {
+  function refreshExtensions(explicit = false): Promise<void> {
     const task = () => refreshExtensionState(explicit);
     const next = extensionRefresh.then(task, task);
     extensionRefresh = next.catch(() => undefined);
     return next;
   }
 
-  async function refreshExtensionState(explicit = true): Promise<void> {
+  async function refreshExtensionState(explicit = false): Promise<void> {
     await modules.runtime.project.prepare(new AbortController().signal);
     const nextMcp = JSON.stringify(config.mcp);
     if (trusted && nextMcp !== mcpConfiguration) {
@@ -269,6 +269,7 @@ export async function createAppService(
   });
   const pool: SessionPool = new SessionPool({
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
+    onEvict: (id) => logs.close(id),
     beforeRun: async () => {
       await refreshExtensions(false);
       void dictionary.refresh();
@@ -293,6 +294,7 @@ export async function createAppService(
               execute,
               projectRoot,
               models.choice(current.sessionId ?? sessionId),
+              promptStability,
             ),
         });
       }

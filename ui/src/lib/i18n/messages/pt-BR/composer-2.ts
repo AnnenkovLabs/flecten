@@ -12,4 +12,11 @@ export default {
     "Direcionar: enviar após a ferramenta atual sem parar a execução",
   "Stopping after the current step. Click again to stop it immediately.":
     "Parando após a etapa atual. Clique novamente para interrompê-la imediatamente.",
+  "Message is too long (maximum {0} characters).": [
+    "A mensagem é longa demais (máximo de ",
+    0,
+    " caracteres).",
+  ],
+  "Clipboard image format is not supported.":
+    "O formato da imagem na área de transferência não é suportado.",
 } as const;

@@ -1,6 +1,8 @@
 import { t } from "./i18n.svelte";
 import type { AgentCommand, AgentEvent } from "./types";
 
+export const MAX_PROMPT_CHARS = 200_000;
+
 export type UpdaterState =
   | "idle"
   | "checking"
@@ -48,7 +50,7 @@ export interface DesktopBridge {
   findInPage?: (text: string) => Promise<number>;
   openExternal?: (url: string) => Promise<void>;
   agent?: {
-    send(command: AgentCommand): void;
+    send(command: AgentCommand): unknown;
     onEvent(listener: (event: AgentEvent) => void): () => void;
   };
   updater?: {
@@ -134,9 +136,15 @@ export async function describeDroppedFiles(files: readonly File[]): Promise<{
 export function sendAgent(command: AgentCommand): boolean {
   const bridge = window.desktop?.agent;
   if (!bridge) return false;
+  if (
+    "prompt" in command &&
+    typeof command.prompt === "string" &&
+    command.prompt.length > MAX_PROMPT_CHARS
+  ) {
+    return false;
+  }
   // The sidecar speaks JSONL; detach reactive proxies before Electron clones the command.
-  bridge.send(JSON.parse(JSON.stringify(command)) as AgentCommand);
-  return true;
+  return bridge.send(JSON.parse(JSON.stringify(command)) as AgentCommand) !== false;
 }
 
 export function onAgentEvent(listener: (event: AgentEvent) => void): () => void {

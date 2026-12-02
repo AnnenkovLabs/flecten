@@ -1,22 +1,25 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { createProcessScope } from "../terminal/process-scope";
 import { killProcessTree } from "../terminal/process-tree";
 import { ResourceMonitor, withResourceLimits } from "../terminal/resources";
 import type { TerminalResourceLimits } from "../terminal/settings";
 import { canonicalPath } from "../util/canonical-path";
+import { createOutputState, finalizeOutput, startSandboxCollector } from "./os-sandbox-output";
 import { bubblewrapProtectionArgs, sandboxProtection } from "./sandbox-protection";
 
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const DEFAULT_TIMEOUT_MS = 120_000;
-const MAX_HEAD_BYTES = 1_048_576 - 512;
-const MAX_TAIL_BYTES = 1_048_576 - 512;
-const MIDDLE_OMITTED_MARKER = "\n[... middle output omitted; tail preserved below ...]\n";
+const SIGTERM_GRACE_MS = 1_000;
+const POST_EXIT_DRAIN_MS = 500;
 
 const SYSTEM_READ_PATHS = [
   "/System",
   "/Library",
   "/usr/lib",
+  "/usr/local",
   "/usr/local/lib",
+  "/opt/homebrew",
   "/bin",
   "/sbin",
   "/usr/bin",
@@ -69,6 +72,7 @@ export type RunSandboxResult = {
   supported: boolean;
   exitCode: number | null;
   output: string;
+  timedOut?: boolean;
   reason?: string;
   resourceError?: string;
 };
@@ -106,6 +110,28 @@ export function detectSandbox(options: DetectSandboxOptions = {}): SandboxDetect
   };
 }
 
+function gitWorktreeDirs(workspaceRoot: string): string[] {
+  const dotGit = join(workspaceRoot, ".git");
+  try {
+    if (!statSync(dotGit).isFile()) return [];
+    const raw = readFileSync(dotGit, "utf8").trim();
+    if (!raw.startsWith("gitdir:")) return [];
+    const gitDir = resolve(workspaceRoot, raw.slice("gitdir:".length).trim());
+    const dirs = [gitDir, canonicalPath(gitDir)];
+    const commondirFile = join(gitDir, "commondir");
+    if (existsSync(commondirFile)) {
+      const common = resolve(gitDir, readFileSync(commondirFile, "utf8").trim());
+      dirs.push(common, canonicalPath(common));
+    } else if (basename(dirname(gitDir)) === "worktrees") {
+      const common = dirname(dirname(gitDir));
+      dirs.push(common, canonicalPath(common));
+    }
+    return dirs;
+  } catch {
+    return [];
+  }
+}
+
 export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
   // envAllowlist is applied to Bun.spawn's env: bwrap inherits a sanitized
   // environment, so values never appear in argv or the process list.
@@ -121,13 +147,21 @@ export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
         : ["--tmpfs", "/tmp"]),
   ];
 
-  for (const path of uniquePaths([options.workspaceRoot, ...(options.writablePaths ?? [])])) {
-    if (path === "/tmp") continue;
+  const workspaceRoot = options.workspaceRoot;
+  if (workspaceRoot.length > 0 && workspaceRoot !== "/tmp") {
+    args.push("--bind", workspaceRoot, workspaceRoot);
+  }
+  for (const path of uniquePaths(options.writablePaths ?? [])) {
+    if (path === "/tmp" || path === workspaceRoot || !existsSync(path)) continue;
     args.push("--bind", path, path);
   }
+  const boundReadOnly = new Set<string>();
   for (const path of uniquePaths(options.readOnlyPaths ?? [])) {
-    const target = existsSync(path) ? realpathSync(path) : path;
-    if (target !== "/tmp") args.push("--ro-bind", target, target);
+    if (!existsSync(path)) continue;
+    const target = realpathSync(path);
+    if (target === "/tmp" || boundReadOnly.has(target)) continue;
+    boundReadOnly.add(target);
+    args.push("--ro-bind", target, target);
   }
   args.push(...bubblewrapProtectionArgs(options));
 
@@ -152,6 +186,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy): string {
     "/tmp",
     "/private/tmp",
     policy.workspaceRoot,
+    ...gitWorktreeDirs(policy.workspaceRoot),
     ...writable,
     ...readOnly,
   ]);
@@ -235,6 +270,7 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
       cwd: options.cwd,
       env: {
         ...allowlistedEnv(options.envAllowlist ?? [], options.environment),
+        PWD: options.cwd,
         ...(options.temporaryDirectory
           ? {
               TMPDIR:
@@ -267,8 +303,16 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
 
   let timedOut = false;
   let aborted = false;
+  let killGrace: ReturnType<typeof setTimeout> | undefined;
   const kill = (): void => {
     killProcessTree(proc.pid, "SIGKILL", true);
+  };
+  const terminate = (): void => {
+    killProcessTree(proc.pid, "SIGTERM", true);
+    killGrace ??= setTimeout(() => {
+      kill();
+    }, SIGTERM_GRACE_MS);
+    killGrace.unref?.();
   };
   let resourceError: string | undefined;
   const monitor = options.resourceLimits
@@ -285,36 +329,41 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
   const timeoutMs = Math.max(1, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const timer = setTimeout(() => {
     timedOut = true;
-    kill();
+    terminate();
   }, timeoutMs);
   const abort = (): void => {
     aborted = true;
-    kill();
+    terminate();
   };
   options.signal?.addEventListener("abort", abort, { once: true });
   if (options.signal?.aborted) abort();
 
   const state = createOutputState();
   let code: number;
-  const readers = [
-    collect(proc.stdout, state, "stdout", options.onOutput),
-    collect(proc.stderr, state, "stderr", options.onOutput),
-  ] as const;
+  const stdoutReader = startSandboxCollector(proc.stdout, state, "stdout", options.onOutput);
+  const stderrReader = startSandboxCollector(proc.stderr, state, "stderr", options.onOutput);
+  const readers = [stdoutReader.done, stderrReader.done] as const;
   try {
-    [, , code] = await Promise.all([
-      readers[0],
-      readers[1],
-      proc.exited.then((exitCode) => {
-        kill();
-        return exitCode;
-      }),
+    code = await proc.exited;
+    kill();
+    const drained = await Promise.race([
+      Promise.all(readers).then(() => true),
+      Bun.sleep(POST_EXIT_DRAIN_MS).then(() => false),
     ]);
+    if (!drained) {
+      kill();
+      stdoutReader.cancel();
+      stderrReader.cancel();
+    }
   } finally {
     clearTimeout(timer);
+    if (killGrace) clearTimeout(killGrace);
     monitor?.stop();
     options.signal?.removeEventListener("abort", abort);
     kill();
-    await Promise.allSettled(readers);
+    stdoutReader.cancel();
+    stderrReader.cancel();
+    await Promise.race([Promise.allSettled(readers), Bun.sleep(200)]);
   }
   let output = finalizeOutput(state).trimEnd();
   if (state.truncated) output += "\n[output truncated]";
@@ -328,98 +377,12 @@ export async function runSandboxed(options: RunSandboxOptions): Promise<RunSandb
     return {
       supported: true,
       exitCode: 124,
+      timedOut: true,
       output,
       reason: `Command timed out after ${timeoutMs}ms.`,
     };
   }
   return { supported: true, exitCode: code, output };
-}
-
-type OutputState = {
-  headBytes: number;
-  headChunks: Uint8Array[];
-  tailBytes: number;
-  tailChunks: Uint8Array[];
-  truncated: boolean;
-};
-
-function createOutputState(): OutputState {
-  return {
-    headBytes: 0,
-    headChunks: [],
-    tailBytes: 0,
-    tailChunks: [],
-    truncated: false,
-  };
-}
-
-function appendChunk(state: OutputState, chunk: Uint8Array): void {
-  let rest = chunk;
-  if (state.headBytes < MAX_HEAD_BYTES) {
-    const take = Math.min(rest.length, MAX_HEAD_BYTES - state.headBytes);
-    if (take > 0) {
-      state.headChunks.push(rest.subarray(0, take));
-      state.headBytes += take;
-      rest = rest.subarray(take);
-    }
-  }
-  if (rest.length === 0) return;
-
-  if (rest.length >= MAX_TAIL_BYTES) {
-    if (state.tailBytes > 0 || rest.length > MAX_TAIL_BYTES) state.truncated = true;
-    state.tailChunks = [rest.subarray(rest.length - MAX_TAIL_BYTES)];
-    state.tailBytes = MAX_TAIL_BYTES;
-    return;
-  }
-
-  state.tailChunks.push(rest);
-  state.tailBytes += rest.length;
-  while (state.tailBytes > MAX_TAIL_BYTES && state.tailChunks.length > 0) {
-    state.truncated = true;
-    const oldest = state.tailChunks[0];
-    if (!oldest) break;
-    const excess = state.tailBytes - MAX_TAIL_BYTES;
-    if (oldest.length <= excess) {
-      state.tailChunks.shift();
-      state.tailBytes -= oldest.length;
-    } else {
-      state.tailChunks[0] = oldest.subarray(excess);
-      state.tailBytes -= excess;
-    }
-  }
-}
-
-function trimLeadingContinuationBytes(buffer: Buffer): Buffer {
-  let start = 0;
-  while (start < buffer.length && ((buffer[start] ?? 0) & 0xc0) === 0x80) start += 1;
-  return start === 0 ? buffer : buffer.subarray(start);
-}
-
-function finalizeOutput(state: OutputState): string {
-  const decoder = new TextDecoder();
-  const head = decoder.decode(Buffer.concat(state.headChunks));
-  const tailBuffer = Buffer.concat(state.tailChunks);
-  const tail = state.truncated
-    ? trimLeadingContinuationBytes(tailBuffer).toString("utf8")
-    : decoder.decode(tailBuffer);
-  if (!state.truncated) return `${head}${tail}`;
-  return `${head}${MIDDLE_OMITTED_MARKER}${tail}`;
-}
-
-async function collect(
-  stream: ReadableStream<Uint8Array>,
-  state: OutputState,
-  channel: "stdout" | "stderr",
-  onOutput?: RunSandboxOptions["onOutput"],
-): Promise<void> {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) {
-    const decoded = decoder.decode(chunk, { stream: true });
-    await onOutput?.(decoded, channel);
-    appendChunk(state, chunk);
-  }
-  const final = decoder.decode();
-  await onOutput?.(final, channel);
 }
 
 function uniquePaths(paths: readonly string[]): string[] {
@@ -432,8 +395,11 @@ function allowlistedEnv(
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of names) {
-    const value = explicit[name] ?? process.env[name];
+    const value = process.env[name];
     if (value !== undefined) env[name] = value;
+  }
+  for (const [name, value] of Object.entries(explicit)) {
+    env[name] = value;
   }
   return env;
 }

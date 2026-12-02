@@ -13,4 +13,11 @@ export default {
     "Redirigir: entregar tras la herramienta actual sin detener la ejecución",
   "Stopping after the current step. Click again to stop it immediately.":
     "Se detendrá después del paso actual. Si pulsas de nuevo, se interrumpirá de inmediato.",
+  "Message is too long (maximum {0} characters).": [
+    "El mensaje es demasiado largo (máximo ",
+    0,
+    " caracteres).",
+  ],
+  "Clipboard image format is not supported.":
+    "El formato de imagen del portapapeles no es compatible.",
 } as const;

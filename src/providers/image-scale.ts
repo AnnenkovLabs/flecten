@@ -4,6 +4,7 @@ import { MAX_ATTACHMENT_BYTES } from "../core/attachment-reference";
 import { imageMediaType } from "../core/image";
 import { imageDimensions } from "../core/media";
 import type { ImagePart, Message } from "../core/types";
+import { HarnessError } from "../errors";
 import { resizeEncodedImage } from "./image-codec";
 import { jpegExifOrientation, orientedDimensions } from "./image-exif";
 import { estimateImageTokens, targetImageSize } from "./image-sizing";
@@ -43,8 +44,17 @@ function cacheSet(key: string, value: CachedImage): void {
   cache.set(key, value);
 }
 
-export function maxImageRawBytes(protocol: Protocol): number {
-  return protocol === "anthropic-messages" ? ANTHROPIC_MAX_RAW_BYTES : DEFAULT_MAX_RAW_BYTES;
+export function isAnthropicImageTarget(protocol: Protocol, modelId = ""): boolean {
+  if (protocol === "anthropic-messages") return true;
+  const normalized = modelId.trim().toLowerCase();
+  const leaf = (normalized.split("/").at(-1) ?? "").trim();
+  return normalized.startsWith("anthropic/") || leaf.startsWith("claude");
+}
+
+export function maxImageRawBytes(protocol: Protocol, modelId = ""): number {
+  return isAnthropicImageTarget(protocol, modelId)
+    ? ANTHROPIC_MAX_RAW_BYTES
+    : DEFAULT_MAX_RAW_BYTES;
 }
 
 /**
@@ -72,7 +82,7 @@ export function scaleImagePart(
   const orientation = effectiveType === "image/jpeg" ? jpegExifOrientation(bytes) : 1;
   const [width, height] = orientedDimensions(rawSize[0], rawSize[1], orientation);
   const target = targetImageSize(width, height, protocol, modelId);
-  const maxBytes = maxBytesOverride ?? maxImageRawBytes(protocol);
+  const maxBytes = maxBytesOverride ?? maxImageRawBytes(protocol, modelId);
 
   const needsResize = target.width < width || target.height < height;
   const needsOrientation = orientation > 1;
@@ -112,9 +122,15 @@ export function scaleRequestImages(
   maxInlineImages = MAX_INLINE_IMAGES,
 ): ModelRequest {
   const modelId = request.apiModel ?? request.model;
+  const maxBytes = maxImageRawBytes(protocol, modelId);
+  const anthropicTarget = isAnthropicImageTarget(protocol, modelId);
+  let lastUserIndex = -1;
   let totalImages = 0;
-  for (const message of request.messages) {
-    if (message.role !== "user" || !message.images?.length) continue;
+  for (let i = 0; i < request.messages.length; i += 1) {
+    const message = request.messages[i];
+    if (message?.role !== "user") continue;
+    if (!message.synthetic && !message.ephemeral) lastUserIndex = i;
+    if (!message.images?.length) continue;
     for (const part of message.images) {
       if (part.mediaType.startsWith("image/")) totalImages += 1;
     }
@@ -122,11 +138,12 @@ export function scaleRequestImages(
   let dropRemaining = Math.max(0, totalImages - maxInlineImages);
   let changed = false;
 
-  const messages: Message[] = request.messages.map((message) => {
+  const messages: Message[] = request.messages.map((message, msgIndex) => {
     if (message.role !== "user" || !message.images?.length) return message;
     let messageChanged = false;
     const kept: ImagePart[] = [];
     const omittedNotes: string[] = [];
+    const isHistorical = lastUserIndex >= 0 && msgIndex < lastUserIndex;
 
     for (const image of message.images) {
       if (image.mediaType.startsWith("image/") && dropRemaining > 0) {
@@ -140,6 +157,39 @@ export function scaleRequestImages(
         continue;
       }
       const next = scaleImagePart(image, protocol, modelId);
+      if (next.mediaType.startsWith("image/")) {
+        const label = next.name ?? "image";
+        const ref = next.path ? ` (use read on "${next.path}" to inspect again)` : "";
+        if (anthropicTarget && next.mediaType === "image/avif") {
+          if (isHistorical) {
+            messageChanged = true;
+            omittedNotes.push(
+              `[Earlier image "${label}" omitted: Anthropic does not accept AVIF images${ref}]`,
+            );
+            continue;
+          }
+          throw new HarnessError(
+            "invalid_input",
+            `Anthropic does not accept AVIF images (${label}). Convert it to PNG, JPEG, WebP, or GIF before attaching.`,
+          );
+        }
+        const rawBytes = Buffer.from(next.data, "base64").length;
+        if (rawBytes > maxBytes) {
+          const sizeMb = (rawBytes / 1_000_000).toFixed(2);
+          const limitMb = (maxBytes / 1_000_000).toFixed(2);
+          if (isHistorical) {
+            messageChanged = true;
+            omittedNotes.push(
+              `[Earlier image "${label}" omitted: ${sizeMb} MB exceeds the ${limitMb} MB provider limit and could not be resized${ref}]`,
+            );
+            continue;
+          }
+          throw new HarnessError(
+            "invalid_input",
+            `Image "${label}" (${sizeMb} MB) exceeds the ${limitMb} MB provider image limit and could not be resized. Convert or compress it before attaching.`,
+          );
+        }
+      }
       if (next !== image) messageChanged = true;
       kept.push(next);
     }

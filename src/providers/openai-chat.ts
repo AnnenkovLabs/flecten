@@ -180,9 +180,21 @@ function buildBody(
       apiModelId.toLowerCase().startsWith("anthropic/"));
 
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
+  let orderedTools = request.tools;
+  let cacheToolIndex = request.tools.length - 1;
+  if (openRouterClaudeCache && request.tools.length > 0) {
+    const staticTools = request.tools.filter((tool) => !tool.name.startsWith("mcp_"));
+    const mcpTools = request.tools
+      .filter((tool) => tool.name.startsWith("mcp_"))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (mcpTools.length > 0 && staticTools.length > 0) {
+      orderedTools = [...staticTools, ...mcpTools];
+      cacheToolIndex = staticTools.length - 1;
+    }
+  }
   const tools =
-    request.tools.length > 0
-      ? request.tools.map((tool, index) => {
+    orderedTools.length > 0
+      ? orderedTools.map((tool, index) => {
           let parameters = openaiSchema(tool.parameters);
           let strict = false;
           if (strictTools) {
@@ -201,7 +213,7 @@ function buildBody(
               parameters,
               ...(strict ? { strict: true } : {}),
             },
-            ...(openRouterClaudeCache && index === request.tools.length - 1
+            ...(openRouterClaudeCache && index === cacheToolIndex
               ? { cache_control: { type: "ephemeral" } }
               : {}),
           };
@@ -290,6 +302,15 @@ export function createOpenAiChat(
       const headers = requestHeaders(runtime, model, request);
       if (runtime.apiKey && !hasHeader(headers, "authorization")) {
         headers.authorization = `Bearer ${runtime.apiKey}`;
+      }
+      const cacheKey = request.promptCacheKey || runtime.config.promptCacheKey;
+      if (
+        cacheKey &&
+        promptCacheEnabled(runtime, model) &&
+        !runtime.baseUrl.toLowerCase().includes("api.openai.com") &&
+        !hasHeader(headers, "x-session-id")
+      ) {
+        headers["x-session-id"] = cacheKey;
       }
 
       const started = Date.now();

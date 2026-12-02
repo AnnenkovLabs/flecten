@@ -25,6 +25,26 @@ function responseItems(message: Message): unknown[] | undefined {
   return Array.isArray(message.providerData.items) ? message.providerData.items : undefined;
 }
 
+function isAssistantOutputItem(item: Record<string, unknown>): boolean {
+  return item.type !== "reasoning" && item.type !== "function_call_output" && item.role !== "user";
+}
+
+/** Strips trailing or orphaned reasoning items that lack an immediately following output item. */
+export function stripOrphanReasoningItems(items: readonly unknown[]): Record<string, unknown>[] {
+  const objects = items.filter((item): item is Record<string, unknown> => isObject(item));
+  const kept: Record<string, unknown>[] = [];
+  for (let i = 0; i < objects.length; i += 1) {
+    const item = objects[i];
+    if (!item) continue;
+    if (item.type === "reasoning") {
+      const next = objects[i + 1];
+      if (!next || !isAssistantOutputItem(next)) continue;
+    }
+    kept.push(item);
+  }
+  return kept;
+}
+
 export function convertResponsesInput(message: Message): Record<string, unknown>[] {
   if (message.role === "user") {
     return [
@@ -39,7 +59,10 @@ export function convertResponsesInput(message: Message): Record<string, unknown>
   }
   if (message.role === "assistant") {
     const items = responseItems(message);
-    if (items && items.length > 0) return items as Record<string, unknown>[];
+    if (items && items.length > 0) {
+      const cleaned = stripOrphanReasoningItems(items);
+      if (cleaned.length > 0) return cleaned;
+    }
     const output: Record<string, unknown>[] = [];
     if (message.content.length > 0) {
       output.push({
@@ -107,7 +130,7 @@ export function buildResponsesBody(
   const body: Record<string, unknown> = {
     model: apiModel(request),
     instructions: combinedSystem,
-    input: request.messages.flatMap(convertResponsesInput),
+    input: stripOrphanReasoningItems(request.messages.flatMap(convertResponsesInput)),
     tools: hasTools
       ? request.tools.map((tool) => {
           let parameters = openaiSchema(tool.parameters);

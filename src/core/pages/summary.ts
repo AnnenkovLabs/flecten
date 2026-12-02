@@ -243,13 +243,14 @@ export function deterministicPage(messages: readonly ContextMessage[]): PageSumm
     risks.push(`${describeCall(call)} result unavailable; execution and effects unverified`);
   }
 
+  const boundedLatest = request ? clip(request, 2_000) : undefined;
   return {
     changed: bullets(changed, "no file changes or commands recorded", previous?.changed),
     where: bullets(where, "no paths recorded", previous?.where),
     rules: bullets(rules, "no explicit rules recorded", previous?.rules),
     next: nextPage
-      ? `- ${nextPage}\n\nContinue the user's latest request${request ? `:\n${request}` : ""}`
-      : `- Continue the user's latest request${request ? `:\n${request}` : ""}`,
+      ? `- ${nextPage}\n\nContinue the user's latest request${boundedLatest ? `:\n${boundedLatest}` : ""}`
+      : `- Continue the user's latest request${boundedLatest ? `:\n${boundedLatest}` : ""}`,
     risks: bullets(risks, "none recorded", previous?.risks),
   };
 }
@@ -307,7 +308,13 @@ export function continuationPage(
         result = { ...result, originalRequest: `${result.originalRequest.slice(0, nextLen)}...` };
         continue;
       }
-      throw new Error("Context summary budget cannot fit five fields");
+      if (result.originalRequest) {
+        const { originalRequest: _dropped, ...withoutRequest } = result;
+        result = withoutRequest;
+        continue;
+      }
+      // targetTokens is smaller than the bare five-heading template; return the minimal summary instead of crashing.
+      break;
     }
     if (!pointers?.path && completedPageReport(messages) && ["changed", "risks"].includes(field))
       throw new Error(

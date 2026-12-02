@@ -203,7 +203,8 @@ export class ThreadView {
       timestamp,
       (src, ts) => this.#ensureSegment(src, ts),
     );
-    this.#refresh(segment, timestamp);
+    if (!this.restoring)
+      seg.refreshReasoningSegment(segment, segment.item.summary.live ?? true, timestamp);
   }
 
   stopReasoning(timestamp?: number, source: RunSource = "main", persistentBoundary = false): void {
@@ -331,9 +332,20 @@ export class ThreadView {
   toolOutput(callId: string, text: string): void {
     const action = this.#allActions.get(callId);
     if (!action) return;
+    // Action is reactive ($state) and shared with summary.list and turns; mutate detail in place.
     seg.appendActionOutput(action, text);
+  }
+
+  /** Syncs a single action (e.g. a subagent task call) in O(1) via segment ownership maps. */
+  syncAction(callId: string, action: RunAction): boolean {
+    const reactive = $state(action);
     const owner = this.#actionOwner.get(callId);
-    if (owner) this.#refresh(owner);
+    let updated = false;
+    if (owner) {
+      this.#allActions.set(callId, reactive);
+      updated = seg.syncSegmentAction(owner, callId, reactive);
+    }
+    return seg.syncWorkerAction(this.items, callId, reactive) || updated;
   }
 
   /** Returns the finished action; `checkpoint` says the call saved a checkpoint. */

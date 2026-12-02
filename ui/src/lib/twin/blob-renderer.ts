@@ -38,6 +38,9 @@ export function createTwinBlobRenderer(canvas: HTMLCanvasElement) {
     if (buffer) gl.deleteBuffer(buffer);
     if (texture) gl.deleteTexture(texture);
     locations.clear();
+    if (!gl.isContextLost()) {
+      gl.getExtension?.("WEBGL_lose_context")?.loseContext();
+    }
   }
 
   function compile(kind: number, source: string): WebGLShader {

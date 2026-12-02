@@ -10,7 +10,28 @@ import type { SessionStorage } from "./session-storage";
 const SMALL_TASK_TIMEOUT_MS = 15_000;
 const EXPLANATION_CACHE_LIMIT = 256;
 const EXPLAINED_CALLS_LIMIT = 512;
+const SESSION_CACHE_LIMIT = 128;
 const REGENERATE_TITLE_PROMPT_COUNT = 5;
+
+function setBoundedMap<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > limit) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function addBoundedSet<K>(set: Set<K>, key: K, limit: number): void {
+  set.delete(key);
+  set.add(key);
+  while (set.size > limit) {
+    const oldest = set.values().next().value;
+    if (oldest === undefined) break;
+    set.delete(oldest);
+  }
+}
 
 export interface SmallTasksTarget {
   provider: string;
@@ -225,7 +246,7 @@ export class SmallTasksRuntime {
   }
 
   markCustomTitle(sessionId: string): void {
-    this.#customTitles.add(sessionId);
+    addBoundedSet(this.#customTitles, sessionId, SESSION_CACHE_LIMIT);
   }
 
   async renameSession(sessionId: string, title: string) {
@@ -246,12 +267,17 @@ export class SmallTasksRuntime {
     if (this.#controller.signal.aborted) return;
 
     if (event.type === "session.titled" && event.source === "user") {
-      this.#customTitles.add(event.sessionId);
+      this.markCustomTitle(event.sessionId);
       return;
     }
 
     if (isUserPromptStart(event)) {
-      this.#latestPrompt.set(event.sessionId, event.prompt.trim().slice(0, 200));
+      setBoundedMap(
+        this.#latestPrompt,
+        event.sessionId,
+        event.prompt.trim().slice(0, 200),
+        SESSION_CACHE_LIMIT,
+      );
       const target = smallTasksTarget(this.#deps.config());
       if (target) {
         this.#track(this.#maybeTitleSession(event.sessionId, event.prompt, target));
@@ -399,20 +425,20 @@ export class SmallTasksRuntime {
     const events = await this.#deps.logs.read(sessionId).catch(() => []);
     const context = collectTitleContext(events, prompt);
     if (context.customTitle) {
-      this.#customTitles.add(sessionId);
+      this.markCustomTitle(sessionId);
       return;
     }
 
     const previousCount = this.#promptCounts.get(sessionId) ?? 0;
     const count = Math.max(context.prompts.length, previousCount + 1);
-    this.#promptCounts.set(sessionId, count);
+    setBoundedMap(this.#promptCounts, sessionId, count, SESSION_CACHE_LIMIT);
 
     if (count !== 1 && count !== REGENERATE_TITLE_PROMPT_COUNT) return;
 
     const sessions = await this.#deps.logs.list().catch(() => []);
     const existing = sessions.find((entry) => entry.id === sessionId);
     if (existing?.customTitle) {
-      this.#customTitles.add(sessionId);
+      this.markCustomTitle(sessionId);
       return;
     }
 
@@ -428,7 +454,7 @@ export class SmallTasksRuntime {
 
     const renamed = await this.#deps.logs.rename(sessionId, title, "auto").catch(() => undefined);
     if (!renamed || renamed.customTitle) {
-      if (renamed?.customTitle) this.#customTitles.add(sessionId);
+      if (renamed?.customTitle) this.markCustomTitle(sessionId);
       return;
     }
 

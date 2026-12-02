@@ -102,20 +102,23 @@ export class ShellCheckpointService implements ShellCheckpoints {
   }
 
   async ignored(paths: readonly string[]) {
-    const files = await this.#snapshots.ignoredFiles(
-      paths,
-      this.limits.maxFiles + 1,
-      Date.now() + SHELL_CHECKPOINT_BUDGET.beforeMs,
-    );
+    const deadline = Date.now() + SHELL_CHECKPOINT_BUDGET.beforeMs;
+    const files = await this.#snapshots.ignoredFiles(paths, this.limits.maxFiles + 1, deadline);
     let bytes = 0;
+    let timedOut = false;
     for (const path of files) {
+      if (Date.now() >= deadline) {
+        timedOut = true;
+        break;
+      }
       const info = await lstat(join(this.#workTree, path)).catch(() => null);
       bytes += info?.size ?? 0;
+      if (bytes > this.limits.maxBytes) break;
     }
     return {
       files: files.length,
       bytes,
-      over: files.length > this.limits.maxFiles || bytes > this.limits.maxBytes,
+      over: timedOut || files.length > this.limits.maxFiles || bytes > this.limits.maxBytes,
     };
   }
 
@@ -131,14 +134,21 @@ export class ShellCheckpointService implements ShellCheckpoints {
         if (!before.ok)
           return { files: 0, bytes: 0, unavailable: before.reason, tookMs: before.tookMs };
         const finishStarted = Date.now();
-        const after = await this.#snapshots.capture({
-          deadline: finishStarted + SHELL_CHECKPOINT_BUDGET.afterMs,
-        });
         const deadline =
           finishStarted + SHELL_CHECKPOINT_BUDGET.afterMs + SHELL_CHECKPOINT_BUDGET.saveMs;
+        let after: Awaited<ReturnType<WorkspaceSnapshots["capture"]>>;
+        let released = false;
         try {
-          await this.#snapshots.release(before.snapshot, deadline);
-        } catch {
+          after = await this.#snapshots.capture({
+            deadline: finishStarted + SHELL_CHECKPOINT_BUDGET.afterMs,
+          });
+        } finally {
+          try {
+            await this.#snapshots.release(before.snapshot, deadline);
+            released = true;
+          } catch {}
+        }
+        if (!released) {
           return {
             files: 0,
             bytes: 0,

@@ -129,23 +129,41 @@ const CONTEXT_CODES = new Set([
 const BILLING_CODES = new Set([
   "insufficient_quota",
   "insufficient_credits",
+  "billing_error",
   "billing_hard_limit_reached",
   "billing_not_active",
   "payment_required",
 ]);
 
-const AUTH_CODES = new Set(["authentication_error", "permission_error"]);
+const AUTH_CODES = new Set([
+  "authentication_error",
+  "permission_error",
+  "unauthenticated",
+  "permission_denied",
+]);
 
 const BAD_REQUEST_CODES = new Set([
   "invalid_request",
   "invalid_request_error",
+  "invalid_argument",
+  "failed_precondition",
   "bad_request",
+  "not_found",
   "not_found_error",
   "content_policy_violation",
 ]);
 
 function limitKindOf(value: unknown): RetryFailureKind | undefined {
   return typeof value === "string" ? LIMIT_KINDS[value] : undefined;
+}
+
+function explicitFailureKind(
+  value: unknown,
+  limitKind: RetryFailureKind | undefined,
+): RetryFailureKind | undefined {
+  if (value === "timeout") return "network";
+  if (value === "quota") return limitKind ?? "model_quota";
+  return isFailureKind(value) ? value : undefined;
 }
 
 function providerCodeKind(value: unknown): RetryFailureKind | undefined {
@@ -189,7 +207,8 @@ export function classifyFailure(error: unknown): RetryFailure {
   const status = statusOf(error);
   const retryAfterMs = retryAfterMsOf(error, now);
   const resetAt = resetAtOf(error);
-  const explicitKind = isFailureKind(error.kind) ? error.kind : undefined;
+  const limitKind = limitKindOf(error.limitKind);
+  const explicitKind = explicitFailureKind(error.kind, limitKind);
   const codeKind = providerCodeKind(error.providerCode);
   const overflowCode = error.code === "context_overflow" ? ("context" as const) : undefined;
   const networkCode = isNetworkCode(error.code);
@@ -197,7 +216,7 @@ export function classifyFailure(error: unknown): RetryFailure {
     codeKind ??
     overflowCode ??
     explicitKind ??
-    limitKindOf(error.limitKind) ??
+    limitKind ??
     transportKind(error) ??
     kindFromStatus(status, retryAfterMs !== undefined || resetAt !== undefined, networkCode);
   const failure: RetryFailure = { kind };

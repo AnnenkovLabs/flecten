@@ -1,5 +1,3 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { z } from "zod";
 import {
   type ContextMessage,
@@ -10,12 +8,8 @@ import {
   PROFILE_4,
   pageStartIndex,
   type SummarizeContext,
-  toolOutputBudget,
-  toolOutputClass,
 } from "../../context";
 import { HarnessError } from "../../errors";
-import { markdownExcerpt } from "../../util/markdown";
-import { redact } from "../../util/redact";
 import { PageRuntime } from "../pages/runtime";
 import { continuationPage, type PageSummary, renderContinuation } from "../pages/summary";
 import { harnessServices } from "../services/contracts";
@@ -25,7 +19,13 @@ import type { Message } from "../types";
 import { eventSchema } from "../types/event-schema";
 import { deepCutIndex, halfCutIndex } from "./context-cut";
 import { fromContextMessages, toContextMessages } from "./context-messages";
-import { microcompactMessages, PRUNE_PROTECT_TOKENS } from "./microcompact";
+import {
+  budgetPageToolOutputs,
+  emergencyShrinkMessages,
+  microcompactMessages,
+  PRUNE_PROTECT_TOKENS,
+  type ToolOutputBudgetInput,
+} from "./microcompact";
 import { tryWarmCompactionSummary, type WarmSummaryOptions } from "./page-compact";
 import { buildWorkingSetRecovery } from "./post-compact";
 import {
@@ -48,78 +48,15 @@ export {
   stablePrefixHash,
 };
 
-const FULL_OUTPUT_MARKER = "[full output: ";
 const budgetedToolMessages = new WeakSet<Message>();
 
-export interface ToolOutputBudgetContext {
-  readonly contextWindow: number;
-  readonly reserveTokens: number;
-  readonly usedTokens: number;
-  readonly pendingCalls?: number;
-  readonly logDir: string;
-}
+export type ToolOutputBudgetContext = ToolOutputBudgetInput;
 
-function sanitizeId(id: string): string {
-  return id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120) || "call";
-}
-
-export async function applyToolOutputBudgets(
+export function applyToolOutputBudgets(
   messages: Message[],
   context: ToolOutputBudgetContext,
 ): Promise<number> {
-  const start = pageStartIndex(messages);
-  const indexes: number[] = [];
-  for (let index = start; index < messages.length; index += 1) {
-    const message = messages[index];
-    if (message?.role !== "tool" || message.isError === true) continue;
-    if (budgetedToolMessages.has(message)) continue;
-    indexes.push(index);
-  }
-  if (indexes.length === 0) return 0;
-
-  let trimmed = 0;
-  let usedTokens = Math.max(0, context.usedTokens);
-  let remainingCalls = Math.max(1, context.pendingCalls ?? indexes.length);
-  for (const index of indexes) {
-    const message = messages[index];
-    if (message?.role !== "tool") continue;
-    budgetedToolMessages.add(message);
-    const budget = toolOutputBudget(
-      { ...context, usedTokens, pendingCalls: remainingCalls },
-      toolOutputClass(message.name),
-    );
-    const currentTokens = estimateTokens(message.content, PROFILE_4).tokens;
-    if (currentTokens <= budget.tokens) {
-      usedTokens += currentTokens;
-      remainingCalls = Math.max(1, remainingCalls - 1);
-      continue;
-    }
-
-    let suffix = "";
-    if (!message.content.includes(FULL_OUTPUT_MARKER)) {
-      const path = join(context.logDir, `${sanitizeId(message.toolCallId)}.log`);
-      await mkdir(context.logDir, { recursive: true });
-      await Bun.write(path, redact(message.content));
-      suffix = `\n\n[full output: ${path}]`;
-    }
-
-    const room = Math.max(0, budget.chars - suffix.length);
-    const preview = markdownExcerpt(
-      "Tool result excerpt",
-      [["Tool", message.name]],
-      message.content,
-      room,
-    );
-    const { memoryReferences: _references, moduleReferences: _modules, ...retained } = message;
-    const nextContent = `${preview}${suffix}`;
-    const next: Message = { ...retained, content: nextContent };
-    budgetedToolMessages.add(next);
-    messages[index] = next;
-    usedTokens += estimateTokens(nextContent, PROFILE_4).tokens;
-    remainingCalls = Math.max(1, remainingCalls - 1);
-    trimmed += 1;
-  }
-  return trimmed;
+  return budgetPageToolOutputs(messages, context, budgetedToolMessages);
 }
 
 export interface CompactionRequest {
@@ -197,6 +134,18 @@ function emitUsage(options: CompactionOptions, used: number): void {
   });
 }
 
+function recalibrateContext(
+  messages: Message[],
+  system: string,
+  toolTokens: number,
+  options: CompactionOptions,
+): number {
+  resetStablePrefix(messages);
+  clearProviderContextTokens(messages);
+  checkStablePrefix(messages, system, options.emit);
+  return estimateContextTokens(system, toContextMessages(messages), toolTokens);
+}
+
 /**
  * Compaction ladder from docs/ARCHITECTURE.md section 7:
  * 1. budget each tool result, 2. trim old tool outputs, 3. compact at the page boundary,
@@ -256,7 +205,7 @@ async function defaultCompaction(
   let unbudgetedCount = 0;
   for (let i = pageStart; i < messages.length; i += 1) {
     const msg = messages[i];
-    if (msg?.role === "tool" && msg.isError !== true && !budgetedToolMessages.has(msg)) {
+    if (msg?.role === "tool" && !budgetedToolMessages.has(msg)) {
       unbudgetedTokens += estimateTokens(msg.content, PROFILE_4).tokens;
       unbudgetedCount += 1;
     }
@@ -273,21 +222,26 @@ async function defaultCompaction(
   const charEstimate = estimateContextTokens(system, toContextMessages(messages), toolTokens);
   let estimate = calibratedTokenEstimate(messages, charEstimate);
   const request = options.takeCompactionRequest?.();
-  if (!request && estimate > limit * 0.8) {
-    const emergency = estimate > limit;
+  const isHalfOverflow = request?.reason === "context_overflow_half";
+  const isDeepOverflow = request?.reason === "context_overflow_deep";
+  const isOverflow = isHalfOverflow || isDeepOverflow;
+  let microChanged = false;
+  if ((!request || isOverflow) && (isOverflow || estimate > limit * 0.8)) {
+    const emergency = isOverflow || estimate > limit;
     const micro = await microcompactMessages(messages, options.toolContext.logDir, {
       mode: emergency ? "emergency" : "proactive",
       offloadImages: emergency,
       ...(emergency
-        ? { protectTokens: Math.min(PRUNE_PROTECT_TOKENS, Math.floor(limit * 0.25)) }
+        ? {
+            protectTokens: Math.min(PRUNE_PROTECT_TOKENS, Math.floor(limit * 0.25)),
+            ...(isDeepOverflow ? { keepRecentTools: 2 } : {}),
+          }
         : {}),
     });
     if (micro.prunedTools > 0 || micro.offloadedImages > 0) {
+      microChanged = true;
       if (micro.prunedTools > 0) options.toolContext.reads?.clearShownRanges();
-      resetStablePrefix(messages);
-      clearProviderContextTokens(messages);
-      checkStablePrefix(messages, system, options.emit);
-      estimate = estimateContextTokens(system, toContextMessages(messages), toolTokens);
+      estimate = recalibrateContext(messages, system, toolTokens, options);
     }
   }
   if (!request && (estimate <= limit || (messages.length <= 1 && estimate <= apiLimit))) {
@@ -314,8 +268,6 @@ async function defaultCompaction(
     };
   };
   const precomputed = request?.precomputedSummary;
-  const isHalfOverflow = request?.reason === "context_overflow_half";
-  const isDeepOverflow = request?.reason === "context_overflow_deep";
   const canTryWarmSummary =
     writer !== undefined &&
     options.provider !== undefined &&
@@ -340,15 +292,22 @@ async function defaultCompaction(
         contextSummary = continuationPage(old, summaryContext(old, context), precomputed);
         return renderContinuation(contextSummary);
       };
+  const deepKeep = Math.max(256, Math.floor(Math.min(limit, estimate) * DEEP_KEEP_SHARE));
+  const overflowTargetLimit = isOverflow
+    ? Math.min(
+        limit,
+        Math.max(fixedTokens + 512, Math.floor(estimate * (isDeepOverflow ? 0.45 : 0.7))),
+      )
+    : limit;
   const overflowPageStart = isHalfOverflow
     ? halfCutIndex(contextMessages)
     : isDeepOverflow
-      ? deepCutIndex(contextMessages, Math.floor(limit * DEEP_KEEP_SHARE))
+      ? deepCutIndex(contextMessages, deepKeep)
       : undefined;
   const input = {
     system,
     messages: contextMessages,
-    budget: limit + options.reserveTokens - toolTokens - 8,
+    budget: overflowTargetLimit + options.reserveTokens - toolTokens - 8,
     reserve: options.reserveTokens,
     summarize,
     signal: options.signal,
@@ -356,7 +315,9 @@ async function defaultCompaction(
       ? { pageStart: contextMessages.length, force: true }
       : overflowPageStart !== undefined && overflowPageStart > 0
         ? { pageStart: overflowPageStart, force: true }
-        : {}),
+        : isOverflow
+          ? { force: true }
+          : {}),
     ...(estimate > charEstimate && request?.reason !== "page_checkpoint" ? { force: true } : {}),
   };
   // A manual request gets its own breaker: a tiny context that cannot shrink is not a failure,
@@ -374,23 +335,44 @@ async function defaultCompaction(
     request?.reason !== "page_checkpoint" &&
     ((outcome.ok && !outcome.compacted) || (tooBig && !isHalfOverflow))
   ) {
-    const keep = Math.floor(limit * DEEP_KEEP_SHARE);
     outcome = await compactMessages(
-      { ...input, pageStart: deepCutIndex(contextMessages, keep), force: true },
+      { ...input, pageStart: deepCutIndex(contextMessages, deepKeep), force: true },
       state,
     );
   }
-  if (!outcome.ok) {
-    if (request && estimate <= limit) {
-      emitUsage(options, estimate);
-      return { compacted: false, used: estimate, reason: outcome.failure.code };
+  const overflowDidNotShrink =
+    isOverflow &&
+    outcome.ok &&
+    outcome.compacted &&
+    estimateWith(outcome, system, toolTokens) >= estimate;
+  if (!outcome.ok || !outcome.compacted || !outcome.summary || overflowDidNotShrink) {
+    if (isOverflow) {
+      const targetMsgTokens = Math.max(
+        512,
+        Math.floor(Math.min(limit - fixedTokens, Math.max(512, estimate - fixedTokens)) * 0.5),
+      );
+      const shrunk = await emergencyShrinkMessages(
+        messages,
+        options.toolContext.logDir,
+        targetMsgTokens,
+      );
+      if (shrunk || microChanged) {
+        options.toolContext.reads?.clearShownRanges();
+        const after = recalibrateContext(messages, system, toolTokens, options);
+        emitUsage(options, after);
+        return { compacted: true, used: after };
+      }
     }
-    throw new HarnessError(
-      "context_overflow",
-      `Context is full and compaction failed (${outcome.failure.code}): ${outcome.failure.message}`,
-    );
-  }
-  if (!outcome.compacted || !outcome.summary) {
+    if (!outcome.ok) {
+      if (request && estimate <= limit) {
+        emitUsage(options, estimate);
+        return { compacted: false, used: estimate, reason: outcome.failure.code };
+      }
+      throw new HarnessError(
+        "context_overflow",
+        `Context is full and compaction failed (${outcome.failure.code}): ${outcome.failure.message}`,
+      );
+    }
     emitUsage(options, estimate);
     return { compacted: false, used: estimate, reason: "nothing_to_compact" };
   }
@@ -417,22 +399,22 @@ async function defaultCompaction(
   const priorSnapshot = messages.slice();
   const kept = fromContextMessages(outcome.messages);
   options.toolContext.reads?.clearShownRanges();
+  const recoveryCeiling = Math.min(limit, apiLimit);
+  const recoveryHeadroom = Math.max(0, recoveryCeiling - estimateWith(outcome, system, toolTokens));
+  const recoveryBudget = Math.min(Math.floor(limit * 0.15), recoveryHeadroom);
+  const tc = options.toolContext;
   const recovery =
-    request?.reason === "page_checkpoint"
+    request?.reason === "page_checkpoint" || recoveryBudget < 256
       ? ""
       : await buildWorkingSetRecovery({
-          ...(options.toolContext.cwd ? { cwd: options.toolContext.cwd } : {}),
-          ...(options.toolContext.reads ? { reads: options.toolContext.reads } : {}),
-          ...(options.toolContext.sandbox ? { sandbox: options.toolContext.sandbox } : {}),
-          ...(options.toolContext.permissions
-            ? { permissions: options.toolContext.permissions }
-            : {}),
-          ...(options.toolContext.secrets ? { secrets: options.toolContext.secrets } : {}),
-          ...(options.toolContext.providerProtection
-            ? { providerProtection: options.toolContext.providerProtection }
-            : {}),
+          ...(tc.cwd ? { cwd: tc.cwd } : {}),
+          ...(tc.reads ? { reads: tc.reads } : {}),
+          ...(tc.sandbox ? { sandbox: tc.sandbox } : {}),
+          ...(tc.permissions ? { permissions: tc.permissions } : {}),
+          ...(tc.secrets ? { secrets: tc.secrets } : {}),
+          ...(tc.providerProtection ? { providerProtection: tc.providerProtection } : {}),
           priorMessages: priorSnapshot,
-          budgetTokens: Math.floor(limit * 0.15),
+          budgetTokens: recoveryBudget,
         });
   const summaryText = `${outcome.summary}${recovery}`;
   contextSummary = writer?.last?.contextSummary ?? contextSummary;
@@ -449,15 +431,12 @@ async function defaultCompaction(
     },
     ...kept,
   );
-  resetStablePrefix(messages);
-  clearProviderContextTokens(messages);
-  checkStablePrefix(messages, system, options.emit);
-  const after = estimateContextTokens(system, toContextMessages(messages), toolTokens);
+  const after = recalibrateContext(messages, system, toolTokens, options);
   const postCompactHook = await options.hooks?.run(
     "postCompact",
     {
-      sessionId: options.toolContext.sessionId ?? "idle",
-      cwd: options.toolContext.cwd ?? ".",
+      sessionId: tc.sessionId ?? "idle",
+      cwd: tc.cwd ?? ".",
       compact: {
         summary: summaryText,
         reason: request ? "manual" : "auto",

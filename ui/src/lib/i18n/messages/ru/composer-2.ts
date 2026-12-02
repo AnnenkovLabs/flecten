@@ -13,4 +13,11 @@ export default {
     "Направить: передать после текущего вызова без остановки",
   "Stopping after the current step. Click again to stop it immediately.":
     "Выполнение остановится после текущего шага. Повторное нажатие прервёт его немедленно.",
+  "Message is too long (maximum {0} characters).": [
+    "Сообщение слишком длинное (максимум ",
+    0,
+    " символов).",
+  ],
+  "Clipboard image format is not supported.":
+    "Формат изображения из буфера обмена не поддерживается.",
 } as const;

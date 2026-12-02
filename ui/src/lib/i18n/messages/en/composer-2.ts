@@ -12,4 +12,10 @@ export default {
     "Steer: deliver after the current tool call without stopping",
   "Stopping after the current step. Click again to stop it immediately.":
     "Stopping after the current step. Click again to stop it immediately.",
+  "Message is too long (maximum {0} characters).": [
+    "Message is too long (maximum ",
+    0,
+    " characters).",
+  ],
+  "Clipboard image format is not supported.": "Clipboard image format is not supported.",
 } as const;

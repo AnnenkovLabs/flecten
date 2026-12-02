@@ -11,4 +11,6 @@ export default {
   "Guide now: send at the next safe point": "即时引导：在当前工具调用结束后立即送达，不中断运行",
   "Stopping after the current step. Click again to stop it immediately.":
     "将在当前步骤完成后停止。再次点击将立即中断。",
+  "Message is too long (maximum {0} characters).": ["消息过长（最多 ", 0, " 个字符）。"],
+  "Clipboard image format is not supported.": "不支持剪贴板中的图片格式。",
 } as const;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HarnessError } from "../errors";
 import { redact } from "../util/redact";
+import type { LimitKind } from "./limit-windows";
 
 /** Operational evidence only. Provider content and request headers never enter this record. */
 export const ProviderResponseSchema = z.object({
@@ -27,10 +28,13 @@ export const ProviderResponseSchema = z.object({
 export type ProviderResponse = z.infer<typeof ProviderResponseSchema>;
 
 export class ProviderResponseError extends HarnessError {
-  readonly kind: "bad_request" | "network" | "rate_limit" | "server";
+  readonly kind: "bad_request" | "network" | "timeout" | "rate_limit" | "server";
   readonly retryable: boolean;
   readonly providerCode: string | undefined;
   readonly status: number | undefined;
+  readonly retryAfterMs: number | undefined;
+  readonly resetAt: number | undefined;
+  readonly limitKind: LimitKind | undefined;
 
   constructor(
     readonly response: ProviderResponse,
@@ -47,29 +51,21 @@ export class ProviderResponseError extends HarnessError {
         : "provider_failed";
     super(causeCode, message, cause === undefined ? undefined : { cause });
     this.name = "ProviderResponseError";
-    const kind =
-      typeof cause === "object" && cause !== null && "kind" in cause ? cause.kind : undefined;
+    const record =
+      typeof cause === "object" && cause !== null ? (cause as Record<string, unknown>) : undefined;
+    const kind = record?.kind;
     this.kind =
-      kind === "network" || kind === "server" || kind === "rate_limit" ? kind : "bad_request";
-    const causeRetryable =
-      typeof cause === "object" && cause !== null && "retryable" in cause
-        ? Boolean(cause.retryable)
-        : undefined;
+      kind === "network" || kind === "timeout" || kind === "server" || kind === "rate_limit"
+        ? kind
+        : "bad_request";
+    const causeRetryable = record && "retryable" in record ? Boolean(record.retryable) : undefined;
     this.retryable = causeRetryable ?? this.kind !== "bad_request";
-    this.providerCode =
-      typeof cause === "object" &&
-      cause !== null &&
-      "providerCode" in cause &&
-      typeof cause.providerCode === "string"
-        ? cause.providerCode
-        : undefined;
-    this.status =
-      typeof cause === "object" &&
-      cause !== null &&
-      "status" in cause &&
-      typeof cause.status === "number"
-        ? cause.status
-        : undefined;
+    this.providerCode = typeof record?.providerCode === "string" ? record.providerCode : undefined;
+    this.status = typeof record?.status === "number" ? record.status : undefined;
+    this.retryAfterMs = typeof record?.retryAfterMs === "number" ? record.retryAfterMs : undefined;
+    this.resetAt = typeof record?.resetAt === "number" ? record.resetAt : undefined;
+    this.limitKind =
+      typeof record?.limitKind === "string" ? (record.limitKind as LimitKind) : undefined;
   }
 }
 

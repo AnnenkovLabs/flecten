@@ -47,8 +47,8 @@
   });
 
   $effect(() => {
+    if (!expanded || !streaming || !viewport) return;
     text;
-    if (!streaming || !viewport) return;
     viewport.scrollTop = viewport.scrollHeight;
   });
 
@@ -94,7 +94,9 @@
 
   <div class="reasoning-body" id={bodyId} use:expandable={expanded}>
     <div class="viewport" class:is-streaming={streaming} bind:this={viewport}>
-      <Markdown {text} />
+      {#if expanded}
+        <Markdown {text} {streaming} />
+      {/if}
     </div>
   </div>
 </div>

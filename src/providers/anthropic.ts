@@ -11,7 +11,7 @@ import {
 } from "./compat";
 import { endpoint, postStream } from "./http";
 import { structuredOutputFormat } from "./schema";
-import { classifyStreamError, parseSse, StreamEvents } from "./sse";
+import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
 import type { ModelEvent, ModelProvider, ProviderRuntime } from "./types";
 
@@ -110,6 +110,15 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       ) {
         headers["x-api-key"] = runtime.apiKey;
       }
+      const cacheKey = request.promptCacheKey || runtime.config.promptCacheKey;
+      if (
+        cacheKey &&
+        promptCacheEnabled(runtime, model) &&
+        !runtime.baseUrl.toLowerCase().includes("api.anthropic.com") &&
+        !hasHeader(headers, "x-session-id")
+      ) {
+        headers["x-session-id"] = cacheKey;
+      }
       const thinking = anthropicThinkingConfig(request, runtime);
       const format = request.responseFormat ?? structuredOutputFormat(model);
       const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
@@ -168,9 +177,19 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
           const type = typeof event.type === "string" ? event.type : message.event;
           if (type === "error" || (type === "" && isObject(event.error))) {
             const classified = classifyStreamError(event, "provider stream error");
+            const limit = recordSseRateLimit(
+              event,
+              runtime,
+              apiModel(request),
+              model?.quotaGroup,
+              classified.status ?? (classified.kind === "rate_limit" ? 429 : undefined),
+            );
             events.fail(classified.kind, classified.message, {
               providerCode: classified.providerCode,
               status: classified.status,
+              retryAfterMs: limit?.retryAfterMs,
+              resetAt: limit?.resetAt,
+              limitKind: limit?.kind,
             });
           }
 

@@ -4,6 +4,9 @@ import type { ToolContext } from "./types";
 export class ToolExecutionDeadline {
   readonly #controller = new AbortController();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #budget: number;
+  readonly #maxTotal: number;
+  readonly #createdAt = performance.now();
   #started = performance.now();
   #remaining: number;
   #paused = 0;
@@ -14,6 +17,8 @@ export class ToolExecutionDeadline {
     private readonly parent: AbortSignal,
     milliseconds: number,
   ) {
+    this.#budget = milliseconds;
+    this.#maxTotal = Math.max(milliseconds, Math.min(milliseconds * 5, 600_000));
     this.#remaining = milliseconds;
     if (parent.aborted) this.#forward();
     else {
@@ -54,11 +59,28 @@ export class ToolExecutionDeadline {
     };
   }
 
+  #resetProgress(): void {
+    if (this.#closed || this.signal.aborted || this.#paused > 0) return;
+    const ceilingRemaining = this.#maxTotal - (performance.now() - this.#createdAt);
+    const next = Math.min(this.#budget, ceilingRemaining);
+    if (next <= 0) {
+      this.#abort(new Error("tool timed out"));
+      return;
+    }
+    clearTimeout(this.#timer);
+    this.#remaining = next;
+    this.#schedule();
+  }
+
   scope(context: ToolContext): ToolContext {
     const approvals = context.approvals;
     return {
       ...context,
       signal: this.signal,
+      reportProgress: () => {
+        this.#resetProgress();
+        context.reportProgress?.();
+      },
       ...(approvals
         ? {
             approvals: {

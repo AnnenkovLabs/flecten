@@ -30,6 +30,24 @@ const MAX_TEXT_CHARS_PER_FILE = 60_000;
 const MAX_TEXT_CHARS_TOTAL = 150_000;
 const MAX_FOLDER_ENTRIES = 200;
 const SNIFF_BYTES = 8192;
+const PDF_HEADER_SEARCH_LIMIT = 1024;
+
+/** Scans up to the first 1024 bytes for the ISO 32000-1 `%PDF-` header, returning its byte offset or -1. */
+export function pdfHeaderOffset(sample: Uint8Array): number {
+  const end = Math.min(sample.byteLength, PDF_HEADER_SEARCH_LIMIT) - 4;
+  for (let i = 0; i < end; i += 1) {
+    if (
+      sample[i] === 0x25 &&
+      sample[i + 1] === 0x50 &&
+      sample[i + 2] === 0x44 &&
+      sample[i + 3] === 0x46 &&
+      sample[i + 4] === 0x2d
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
 
 export interface AttachmentOptions {
   readonly strict?: boolean;
@@ -145,13 +163,29 @@ export async function loadAttachments(
           (accepts(options, mediaType) ||
             (options.describeImages && mediaType.startsWith("image/")))
         ) {
-          const bytes = Buffer.from(
+          let bytes = Buffer.from(
             await Bun.file(path)
               .slice(0, MAX_ATTACHMENT_BYTES + 1)
               .arrayBuffer(),
           );
           if (bytes.length > MAX_ATTACHMENT_BYTES)
             throw new Error("Attachment grew beyond its limit.");
+          if (mediaType === "application/pdf") {
+            const pdfOffset = pdfHeaderOffset(bytes);
+            if (pdfOffset < 0) {
+              if (options.strict) throw new Error("Not a valid PDF file (missing %PDF- header).");
+              blocks.push(
+                block(
+                  shown,
+                  "reference",
+                  "Not attached inline: file is not a valid PDF (missing %PDF- header). Open it with tools if needed.",
+                  [["Byte count", info.size]],
+                ),
+              );
+              continue;
+            }
+            if (pdfOffset > 0) bytes = bytes.subarray(pdfOffset);
+          }
           parts.push({
             mediaType,
             path,

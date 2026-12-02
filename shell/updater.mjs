@@ -89,6 +89,7 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
   let status = { state: "idle", enabled: true };
   let failures = 0;
   let checking = false;
+  let downloading = false;
   let disposed = false;
   let timer = null;
   const timers = dependencies.timers ?? {
@@ -168,11 +169,14 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
   };
 
   const download = async () => {
-    if (status.state !== "available") return status;
+    if (disposed || downloading || status.state !== "available") return status;
+    downloading = true;
     try {
       await autoUpdater.downloadUpdate();
     } catch (error) {
       publishAndPlan(failedStatus(error));
+    } finally {
+      downloading = false;
     }
     return status;
   };

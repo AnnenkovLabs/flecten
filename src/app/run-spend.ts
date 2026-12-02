@@ -1,13 +1,29 @@
 import type { Event } from "../core/types";
 
+const MAX_TRACKED_SESSIONS = 128;
+
 /** The budget already prices worker and translation separately; status reuses that total. */
 export class RunSpend {
   readonly #values = new Map<string, { cost?: number }>();
   readonly #twin = new Map<string, { cost: number; known: boolean }>();
   readonly #workerCarry = new Map<string, { cost: number; known: boolean }>();
   readonly #tasks = new Map<string, string>();
+  readonly #order = new Set<string>();
+
+  #touch(id: string): void {
+    const base = id.endsWith(":worker") ? id.slice(0, -":worker".length) : id;
+    this.#order.delete(base);
+    this.#order.add(base);
+    while (this.#order.size > MAX_TRACKED_SESSIONS) {
+      const oldest = this.#order.values().next().value;
+      if (oldest === undefined || oldest === base) break;
+      this.delete(oldest);
+    }
+  }
+
   note(event: Event): void {
     if (!event.sessionId) return;
+    this.#touch(event.sessionId);
     if (event.type === "twin.activity") {
       if (event.activity.phase === "prepare" && event.activity.state === "disabled") {
         this.#twin.delete(event.sessionId);
@@ -73,6 +89,7 @@ export class RunSpend {
     };
   }
   delete(id: string): void {
+    this.#order.delete(id);
     this.#values.delete(id);
     this.#values.delete(`${id}:worker`);
     this.#twin.delete(id);

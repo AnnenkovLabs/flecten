@@ -118,7 +118,12 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
     this.#latestIssuer = issuer;
     const expiresAt =
       value.expires_in === undefined ? undefined : Date.now() + value.expires_in * 1000;
-    await this.#store.set(`tokens.${issuer}`, JSON.stringify({ ...value, expiresAt }));
+    const serialized = JSON.stringify({ ...value, expiresAt });
+    if (this.#store.setMany) {
+      await this.#store.setMany({ [`tokens.${issuer}`]: serialized, issuer });
+      return;
+    }
+    await this.#store.set(`tokens.${issuer}`, serialized);
     await this.#store.set("issuer", issuer);
   }
   redirectToAuthorization(url: URL): void {
@@ -197,11 +202,22 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
   }
   cancel(): void {
     clearTimeout(this.#timer);
+    this.#timer = undefined;
     this.#server?.stop(true);
     this.#server = undefined;
     this.#verifier = "";
     this.#state = "";
     this.#discovery = undefined;
+  }
+  #finishCallback(): void {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    this.#verifier = "";
+    this.#state = "";
+    this.#discovery = undefined;
+    const server = this.#server;
+    this.#server = undefined;
+    if (server) setTimeout(() => server.stop(true), 50).unref?.();
   }
   async #callback(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -210,10 +226,17 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
       return new Response("Invalid OAuth state", { status: 400 });
     this.#state = "";
     const code = url.searchParams.get("code");
-    if (!code || url.searchParams.has("error"))
+    if (!code || url.searchParams.has("error")) {
+      const reason =
+        url.searchParams.get("error_description") ??
+        url.searchParams.get("error") ??
+        "Authorization declined";
+      this.#status = { server: this.#id, state: "error", error: reason };
+      this.#finishCallback();
       return new Response("Authorization declined. Close this tab and retry in Flecten.", {
         status: 400,
       });
+    }
     try {
       const iss = url.searchParams.get("iss");
       await auth(this, {
@@ -223,6 +246,7 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
         fetchFn: this.#fetch,
       });
       this.#status = { server: this.#id, state: "authorized" };
+      this.#finishCallback();
       void this.#connected().catch((error: unknown) => {
         this.#status = {
           server: this.#id,
@@ -230,7 +254,6 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
           error: error instanceof Error ? error.message : String(error),
         };
       });
-      setTimeout(() => this.cancel(), 50).unref?.();
       return new Response("Authorization complete. You may close this tab and return to Flecten.");
     } catch (error) {
       this.#status = {
@@ -238,16 +261,26 @@ export class McpOAuthClient implements OAuthClientProvider, TokenProvider {
         state: "error",
         error: error instanceof Error ? error.message : String(error),
       };
+      this.#finishCallback();
       return new Response("Authorization failed. Return to Flecten and retry.", {
         status: 400,
       });
     }
   }
-  readonly #fetch: NonNullable<AuthOptions["fetchFn"]> = (input, init) =>
-    fetch(input, {
+  readonly #fetch: NonNullable<AuthOptions["fetchFn"]> = (input, init) => {
+    const targetUrl = typeof input === "string" ? new URL(input, this.#config.url) : input;
+    const headers = new Headers(init?.headers);
+    if (targetUrl.origin === new URL(this.#config.url).origin) {
+      for (const [key, value] of Object.entries(this.#config.headers)) {
+        if (!headers.has(key)) headers.set(key, value);
+      }
+    }
+    return fetch(input, {
       ...init,
+      headers,
       signal: init?.signal ?? AbortSignal.timeout(this.#config.timeoutMs),
     });
+  };
   #key(kind: string, ctx?: OAuthClientInformationContext): string {
     return `${kind}.${ctx?.issuer ?? this.#latestIssuer ?? ""}`;
   }

@@ -1,6 +1,7 @@
 import { estimateMessages, PROFILE_4 } from "../../context";
 import { splitSystemParts } from "../../context/prompt-budget";
 import { responseOfError } from "../../providers/response";
+import { TransportError } from "../../providers/transport";
 import { NAME_ALIASES as TOOL_NAME_ALIASES } from "../../tools/repair/aliases";
 import { TranslationStream } from "../../translation/stream";
 import { serviceModelStream } from "../services/model";
@@ -20,20 +21,28 @@ import { visionMessages } from "./vision";
 
 const REQUEST_TIMEOUT_MS = 10 * 60_000;
 
-function startRequestTimeout(signal: AbortSignal): {
+function startRequestTimeout(
+  signal: AbortSignal,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): {
   signal: AbortSignal;
   abort: (reason?: unknown) => void;
+  isTimedOut: () => boolean;
   done: () => void;
 } {
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(new Error("provider request timed out")),
-    REQUEST_TIMEOUT_MS,
-  );
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(
+      new TransportError("provider request timed out", { reason: "timeout", retryable: true }),
+    );
+  }, timeoutMs);
   const combined = AbortSignal.any([signal, controller.signal]);
   return {
     signal: combined,
     abort: (reason?: unknown) => controller.abort(reason),
+    isTimedOut: () => timedOut,
     done: () => clearTimeout(timer),
   };
 }
@@ -329,6 +338,13 @@ export async function streamAssistant(
       }
       const response = responseOfError(error);
       if (response && !responseReported) recordResponse(response);
+      if (guard.isTimedOut() && !options.signal.aborted) {
+        throw new TransportError("provider request timed out", {
+          reason: "timeout",
+          retryable: true,
+          cause: error,
+        });
+      }
       throw error;
     }
   } finally {

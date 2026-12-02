@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -25,7 +25,7 @@ const POLICY = {
 } satisfies SandboxCommandOptions;
 
 async function sandboxTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "flecten-os-sandbox-"));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "flecten-os-sandbox-")));
   dirs.push(dir);
   return dir;
 }
@@ -94,8 +94,24 @@ describe("detectSandbox", () => {
 });
 
 describe("buildBubblewrapArgs", () => {
-  test("builds the filesystem, namespace and cwd arguments", () => {
-    const args = buildBubblewrapArgs(POLICY);
+  test("builds the filesystem, namespace and cwd arguments", async () => {
+    const root = await sandboxTempDir();
+    const project = join(root, "project");
+    const src = join(project, "src");
+    const cache = join(root, "cache");
+    const shared = join(root, "shared");
+    await Promise.all([
+      mkdir(src, { recursive: true }),
+      mkdir(cache, { recursive: true }),
+      mkdir(shared, { recursive: true }),
+    ]);
+    const args = buildBubblewrapArgs({
+      ...POLICY,
+      workspaceRoot: project,
+      cwd: src,
+      writablePaths: [cache, join(root, "missing-writable")],
+      readOnlyPaths: [shared, join(root, "missing-readonly")],
+    });
 
     expect(args.slice(0, 5)).toEqual(["--ro-bind", "/", "/", "--tmpfs", "/tmp"]);
     expect(args).toContain("--unshare-net");
@@ -103,12 +119,14 @@ describe("buildBubblewrapArgs", () => {
     expect(args).toContain("--dev");
     expect(args).toContain("--die-with-parent");
     expect(args).toContain("--chdir");
-    expect(
-      args.some((argument, index) => argument === "--chdir" && args[index + 1] === POLICY.cwd),
-    ).toBe(true);
-    expect(hasBind(args, "--bind", POLICY.workspaceRoot)).toBe(true);
-    expect(hasBind(args, "--bind", "/work/cache")).toBe(true);
-    expect(hasBind(args, "--ro-bind", "/work/shared")).toBe(true);
+    expect(args.some((argument, index) => argument === "--chdir" && args[index + 1] === src)).toBe(
+      true,
+    );
+    expect(hasBind(args, "--bind", project)).toBe(true);
+    expect(hasBind(args, "--bind", cache)).toBe(true);
+    expect(hasBind(args, "--ro-bind", shared)).toBe(true);
+    expect(hasBind(args, "--bind", join(root, "missing-writable"))).toBe(false);
+    expect(hasBind(args, "--ro-bind", join(root, "missing-readonly"))).toBe(false);
     expect(args.slice(-4)).toEqual(["--", "bash", "-lc", "echo hello"]);
   });
 
@@ -118,17 +136,23 @@ describe("buildBubblewrapArgs", () => {
     expect(args).not.toContain("--unshare-net");
   });
 
-  test("keeps writable paths unique and read-only paths last", () => {
+  test("keeps writable paths unique and read-only paths last", async () => {
+    const root = await sandboxTempDir();
+    const project = join(root, "project");
+    const docs = join(project, "docs");
+    const cache = join(root, "cache");
+    await Promise.all([mkdir(docs, { recursive: true }), mkdir(cache, { recursive: true })]);
     const args = buildBubblewrapArgs({
       ...POLICY,
-      workspaceRoot: "/work/project",
-      writablePaths: ["/work/project", "/work/cache"],
-      readOnlyPaths: ["/work/project/docs"],
+      workspaceRoot: project,
+      cwd: project,
+      writablePaths: [project, cache],
+      readOnlyPaths: [docs],
     });
 
-    expect(countBind(args, "--bind", "/work/project")).toBe(1);
-    expect(hasBind(args, "--ro-bind", "/work/project/docs")).toBe(true);
-    expect(args.indexOf("/work/project/docs")).toBeGreaterThan(args.indexOf("/work/cache"));
+    expect(countBind(args, "--bind", project)).toBe(1);
+    expect(hasBind(args, "--ro-bind", docs)).toBe(true);
+    expect(args.indexOf(docs)).toBeGreaterThan(args.indexOf(cache));
   });
 
   test("passes command arguments without shell interpolation", () => {

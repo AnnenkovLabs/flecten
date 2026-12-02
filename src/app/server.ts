@@ -1,4 +1,3 @@
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
 import { ProjectLockedError } from "../errors";
@@ -10,9 +9,20 @@ import { redact } from "../util/redact";
 import type { ProjectLock } from "./project-lock";
 import { type CommandInput, createHandlers, isCommandType, REFRESH_AFTER } from "./server-handlers";
 import { createAppService } from "./service";
-import { acquireOrAttach } from "./sidecar-attach";
-import { type BrokerClient, type SidecarBroker, startSidecarBroker } from "./sidecar-broker";
+import {
+  acquireOrAttach,
+  createAttachedForwarder,
+  createBoundedLineReader,
+} from "./sidecar-attach";
+import {
+  type BrokerClient,
+  MAX_IPC_LINE_BYTES,
+  type SidecarBroker,
+  startSidecarBroker,
+} from "./sidecar-broker";
 import { STORAGE_COMMANDS, StorageBootstrap } from "./storage-bootstrap";
+
+const SHUTDOWN_WATCHDOG_MS = 5_000;
 
 interface ReplySink {
   send(message: unknown): void;
@@ -81,7 +91,6 @@ async function main(): Promise<void> {
   const cwd = productEnv("CWD")?.trim() || process.cwd();
   const localSink: ReplySink = { send: writeLocal };
   const migration = new StorageBootstrap(cwd, writeLocal);
-  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const initialized = migration.initialize();
   let releaseRuntime!: () => void;
   const runtimeReady = new Promise<void>((resolve) => {
@@ -118,9 +127,8 @@ async function main(): Promise<void> {
     void dispatch(command, localSink).catch(fail(localSink, requestIdOf(command)));
   };
 
-  lines.on("line", handleLocalLine);
-
-  let activeCleanup: () => void = () => process.exit(0);
+  const exitCode = (): number => (typeof process.exitCode === "number" ? process.exitCode : 0);
+  let activeCleanup: () => void = () => process.exit(exitCode());
   const onStdinClose = (): void => {
     stdinClosed = true;
     stopping = true;
@@ -130,7 +138,13 @@ async function main(): Promise<void> {
     stopping = true;
     activeCleanup();
   };
-  lines.once("close", onStdinClose);
+  const lines = createBoundedLineReader(process.stdin, {
+    maxBytes: MAX_IPC_LINE_BYTES,
+    onLine: handleLocalLine,
+    onOversize: () =>
+      localSink.send({ type: "error", code: "invalid_input", message: "command exceeds 4 MiB" }),
+    onClose: onStdinClose,
+  });
   process.once("SIGTERM", onSignal);
   process.once("SIGINT", onSignal);
 
@@ -142,23 +156,38 @@ async function main(): Promise<void> {
 
   // One live core per project: secondary processes attach over a local socket and promote if primary exits.
   let lock!: ProjectLock;
+  let broker: SidecarBroker | null = null;
   for (;;) {
     if (stopping || stdinClosed) process.exit(0);
     const acquired = await acquireOrAttach(cwd);
     if (acquired.mode === "primary") {
       lock = acquired.lock;
+      activeCleanup = () => {
+        lock.release();
+        broker?.cleanupSync();
+        process.exit(exitCode());
+      };
       break;
     }
     const attached = acquired.broker;
-    attached.onLine((line) => process.stdout.write(`${line}\n`));
+    const forwarder = createAttachedForwarder(attached, {
+      writeLine: (line) => process.stdout.write(`${line}\n`),
+      onRequestError: (requestId, message) => {
+        if (requestId) respondError(localSink, requestId, message);
+        else localSink.send({ type: "error", code: "invalid_input", message });
+      },
+      maxBytes: MAX_IPC_LINE_BYTES,
+    });
     activeCleanup = () => {
+      forwarder.rejectPending("Sidecar shutting down before primary completed the request");
       attached.close();
-      process.exit(0);
+      process.exit(exitCode());
     };
     buffering = false;
-    forwardAttached = (line) => attached.sendLine(line);
+    forwardAttached = (line) => forwarder.send(line);
     for (const queued of bufferedLines.splice(0)) forwardAttached(queued);
     await attached.closed;
+    forwarder.rejectPending("Primary sidecar disconnected before completing the request");
     forwardAttached = null;
     if (stopping || stdinClosed) process.exit(0);
     buffering = true;
@@ -166,7 +195,6 @@ async function main(): Promise<void> {
   }
 
   process.once("exit", () => lock.release());
-  let broker: SidecarBroker | null = null;
   const broadcast = (message: unknown): void => {
     writeLocal(message);
     broker?.broadcast(message);
@@ -294,12 +322,22 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     lines.close();
-    const telemetryDone = telemetry.shutdown();
-    await app.dispose().catch(() => undefined);
-    lock.release();
-    await broker?.close().catch(() => undefined);
-    await Promise.all([diagnostics.flush(), telemetryDone]);
-    process.exit(0);
+    const watchdog = setTimeout(() => {
+      lock.release();
+      broker?.cleanupSync();
+      process.exit(exitCode());
+    }, SHUTDOWN_WATCHDOG_MS);
+    watchdog.unref?.();
+    try {
+      const telemetryDone = telemetry.shutdown();
+      await app.dispose().catch(() => undefined);
+      lock.release();
+      await broker?.close().catch(() => undefined);
+      await Promise.allSettled([diagnostics.flush(), telemetryDone]);
+    } finally {
+      clearTimeout(watchdog);
+    }
+    process.exit(exitCode());
   };
   activeCleanup = () => void shutdown();
 

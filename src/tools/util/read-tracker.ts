@@ -8,7 +8,9 @@ function hash(content: string): string {
 }
 
 function trackerKey(path: string, platform: NodeJS.Platform = process.platform): string {
-  return platform === "win32" ? path.replaceAll("\\", "/").toLowerCase() : path;
+  if (platform === "win32") return path.replaceAll("\\", "/").toLowerCase();
+  if (platform === "darwin") return path.toLowerCase();
+  return path;
 }
 
 export interface ExternalFileChange {

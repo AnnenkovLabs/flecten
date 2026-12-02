@@ -17,7 +17,7 @@
   let { text, streaming = false }: Props = $props();
 
   const uid = $props.id();
-  const blocks = $derived(renderMarkdownBlocks(text));
+  const blocks = $derived(renderMarkdownBlocks(text, streaming));
   let animateFrom = $state(
     untrack(() => (streaming ? (blocks.length <= 1 ? 0 : blocks.length) : Number.POSITIVE_INFINITY)),
   );

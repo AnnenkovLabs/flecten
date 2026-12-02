@@ -88,7 +88,8 @@ async function stageFile(
   return temp;
 }
 
-const pathKey = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+const caseInsensitiveFs = process.platform === "win32" || process.platform === "darwin";
+const pathKey = (path: string) => (caseInsensitiveFs ? path.toLowerCase() : path);
 
 async function commitChanges(changes: FileChange[], signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
@@ -191,7 +192,7 @@ export async function runApplyPatch(
 
       if (file.kind === "add") {
         if (previous !== null) throw new Error(`Add File: ${file.path} already exists`);
-        const content = file.content.join("\n");
+        const content = file.content.length > 0 ? `${file.content.join("\n")}\n` : "";
         changes.push({ path, display, previous: null, content, encoding: "utf-8", bomBytes: 0 });
         summaries.push({ path: display, state: "A", ...summarize("", content) });
         continue;
@@ -221,8 +222,10 @@ export async function runApplyPatch(
       if (readState === "changed") {
         throw new Error(`${file.path} changed after it was read. Read it again before patching.`);
       }
-      const content =
-        file.hunks.length === 0 ? previous : applyHunks(file.path, previous, file.hunks);
+      const hasBom = previous.startsWith("\uFEFF");
+      const body = hasBom ? previous.slice(1) : previous;
+      const nextBody = file.hunks.length === 0 ? body : applyHunks(file.path, body, file.hunks);
+      const content = hasBom ? `\uFEFF${nextBody}` : nextBody;
 
       if (file.moveTo === undefined) {
         changes.push({ path, display, previous, content, encoding, bomBytes });
@@ -238,9 +241,7 @@ export async function runApplyPatch(
       );
       await checkSandbox(context, targetPath);
       const caseOnlyMove =
-        process.platform === "win32" &&
-        pathKey(targetPath) === pathKey(path) &&
-        targetPath !== path;
+        caseInsensitiveFs && pathKey(targetPath) === pathKey(path) && targetPath !== path;
       if (!caseOnlyMove && seen.has(pathKey(targetPath)))
         throw new Error(`Patch moves to ${file.moveTo} more than once`);
       seen.add(pathKey(targetPath));

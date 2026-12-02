@@ -91,8 +91,9 @@ if (isRenderer) {
     },
     agent: {
       send: (command) => {
-        if (validateAgentCommand(command) !== "") return;
+        if (validateAgentCommand(command) !== "") return false;
         ipcRenderer.send("agent:command", command);
+        return true;
       },
       onEvent: (listener) => {
         const handler = (_event, message) => listener(message);

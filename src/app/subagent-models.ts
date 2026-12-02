@@ -38,13 +38,23 @@ export function subagentModelFactory(
   };
   return (context) => {
     const invocation = factory(context);
+    const contextReasoning =
+      "reasoning" in context && typeof context.reasoning === "string"
+        ? (context.reasoning as ModelChoice["reasoning"])
+        : undefined;
+    const effectiveParent: ModelChoice = {
+      ...parentModel,
+      ...(contextReasoning ? { reasoning: contextReasoning } : {}),
+    };
     return {
       ...invocation,
       runChild: (request) =>
         invocation.runChild({
           ...request,
           ...(context.taskBudget ? { taskBudget: context.taskBudget } : {}),
-          parentModel: request.parentModel ?? parentModel,
+          parentModel: request.parentModel
+            ? { ...effectiveParent, ...request.parentModel }
+            : effectiveParent,
         }),
     };
   };

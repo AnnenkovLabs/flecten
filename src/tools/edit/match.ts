@@ -318,34 +318,42 @@ function reindentText(text: string, transform: IndentTransform): string {
   return adjusted.join("\n") + (trailingNewline ? "\n" : "");
 }
 
-function findUniqueIndentBlockMatch(
+function findIndentBlockMatches(
   body: string,
   oldString: string,
   newString: string,
-): { match: Match; newString: string } | undefined {
+): { matches: Match[]; newString: string } | undefined {
   const trailingNewline = oldString.endsWith("\n");
   const needleLines = (trailingNewline ? oldString.slice(0, -1) : oldString).split("\n");
   if (needleLines.length === 0) return undefined;
   const spans = indexLineSpans(body);
-  let found: { match: Match; transform: IndentTransform } | undefined;
-  for (let line = 0; line + needleLines.length <= spans.length; line += 1) {
+  const found: Array<{ match: Match; transform: IndentTransform }> = [];
+  let line = 0;
+  while (line + needleLines.length <= spans.length) {
     const transform = uniformIndentTransform(spans, line, needleLines);
-    if (!transform) continue;
-    const range = spanRange(body, spans, line, needleLines.length, trailingNewline);
-    if (!range) continue;
-    if (found) return undefined;
-    found = { match: range, transform };
+    if (transform) {
+      const range = spanRange(body, spans, line, needleLines.length, trailingNewline);
+      if (range) {
+        found.push({ match: range, transform });
+        line += needleLines.length;
+        continue;
+      }
+    }
+    line += 1;
   }
-  if (!found) return undefined;
-  return { match: found.match, newString: reindentText(newString, found.transform) };
+  if (found.length === 0) return undefined;
+  if (found.length === 1 && found[0]) {
+    return { matches: [found[0].match], newString: reindentText(newString, found[0].transform) };
+  }
+  return { matches: found.map((entry) => entry.match), newString };
 }
 
 /**
  * RL-native safe match cascade:
  * 1. Exact CRLF-agnostic match
  * 2. Line-aligned trailing-whitespace match
- * 3. Unique uniform-indentation-shifted block match (auto-aligns newString)
- * 4. Unique Unicode smart-punctuation normalized match
+ * 3. Uniform-indentation-shifted block match (auto-aligns newString when unique; reports ambiguity when multiple)
+ * 4. Unicode smart-punctuation normalized match
  * 5. Fuzzy fallbacks from ./fuzzy (whitespace, escapes, blank boundaries, line anchors)
  */
 export function findEditMatches(
@@ -365,9 +373,9 @@ export function findEditMatches(
   if (trimEnd.length > 0) return { matches: trimEnd, newString, strategy: "trimEnd" };
 
   if (!replaceAll) {
-    const indented = findUniqueIndentBlockMatch(body, oldString, newString);
+    const indented = findIndentBlockMatches(body, oldString, newString);
     if (indented) {
-      return { matches: [indented.match], newString: indented.newString, strategy: "indent" };
+      return { matches: indented.matches, newString: indented.newString, strategy: "indent" };
     }
   }
 
@@ -375,7 +383,7 @@ export function findEditMatches(
   const normOld = normalizeUnicodePunctuation(oldString);
   if ((normBody !== body || normOld !== oldString) && normBody.length === body.length) {
     const normalized = findExactMatches(normBody, normOld);
-    if (normalized.length === 1 || (replaceAll && normalized.length > 0)) {
+    if (normalized.length > 0) {
       return { matches: normalized, newString, strategy: "unicode" };
     }
   }

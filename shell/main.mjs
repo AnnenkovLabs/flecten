@@ -20,6 +20,7 @@ import { projectSelection, registerProjectIpc } from "./projects.mjs";
 import { installUpdateRuntime } from "./update-runtime.mjs";
 import { migrateRendererPreferences, preferenceMigrationDocument } from "./renderer-preferences.mjs";
 import { createShellTelemetry } from "./telemetry.mjs";
+import { registerQuitLifecycle, registerWindowRecovery } from "./window-recovery.mjs";
 import { handleWorkspaceMedia } from "./workspace-media.mjs";
 import {
   claimSingleInstance,
@@ -363,13 +364,13 @@ function createWindow() {
     if (!allowed) event.preventDefault();
   });
 
-  if (devUrl) {
-    win.loadURL(devUrl);
-    if (productEnv("DEVTOOLS") === "1") {
-      win.webContents.openDevTools({ mode: "detach" });
-    }
-  } else {
-    win.loadURL("flecten://app/index.html");
+  const loadMainWindow = (target) => {
+    target.loadURL(devUrl || "flecten://app/index.html");
+  };
+  registerWindowRecovery({ app, win, dialog, loadWindow: loadMainWindow, automated });
+  loadMainWindow(win);
+  if (devUrl && productEnv("DEVTOOLS") === "1") {
+    win.webContents.openDevTools({ mode: "detach" });
   }
 
   if (screenshotPath) captureWhenLoaded(win, screenshotPath, () => app.quit());
@@ -484,14 +485,13 @@ app.whenReady().then(async () => {
   });
 });
 
-let quitting = false;
-app.on("before-quit", (event) => {
-  if (quitting) return;
-  quitting = true;
-  cleanupAttachmentTempDirs();
-  updateRuntime?.dispose();
-  updateRuntime = null;
-  if (!agent) return;
-  event.preventDefault();
-  void stopAgent(true).finally(() => app.quit());
+registerQuitLifecycle({
+  app,
+  hasAgent: () => agent !== null,
+  stopAgent,
+  cleanupTempDirs: cleanupAttachmentTempDirs,
+  disposeUpdater: () => {
+    updateRuntime?.dispose();
+    updateRuntime = null;
+  },
 });

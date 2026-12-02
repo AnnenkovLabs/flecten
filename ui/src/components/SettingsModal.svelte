@@ -150,7 +150,7 @@
               placeholder={t("Search settings")}
               aria-label={t("Search sections and fields")}
               onkeydown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.isComposing || event.keyCode === 229 || event.key !== "Enter") return;
                 const first = matches[0];
                 if (!first) return;
                 event.preventDefault();

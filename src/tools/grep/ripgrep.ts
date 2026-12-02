@@ -17,6 +17,8 @@ import type { GrepArgs } from "./schema";
 
 const MAX_COLLECT = 2 * 1024 * 1024;
 const MAX_LINE = 500;
+const MAX_HEADER_FILE_BYTES = 1024 * 1024;
+const RG_MAX_COLUMNS = "4096";
 const textSchema = z.union([z.object({ text: z.string() }), z.object({ bytes: z.string() })]);
 const envelopeSchema = z.object({ type: z.string(), data: z.unknown() });
 const lineSchema = z.object({
@@ -33,19 +35,31 @@ function decoded(value: z.infer<typeof textSchema>): string {
   return "text" in value ? value.text : Buffer.from(value.bytes, "base64").toString("utf8");
 }
 
-async function collect(stream: ReadableStream<Uint8Array>): Promise<{
-  text: string;
-  capped: boolean;
-}> {
+async function collect(
+  stream: ReadableStream<Uint8Array>,
+  onCap?: () => void,
+): Promise<{ text: string; capped: boolean }> {
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
   let capped = false;
-  for await (const chunk of stream) {
-    const slice = chunk.subarray(0, Math.max(0, MAX_COLLECT - bytes));
-    if (slice.length < chunk.length) capped = true;
-    text += decoder.decode(slice, { stream: true });
-    bytes += slice.length;
+  const reader = stream.getReader();
+  try {
+    while (true) {
+      const { value: chunk, done } = await reader.read();
+      if (done) break;
+      const slice = chunk.subarray(0, Math.max(0, MAX_COLLECT - bytes));
+      text += decoder.decode(slice, { stream: true });
+      bytes += slice.length;
+      if (slice.length < chunk.length) {
+        capped = true;
+        onCap?.();
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
   }
   return { text: text + decoder.decode(), capped };
 }
@@ -73,7 +87,12 @@ async function attachEnclosingHeaders(
     if (!block || block.lines.length === 0 || fileCache.has(block.path)) continue;
     try {
       const fullPath = resolveToolPath(cwd, block.path);
-      const text = await Bun.file(fullPath).text();
+      const file = Bun.file(fullPath);
+      if (file.size > MAX_HEADER_FILE_BYTES) {
+        fileCache.set(block.path, null);
+        continue;
+      }
+      const text = await file.text();
       reads?.record(fullPath, text);
       const lines = text
         .split("\n")
@@ -265,6 +284,9 @@ export async function runRipgrep(
     "--no-require-git",
     "--color=never",
     "--path-separator=/",
+    "--max-columns",
+    RG_MAX_COLUMNS,
+    "--max-columns-preview",
   ];
   if (args.glob) command.push("--glob", args.glob);
   if (args.type) command.push("--type", args.type);
@@ -304,13 +326,13 @@ export async function runRipgrep(
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
   const [stdout, stderr, exitCode] = await Promise.all([
-    collect(proc.stdout),
+    collect(proc.stdout, abort),
     collect(proc.stderr),
     proc.exited,
   ]);
   signal.removeEventListener("abort", abort);
   if (signal.aborted) return { ok: false, output: "", error: "Search aborted" };
-  if (exitCode !== 0 && exitCode !== 1) {
+  if (!stdout.capped && exitCode !== 0 && exitCode !== 1) {
     return {
       ok: false,
       output: "",
@@ -408,12 +430,12 @@ export async function runRipgrepBm25Fallback(
     if (signal.aborted) abort();
     else signal.addEventListener("abort", abort, { once: true });
     const [stdout, , exitCode] = await Promise.all([
-      collect(proc.stdout),
+      collect(proc.stdout, abort),
       collect(proc.stderr),
       proc.exited,
     ]);
     signal.removeEventListener("abort", abort);
-    if (signal.aborted || (exitCode !== 0 && exitCode !== 1)) return undefined;
+    if (signal.aborted || (!stdout.capped && exitCode !== 0 && exitCode !== 1)) return undefined;
     candidateRelPaths = stdout.text
       .split("\n")
       .map((line) => withoutPrefix(line.trim(), "./"))

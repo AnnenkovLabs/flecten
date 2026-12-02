@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { type FileTypeMeta, fileTypeFromPath, type PreviewKind } from "../../shared/file-preview";
+import { pdfHeaderOffset } from "../core/attachments";
 import { detectEncoding, SAMPLE_BYTES, sampleFile } from "../tools/util/encoding";
 import { displayPath, isInside } from "../tools/util/paths";
 import { redact } from "../util/redact";
@@ -11,7 +12,6 @@ import { redact } from "../util/redact";
 export const PREVIEW_BYTES = 512 * 1024;
 
 const SQLITE_MAGIC = new TextEncoder().encode("SQLite format 3\0");
-const PDF_MAGIC = new TextEncoder().encode("%PDF-");
 
 function startsWithBytes(data: Uint8Array, prefix: Uint8Array): boolean {
   if (data.length < prefix.length) return false;
@@ -25,7 +25,7 @@ function detectBinaryMeta(path: string, sample: Uint8Array): FileTypeMeta {
   if (startsWithBytes(sample, SQLITE_MAGIC)) {
     return { kind: "sqlite", mime: "application/x-sqlite3" };
   }
-  if (startsWithBytes(sample, PDF_MAGIC)) {
+  if (pdfHeaderOffset(sample) >= 0) {
     return { kind: "pdf", mime: "application/pdf" };
   }
   const byPath = fileTypeFromPath(path);
@@ -116,7 +116,7 @@ export async function previewFile(cwd: string, path: string): Promise<FilePrevie
   }
   const bytes = await sampleFile(target, info.size, PREVIEW_BYTES);
   const detected = detectEncoding(bytes.subarray(0, SAMPLE_BYTES));
-  const binaryMeta = detectBinaryMeta(shown, bytes.subarray(0, 64));
+  const binaryMeta = detectBinaryMeta(shown, bytes.subarray(0, 1024));
   if (detected.binary || binaryMeta.kind === "sqlite" || binaryMeta.kind === "pdf") {
     return {
       path: shown,

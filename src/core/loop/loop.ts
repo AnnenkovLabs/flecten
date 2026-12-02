@@ -3,7 +3,7 @@ import { parseCompletionSignal } from "../goal/completion";
 import { shouldContinue } from "../goal/state";
 import { deliverModules } from "../modules/delivery";
 import { PageRuntime } from "../pages/runtime";
-import type { Message, ToolResult, Usage } from "../types";
+import type { Message, ToolCall, ToolResult, Usage } from "../types";
 import { compactContextIfNeeded } from "./context";
 import { runInContextCompaction, runInContextRewind } from "./page-compact";
 import { RunGuards } from "./run-guards";
@@ -33,6 +33,33 @@ import {
 import type { LoopOptions, LoopResult } from "./types";
 
 const PAGE_COMPLETION_REQUIRED = pageCompletionRequired.trim();
+
+const INTERRUPTED_TOOL_RESULT: ToolResult = {
+  ok: false,
+  output: "",
+  error: "Tool call was interrupted before completion.",
+  data: { errorKind: "aborted", aborted: true },
+};
+
+/** Pair any unfulfilled tool calls on the newest assistant turn so RAM history stays valid. */
+function settleUnfulfilledToolCalls(
+  messages: Message[],
+  toolCalls: readonly ToolCall[],
+  results?: readonly ToolResult[],
+): void {
+  if (toolCalls.length === 0) return;
+  const fulfilled = new Set<string>();
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (msg?.role === "tool") fulfilled.add(msg.toolCallId);
+    else if (msg?.role === "assistant") break;
+  }
+  for (let i = 0; i < toolCalls.length; i += 1) {
+    const call = toolCalls[i];
+    if (!call || fulfilled.has(call.id)) continue;
+    messages.push(toolMessage(call, results?.[i] ?? INTERRUPTED_TOOL_RESULT));
+  }
+}
 
 export async function runLoop(prompt: string, options: LoopOptions): Promise<LoopResult> {
   const messages: Message[] = options.messages ?? [];
@@ -200,6 +227,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
 
     if (options.signal.aborted) {
       streamed.speculative?.cancelAll();
+      settleUnfulfilledToolCalls(messages, message.toolCalls);
       return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
     }
 
@@ -208,31 +236,35 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
       continuations.resetForToolUse();
 
       const results: ToolResult[] = [];
-      await executeCalls(
-        message.toolCalls,
-        { ...execution, speculative: streamed.speculative },
-        options.emit,
-        results,
-      );
-
       let sawTodoChange = false;
-      for (let index = 0; index < message.toolCalls.length; index += 1) {
-        const call = message.toolCalls[index];
-        const result = results[index];
-        if (!call || !result) continue;
-        messages.push(toolMessage(call, await guards.observe(call, result)));
+      try {
+        await executeCalls(
+          message.toolCalls,
+          { ...execution, speculative: streamed.speculative },
+          options.emit,
+          results,
+        );
 
-        const todos = goalTodosOf(result.data);
-        if (todos) {
-          goal?.applyTodos(todos);
-          sawTodoChange = true;
-        }
+        for (let index = 0; index < message.toolCalls.length; index += 1) {
+          const call = message.toolCalls[index];
+          const result = results[index];
+          if (!call || !result) continue;
+          messages.push(toolMessage(call, await guards.observe(call, result)));
 
-        const toolDone = doneFromToolResult(result);
-        if (toolDone) {
-          done = toolDone;
-          markGoalDone(goal, toolDone);
+          const todos = goalTodosOf(result.data);
+          if (todos) {
+            goal?.applyTodos(todos);
+            sawTodoChange = true;
+          }
+
+          const toolDone = doneFromToolResult(result);
+          if (toolDone) {
+            done = toolDone;
+            markGoalDone(goal, toolDone);
+          }
         }
+      } finally {
+        settleUnfulfilledToolCalls(messages, message.toolCalls, results);
       }
 
       await deliverToolMedia(messages, message.toolCalls, results, options);
@@ -311,16 +343,21 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
     }
 
     if (message.toolCalls.length > 0 && streamed.stopReason === "max_tokens") {
-      const next = await settleTruncatedCalls(
-        message.toolCalls,
-        streamed.speculative,
-        execution,
-        options,
-        messages,
-        continuations,
-        turns,
-        (call, result) => guards.observe(call, result),
-      );
+      let next: "continue" | "stopped" | "end";
+      try {
+        next = await settleTruncatedCalls(
+          message.toolCalls,
+          streamed.speculative,
+          execution,
+          options,
+          messages,
+          continuations,
+          turns,
+          (call, result) => guards.observe(call, result),
+        );
+      } finally {
+        settleUnfulfilledToolCalls(messages, message.toolCalls);
+      }
       if (next === "continue") continue;
       return { stopReason: next, summary: lastText, turns, usage, lastText, messages };
     }

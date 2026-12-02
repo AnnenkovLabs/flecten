@@ -20,23 +20,42 @@ type ChildEvent = Extract<
 /** Each child keeps its own transcript; parent stop events never settle these views. */
 export class SubagentsView {
   items = $state<SubagentView[]>([]);
+  #byId = new Map<string, SubagentView>();
   reset(): void {
     this.items = [];
+    this.#byId.clear();
   }
-  disconnected(): void {
-    for (const item of this.items)
+  byId(id: string): SubagentView | undefined {
+    return this.#byId.get(id);
+  }
+  idsByCallId(callId: string): string[] {
+    const ids: string[] = [];
+    for (const item of this.items) {
+      if (item.callId === callId) ids.push(item.id);
+    }
+    return ids;
+  }
+  interruptRunning(): string[] {
+    const interrupted: string[] = [];
+    for (const item of this.items) {
       if (item.status === "running") {
         item.status = "interrupted";
         item.stopping = false;
         item.thread.interruptTools();
+        interrupted.push(item.id);
       }
+    }
+    return interrupted;
+  }
+  disconnected(): void {
+    this.interruptRunning();
   }
   apply(
     envelope: ChildEvent,
     timing: Pick<AgentEvent, "timestamp" | "reasoningStartedAt"> = envelope,
   ): void {
     if (envelope.type === "subagent.started") {
-      if (this.items.some((item) => item.id === envelope.subagent.id)) return;
+      if (this.#byId.has(envelope.subagent.id)) return;
       this.items.push({
         ...envelope.subagent,
         status: "running",
@@ -45,9 +64,11 @@ export class SubagentsView {
         stopping: false,
         messages: [],
       });
+      const stored = this.items[this.items.length - 1];
+      if (stored) this.#byId.set(stored.id, stored);
       return;
     }
-    const item = this.items.find((entry) => entry.id === envelope.id);
+    const item = this.#byId.get(envelope.id);
     if (!item) return;
     if (envelope.type === "subagent.finished") {
       item.result = envelope.result;
@@ -113,9 +134,19 @@ export class SubagentsView {
         return;
     }
   }
-  syncActions(thread: ThreadView): void {
-    for (const item of this.items) {
+  syncActions(thread: ThreadView, ids?: Iterable<string>): void {
+    const targets: SubagentView[] = [];
+    if (ids) {
+      for (const id of ids) {
+        const found = this.#byId.get(id);
+        if (found) targets.push(found);
+      }
+    } else {
+      targets.push(...this.items);
+    }
+    for (const item of targets) {
       const action = this.action(item);
+      if (thread.syncAction(item.callId, action)) continue;
       for (const row of thread.items) {
         const actions =
           row.kind === "run" ? row.summary.list : row.kind === "worker" ? row.actions : [];

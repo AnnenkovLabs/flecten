@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { parseSse } from "../providers/sse";
+import { isObject } from "../util/json";
 import { redact } from "../util/redact";
+import { abortReason, sleepAbortable, withRequestTimeout } from "./http-timeout";
 import { readMcpMessage } from "./message-reader";
 import { authorizationHeaders, type TokenProvider } from "./oauth";
 
@@ -23,6 +25,10 @@ export interface McpNotification {
 export interface McpRequestOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  resetTimeoutOnProgress?: boolean;
+  maxTotalTimeoutMs?: number;
+  progressToken?: string | number;
+  onProgress?: () => void;
 }
 
 export interface McpRequestClient {
@@ -45,6 +51,7 @@ export interface StreamableHttpClientOptions {
   clientInfo?: { name: string; version: string };
   retry?: McpRetryPolicy;
   onRequest?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
+  onDegraded?: (error: unknown) => void;
 }
 
 export interface McpNegotiation {
@@ -100,29 +107,6 @@ function backoff(attempt: number, settings: RetrySettings): number {
   return Math.min(settings.baseDelayMs * 2 ** attempt, settings.maxDelayMs);
 }
 
-function abortReason(signal: AbortSignal | undefined): unknown {
-  return signal?.reason instanceof Error
-    ? signal.reason
-    : new DOMException("Aborted", "AbortError");
-}
-
-function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  if (signal?.aborted) return Promise.reject(abortReason(signal));
-  return new Promise((resolve, reject) => {
-    const done = (): void => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    };
-    const onAbort = (): void => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      reject(abortReason(signal));
-    };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 function isRetryable(error: unknown): boolean {
   if (error instanceof McpTimeoutError) return true;
   if (error instanceof McpHttpError) {
@@ -158,14 +142,17 @@ export class StreamableHttpClient implements McpRequestClient {
   readonly #clientInfo: { name: string; version: string };
   readonly #retry: RetrySettings;
   readonly #onRequest: StreamableHttpClientOptions["onRequest"];
+  readonly #onDegraded: StreamableHttpClientOptions["onDegraded"];
   readonly #listeners = new Set<(notification: McpNotification) => void>();
   readonly #active = new Set<AbortController>();
 
   #nextRequestId = 1;
   #sessionId: string | undefined;
   #negotiatedProtocolVersion: string | undefined;
+  #capabilities: Record<string, unknown> = {};
   #instructions: string | undefined;
   #connected = false;
+  #hadConnected = false;
   #closed = false;
 
   constructor(options: StreamableHttpClientOptions) {
@@ -177,6 +164,7 @@ export class StreamableHttpClient implements McpRequestClient {
     this.#clientInfo = options.clientInfo ?? { name: "flecten", version: "0.1.0" };
     this.#retry = retrySettings(options.retry);
     this.#onRequest = options.onRequest;
+    this.#onDegraded = options.onDegraded;
   }
 
   get sessionId(): string | undefined {
@@ -189,6 +177,10 @@ export class StreamableHttpClient implements McpRequestClient {
 
   get instructions(): string | undefined {
     return this.#instructions;
+  }
+
+  get capabilities(): Record<string, unknown> {
+    return this.#capabilities;
   }
 
   get connected(): boolean {
@@ -205,12 +197,13 @@ export class StreamableHttpClient implements McpRequestClient {
       try {
         const negotiation = await this.#handshake(signal);
         this.#connected = true;
+        this.#hadConnected = true;
         return negotiation;
       } catch (error) {
         lastError = error;
         if (signal?.aborted) throw error;
         if (!isRetryable(error) || attempt === this.#retry.attempts - 1) throw error;
-        await sleep(backoff(attempt, this.#retry), signal);
+        await sleepAbortable(backoff(attempt, this.#retry), signal);
       }
     }
 
@@ -231,6 +224,9 @@ export class StreamableHttpClient implements McpRequestClient {
     options: McpRequestOptions = {},
   ): Promise<T> {
     this.#assertOpen();
+    if (!this.#connected && this.#hadConnected && method !== "initialize") {
+      await this.reconnect(options.signal);
+    }
     const id = this.#nextRequestId;
     this.#nextRequestId += 1;
     const message: Record<string, unknown> = { jsonrpc: "2.0", id, method };
@@ -258,6 +254,7 @@ export class StreamableHttpClient implements McpRequestClient {
   async #handshake(signal: AbortSignal | undefined): Promise<McpNegotiation> {
     this.#sessionId = undefined;
     this.#negotiatedProtocolVersion = undefined;
+    this.#capabilities = {};
     this.#instructions = undefined;
     const result = await this.request(
       "initialize",
@@ -275,6 +272,7 @@ export class StreamableHttpClient implements McpRequestClient {
       });
     }
     this.#negotiatedProtocolVersion = parsed.data.protocolVersion;
+    this.#capabilities = parsed.data.capabilities;
     this.#instructions = parsed.data.instructions;
     await this.#notify("notifications/initialized", undefined, signal);
     return {
@@ -298,14 +296,34 @@ export class StreamableHttpClient implements McpRequestClient {
   ): Promise<unknown> {
     let token = await this.#tokenProvider?.getToken();
     let refreshed = false;
+    const timeoutMs = options.timeoutMs ?? this.#timeoutMs;
+    const progressToken = options.resetTimeoutOnProgress ? options.progressToken : undefined;
 
     while (true) {
       try {
-        return await this.#withTimeout(
-          options.timeoutMs ?? this.#timeoutMs,
-          options.signal,
-          (signal) => this.#post(message, id, token, signal),
-        );
+        return await withRequestTimeout({
+          timeoutMs,
+          maxTotalTimeoutMs: options.maxTotalTimeoutMs,
+          signal: options.signal,
+          active: this.#active,
+          onTimeoutError: (_elapsedMs, cause) =>
+            new McpTimeoutError(`MCP request timed out after ${timeoutMs}ms`, { cause }),
+          run: (signal, resetTimer) =>
+            this.#post(
+              message,
+              id,
+              token,
+              signal,
+              progressToken === undefined
+                ? undefined
+                : (incoming) => {
+                    if (incoming === progressToken) {
+                      resetTimer();
+                      options.onProgress?.();
+                    }
+                  },
+            ),
+        });
       } catch (error) {
         if (refreshed || !(error instanceof McpHttpError) || error.status !== 401) throw error;
         const next = await this.#tokenProvider?.refresh?.();
@@ -316,23 +334,41 @@ export class StreamableHttpClient implements McpRequestClient {
     }
   }
 
+  #degrade(error: unknown, clearSession = false): void {
+    const wasConnected = this.#connected;
+    this.#connected = false;
+    if (clearSession) {
+      this.#sessionId = undefined;
+      this.#negotiatedProtocolVersion = undefined;
+    }
+    if (wasConnected && !this.#closed) this.#onDegraded?.(error);
+  }
+
   async #post(
     message: Record<string, unknown>,
     id: number | undefined,
     token: string | undefined,
     signal: AbortSignal,
+    onProgress?: (token: unknown) => void,
   ): Promise<unknown> {
-    const response = await fetch(this.#url, {
-      method: "POST",
-      headers: {
-        ...this.#baseHeaders(token),
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(message),
-      signal,
-      redirect: "manual",
-    });
+    const sentSessionId = this.#sessionId;
+    let response: Response;
+    try {
+      response = await fetch(this.#url, {
+        method: "POST",
+        headers: {
+          ...this.#baseHeaders(token),
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(message),
+        signal,
+        redirect: "manual",
+      });
+    } catch (error) {
+      if (!signal.aborted) this.#degrade(error);
+      throw error;
+    }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       await response.body?.cancel().catch(() => undefined);
       throw new McpHttpError("MCP redirect refused; configure the server's final URL", {
@@ -353,18 +389,38 @@ export class StreamableHttpClient implements McpRequestClient {
       } catch {
         detail = "";
       }
-      throw new McpHttpError(`MCP HTTP ${response.status}${detail ? `: ${detail}` : ""}`, {
+      const error = new McpHttpError(`MCP HTTP ${response.status}${detail ? `: ${detail}` : ""}`, {
         status: response.status,
       });
+      if (response.status === 404 && sentSessionId !== undefined) {
+        this.#degrade(error, true);
+      }
+      throw error;
     }
     if (id === undefined || response.status === 202 || response.status === 204) {
       await response.body?.cancel().catch(() => undefined);
       return undefined;
     }
-    return this.#readResponse(response, id, signal);
+    try {
+      return await this.#readResponse(response, id, signal, onProgress);
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        (!(error instanceof McpHttpError) ||
+          (error.code === undefined && error.status === undefined))
+      ) {
+        this.#degrade(error);
+      }
+      throw error;
+    }
   }
 
-  async #readResponse(response: Response, id: number, signal: AbortSignal): Promise<unknown> {
+  async #readResponse(
+    response: Response,
+    id: number,
+    signal: AbortSignal,
+    onProgress?: (token: unknown) => void,
+  ): Promise<unknown> {
     const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
     if (contentType.includes("text/event-stream")) {
       if (!response.body) throw new McpHttpError("MCP server returned an empty SSE stream");
@@ -374,7 +430,7 @@ export class StreamableHttpClient implements McpRequestClient {
         for await (const event of parseSse(response.body, signal)) {
           const message = parseJson(event.data);
           if (message === undefined) continue;
-          const outcome = await this.#handleMessage(message, id, signal);
+          const outcome = await this.#handleMessage(message, id, signal, onProgress);
           if (!outcome.matched) continue;
           matched = true;
           value = outcome.value;
@@ -395,15 +451,28 @@ export class StreamableHttpClient implements McpRequestClient {
     if (parsed === undefined) throw new McpHttpError("MCP server returned invalid JSON");
     const candidates = Array.isArray(parsed) ? parsed : [parsed];
     for (const candidate of candidates) {
-      const outcome = await this.#handleMessage(candidate, id, signal);
+      const outcome = await this.#handleMessage(candidate, id, signal, onProgress);
       if (outcome.matched) return outcome.value;
     }
     throw new McpHttpError(`MCP server response did not include request id ${id}`);
   }
 
-  async #handleMessage(value: unknown, id: number, signal: AbortSignal) {
+  async #handleMessage(
+    value: unknown,
+    id: number,
+    signal: AbortSignal,
+    onProgress?: (token: unknown) => void,
+  ) {
     return readMcpMessage(value, id, signal, {
       notification: (notification) => {
+        if (
+          onProgress &&
+          notification.method === "notifications/progress" &&
+          isObject(notification.params) &&
+          notification.params.progressToken !== undefined
+        ) {
+          onProgress(notification.params.progressToken);
+        }
         for (const listener of this.#listeners) listener(notification);
       },
       ...(this.#onRequest ? { request: this.#onRequest } : {}),
@@ -421,36 +490,6 @@ export class StreamableHttpClient implements McpRequestClient {
       headers["mcp-protocol-version"] = this.#negotiatedProtocolVersion;
     }
     return Object.assign(headers, authorizationHeaders(token));
-  }
-
-  async #withTimeout<T>(
-    timeoutMs: number,
-    signal: AbortSignal | undefined,
-    run: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    const controller = new AbortController();
-    const onAbort = (): void => controller.abort(abortReason(signal));
-    if (signal?.aborted) controller.abort(abortReason(signal));
-    else signal?.addEventListener("abort", onAbort, { once: true });
-    this.#active.add(controller);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort(new DOMException("MCP request timed out", "TimeoutError"));
-    }, timeoutMs);
-
-    try {
-      return await run(controller.signal);
-    } catch (error) {
-      if (timedOut) {
-        throw new McpTimeoutError(`MCP request timed out after ${timeoutMs}ms`, { cause: error });
-      }
-      throw error;
-    } finally {
-      clearTimeout(timer);
-      this.#active.delete(controller);
-      signal?.removeEventListener("abort", onAbort);
-    }
   }
 
   #assertOpen(): void {

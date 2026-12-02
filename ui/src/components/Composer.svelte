@@ -15,6 +15,7 @@
   import { VoiceInput } from "../lib/composer/voice-input.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
   import { describeDroppedFiles } from "../lib/desktop";
+  import { rejectOversizedPrompt } from "../lib/prompt-limit";
   import { clearComposerDraft, composerDrafts, composerProject, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
   import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history";
   import { toast } from "../lib/toast.svelte";
@@ -171,6 +172,7 @@
     }
     const image = await onPasteImage();
     if (image) attachFiles(task, [image]);
+    else if (hasImage) toast.error(t("Clipboard image format is not supported."));
   }
 
   $effect(() => {
@@ -229,7 +231,7 @@
       if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
     };
     const onVoiceEscape = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], :popover-open")) return;
       if (voice.active) { event.preventDefault(); voice.cancel(); }
       else if (editing) { event.preventDefault(); cancelEdit(); }
     };
@@ -265,6 +267,7 @@
     if (editing) { void saveEdit(); return; }
     if (voice.active || providers.length === 0) return;
     if (text.trim().length === 0 && attachments.length === 0) return;
+    if (rejectOversizedPrompt(text)) return;
     const paths = attachments
       .map((attachment) => attachment.path)
       .filter((path): path is string => Boolean(path));
@@ -288,6 +291,7 @@
 
   async function saveEdit(): Promise<void> {
     if (!editing || savingEdit || editBlocked || voice.active || !canSend || !onSaveEdit) return;
+    if (rejectOversizedPrompt(text)) return;
     savingEdit = true;
     editError = false;
     const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);

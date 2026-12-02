@@ -159,7 +159,7 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
   worker: {
     operation: ["op", "action"],
     task: ["brief", "prompt", "instructions"],
-    message: ["prompt", "text", "instructions"],
+    message: ["text"],
   },
   criterion: {
     operation: ["op", "action"],
@@ -177,6 +177,24 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
 };
 
 export const PATH_KEYS = new Set(["path", "cwd", "from", "to", "file_path", "filePath"]);
+
+/** Operation-aware field aliases for tools whose discriminated variants use distinct text fields. */
+export function fieldAliasesFor(
+  toolName: string,
+  value: Record<string, unknown>,
+): Record<string, string[]> {
+  const base = FIELD_ALIASES[toolName] ?? {};
+  if (toolName !== "worker") return base;
+  const op = value.operation ?? value.op ?? value.action;
+  if (op === "steer") {
+    return {
+      operation: ["op", "action"],
+      message: ["prompt", "text", "instructions"],
+      task: ["brief"],
+    };
+  }
+  return base;
+}
 
 export function resolveToolAlias(
   name: string,

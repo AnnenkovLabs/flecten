@@ -9,7 +9,7 @@ import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
 import { runAgent } from "../services/agent";
-import { SubagentTasks } from "../subagents/tasks";
+import { SubagentTasks, withSubagentReasoning } from "../subagents/tasks";
 import type { Command, Event, Message, ReasoningEffort, RunResult, SessionId } from "../types";
 import { ApprovalWaiters } from "./approvals";
 import {
@@ -105,10 +105,8 @@ export function createSession(options: SessionOptions): SessionHandle {
   function delivered(queueId: string): void {
     try {
       queue.markSent(queueId);
-    } catch {
-      return;
-    }
-    void saveQueue();
+      void saveQueue();
+    } catch {}
   }
   function applyOptions(next: Partial<SessionOptions>): void {
     Object.assign(options, next);
@@ -339,6 +337,7 @@ export function createSession(options: SessionOptions): SessionHandle {
           waitSignal: state.stop.signal,
           ...(memory ? { memory } : {}),
           ...sessionToolOptions(options, sessionId),
+          ...withSubagentReasoning(options, reasoningOverride),
           ...stateScratchOverride(sessionId),
           ...sessionApprovalGates(options, sessionId, questions, approvals),
           permissionIntent: authority.read,
@@ -437,20 +436,19 @@ export function createSession(options: SessionOptions): SessionHandle {
     saveQueue,
   };
   return {
-    isBusy: (): boolean => active !== undefined || starting,
+    isBusy: (): boolean => active !== undefined || starting || subagents.running > 0,
     getSessionId: (): SessionId | undefined => currentSessionId,
     peek: (): SessionPeek => statePublisher.peek(runtime),
     waitsFor: (id: string): boolean =>
       approvals.pendingIds().includes(id) || questions.pendingIds().includes(id),
     getHistory: (): readonly Message[] => [...history],
-    appendHistory: (...messages: Message[]): void => {
-      history.push(...messages);
-    },
+    appendHistory: (...messages: Message[]): void => void history.push(...messages),
     flush: () => compaction.settled().then(() => persistence.flush()),
     async dispose(): Promise<void> {
       holdQueue = true;
       (preparing ?? active?.controller)?.abort("stopped");
       calls.abortAll(new Error("Session closed"));
+      approvals.dispose();
       questions.dispose();
       await queuedRun;
       if (currentSessionId) await options.modules?.close(currentSessionId);
@@ -479,7 +477,9 @@ export function createSession(options: SessionOptions): SessionHandle {
           startQueuedRun(currentSessionId, wake.mode, wake.itemId);
         }
         statePublisher.publish(runtime);
-        return result;
+        return command.type === "status" && result && typeof result === "object"
+          ? { ...(result as Record<string, unknown>), activeSubagents: subagents.running }
+          : result;
       }
       if (command.clientId !== undefined) {
         if (recentRuns.includes(command.clientId)) return { duplicate: true };

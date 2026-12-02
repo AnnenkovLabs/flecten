@@ -5,7 +5,6 @@
   "src/core/memory/schema.ts": "validates memory key, category and SHA-256 formats at the persistence/tool boundary",
   "src/app/voice.ts": "validates base64 audio format at the sidecar command boundary",
   "src/config/schema.ts": "validates the provider id format in the config schema",
-  "src/core/loop/context.ts": "sanitizes tool call ids to the provider-accepted charset",
   "src/core/session/session.ts": "validates the session id format",
   "src/core/attachment-reference.ts": "validates the SHA-256 artifact filename format at the durable media boundary",
   "src/core/subagents/definitions.ts": "validates definition file names and splits the front matter block",

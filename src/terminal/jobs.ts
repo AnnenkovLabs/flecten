@@ -47,6 +47,7 @@ export type TerminalJobListener = (snapshot: TerminalJobSnapshot) => void;
 
 const MONITOR_INTERVAL_MS = 25;
 const STOP_GRACE_MS = 200;
+const TIMEOUT_GRACE_MS = 500;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -88,6 +89,7 @@ export class TerminalJob {
   private stopReason: "user" | "timeout" | "limit" | null = null;
   private limitError: string | null = null;
   private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private killGraceTimer: ReturnType<typeof setTimeout> | null = null;
   constructor(
     id: string,
     command: string,
@@ -245,7 +247,12 @@ export class TerminalJob {
     this.timeoutTimer = null;
     this.timedOut = true;
     this.stopReason = "timeout";
-    this.kill("SIGKILL");
+    this.kill("SIGTERM");
+    this.killGraceTimer = setTimeout(() => {
+      this.killGraceTimer = null;
+      if (!this.finished) this.kill("SIGKILL");
+    }, TIMEOUT_GRACE_MS);
+    this.killGraceTimer.unref?.();
   }
 
   private kill(signal: NodeJS.Signals): void {
@@ -357,6 +364,10 @@ export class TerminalJob {
     if (this.timeoutTimer !== null) {
       clearTimeout(this.timeoutTimer);
       this.timeoutTimer = null;
+    }
+    if (this.killGraceTimer !== null) {
+      clearTimeout(this.killGraceTimer);
+      this.killGraceTimer = null;
     }
   }
 }

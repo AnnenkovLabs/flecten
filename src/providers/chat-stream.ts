@@ -1,8 +1,14 @@
 import { isObject } from "../util/json";
 import { type ChatChunk, ChatChunkSchema } from "./chat-stream-schema";
-import { isOpenRouter } from "./compat";
+import { apiModel, isOpenRouter, modelConfig } from "./compat";
 import { type ProviderResponse, ProviderResponseError, responseLabel } from "./response";
-import { classifyStreamError, parseSse, StreamError, StreamEvents } from "./sse";
+import {
+  classifyStreamError,
+  parseSse,
+  recordSseRateLimit,
+  StreamError,
+  StreamEvents,
+} from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
 import { sanitizeBody } from "./transport";
 import type { ModelEvent, ModelRequest, ProviderRuntime } from "./types";
@@ -163,6 +169,14 @@ export async function* streamChatResponse(
       const chunk = parsed.data;
       if (chunk.error !== undefined) {
         const classified = classifyStreamError(chunk.error);
+        const model = modelConfig(runtime, request.model);
+        const limit = recordSseRateLimit(
+          chunk.error,
+          runtime,
+          apiModel(request),
+          model?.quotaGroup,
+          classified.status ?? (classified.kind === "rate_limit" ? 429 : undefined),
+        );
         const safeMessage = sanitizeBody(classified.message, {
           ...runtime.headers,
           authorization: runtime.apiKey ?? "",
@@ -172,6 +186,9 @@ export async function* streamChatResponse(
           new StreamError(safeMessage, classified.kind, {
             providerCode: classified.providerCode,
             status: classified.status,
+            retryAfterMs: limit?.retryAfterMs,
+            resetAt: limit?.resetAt,
+            limitKind: limit?.kind,
           }),
         );
       }

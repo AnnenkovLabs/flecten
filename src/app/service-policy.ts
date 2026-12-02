@@ -1,5 +1,6 @@
 import { type HarnessConfig, PermissionsConfigSchema, SandboxConfigSchema } from "../config/schema";
 import { detectSandbox } from "../security/os-sandbox";
+import { baselinePermissionRule } from "../security/permission-eval";
 import { permissionPath } from "../security/permission-request-key";
 import { SandboxPolicy } from "../security/sandbox";
 import { defaultTempPermissionRules } from "../security/temp-paths";
@@ -31,13 +32,13 @@ export function inputModalities(config: HarnessConfig): string[] | undefined {
 export function permissionRules(config: HarnessConfig): PermissionRule[] {
   const permissions = config.permissions ?? PermissionsConfigSchema.parse({});
   return [
-    { action: "read", policy: permissions.read },
-    { action: "write", policy: permissions.write },
-    { action: "shell", policy: permissions.shell },
-    { action: "network", policy: permissions.network },
-    { action: "mcp", policy: permissions.mcp },
-    { action: "skill", policy: permissions.skill },
-    { action: "external_path", policy: permissions.externalPath },
+    baselinePermissionRule({ action: "read", policy: permissions.read }),
+    baselinePermissionRule({ action: "write", policy: permissions.write }),
+    baselinePermissionRule({ action: "shell", policy: permissions.shell }),
+    baselinePermissionRule({ action: "network", policy: permissions.network }),
+    baselinePermissionRule({ action: "mcp", policy: permissions.mcp }),
+    baselinePermissionRule({ action: "skill", policy: permissions.skill }),
+    baselinePermissionRule({ action: "external_path", policy: permissions.externalPath }),
     ...(permissions.externalPath === "deny" ? [] : defaultTempPermissionRules()),
     ...permissions.rules.map((rule) => ({
       action: rule.action,

@@ -23,14 +23,27 @@
       return;
     }
 
+    let destroyed = false;
     let width = 320;
     let height = 72;
     let raf = 0;
+    let visible = true;
+    let pageVisible = typeof document === "undefined" ? true : !document.hidden;
     const started = performance.now();
     const reduceMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 
-    const draw = (now: number) => {
-      if (!renderer) return;
+    const shouldAnimate = () =>
+      !destroyed && !reduceMotion && renderer !== null && visible && pageVisible;
+
+    const stopLoop = () => {
+      if (raf !== 0) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const renderFrame = (now: number) => {
+      if (destroyed || !renderer) return;
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       const bleed = FUR_bleed_PX * dpr;
       const boxW = Math.max(24, width * dpr);
@@ -44,30 +57,63 @@
         furPx: FUR_bleed_PX * 0.9 * dpr,
         time: reduceMotion ? 0 : (now - started) / 1000,
       });
-      if (!reduceMotion) {
-        raf = requestAnimationFrame(draw);
+    };
+
+    const tick = (now: number) => {
+      raf = 0;
+      if (!shouldAnimate()) return;
+      renderFrame(now);
+      if (shouldAnimate()) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    const syncLoop = () => {
+      if (shouldAnimate()) {
+        if (raf === 0) raf = requestAnimationFrame(tick);
+      } else {
+        stopLoop();
       }
     };
 
     const measure = () => {
-      if (!container) return;
+      if (destroyed || !container) return;
       const rect = container.getBoundingClientRect();
       width = Math.max(48, rect.width);
       height = Math.max(36, rect.height);
-      draw(performance.now());
+      if (visible && pageVisible) renderFrame(performance.now());
     };
 
     const observer = new ResizeObserver(measure);
     observer.observe(container);
+    const intersection =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            visible = entries.some((entry) => entry.isIntersecting);
+            if (visible && pageVisible) renderFrame(performance.now());
+            syncLoop();
+          })
+        : null;
+    intersection?.observe(container);
+
+    const onVisibility = () => {
+      pageVisible = !document.hidden;
+      if (visible && pageVisible) renderFrame(performance.now());
+      syncLoop();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     measure();
-    if (!reduceMotion) {
-      raf = requestAnimationFrame(draw);
-    }
+    syncLoop();
 
     return () => {
-      cancelAnimationFrame(raf);
+      destroyed = true;
+      stopLoop();
       observer.disconnect();
+      intersection?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
       renderer?.dispose();
+      renderer = null;
     };
   });
 </script>

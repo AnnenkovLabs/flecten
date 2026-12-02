@@ -190,6 +190,7 @@ export async function infer(
       text = "";
       let reasoning = "";
       let reasoningNoted = false;
+      let providerData: unknown;
       complete = false;
       const toolCalls: ToolCall[] = [];
       const allowTools = !forceFinalTurn && toolkit.specs.length > 0 && turn + 1 < maxTurns;
@@ -258,6 +259,9 @@ export async function infer(
             if (event.type === "response") recordResponse(event.response);
             if (event.type === "done" && event.response) recordResponse(event.response);
             signal.throwIfAborted();
+            if (event.type === "provider_data") {
+              providerData = event.data;
+            }
             if (event.type === "tool_call") {
               if (!allowTools) throw new Error("Twin extraction cannot execute tools");
               toolCalls.push({
@@ -292,6 +296,7 @@ export async function infer(
           useResponseFormat = false;
           text = "";
           reasoning = "";
+          providerData = undefined;
           complete = false;
           toolCalls.length = 0;
           await runStream();
@@ -310,7 +315,13 @@ export async function infer(
       }
       signal.throwIfAborted();
       if (toolCalls.length > 0 && allowTools) {
-        history.push({ role: "assistant", content: text, reasoning, toolCalls });
+        history.push({
+          role: "assistant",
+          content: text,
+          reasoning,
+          toolCalls,
+          ...(providerData === undefined ? {} : { providerData }),
+        });
         for (const call of toolCalls) {
           const detail = traceDetail(call.name, call.args);
           onTrace?.({

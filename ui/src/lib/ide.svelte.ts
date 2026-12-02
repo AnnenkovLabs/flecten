@@ -18,6 +18,20 @@ import type { AgentEvent } from "./types";
 type Response = Extract<AgentEvent, { type: "response" }>;
 type Pending = { path: string; action: "close" | "reload" };
 
+const READ_ONLY_IDE_TOOLS = new Set([
+  "read",
+  "grep",
+  "glob",
+  "lsp",
+  "web_search",
+  "web_fetch",
+  "todo",
+  "memory",
+  "tool_catalog",
+  "ask",
+  "done",
+]);
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -74,11 +88,11 @@ export class IdeWorkspace {
 
   handle(event: AgentEvent): void {
     if (this.files.length === 0 && this.tabs.length === 0) return;
-    if (
-      event.type === "tool.finished" ||
-      event.type === "job.finished" ||
-      event.type === "session.finished"
-    ) {
+    if (event.type === "tool.finished") {
+      if (!READ_ONLY_IDE_TOOLS.has(event.call.name)) void this.requestRefresh();
+      return;
+    }
+    if (event.type === "job.finished" || event.type === "session.finished") {
       void this.requestRefresh();
     }
   }

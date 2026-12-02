@@ -29,6 +29,7 @@ export async function hiddenScreenshot(h: AppHarness, path: string): Promise<voi
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const actual = snapshot.getSize();
         if (actual.width === dimensions.width && actual.height === dimensions.height) break;
+        window.setContentSize(dimensions.width, dimensions.height);
         await new Promise((resolve) => setTimeout(resolve, 60));
         snapshot = await window.webContents.capturePage(rect, {
           stayHidden: true,

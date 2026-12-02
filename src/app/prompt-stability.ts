@@ -16,6 +16,7 @@ export function hasConfiguredHooks(hooks: HooksConfig | undefined): boolean {
  */
 export class PromptStability {
   readonly #sessions = new Map<string, SystemPrompt>();
+  readonly #roleSessions = new Map<string, { prompt: SystemPrompt; staticKey: string }>();
   #lastStaticKey = "";
 
   constructor(initialPrompt?: SystemPrompt, initialTools?: ToolRegistry) {
@@ -40,12 +41,36 @@ export class PromptStability {
       return;
     }
     if (event.type === "history.edited" || event.type === "history.selected") {
-      this.#sessions.delete(event.sessionId);
+      this.forget(event.sessionId);
     }
   }
 
   forget(sessionId: string): void {
     this.#sessions.delete(sessionId);
+    this.#roleSessions.delete(`${sessionId}:talker`);
+    this.#roleSessions.delete(`${sessionId}:worker`);
+  }
+
+  /**
+   * Freezes Talker/Worker system prompts per session across background refreshes while static
+   * prompt text and tool specs remain unchanged, preventing git/date drift from busting KV cache.
+   */
+  stabilizeRole(
+    sessionId: string | undefined,
+    role: "talker" | "worker",
+    nextPrompt: SystemPrompt,
+    tools: ToolRegistry,
+    forceUpdate = false,
+  ): SystemPrompt {
+    if (!sessionId) return nextPrompt;
+    const key = `${sessionId}:${role}`;
+    const staticKey = this.#staticKey(nextPrompt, tools);
+    const existing = this.#roleSessions.get(key);
+    if (existing && !forceUpdate && existing.staticKey === staticKey) {
+      return existing.prompt;
+    }
+    this.#roleSessions.set(key, { prompt: nextPrompt, staticKey });
+    return nextPrompt;
   }
 
   current(sessionId: string | undefined, fallback: SystemPrompt): SystemPrompt {

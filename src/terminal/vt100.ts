@@ -13,6 +13,7 @@ interface ScrollLine {
 
 const ALT_SCREEN_MODES = new Set(["1049", "1047", "47"]);
 const MAX_CSI_PARAMS = 64;
+const MAX_OSC_LENGTH = 4096;
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -36,6 +37,7 @@ export class Vt100Screen {
   #col = 0;
   #state: ParserState = "normal";
   #params = "";
+  #oscLength = 0;
   readonly #maxScrollback: number;
   #scrollback: ScrollLine[] = [];
   #main: { grid: Row[]; row: number; col: number } | undefined;
@@ -76,10 +78,32 @@ export class Vt100Screen {
       else if (this.#state === "esc") this.#escape(ch);
       else if (this.#state === "csi") this.#csi(ch, code);
       else if (this.#state === "osc") {
-        if (code === 0x07) this.#state = "normal";
-        else if (code === 0x1b) this.#state = "osc_esc";
-      } else if (this.#state === "osc_esc") this.#state = ch === "\\" ? "normal" : "osc";
-      else this.#state = "normal";
+        if (code === 0x07) {
+          this.#state = "normal";
+          this.#oscLength = 0;
+        } else if (code === 0x1b) {
+          this.#state = "osc_esc";
+        } else {
+          this.#oscLength += 1;
+          if (this.#oscLength >= MAX_OSC_LENGTH) {
+            this.#state = "normal";
+            this.#oscLength = 0;
+          }
+        }
+      } else if (this.#state === "osc_esc") {
+        if (ch === "\\") {
+          this.#state = "normal";
+          this.#oscLength = 0;
+        } else {
+          this.#oscLength += 2;
+          if (this.#oscLength >= MAX_OSC_LENGTH) {
+            this.#state = "normal";
+            this.#oscLength = 0;
+          } else {
+            this.#state = "osc";
+          }
+        }
+      } else this.#state = "normal";
     }
   }
 
@@ -129,8 +153,10 @@ export class Vt100Screen {
     if (ch === "[") {
       this.#state = "csi";
       this.#params = "";
-    } else if (ch === "]") this.#state = "osc";
-    else if (ch === "(" || ch === ")") this.#state = "charset";
+    } else if (ch === "]") {
+      this.#state = "osc";
+      this.#oscLength = 0;
+    } else if (ch === "(" || ch === ")") this.#state = "charset";
     else if (ch === "7") this.#saved = { row: this.#row, col: this.#col };
     else if (ch === "8") {
       this.#row = clamp(this.#saved.row, 0, this.#rows - 1);

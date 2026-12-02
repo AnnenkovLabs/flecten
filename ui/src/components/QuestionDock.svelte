@@ -88,6 +88,7 @@
 
   function onWindowKeydown(event: KeyboardEvent): void {
     if (!active || !current || busy) return;
+    if (event.isComposing || event.keyCode === 229) return;
     if (document.querySelector("dialog[open], :popover-open")) return;
     const target = event.target;
     const inText =

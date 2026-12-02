@@ -242,7 +242,11 @@ export class CheckpointStore {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
       const id = entry.name.slice(0, -5);
       if (!ID_NAME.test(id)) continue;
-      manifests.push(await this.get(id));
+      try {
+        manifests.push(await this.get(id));
+      } catch {
+        // Skip corrupt or racing manifests so remaining valid checkpoints stay listable and prunable.
+      }
     }
     manifests.sort(
       (left, right) =>

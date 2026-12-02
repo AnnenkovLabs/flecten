@@ -40,6 +40,10 @@ export function anthropicMedia(part: ImagePart): Record<string, unknown> {
     throw new Error(
       "Anthropic does not accept audio input. Select an audio model before attaching audio.",
     );
+  if (part.mediaType === "image/avif")
+    throw new Error(
+      `Anthropic does not accept AVIF images (${part.name ?? "image"}). Convert it to PNG, JPEG, WebP, or GIF before attaching.`,
+    );
   return {
     type: part.mediaType === "application/pdf" ? "document" : "image",
     source: { type: "base64", media_type: part.mediaType, data: part.data },

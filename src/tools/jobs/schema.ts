@@ -19,7 +19,13 @@ const jobsParametersSchema = z
     id: z.string().optional(),
     lines: z.number().optional().describe("default 80"),
     offset: z.number().optional(),
-    timeoutMs: z.number().optional(),
+    timeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .max(1_800_000)
+      .optional()
+      .describe("wait: max ms (default from terminal settings, max 1800000)"),
   })
   .strict();
 
@@ -61,7 +67,7 @@ export const jobsSpec = {
         .positive()
         .max(1_800_000)
         .optional()
-        .describe("wait: maximum time to wait, default from terminal settings"),
+        .describe("wait: maximum time to wait in ms (default from terminal settings, max 1800000)"),
     })
     .strict()
     .superRefine((args, context) => {

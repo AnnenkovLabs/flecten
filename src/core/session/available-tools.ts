@@ -60,18 +60,20 @@ export function usesPatchTool(modelId?: string): boolean {
   return compileModelProfile(modelId).editFormat === "apply_patch";
 }
 
-function unconditionalActionOf(tool: Tool): PermissionAction | undefined {
-  if (tool.source === "mcp" || tool.name === "tool_catalog") return undefined;
-  if (tool.source === "skill") return "skill";
-  if (NETWORK_TOOLS.has(tool.name)) return "network";
-  if (tool.name === "bash" || tool.name === "terminal" || tool.name === "jobs") return "shell";
+function actionsOf(tool: Tool): readonly PermissionAction[] {
+  if (tool.source === "mcp" || tool.name === "tool_catalog") return [];
+  if (tool.source === "skill") return ["skill"];
+  if (NETWORK_TOOLS.has(tool.name)) return ["network"];
+  if (tool.name === "bash") return ["shell"];
+  // terminal(read/list) and jobs(list/status/output/wait) use "read" per permission-request.ts.
+  if (tool.name === "terminal" || tool.name === "jobs") return ["shell", "read"];
   if (tool.name === "write" || tool.name === "edit" || tool.name === "apply_patch") {
-    return "write";
+    return ["write"];
   }
   if (tool.name === "read" || tool.name === "grep" || tool.name === "glob" || tool.name === "lsp") {
-    return "read";
+    return ["read"];
   }
-  return undefined;
+  return [];
 }
 
 /**
@@ -131,15 +133,9 @@ export function hiddenToolSpecs(
       continue;
     }
     if (!permissions) continue;
-    const action = unconditionalActionOf(tool);
-    if (!action) continue;
-    const decision = permissions.check({
-      action,
-      tool: tool.name,
-      cwd,
-      safety: "unbounded",
-    });
-    if (decision.policy === "deny") {
+    const actions = actionsOf(tool);
+    if (actions.length === 0) continue;
+    if (actions.every((action) => permissions.isUnconditionallyDenied(action, tool.name, cwd))) {
       hidden.add(tool.name);
     }
   }

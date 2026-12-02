@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonicalPath } from "../../util/canonical-path";
 
 const WINDOWS_RESERVED_DEVICES = new Set([
@@ -49,8 +50,24 @@ export function windowsReservedPathError(
   return undefined;
 }
 
+function expandHome(path: string): string {
+  if (path === "~") return homedir();
+  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
+  if (path.startsWith("~\\")) return join(homedir(), ...path.slice(2).split("\\"));
+  return path;
+}
+
+function safeCanonical(path: string): string {
+  try {
+    return canonicalPath(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
 export function resolveToolPath(cwd: string, path: string): string {
-  return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
+  const expanded = expandHome(path);
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(cwd, expanded);
 }
 
 export function isInside(
@@ -58,9 +75,18 @@ export function isInside(
   path: string,
   externalPaths: readonly string[] = [],
 ): boolean {
-  return [cwd, ...externalPaths].some(
-    (root) => inside(resolve(root), path) || inside(canonicalPath(root), path),
-  );
+  const resolved = resolve(path);
+  const canonical = safeCanonical(resolved);
+  return [cwd, ...externalPaths].some((root) => {
+    const resolvedRoot = resolve(root);
+    const canonicalRoot = safeCanonical(resolvedRoot);
+    return (
+      inside(resolvedRoot, resolved) ||
+      inside(canonicalRoot, resolved) ||
+      inside(resolvedRoot, canonical) ||
+      inside(canonicalRoot, canonical)
+    );
+  });
 }
 
 function inside(root: string, path: string): boolean {
@@ -70,8 +96,15 @@ function inside(root: string, path: string): boolean {
 
 export function displayPath(cwd: string, path: string): string {
   if (!isInside(cwd, path)) return path;
-  const root = inside(resolve(cwd), path) ? resolve(cwd) : canonicalPath(cwd);
-  const rel = relative(root, resolve(path));
+  const resolved = resolve(path);
+  const resolvedRoot = resolve(cwd);
+  if (inside(resolvedRoot, resolved)) {
+    const rel = relative(resolvedRoot, resolved);
+    return rel === "" ? "." : rel.split(sep).join("/");
+  }
+  const canonicalRoot = safeCanonical(resolvedRoot);
+  const target = inside(canonicalRoot, resolved) ? resolved : safeCanonical(resolved);
+  const rel = relative(canonicalRoot, target);
   return rel === "" ? "." : rel.split(sep).join("/");
 }
 

@@ -3,6 +3,7 @@ import inContextSummaryPrompt from "../../../prompts/in-context-summary.md" with
 import { pageStartIndex } from "../../context";
 import { splitSystemParts } from "../../context/prompt-budget";
 import { responseOfError } from "../../providers/response";
+import { isObject } from "../../util/json";
 import { markdownCode } from "../../util/markdown";
 import { parsePageCommand } from "../pages/control";
 import type { PageRuntime } from "../pages/runtime";
@@ -55,6 +56,58 @@ function findSummarizeTrigger(
   return undefined;
 }
 
+function stripProviderDataToolCall(
+  providerData: unknown,
+  callId: string,
+  callIndex: number,
+): unknown {
+  if (!isObject(providerData)) return providerData;
+  if (providerData.kind === "anthropic" && Array.isArray(providerData.blocks)) {
+    let removed = false;
+    const blocks = providerData.blocks.filter((entry) => {
+      if (isObject(entry) && entry.type === "tool_use" && entry.id === callId) {
+        removed = true;
+        return false;
+      }
+      return true;
+    });
+    return removed && blocks.length > 0 ? { ...providerData, blocks } : undefined;
+  }
+  if (providerData.kind === "openai-responses" && Array.isArray(providerData.items)) {
+    let removed = false;
+    const items = providerData.items.filter((entry) => {
+      if (
+        isObject(entry) &&
+        entry.type === "function_call" &&
+        (entry.call_id === callId || entry.id === callId)
+      ) {
+        removed = true;
+        return false;
+      }
+      return true;
+    });
+    return removed && items.length > 0 ? { ...providerData, items } : undefined;
+  }
+  if (providerData.kind === "gemini" && Array.isArray(providerData.parts)) {
+    let removed = false;
+    let fnIdx = 0;
+    const parts = providerData.parts.filter((entry) => {
+      if (isObject(entry) && isObject(entry.functionCall)) {
+        const currentIdx = fnIdx;
+        fnIdx += 1;
+        const entryId = entry.functionCall.id;
+        if (entryId === callId || (entryId === undefined && currentIdx === callIndex)) {
+          removed = true;
+          return false;
+        }
+      }
+      return true;
+    });
+    return removed && parts.length > 0 ? { ...providerData, parts } : undefined;
+  }
+  return providerData.kind === "openrouter" ? providerData : undefined;
+}
+
 /**
  * Removes the compaction tool call (and its tool result) from the model-visible message history
  * so the model writes the summary directly on the warm prefix without seeing the trigger call.
@@ -70,13 +123,22 @@ export function stripCompactionToolCall(messages: Message[], callId: string): vo
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message?.role !== "assistant") continue;
-    const hasCall = message.toolCalls.some((call) => call.id === callId);
-    if (!hasCall) continue;
+    const callIndex = message.toolCalls.findIndex((call) => call.id === callId);
+    if (callIndex < 0) continue;
     const remaining = message.toolCalls.filter((call) => call.id !== callId);
     if (remaining.length === 0) {
       messages.splice(i, 1);
     } else {
-      messages[i] = { ...message, toolCalls: remaining };
+      const { providerData: rawProviderData, ...rest } = message;
+      const nextProviderData =
+        rawProviderData === undefined
+          ? undefined
+          : stripProviderDataToolCall(rawProviderData, callId, callIndex);
+      messages[i] = {
+        ...rest,
+        toolCalls: remaining,
+        ...(nextProviderData === undefined ? {} : { providerData: nextProviderData }),
+      };
     }
     break;
   }

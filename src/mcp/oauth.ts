@@ -56,6 +56,7 @@ export type StoredMcpToken = z.infer<typeof StoredMcpTokenSchema>;
 export interface McpSecureStore {
   get(key: string): string | undefined | Promise<string | undefined>;
   set(key: string, value: string): void | Promise<void>;
+  setMany?(entries: Record<string, string>): void | Promise<void>;
   delete(key: string): void | Promise<void>;
 }
 

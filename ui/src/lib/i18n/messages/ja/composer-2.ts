@@ -11,4 +11,10 @@ export default {
   "Guide now: send at the next safe point": "軌道修正: 実行を止めずに現在のツール完了後に渡す",
   "Stopping after the current step. Click again to stop it immediately.":
     "現在のステップが完了したら停止します。もう一度押すとすぐに中断します。",
+  "Message is too long (maximum {0} characters).": [
+    "メッセージが長すぎます（最大 ",
+    0,
+    " 文字）。",
+  ],
+  "Clipboard image format is not supported.": "クリップボードの画像形式はサポートされていません。",
 } as const;

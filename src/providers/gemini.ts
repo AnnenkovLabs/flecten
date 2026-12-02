@@ -10,7 +10,7 @@ import {
 } from "./compat";
 import { normalizeBaseUrl, postStream } from "./http";
 import { geminiSchema, structuredOutputFormat } from "./schema";
-import { classifyStreamError, parseSse, StreamEvents } from "./sse";
+import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
 import type { ModelEvent, ModelProvider, ModelRequest, ProviderRuntime } from "./types";
 
@@ -210,6 +210,13 @@ function mapFinish(reason: string | undefined, calls: number): StreamFinishReaso
 
 function appendPart(parts: GeminiPart[], part: GeminiPart): void {
   const last = parts.at(-1);
+  if (part.functionCall) {
+    parts.push({
+      functionCall: part.functionCall,
+      ...(part.thoughtSignature ? { thoughtSignature: part.thoughtSignature } : {}),
+    });
+    return;
+  }
   if (part.text !== undefined && part.text.length > 0) {
     if (
       last &&
@@ -218,17 +225,28 @@ function appendPart(parts: GeminiPart[], part: GeminiPart): void {
       (last.thought ?? false) === (part.thought ?? false)
     ) {
       last.text += part.text;
-      if (part.thoughtSignature) {
-        last.thoughtSignature = `${last.thoughtSignature ?? ""}${part.thoughtSignature}`;
-      }
+      if (part.thoughtSignature) last.thoughtSignature = part.thoughtSignature;
     } else {
       parts.push({ ...part });
     }
-  } else if (part.thoughtSignature) {
-    if (last) last.thoughtSignature = `${last.thoughtSignature ?? ""}${part.thoughtSignature}`;
-    else parts.push({ text: "", thoughtSignature: part.thoughtSignature });
-  } else if (part.functionCall) {
-    parts.push({ ...part });
+    return;
+  }
+  if (part.thoughtSignature) {
+    if (
+      last &&
+      !last.functionCall &&
+      (!last.thoughtSignature ||
+        part.thought === undefined ||
+        (last.thought ?? false) === part.thought)
+    ) {
+      last.thoughtSignature = part.thoughtSignature;
+    } else {
+      parts.push({
+        ...(part.thought !== undefined ? { thought: part.thought } : {}),
+        text: part.text ?? "",
+        thoughtSignature: part.thoughtSignature,
+      });
+    }
   }
 }
 
@@ -281,9 +299,19 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
           }
           if (chunk.error) {
             const classified = classifyStreamError(chunk, "provider stream error");
+            const limit = recordSseRateLimit(
+              chunk,
+              runtime,
+              apiModel(request),
+              model?.quotaGroup,
+              classified.status ?? (classified.kind === "rate_limit" ? 429 : undefined),
+            );
             events.fail(classified.kind, classified.message, {
               providerCode: classified.providerCode,
               status: classified.status,
+              retryAfterMs: limit?.retryAfterMs,
+              resetAt: limit?.resetAt,
+              limitKind: limit?.kind,
             });
           }
           if (chunk.promptFeedback?.blockReason) {

@@ -51,9 +51,50 @@ function isLetter(ch: string, code: number): boolean {
   );
 }
 
-type UnitKind = "formatting" | "digits" | "text";
+type UnitKind = "formatting" | "table_divider" | "table_cell" | "digits" | "text";
 
-function classifyUnit(unit: string): UnitKind {
+function isTableDividerChar(code: number): boolean {
+  return (
+    code === 124 || // |
+    code === 45 || // -
+    code === 58 || // :
+    code === 43 || // +
+    code === 61 || // =
+    code === 32 || // space
+    code === 9 // tab
+  );
+}
+
+function isTableDividerLine(line: string): boolean {
+  let hasPipeOrPlus = false;
+  let hasDashOrEq = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const code = line.charCodeAt(i);
+    if (!isTableDividerChar(code)) return false;
+    if (code === 124 || code === 43) hasPipeOrPlus = true;
+    if (code === 45 || code === 61) hasDashOrEq = true;
+  }
+  return hasPipeOrPlus && hasDashOrEq;
+}
+
+function isPipeTableSpan(text: string): boolean {
+  const lines = text.split("\n");
+  let sawTableLine = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.length === 0) continue;
+    if (!line.includes("|")) return false;
+    sawTableLine = true;
+  }
+  return sawTableLine;
+}
+
+function trailingLineOf(window: string): string {
+  const newline = window.lastIndexOf("\n");
+  return newline >= 0 ? window.slice(newline + 1) : window;
+}
+
+function classifyUnit(unit: string, window: string): UnitKind {
   let hasLetter = false;
   let hasDigit = false;
   for (let i = 0; i < unit.length; i += 1) {
@@ -67,13 +108,24 @@ function classifyUnit(unit: string): UnitKind {
       break;
     }
   }
+  if (!hasLetter && !hasDigit) {
+    if (!unit.includes("\n") && isTableDividerLine(trailingLineOf(window))) {
+      return "table_divider";
+    }
+    return "formatting";
+  }
+  if (!unit.includes("\n") && unit.includes("|") && isPipeTableSpan(trailingLineOf(window))) {
+    return "table_cell";
+  }
   if (hasLetter) return "text";
-  return hasDigit ? "digits" : "formatting";
+  return "digits";
 }
 
 function meetsCharThreshold(period: number, repeats: number, unitKind: UnitKind): boolean {
   const span = period * repeats;
-  if (unitKind === "formatting") return span >= 256;
+  if (unitKind === "table_divider") return span >= 2048;
+  if (unitKind === "table_cell") return repeats >= 48 && span >= 512;
+  if (unitKind === "formatting") return span >= 512;
   if (unitKind === "digits") return repeats >= 24 && span >= 96;
   if (period === 1) return repeats >= 32;
   if (period <= 3) return repeats >= 16 && span >= 36;
@@ -105,7 +157,7 @@ function detectCharRepetition(window: string): RepetitionLoopHit | undefined {
     if (repeats < 4) continue;
 
     const unit = window.slice(length - period);
-    const unitKind = classifyUnit(unit);
+    const unitKind = classifyUnit(unit, window);
     if (!meetsCharThreshold(period, repeats, unitKind)) continue;
 
     const kind: RepetitionLoopHit["kind"] =
@@ -115,8 +167,13 @@ function detectCharRepetition(window: string): RepetitionLoopHit | undefined {
   return undefined;
 }
 
-function extractWords(window: string): string[] {
-  const words: string[] = [];
+interface WordToken {
+  readonly word: string;
+  readonly start: number;
+}
+
+function extractWords(window: string): WordToken[] {
+  const words: WordToken[] = [];
   let start = -1;
   for (let i = 0; i < window.length; i += 1) {
     const ch = window[i] ?? "";
@@ -125,17 +182,17 @@ function extractWords(window: string): string[] {
     if (wordChar) {
       if (start === -1) start = i;
     } else if (start !== -1) {
-      words.push(window.slice(start, i).toLowerCase());
+      words.push({ word: window.slice(start, i).toLowerCase(), start });
       start = -1;
     }
   }
-  if (start !== -1) words.push(window.slice(start).toLowerCase());
+  if (start !== -1) words.push({ word: window.slice(start).toLowerCase(), start });
   return words.length > MAX_WORDS ? words.slice(-MAX_WORDS) : words;
 }
 
-function hasAnyLetter(words: readonly string[]): boolean {
-  for (const word of words) {
-    if (classifyUnit(word) === "text") return true;
+function hasAnyLetter(words: readonly WordToken[]): boolean {
+  for (const token of words) {
+    if (classifyUnit(token.word, "") === "text") return true;
   }
   return false;
 }
@@ -145,20 +202,23 @@ function detectWordRepetition(window: string): RepetitionLoopHit | undefined {
   const count = words.length;
   if (count < 12) return undefined;
   const maxPeriod = Math.min(MAX_WORD_PERIOD, Math.floor(count / 4));
-  const last = words[count - 1];
+  const last = words[count - 1]?.word;
 
   for (let period = 1; period <= maxPeriod; period += 1) {
-    if (words[count - 1 - period] !== last) continue;
+    if (words[count - 1 - period]?.word !== last) continue;
     let matched = 0;
     const maxMatched = count - period;
     while (
       matched < maxMatched &&
-      words[count - 1 - matched] === words[count - 1 - period - matched]
+      words[count - 1 - matched]?.word === words[count - 1 - period - matched]?.word
     ) {
       matched += 1;
     }
     const repeats = Math.floor(matched / period) + 1;
-    const needed = period === 1 ? 12 : period <= 4 ? 8 : 6;
+    const spanWords = period * repeats;
+    const startToken = words[count - spanWords];
+    const inTable = startToken !== undefined && isPipeTableSpan(window.slice(startToken.start));
+    const needed = inTable ? 48 : period === 1 ? 12 : period <= 4 ? 8 : 6;
     if (repeats < needed) continue;
 
     const slice = words.slice(count - period);
@@ -166,9 +226,9 @@ function detectWordRepetition(window: string): RepetitionLoopHit | undefined {
 
     return {
       kind: period <= 2 ? "word" : "sentence",
-      unit: slice.join(" "),
+      unit: slice.map((token) => token.word).join(" "),
       repeats,
-      span: period * repeats,
+      span: spanWords,
     };
   }
   return undefined;

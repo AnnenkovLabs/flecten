@@ -1,13 +1,40 @@
 import { createRequire } from "node:module";
 import { isGithubName } from "../shared/update-settings.cjs";
 import { parseUpdateUrl } from "./update-policy.mjs";
-import { matchUpdateInfo, verifyUpdateManifest } from "./update-signature.mjs";
+import { matchUpdateInfo, MAX_SIGNED_METADATA_BYTES, verifyUpdateManifest } from "./update-signature.mjs";
 
 const require = createRequire(import.meta.url);
 const { Provider, parseUpdateInfo } = require("electron-updater/out/providers/Provider.js");
 
 const API_ROOT = "https://api.github.com";
-const RELEASES_PAGE_SIZE = 30;
+const RELEASES_PAGE_SIZE = 15;
+
+async function readBoundedText(url, headers, maxBytes, label) {
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`${label} unavailable (${response.status}).`);
+  if (response.url) {
+    const finalUrl = new URL(response.url);
+    if (finalUrl.protocol !== "https:" && finalUrl.hostname !== "127.0.0.1" && finalUrl.hostname !== "localhost") {
+      throw new Error(`${label} redirect target must be https.`);
+    }
+  }
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`${label} is too large.`);
+  }
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of response.body ?? []) {
+    length += chunk.length;
+    if (length > maxBytes) throw new Error(`${label} is too large.`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 function validatedReleases(value) {
   if (!Array.isArray(value)) throw new Error("GitHub releases response is not a list.");
@@ -73,10 +100,12 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
 
     async getLatestVersion() {
       const listUrl = new URL(`${root}/repos/${this.owner}/${this.repo}/releases?per_page=${RELEASES_PAGE_SIZE}`);
-      const raw = await this.httpRequest(listUrl, {
-        accept: "application/vnd.github+json",
-        "user-agent": "flecten-updater",
-      });
+      const raw = await readBoundedText(
+        listUrl,
+        { accept: "application/vnd.github+json", "user-agent": "flecten-updater" },
+        MAX_SIGNED_METADATA_BYTES,
+        "GitHub releases response",
+      );
       const releases = validatedReleases(JSON.parse(raw));
       const includePrerelease = this.updater.channel === "beta";
       const release = latestRelease(releases, includePrerelease);
@@ -89,8 +118,20 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
       if (!metadataAsset) throw new Error(`Cannot find ${channelFile} in release ${release.tag}.`);
       if (!manifestAsset) throw new Error(`Cannot find ${manifestFile} in release ${release.tag}.`);
       const metadataUrl = new URL(metadataAsset.url);
-      const unsigned = parseUpdateInfo(await this.httpRequest(metadataUrl), channelFile, metadataUrl);
-      const envelope = JSON.parse(await this.httpRequest(new URL(manifestAsset.url), { accept: "application/json" }));
+      const metadataRaw = await readBoundedText(
+        metadataUrl,
+        { "user-agent": "flecten-updater" },
+        MAX_SIGNED_METADATA_BYTES,
+        "Update metadata",
+      );
+      const unsigned = parseUpdateInfo(metadataRaw, channelFile, metadataUrl);
+      const manifestRaw = await readBoundedText(
+        new URL(manifestAsset.url),
+        { accept: "application/json", "user-agent": "flecten-updater" },
+        MAX_SIGNED_METADATA_BYTES,
+        "Signed update metadata",
+      );
+      const envelope = JSON.parse(manifestRaw);
       const signed = verifyUpdateManifest(envelope, publicKey, this.channel);
       const info = matchUpdateInfo(unsigned, signed);
       const result = Object.freeze({ ...info, tag: release.tag });

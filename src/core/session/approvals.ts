@@ -94,6 +94,16 @@ export class ApprovalWaiters {
     return structuredClone(this.#resolved);
   }
 
+  /** Cancels all pending approval timers, unsubscribes policy listeners, and denies open waiters. */
+  dispose(): void {
+    const entries = [...this.#waiting.entries()];
+    this.#waiting.clear();
+    for (const [id, waiting] of entries) {
+      waiting.authority?.cancel(id);
+      waiting.finish({ choice: "deny", by: "aborted" });
+    }
+  }
+
   #settle(id: string, outcome: ApprovalOutcome): void {
     const waiter = this.#waiting.get(id);
     if (!waiter) return;

@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { pdfHeaderOffset } from "../../core/attachments";
 import type { ToolResult } from "../../core/types";
 import { isObject } from "../../util/json";
 import { readGitignore } from "../glob/gitignore";
@@ -233,14 +234,7 @@ export async function readPdfFile(
 }
 
 export function isPdfSample(sample: Uint8Array): boolean {
-  return (
-    sample.byteLength >= 5 &&
-    sample[0] === 0x25 &&
-    sample[1] === 0x50 &&
-    sample[2] === 0x44 &&
-    sample[3] === 0x46 &&
-    sample[4] === 0x2d
-  );
+  return pdfHeaderOffset(sample) >= 0;
 }
 
 export function isNotebookPath(path: string): boolean {

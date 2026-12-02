@@ -80,6 +80,10 @@ export class WorkerView {
     this.#continuationSettled = !this.running;
   }
 
+  markThinking(): void {
+    this.#status("Thinking");
+  }
+
   reset(): void {
     this.#current = undefined;
     this.#acceptance = undefined;
