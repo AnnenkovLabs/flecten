@@ -211,6 +211,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy): string {
     '  (literal "/dev/urandom")',
     '  (literal "/dev/random")',
     '  (literal "/dev/tty")',
+    '  (literal "/private/var/select/sh")',
     ")",
     "",
     "(allow file-write*",

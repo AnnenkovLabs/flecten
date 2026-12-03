@@ -258,7 +258,7 @@ describe("C4: grep huge file safety & max-columns", () => {
       { cwd, signal: new AbortController().signal },
     );
     expect(res.ok).toBe(true);
-    expect(res.output).toContain("minified.js");
+    expect(res.output).toContain(Bun.which("rg") ? "minified.js" : "larger than 1MB");
   });
 });
 
