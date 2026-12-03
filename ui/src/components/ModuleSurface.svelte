@@ -16,12 +16,13 @@
   const moduleName = $derived(surface.module);
   const surfaceId = $derived(surface.id);
   const revision = $derived(surface.revision);
+  const placed = $derived(Boolean(surface.placement));
 
   $effect(() => {
     const name = moduleName;
     const id = surfaceId;
     const version = revision;
-    const session = surface.placement ? "" : sessionId;
+    const session = placed ? "" : sessionId;
     let disposed = false;
     html = ""; error = "";
     requestAgent({ type: "modules.surface", ...(session ? { sessionId: session } : {}), name, surface: id, revision: version }).then((response) => {
