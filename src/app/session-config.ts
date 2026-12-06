@@ -91,7 +91,12 @@ export async function systemPrompt(
   tools: ToolRegistry,
   role?: "talker" | "worker",
   projectRoot?: string | null,
-  options?: { headless?: boolean; responseFormat?: "summary" | "structured" | "plain" },
+  options?: {
+    headless?: boolean;
+    responseFormat?: "summary" | "structured" | "plain";
+    /** False reuses the last git snapshot: the caller knows the dynamic block will not be read. */
+    git?: boolean;
+  },
 ): Promise<SystemPrompt> {
   const headless = options?.headless ?? process.env.FLECTEN_CLI_HEADLESS === "1";
   const noMemory = process.env.FLECTEN_NO_MEMORY === "1";
@@ -105,6 +110,7 @@ export async function systemPrompt(
     tools: specs,
     maxPromptTokens,
     ...(projectRoot === undefined ? {} : { projectRoot }),
+    ...(options?.git === false ? { reuseGit: true } : {}),
     ...(role ? { role } : {}),
     ...(role !== "talker" && process.env.FLECTEN_NO_REPO_MAP !== "1" ? { repoMap: true } : {}),
     ...(headless && !role

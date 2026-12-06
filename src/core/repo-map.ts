@@ -144,16 +144,26 @@ async function packageScripts(cwd: string): Promise<string[]> {
   }
 }
 
+const MAX_CACHED_FILES = 512;
+const symbolCache = new Map<string, { mtimeMs: number; size: number; names: string[] }>();
+
 async function topSymbols(cwd: string, relPath: string): Promise<string[]> {
   const path = join(cwd, relPath);
   try {
-    if ((await stat(path)).size > MAX_FILE_BYTES) return [];
+    const { size, mtimeMs } = await stat(path);
+    if (size > MAX_FILE_BYTES) return [];
+    // Parsing a file costs milliseconds, a stat costs microseconds: unchanged files are never parsed twice.
+    const cached = symbolCache.get(path);
+    if (cached && cached.size === size && cached.mtimeMs === mtimeMs) return cached.names;
     const symbols = extractCodeSymbolsForFile(path, (await readFile(path, "utf8")).split("\n"));
     const exported = symbols.filter((symbol) => (symbol as { exported?: boolean }).exported);
     const chosen: readonly CodeSymbol[] = exported.length > 0 ? exported : symbols;
-    return [
+    const names = [
       ...new Set(chosen.filter((symbol) => symbol.kind !== "method").map((s) => s.name)),
     ].slice(0, MAX_SYMBOLS_PER_FILE);
+    if (symbolCache.size >= MAX_CACHED_FILES) symbolCache.clear();
+    symbolCache.set(path, { mtimeMs, size, names });
+    return names;
   } catch {
     return [];
   }
@@ -194,4 +204,49 @@ export async function buildStartupRepoMap(
     text = next;
   }
   return text;
+}
+
+const SNAPSHOT_TTL_MS = 10 * 60_000;
+const MAX_SNAPSHOTS = 64;
+
+interface RepoMapSnapshot {
+  text: Promise<string | undefined>;
+  builtAt: number;
+  refreshing: boolean;
+}
+
+const snapshots = new Map<string, RepoMapSnapshot>();
+
+/**
+ * The repository map of a workspace as one process-wide snapshot. A run reuses it instead of
+ * walking and parsing the tree before every message, and its text stays byte-identical between
+ * runs, so a file created by the previous turn no longer rewrites the cached prompt prefix of
+ * every open chat. A snapshot older than ten minutes is rebuilt in the background and swapped in
+ * for the next run.
+ */
+export function startupRepoMap(cwd: string, now: number = Date.now()): Promise<string | undefined> {
+  const current = snapshots.get(cwd);
+  if (!current) {
+    if (snapshots.size >= MAX_SNAPSHOTS) snapshots.clear();
+    const snapshot: RepoMapSnapshot = {
+      text: buildStartupRepoMap(cwd),
+      builtAt: now,
+      refreshing: false,
+    };
+    snapshots.set(cwd, snapshot);
+    return snapshot.text;
+  }
+  if (!current.refreshing && now - current.builtAt >= SNAPSHOT_TTL_MS) {
+    current.refreshing = true;
+    void buildStartupRepoMap(cwd)
+      .then((text) => {
+        current.text = Promise.resolve(text);
+        current.builtAt = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        current.refreshing = false;
+      });
+  }
+  return current.text;
 }

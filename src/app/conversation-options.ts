@@ -116,7 +116,10 @@ export async function conversationOptions(
     },
   );
   const [rawTalker, rawWorker] = await Promise.all([
-    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot),
+    // Both role prompts reuse the git snapshot the pre-run refresh has just taken.
+    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
+      git: false,
+    }),
     systemPrompt(
       options.cwd,
       workerConfig,
@@ -124,6 +127,7 @@ export async function conversationOptions(
       workerTools,
       "worker",
       projectRoot,
+      { git: false },
     ),
   ]);
   const talker = promptStability

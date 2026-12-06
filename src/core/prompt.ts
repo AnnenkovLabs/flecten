@@ -25,7 +25,7 @@ import {
 } from "../context/prompt-budget";
 import { HarnessError } from "../errors";
 import { collectGitSnapshot, formatGitSnapshot } from "./git-context";
-import { buildStartupRepoMap } from "./repo-map";
+import { startupRepoMap } from "./repo-map";
 
 export interface PromptSection {
   readonly id?: string;
@@ -51,6 +51,8 @@ export interface BuildPromptOptions {
   readonly headless?: boolean;
   /** When true, includes a bounded startup workspace repo map in the cached prompt prefix. */
   readonly repoMap?: boolean;
+  /** Reuses the last git snapshot of the workspace instead of running git again. */
+  readonly reuseGit?: boolean;
   readonly maxPromptTokens?: number;
   readonly instructions?: InstructionLocations;
 }
@@ -147,28 +149,61 @@ export function configuredBudget(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_PROMPT_BUDGET_TOKENS;
 }
 
+/** The characters String.prototype.trim removes, tested by code unit. */
+function isWhitespaceCode(code: number): boolean {
+  if (code > 32 && code < 0xa0) return false;
+  return (
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
 /** Text with every run of whitespace turned into one space, trimmed at both ends. */
 function collapsedWhitespace(text: string): string {
-  let out = "";
-  let gap = false;
-  for (const char of text) {
-    if (char.trim().length === 0) {
-      gap = out.length > 0;
-      continue;
+  const words: string[] = [];
+  let start = -1;
+  for (let index = 0; index <= text.length; index += 1) {
+    if (index < text.length && !isWhitespaceCode(text.charCodeAt(index))) {
+      if (start < 0) start = index;
+    } else if (start >= 0) {
+      words.push(text.slice(start, index));
+      start = -1;
     }
-    if (gap) out += " ";
-    gap = false;
-    out += char;
   }
-  return out;
+  return words.join(" ");
+}
+
+const MAX_REMEMBERED_VERSIONS = 16;
+const versionHashes = new Map<string, string>();
+
+/** Every refresh versions the same few prompts, so their hashes are remembered by text. */
+function whitespaceBlindHash(text: string): string {
+  const known = versionHashes.get(text);
+  if (known !== undefined) return known;
+  const hash = prefixHash(collapsedWhitespace(text), "");
+  if (versionHashes.size >= MAX_REMEMBERED_VERSIONS) {
+    const oldest = versionHashes.keys().next().value;
+    if (oldest !== undefined) versionHashes.delete(oldest);
+  }
+  versionHashes.set(text, hash);
+  return hash;
 }
 
 export function promptVersion(system: string): string {
-  return `v1-${prefixHash(collapsedWhitespace(system), "").slice(0, 16)}`;
+  return `v1-${whitespaceBlindHash(system).slice(0, 16)}`;
 }
 
 function baseVersion(base: string): string {
-  return `base-${prefixHash(collapsedWhitespace(base), "").slice(0, 12)}`;
+  return `base-${whitespaceBlindHash(base).slice(0, 12)}`;
 }
 
 function sectionPart(section: PromptSectionInput, index: number): PromptBudgetPart {
@@ -199,9 +234,11 @@ export async function buildPrompt(
       ...options.instructions,
       ...(options.projectRoot === null ? { project: [], local: [], nested: false } : {}),
     }),
-    options.projectRoot === null ? Promise.resolve(undefined) : collectGitSnapshot(cwd),
+    options.projectRoot === null
+      ? Promise.resolve(undefined)
+      : collectGitSnapshot(cwd, options.reuseGit === true),
     options.repoMap === true && options.projectRoot !== null
-      ? buildStartupRepoMap(cwd)
+      ? startupRepoMap(cwd)
       : Promise.resolve(undefined),
   ]);
   const parts: PromptBudgetPart[] = [

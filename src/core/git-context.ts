@@ -58,7 +58,25 @@ export interface GitSnapshot {
   readonly recentCommits: readonly string[];
 }
 
-export async function collectGitSnapshot(cwd: string): Promise<GitSnapshot | undefined> {
+const MAX_REMEMBERED = 64;
+const lastSnapshots = new Map<string, GitSnapshot | undefined>();
+
+/**
+ * The git state of a workspace. With `reuse` the last snapshot is returned without running git:
+ * a prompt refresh for a chat whose prompt is frozen never shows the snapshot to the model.
+ */
+export async function collectGitSnapshot(
+  cwd: string,
+  reuse = false,
+): Promise<GitSnapshot | undefined> {
+  if (reuse && lastSnapshots.has(cwd)) return lastSnapshots.get(cwd);
+  const snapshot = await readGitSnapshot(cwd);
+  if (lastSnapshots.size >= MAX_REMEMBERED) lastSnapshots.clear();
+  lastSnapshots.set(cwd, snapshot);
+  return snapshot;
+}
+
+async function readGitSnapshot(cwd: string): Promise<GitSnapshot | undefined> {
   if (!hasGitMarker(cwd)) return undefined;
   const [branchRaw, headRef, statusRaw, logRaw] = await Promise.all([
     runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]),

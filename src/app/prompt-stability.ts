@@ -73,6 +73,11 @@ export class PromptStability {
     return nextPrompt;
   }
 
+  /** True when the chat keeps a frozen prompt, so the git/date block of a refresh is never read. */
+  frozen(sessionId: string | undefined): boolean {
+    return sessionId !== undefined && this.#sessions.has(sessionId);
+  }
+
   current(sessionId: string | undefined, fallback: SystemPrompt): SystemPrompt {
     if (!sessionId) return fallback;
     return this.#sessions.get(sessionId) ?? fallback;
