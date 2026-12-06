@@ -88,6 +88,8 @@ describe("storage durability acknowledgements", () => {
     });
     try {
       await logs.persist(started("s_sync_order"));
+      // The index follows the fsynced journal without holding the caller.
+      for (let attempt = 0; attempt < 200 && order.length < 2; attempt += 1) await Bun.sleep(5);
       expect(order).toEqual(["journal", "index"]);
     } finally {
       hook.mockRestore();
