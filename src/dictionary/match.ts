@@ -7,15 +7,28 @@ interface Candidate extends DictionaryMatch {
   cost: number;
 }
 
-/** Declared aliases, Unicode boundaries, local overrides and unambiguous one-typo recovery. */
-export function matchDictionary(
-  prompt: string,
-  entries: readonly DictionaryRecord[],
-): DictionaryMatch[] {
-  const effective = new Map<string, DictionaryRecord>();
-  for (const entry of entries) {
-    if (entry.source === "local" || !effective.has(entry.id)) effective.set(entry.id, entry);
+interface DictionaryIndex {
+  readonly signature: string;
+  readonly exact: Map<string, DictionaryMatch[]>;
+  readonly fuzzy: Map<string, Set<string>>;
+  readonly spanLimit: number;
+}
+
+let cachedIndex: DictionaryIndex | undefined;
+
+/** Everything the index depends on; definitions are resolved from the live entries afterwards. */
+function signatureOf(effective: ReadonlyMap<string, DictionaryRecord>): string {
+  let signature = "";
+  for (const entry of effective.values()) {
+    signature += `${entry.id}\u0001${entry.source}\u0001${entry.term}\u0001${entry.aliases.join("\u0002")}\u0003`;
   }
+  return signature;
+}
+
+/** Alias and one-typo lookup tables: built once per dictionary revision, not once per request. */
+function indexFor(effective: ReadonlyMap<string, DictionaryRecord>): DictionaryIndex {
+  const signature = signatureOf(effective);
+  if (cachedIndex?.signature === signature) return cachedIndex;
   const exact = new Map<string, DictionaryMatch[]>();
   const fuzzy = new Map<string, Set<string>>();
   let spanLimit = 1;
@@ -39,6 +52,20 @@ export function matchDictionary(
       fuzzy.set(deletion, keys);
     }
   }
+  cachedIndex = { signature, exact, fuzzy, spanLimit };
+  return cachedIndex;
+}
+
+/** Declared aliases, Unicode boundaries, local overrides and unambiguous one-typo recovery. */
+export function matchDictionary(
+  prompt: string,
+  entries: readonly DictionaryRecord[],
+): DictionaryMatch[] {
+  const effective = new Map<string, DictionaryRecord>();
+  for (const entry of entries) {
+    if (entry.source === "local" || !effective.has(entry.id)) effective.set(entry.id, entry);
+  }
+  const { exact, fuzzy, spanLimit } = indexFor(effective);
   const words = dictionaryTokens(prompt);
   const candidates: Candidate[] = [];
   for (let start = 0; start < words.length; start += 1) {
@@ -96,5 +123,5 @@ export function matchDictionary(
   }
   return [...found.values()]
     .sort((a, b) => a.start - b.start)
-    .map(({ entry, matchedAlias }) => ({ entry, matchedAlias }));
+    .map(({ entry, matchedAlias }) => ({ entry: effective.get(entry.id) ?? entry, matchedAlias }));
 }

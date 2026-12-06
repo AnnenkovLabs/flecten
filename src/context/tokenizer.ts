@@ -151,6 +151,68 @@ function isEmojiJoiner(code: number): boolean {
   );
 }
 
+const CLASS_ORDER: readonly CharClass[] = [
+  "latin",
+  "cyrillic",
+  "cjk",
+  "code",
+  "json",
+  "base64",
+  "digits",
+  "whitespace",
+];
+const LATIN = 0;
+const CYRILLIC = 1;
+const CJK = 2;
+const CODE = 3;
+const JSON_TEXT = 4;
+const BASE64 = 5;
+const DIGITS = 6;
+const WHITESPACE = 7;
+const NEWLINE = 8;
+const STRUCTURAL_FLAG = 1;
+const PUNCTUATION_FLAG = 2;
+
+/** ASCII is almost all of a prompt, so its class comes from one table read per character. */
+function asciiClasses(mode: ContentMode): Uint8Array {
+  const table = new Uint8Array(128);
+  const dense = mode === "code" ? CODE : JSON_TEXT;
+  for (let code = 0; code < 128; code += 1) {
+    if (code === 10) table[code] = NEWLINE;
+    else if (isWhitespace(code)) table[code] = WHITESPACE;
+    else if (isAsciiDigit(code)) table[code] = mode === "prose" ? DIGITS : dense;
+    else if (isAsciiLetter(code)) table[code] = mode === "prose" ? LATIN : dense;
+    else if (isAsciiPunctuation(code)) table[code] = mode === "json" ? JSON_TEXT : CODE;
+    else table[code] = LATIN;
+  }
+  return table;
+}
+
+const ASCII_CLASSES: Record<ContentMode, Uint8Array> = {
+  prose: asciiClasses("prose"),
+  code: asciiClasses("code"),
+  json: asciiClasses("json"),
+};
+
+const MODE_FLAGS = Uint8Array.from({ length: 128 }, (_, code) => {
+  return (
+    (isStructuralJson(code) ? STRUCTURAL_FLAG : 0) |
+    (isCodePunctuation(code) ? PUNCTUATION_FLAG : 0)
+  );
+});
+
+const inverseTables = new Map<number, Float64Array>();
+
+/** Tokens per character for every class of one profile, computed once instead of per character. */
+function tokensPerChar(profile: TokenProfile): Float64Array {
+  let table = inverseTables.get(profile.charsPerToken);
+  if (!table) {
+    table = Float64Array.from(CLASS_ORDER, (name) => 1 / charsPerToken(name, profile));
+    inverseTables.set(profile.charsPerToken, table);
+  }
+  return table;
+}
+
 function detectMode(text: string): ContentMode {
   const trimmed = text.trim();
   if (trimmed.length === 0) return "prose";
@@ -163,8 +225,10 @@ function detectMode(text: string): ContentMode {
   let codePunctuation = 0;
   for (let index = 0; index < trimmed.length; index += 1) {
     const code = trimmed.charCodeAt(index);
-    if (isStructuralJson(code)) structural += 1;
-    if (isCodePunctuation(code)) codePunctuation += 1;
+    if (code >= 128) continue;
+    const flags = MODE_FLAGS[code] as number;
+    structural += flags & STRUCTURAL_FLAG;
+    codePunctuation += flags >> 1;
   }
 
   if (structural / trimmed.length > 0.18) return "json";
@@ -207,83 +271,109 @@ function collectBase64Spans(text: string): Span[] {
   return spans;
 }
 
-function inSpans(spans: readonly Span[], spanIndex: number, index: number): boolean {
-  const span = spans[spanIndex];
-  return span !== undefined && index >= span.start && index < span.end;
-}
-
-function confidenceFor(text: string, classes: ReadonlySet<CharClass>, mode: ContentMode): number {
-  const lengthFactor = Math.min(1, text.length / 200);
+function confidenceFor(length: number, classCount: number, mode: ContentMode): number {
+  const lengthFactor = Math.min(1, length / 200);
   let confidence = 0.55 + 0.35 * lengthFactor;
-  if (classes.size >= 3) confidence -= 0.05;
+  if (classCount >= 3) confidence -= 0.05;
   if (mode === "json" || mode === "code") confidence += 0.03;
-  if (text.length < 20) confidence -= 0.1;
+  if (length < 20) confidence -= 0.1;
   return Math.round(Math.min(0.95, Math.max(0.4, confidence)) * 100) / 100;
 }
 
-export function estimateTokens(text: string, profile: TokenProfile): TokenEstimate {
-  if (text.length === 0) return { tokens: 0, confidence: 1 };
-
+function measure(text: string, profile: TokenProfile): TokenEstimate {
   const mode = detectMode(text);
   const spans = mode === "prose" ? collectBase64Spans(text) : [];
-  const classes = new Set<CharClass>();
+  const perChar = tokensPerChar(profile);
+  const ascii = ASCII_CLASSES[mode];
+  const whitespace = perChar[WHITESPACE] as number;
+  const emoji = EMOJI_TOKENS * (BASE_CHARS_PER_TOKEN / Math.max(1, profile.charsPerToken));
+  const length = text.length;
+  let classes = 0;
   let tokens = 0;
   let spanIndex = 0;
+  let spanStart = spans[0]?.start ?? Number.POSITIVE_INFINITY;
+  let spanEnd = spans[0]?.end ?? Number.POSITIVE_INFINITY;
 
-  for (let index = 0; index < text.length; ) {
-    const code = text.codePointAt(index) ?? 0;
-    const char = String.fromCodePoint(code);
-    while (spanIndex < spans.length && (spans[spanIndex]?.end ?? 0) <= index) spanIndex += 1;
-
-    if (isEmojiJoiner(code)) {
-      index += char.length;
+  for (let index = 0; index < length; ) {
+    const unit = text.charCodeAt(index);
+    if (unit < 128) {
+      const kind = ascii[unit] as number;
+      if (kind === NEWLINE) {
+        tokens += NEWLINE_TOKENS;
+      } else if (kind === WHITESPACE) {
+        tokens += whitespace;
+      } else {
+        while (index >= spanEnd) {
+          spanIndex += 1;
+          spanStart = spans[spanIndex]?.start ?? Number.POSITIVE_INFINITY;
+          spanEnd = spans[spanIndex]?.end ?? Number.POSITIVE_INFINITY;
+        }
+        const charClass = index >= spanStart ? BASE64 : kind;
+        classes |= 1 << charClass;
+        tokens += perChar[charClass] as number;
+      }
+      index += 1;
       continue;
     }
-    if (code === 10) {
-      tokens += NEWLINE_TOKENS;
-      index += char.length;
-      continue;
-    }
+
+    const code = unit >= 0xd800 && unit <= 0xdbff ? (text.codePointAt(index) ?? unit) : unit;
+    index += code > 0xffff ? 2 : 1;
+    if (isEmojiJoiner(code)) continue;
     if (isWhitespace(code)) {
-      tokens += 1 / charsPerToken("whitespace", profile);
-      index += char.length;
+      tokens += whitespace;
       continue;
     }
     if (isEmoji(code)) {
-      tokens += EMOJI_TOKENS * (BASE_CHARS_PER_TOKEN / Math.max(1, profile.charsPerToken));
-      classes.add("cjk");
-      index += char.length;
+      tokens += emoji;
+      classes |= 1 << CJK;
       continue;
     }
-
-    let charClass: CharClass;
-    if (isCyrillic(code)) {
-      charClass = "cyrillic";
-    } else if (isCjk(code)) {
-      charClass = "cjk";
-    } else if (code >= 0x80) {
-      charClass = "latin";
-    } else if (inSpans(spans, spanIndex, index)) {
-      charClass = "base64";
-    } else if (isAsciiDigit(code)) {
-      charClass = mode === "prose" ? "digits" : mode;
-    } else if (isAsciiLetter(code)) {
-      charClass = mode === "prose" ? "latin" : mode;
-    } else if (isAsciiPunctuation(code)) {
-      charClass = mode === "json" ? "json" : "code";
-    } else {
-      charClass = "latin";
-    }
-
-    classes.add(charClass);
-    tokens += 1 / charsPerToken(charClass, profile);
-    index += char.length;
+    const charClass = isCyrillic(code) ? CYRILLIC : isCjk(code) ? CJK : LATIN;
+    classes |= 1 << charClass;
+    tokens += perChar[charClass] as number;
   }
 
+  let classCount = 0;
+  for (let bits = classes; bits !== 0; bits >>= 1) classCount += bits & 1;
   return {
     tokens: Math.ceil(tokens),
-    confidence: confidenceFor(text, classes, mode),
+    confidence: confidenceFor(length, classCount, mode),
   };
+}
+
+const MEMO_MIN_CHARS = 512;
+const MEMO_MAX_ENTRIES = 512;
+const MEMO_MAX_CHARS = 8_000_000;
+const memo = new Map<string, { charsPerToken: number; estimate: TokenEstimate }>();
+let memoChars = 0;
+
+/**
+ * A turn measures the same system prompt, tool schemas and history several times, so long texts
+ * are remembered: a repeated lookup costs one string hash instead of a pass over every character.
+ */
+export function estimateTokens(text: string, profile: TokenProfile): TokenEstimate {
+  if (text.length === 0) return { tokens: 0, confidence: 1 };
+  if (text.length < MEMO_MIN_CHARS || text.length > MEMO_MAX_CHARS) return measure(text, profile);
+  const hit = memo.get(text);
+  if (hit) {
+    memo.delete(text);
+    memoChars -= text.length;
+    if (hit.charsPerToken === profile.charsPerToken) {
+      memo.set(text, hit);
+      memoChars += text.length;
+      return { ...hit.estimate };
+    }
+  }
+  const estimate = measure(text, profile);
+  memo.set(text, { charsPerToken: profile.charsPerToken, estimate });
+  memoChars += text.length;
+  while (memo.size > MEMO_MAX_ENTRIES || memoChars > MEMO_MAX_CHARS) {
+    const oldest = memo.keys().next().value;
+    if (oldest === undefined) break;
+    memo.delete(oldest);
+    memoChars -= oldest.length;
+  }
+  return { ...estimate };
 }
 
 function textOf(value: unknown): string {

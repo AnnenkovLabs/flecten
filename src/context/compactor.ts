@@ -18,9 +18,6 @@ import {
   type TokenProfile,
 } from "./types";
 
-const HASH_OFFSET = 0xcbf29ce484222325n;
-const HASH_PRIME = 0x100000001b3n;
-const HASH_MASK = 0xffffffffffffffffn;
 const SUMMARY_OVERHEAD = 4;
 const ERROR_PRUNE_MIN_TOKENS = 1_500;
 const ERROR_EXCERPT_MIN_TOKENS = 512;
@@ -40,14 +37,44 @@ function defaultState(summarize: Summarize): CompactionState {
   return state;
 }
 
+const MAX_HASHED_SYSTEMS = 8;
+const hashedSystems = new Map<string, { high: number; low: number }>();
+
+/**
+ * FNV-1a 64 over UTF-16 code units, kept in two unsigned 32-bit halves. The digits are the same
+ * as with BigInt math, which made hashing the system prompt the slowest step of a prompt build.
+ * Every turn hashes the same system text with a new page summary, so the state after the system
+ * text is remembered for the few prompts in use and only the summary is hashed again.
+ */
 export function prefixHash(system: string, pageSummary: string): string {
-  const input = `${system}\u0000${pageSummary}`;
-  let hash = HASH_OFFSET;
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= BigInt(input.charCodeAt(index));
-    hash = (hash * HASH_PRIME) & HASH_MASK;
+  let high = 0xcbf29ce4;
+  let low = 0x84222325;
+  const known = hashedSystems.get(system);
+  if (known) {
+    high = known.high;
+    low = known.low;
+  } else {
+    for (let index = 0; index < system.length; index += 1) {
+      low = (low ^ system.charCodeAt(index)) >>> 0;
+      // Multiply by the prime 2^40 + 0x1b3: the 2^40 term only reaches the high half.
+      const product = low * 0x1b3;
+      high = (high * 0x1b3 + Math.floor(product / 0x100000000) + ((low << 8) >>> 0)) >>> 0;
+      low = product >>> 0;
+    }
+    if (hashedSystems.size >= MAX_HASHED_SYSTEMS) {
+      const oldest = hashedSystems.keys().next().value;
+      if (oldest !== undefined) hashedSystems.delete(oldest);
+    }
+    hashedSystems.set(system, { high, low });
   }
-  return hash.toString(16).padStart(16, "0");
+  // Index -1 is the zero separator between the system text and the page summary.
+  for (let index = -1; index < pageSummary.length; index += 1) {
+    low = (low ^ (index < 0 ? 0 : pageSummary.charCodeAt(index))) >>> 0;
+    const product = low * 0x1b3;
+    high = (high * 0x1b3 + Math.floor(product / 0x100000000) + ((low << 8) >>> 0)) >>> 0;
+    low = product >>> 0;
+  }
+  return high.toString(16).padStart(8, "0") + low.toString(16).padStart(8, "0");
 }
 
 export function assertStablePrefix(
