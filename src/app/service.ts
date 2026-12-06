@@ -187,14 +187,14 @@ export async function createAppService(
     projectRoot !== null,
   );
 
-  function refreshExtensions(explicit = false): Promise<void> {
-    const task = () => refreshExtensionState(explicit);
+  function refreshExtensions(explicit = false, target?: string): Promise<void> {
+    const task = () => refreshExtensionState(explicit, target);
     const next = extensionRefresh.then(task, task);
     extensionRefresh = next.catch(() => undefined);
     return next;
   }
 
-  async function refreshExtensionState(explicit = false): Promise<void> {
+  async function refreshExtensionState(explicit = false, target?: string): Promise<void> {
     await modules.runtime.project.prepare(new AbortController().signal);
     const nextMcp = JSON.stringify(config.mcp);
     if (trusted && nextMcp !== mcpConfiguration) {
@@ -213,8 +213,12 @@ export async function createAppService(
     tools = registryFor(() => extensions, config, modules.runtime.tool);
     subagents = subagentsFor();
     subagentToolCatalog(tools, subagents);
-    prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+    const reuseGit = promptStability.frozen(target);
+    const build = (git: boolean) =>
+      systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot, { git });
+    prompt = await build(!reuseGit);
     const forcePrompt = promptStability.beginRefresh(prompt, tools, explicit);
+    if (forcePrompt && reuseGit) prompt = await build(true);
     pool.update((id) => ({
       tools: sessionModelTools(models.config(config, id), tools),
       ...promptStability.fields(promptStability.resolve(id, prompt, forcePrompt)),
@@ -270,8 +274,8 @@ export async function createAppService(
   const pool: SessionPool = new SessionPool({
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
     onEvict: (id) => logs.close(id),
-    beforeRun: async () => {
-      await refreshExtensions(false);
+    beforeRun: async (sessionId) => {
+      await refreshExtensions(false, sessionId);
       void dictionary.refresh();
     },
     secrets: () => configSecrets(config),

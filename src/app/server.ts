@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
+import { startupRepoMap } from "../core/repo-map";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
 import { DiagnosticsRuntime } from "../observability/runtime";
@@ -195,6 +196,10 @@ async function main(): Promise<void> {
   }
 
   process.once("exit", () => lock.release());
+  const projectless = productEnv("PROJECTLESS") === "1";
+  // The repository map reads only the source tree, so it starts while the broker and config load.
+  if (!projectless && process.env.FLECTEN_NO_REPO_MAP !== "1")
+    void startupRepoMap(cwd).catch(() => undefined);
   const broadcast = (message: unknown): void => {
     writeLocal(message);
     broker?.broadcast(message);
@@ -218,7 +223,7 @@ async function main(): Promise<void> {
     await lock.publishEndpoint(broker.endpoint);
   }
 
-  const app = await createAppService(cwd, productEnv("PROJECTLESS") === "1" ? null : cwd, () => {
+  const app = await createAppService(cwd, projectless ? null : cwd, () => {
     void ready().catch(fail(localSink, undefined));
   });
   let cachedConfig = app.settings().config;
