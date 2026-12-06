@@ -1,4 +1,3 @@
-import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { ToolResult } from "../../core/types";
 import { defineTool, type ToolContext } from "../types";
@@ -114,6 +113,8 @@ async function checkTargetUrl(
       : undefined;
   }
   try {
+    // Loaded on first fetch: resolving the module at startup delays every launch for a tool most runs never call.
+    const { lookup } = await import("node:dns/promises");
     const records = await lookup(host, { all: true });
     for (const record of records) {
       if (isPrivateOrLocalIp(record.address)) {
