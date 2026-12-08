@@ -259,7 +259,7 @@ test("three-part composer stays available with an idle Talker and a running Work
 
 for (const mode of ["graceful", "force"] as const) {
   test(`${mode} stop before Worker starts restores Continue and voice, including replay`, async () => {
-    const h = await launchApp({ conversation: true, delayMs: 3000, fakeMicrophone: true, models });
+    const h = await launchApp({ conversation: true, delayMs: 5000, fakeMicrophone: true, models });
     const events: AgentEvent[] = [];
     try {
       const { page, app } = h;

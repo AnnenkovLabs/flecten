@@ -246,7 +246,9 @@ export async function createConversation(
       executing = false;
       progress.clear();
       acceptance.phase("stopped");
-      return worker.send({ type: "stop", mode: "force" });
+      const stopped = await worker.send({ type: "stop", mode: "force" });
+      await workerRun?.catch(() => undefined);
+      return stopped;
     }
     if (request.operation === "steer") {
       if (!executing && !worker.isBusy())

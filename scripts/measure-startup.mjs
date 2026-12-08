@@ -163,7 +163,7 @@ export async function measureStartup(
     }
     return { samples, ...summarizeStartup(samples, budgetMs) };
   } finally {
-    await rm(cwd, { recursive: true, force: true });
+    await rm(cwd, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 }).catch(() => {});
   }
 }
 

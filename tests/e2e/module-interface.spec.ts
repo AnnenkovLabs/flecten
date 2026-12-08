@@ -83,7 +83,7 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
         getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
       ),
     ).toBe("#17191b");
-    await frame.getByRole("button", { name: "Theme", exact: true }).click();
+    await frame.getByRole("button", { name: "Theme", exact: true }).press("Enter");
     await expect(frame.getByRole("button", { name: "Theme", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -104,7 +104,7 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
       .toBe("#202122");
     const prompt = "Make a plan for a small creative project.";
     await frame.getByLabel("Task", { exact: true }).fill(prompt);
-    await frame.getByRole("button", { name: "Send task", exact: true }).click();
+    await frame.getByRole("button", { name: "Send task", exact: true }).press("Enter");
     await expect(frame.locator(".message.assistant").last()).toContainText(
       "Studio task completed.",
     );

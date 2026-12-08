@@ -17,6 +17,7 @@ test("native multi-tab terminal works in IDE and Agent views with zero shortcut 
 
     // Open IDE and open the bottom terminal dock.
     await page.getByRole("button", { name: "IDE", exact: true }).click();
+    await page.locator(".ide-output").waitFor({ state: "attached" });
     await page.keyboard.press("ControlOrMeta+Backquote");
     await expect(page.locator(".ide-output")).toBeVisible();
 

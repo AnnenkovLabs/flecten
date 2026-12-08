@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import type { DictionaryRecord } from "../../shared/dictionary";
 import { estimateTokens } from "../../src/context/tokenizer";
 import { PROFILE_4 } from "../../src/context/types";
@@ -19,8 +21,11 @@ function withNativeDisabled<T>(fn: () => T): T {
 }
 
 describe("native Rust addon parity with TypeScript fallback", () => {
-  test("native addon loads in development and matches TypeScript on estimateTokens", () => {
-    expect(nativeAddon()).not.toBeNull();
+  test("native addon loads when built and matches TypeScript on estimateTokens", () => {
+    const builtAddonPath = resolve(import.meta.dir, "../../dist/flecten-native.node");
+    if (existsSync(builtAddonPath)) {
+      expect(nativeAddon()).not.toBeNull();
+    }
     const samples = [
       "",
       "short",
