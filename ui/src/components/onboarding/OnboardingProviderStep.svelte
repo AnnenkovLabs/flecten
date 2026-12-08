@@ -10,12 +10,23 @@
 
   interface Props {
     store: OnboardingStore;
+    isLast?: boolean;
+    onFinish?: () => Promise<void>;
   }
 
-  let { store }: Props = $props();
+  let { store, isLast = false, onFinish }: Props = $props();
   let showKey = $state(false);
   const activeMeta = $derived(store.activeProviderMeta);
   const existingKeySource = $derived(store.providerKeySource(activeMeta.id));
+
+  function proceed(skip: boolean): void {
+    if (isLast && onFinish) {
+      store.skippedProvider = skip;
+      void onFinish();
+      return;
+    }
+    store.nextStep(skip);
+  }
 </script>
 
 <section class="scene">
@@ -129,16 +140,16 @@
     <button
       class="ob-primary"
       type="button"
-      disabled={!store.canContinueProvider}
-      onclick={() => store.continueToTelemetry(false)}
+      disabled={!store.canContinueProvider || store.saving}
+      onclick={() => proceed(false)}
     >
-      {t("Continue")}
+      {isLast ? (store.saving ? t("Saving…") : t("Start using Flecten")) : t("Continue")}
     </button>
     <button
       class="ob-ghost"
       type="button"
-      disabled={store.loading || store.custom.discovering}
-      onclick={() => store.continueToTelemetry(true)}
+      disabled={store.loading || store.custom.discovering || store.saving}
+      onclick={() => proceed(true)}
     >
       {t("Later")}
     </button>

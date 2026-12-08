@@ -118,73 +118,20 @@ export class ConversationAcceptance {
 
   #findToolEvidence(callId: string): Evidence | undefined {
     const currentRevision = this.state?.revision ?? 0;
+    const isCurrent = (entry: Evidence) =>
+      entry.result.ok && (entry.revision ?? currentRevision) === currentRevision;
     const direct = this.#results.get(callId);
-    if (direct?.result.ok) {
-      if ((direct.revision ?? currentRevision) === currentRevision) return direct;
-      let latestSameTool: Evidence | undefined;
-      for (const entry of this.#results.values()) {
-        if (
-          entry.result.ok &&
-          (entry.revision ?? currentRevision) === currentRevision &&
-          entry.tool === direct.tool
-        ) {
-          latestSameTool = entry;
-        }
-      }
-      if (latestSameTool) return latestSameTool;
-      let hasCurrentRevisionEvidence = false;
-      for (const entry of this.#results.values()) {
-        if (entry.result.ok && (entry.revision ?? currentRevision) === currentRevision) {
-          hasCurrentRevisionEvidence = true;
-          break;
-        }
-      }
-      return hasCurrentRevisionEvidence ? direct : undefined;
-    }
+    if (direct && isCurrent(direct)) return direct;
     if (callId === "latest" || callId === "last") {
       let latestOk: Evidence | undefined;
       for (const entry of this.#results.values()) {
-        if (entry.result.ok && (entry.revision ?? currentRevision) === currentRevision) {
-          latestOk = entry;
-        }
-      }
-      if (latestOk) return latestOk;
-      let hasCurrentRevisionEvidence = false;
-      for (const entry of this.#results.values()) {
-        if (entry.result.ok && (entry.revision ?? currentRevision) === currentRevision) {
-          hasCurrentRevisionEvidence = true;
-          break;
-        }
-      }
-      if (hasCurrentRevisionEvidence) {
-        for (const entry of this.#results.values()) {
-          if (entry.result.ok) latestOk = entry;
-        }
+        if (isCurrent(entry)) latestOk = entry;
       }
       return latestOk;
     }
     let byTool: Evidence | undefined;
     for (const entry of this.#results.values()) {
-      if (
-        entry.result.ok &&
-        (entry.revision ?? currentRevision) === currentRevision &&
-        entry.tool === callId
-      ) {
-        byTool = entry;
-      }
-    }
-    if (byTool) return byTool;
-    let hasCurrentRevisionEvidence = false;
-    for (const entry of this.#results.values()) {
-      if (entry.result.ok && (entry.revision ?? currentRevision) === currentRevision) {
-        hasCurrentRevisionEvidence = true;
-        break;
-      }
-    }
-    if (hasCurrentRevisionEvidence) {
-      for (const entry of this.#results.values()) {
-        if (entry.result.ok && entry.tool === callId) byTool = entry;
-      }
+      if (isCurrent(entry) && entry.tool === callId) byTool = entry;
     }
     return byTool;
   }
@@ -250,11 +197,10 @@ export class ConversationAcceptance {
     return `${this.prompt()}\n\n# Additional execution directions\n${this.state.directions.join("\n\n")}\n\n# Previous acceptance state\n${this.markdown()}\n\nInspect actual state before resuming. Work on the open or blocked criteria without claiming they are already met.`;
   }
 
-  reviewing(result: RunResult): void {
+  reviewing(result: RunResult, options?: { failed?: boolean }): void {
     if (!this.state) return;
-    if (["done", "end"].includes(result.stopReason) && result.summary.trim()) {
+    if (!options?.failed && ["done", "end"].includes(result.stopReason) && result.summary.trim()) {
       const statement = result.summary.slice(0, 8000);
-      const latestTool = this.#findToolEvidence("latest");
       for (const criterion of this.state.criteria) {
         if (criterion.status !== "open") continue;
         const definition = this.state.assignment.acceptanceCriteria.find(
@@ -265,17 +211,6 @@ export class ConversationAcceptance {
           Object.assign(criterion, {
             status: "met",
             evidence: { kind: "model_assertion", statement },
-          });
-        } else if (definition.evidenceRequirement === "tool_result" && latestTool?.result.ok) {
-          Object.assign(criterion, {
-            status: "met",
-            evidence: {
-              kind: "tool_result",
-              statement,
-              callId: latestTool.callId,
-              tool: latestTool.tool,
-              output: latestTool.result.output.slice(0, 2000),
-            },
           });
         }
       }
@@ -291,15 +226,13 @@ export class ConversationAcceptance {
 
   unmet(): boolean {
     if (!this.state) return false;
-    const latestTool = this.#findToolEvidence("latest");
     return this.state.criteria.some((criterion) => {
       if (criterion.status === "met") return false;
       if (criterion.status === "blocked") return true;
       const definition = this.state?.assignment.acceptanceCriteria.find(
         ({ id }) => id === criterion.id,
       );
-      if (definition?.evidenceRequirement === "tool_result") return !latestTool?.result.ok;
-      return false;
+      return definition?.evidenceRequirement === "tool_result";
     });
   }
 
@@ -316,10 +249,11 @@ export class ConversationAcceptance {
 
   markdown(): string {
     if (!this.state) return "No assignment.";
+    const currentRevision = this.state.revision;
     const recentTools: string[] = [];
     const seenRaw = new Set<string>();
     for (const entry of [...this.#results.values()].reverse()) {
-      if (!entry.result.ok) continue;
+      if (!entry.result.ok || (entry.revision ?? currentRevision) !== currentRevision) continue;
       const key = entry.rawCallId ?? entry.callId;
       if (seenRaw.has(key)) continue;
       seenRaw.add(key);

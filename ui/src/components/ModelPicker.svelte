@@ -9,8 +9,11 @@
   } from "../lib/model-picker-preferences";
   import type { ProviderInfo } from "../lib/types";
   import { MODEL_PICKER_EVENT } from "../lib/ui-polish";
+  import { themeState } from "../lib/theme.svelte";
   import Icon from "./Icon.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
+  import ModelGlyph from "./ModelGlyph.svelte";
+  import PrismIcon from "./themes/PrismIcon.svelte";
   import "./model-picker.css";
 
   interface Props {
@@ -266,6 +269,15 @@
     bind:this={triggerEl}
     onclick={toggle}
   >
+    {#if themeState.current === "obsidian-prism"}
+      <span class="prism-model-spark" aria-hidden="true">
+        {#if model}
+          <ModelGlyph modelId={model} model={activeModel} provider={activeProvider} size={14} />
+        {:else}
+          <PrismIcon name="spark" size={14} colorSpark />
+        {/if}
+      </span>
+    {/if}
     <span class="model-name">{label}</span>
     <span class="chevron"><Icon name="chevron-down" size={11} /></span>
   </button>
@@ -275,7 +287,7 @@
       anchor={triggerEl}
       label={t("Select model")}
       class="picker"
-      width={304}
+      width={324}
       maxHeight={328}
       onClose={() => { closePicker(false); }}
       onkeydown={onKeydown}
@@ -358,6 +370,7 @@
                   data-tooltip={`${group.name} · ${id}`}
                   onclick={() => select(group.id, id)}
                 >
+                  <ModelGlyph modelId={id} model={info} provider={group} size={16} />
                   <span class="row-name">{info.name ?? formatModelName(id)}</span>
                   {#if capabilities.length > 0}
                     <span class="row-capabilities" aria-label={capabilities.map((capability) => capability.label).join(", ")}>

@@ -60,7 +60,9 @@ export class SubagentTasks {
   }
 
   get running(): number {
-    return [...this.#tasks.values()].filter((task) => !task.result).length;
+    return [...this.#tasks.values()].filter(
+      (task) => !task.result && !task.controller.signal.aborted,
+    ).length;
   }
 
   start(
@@ -120,13 +122,13 @@ export class SubagentTasks {
   list() {
     return [...this.#tasks.values()].map((task) => ({
       ...task.info,
-      state: task.result
-        ? task.controller.signal.aborted
-          ? "stopped"
-          : task.result.ok
+      state: task.controller.signal.aborted
+        ? "stopped"
+        : task.result
+          ? task.result.ok
             ? "succeeded"
             : "failed"
-        : "running",
+          : "running",
       ...(task.result
         ? {
             result: {
@@ -152,8 +154,16 @@ export class SubagentTasks {
     return true;
   }
 
+  stopAll(): number {
+    let stopped = 0;
+    for (const id of this.#tasks.keys()) {
+      if (this.stop(id)) stopped += 1;
+    }
+    return stopped;
+  }
+
   async dispose(): Promise<void> {
-    for (const id of this.#tasks.keys()) this.stop(id);
+    this.stopAll();
     await Promise.allSettled([...this.#tasks.values()].map((task) => task.promise));
     this.#tasks.clear();
   }

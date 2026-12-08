@@ -4,6 +4,7 @@ import type { IconName } from "../icons";
 export type SettingsSectionId =
   | "general"
   | "appearance"
+  | "themes"
   | "models"
   | "providers"
   | "permissions"
@@ -61,6 +62,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Chat width"),
         t("Code text size"),
         t("Terminal text size"),
+      ];
+    },
+  },
+  {
+    id: "themes",
+    get label() {
+      return t("Themes");
+    },
+    icon: "brush",
+    get fields() {
+      return [
+        t("Themes"),
+        t("Default"),
+        t("Minimalism"),
+        "Cursor",
+        "Grok Build",
+        "Obsidian Prism",
+        t("Choose a theme"),
       ];
     },
   },
@@ -144,6 +163,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     get fields() {
       return [
         "Shell",
+        t("Shell"),
+        t("Shell path"),
         "scrollback",
         "commandTimeoutMs",
         t("Background commands"),

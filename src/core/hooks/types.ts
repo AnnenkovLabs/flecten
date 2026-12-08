@@ -164,6 +164,11 @@ export interface HookOutcome {
   runs: HookRun[];
 }
 
+export interface HookRunner {
+  has?(event: HookName): boolean;
+  run(event: HookName, input: HookInput, signal: AbortSignal): Promise<HookOutcome>;
+}
+
 export interface HookRunnerOptions {
   onRun?: (run: HookRun) => void;
 }

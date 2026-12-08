@@ -328,41 +328,30 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
     model: "test",
     prompt: "Сделай чекаут",
   });
-  driver.note({
-    type: "worker.event",
-    sessionId: "s_live",
-    event: {
-      type: "tool.finished",
-      sessionId: "s_live_worker",
-      call: { id: "c1", name: "write", args: { path: "step1.ts" } },
-      result: { ok: true, output: "wrote step 1" },
-    },
-  });
-  driver.note({
-    type: "worker.event",
-    sessionId: "s_live",
-    event: {
-      type: "tool.finished",
-      sessionId: "s_live_worker",
-      call: { id: "c2", name: "write", args: { path: "step2.ts" } },
-      result: { ok: true, output: "wrote step 2" },
-    },
-  });
+  for (let step = 1; step <= 6; step += 1) {
+    driver.note({
+      type: "worker.event",
+      sessionId: "s_live",
+      event: {
+        type: "tool.finished",
+        sessionId: "s_live_worker",
+        call: { id: `c${step}`, name: "write", args: { path: `step${step}.ts` } },
+        result: { ok: true, output: `wrote step ${step}` },
+      },
+    });
+  }
 
-  for (let i = 0; i < 100 && chatCommands.length === 0; i++) {
+  for (let i = 0; i < 100 && workerCommands.length === 0; i++) {
     await new Promise((r) => setTimeout(r, 10));
   }
 
-  expect(chatCommands[0]).toMatchObject({
-    type: "queue.add",
-    mode: "steer",
-    actor: "twin",
-  });
+  // Worker checkpoints steer only Worker (never double-barge-in both Worker and Talker).
   expect(workerCommands[0]).toMatchObject({
     type: "queue.add",
     mode: "steer",
     actor: "twin",
   });
+  expect(chatCommands).toHaveLength(0);
 
   // Final summary review barge-in: identical message.finished + result.summary must not duplicate
   const finalText = "Сделал чекаут в пять шагов с обязательной регистрацией.";
@@ -386,16 +375,16 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
     },
   });
 
-  for (let i = 0; i < 100 && chatCommands.length < 2; i++) {
+  for (let i = 0; i < 100 && chatCommands.length === 0; i++) {
     await new Promise((r) => setTimeout(r, 10));
   }
 
-  expect(chatCommands[1]).toMatchObject({
+  expect(chatCommands[0]).toMatchObject({
     type: "run",
     sessionId: "s_live",
     actor: "twin",
   });
-  expect((chatCommands[1] as Extract<Command, { type: "run" }>).prompt).toContain("Блядь");
+  expect((chatCommands[0] as Extract<Command, { type: "run" }>).prompt).toContain("Блядь");
   const finalDelegateReq = JSON.stringify(f.requests.at(-1));
   expect(finalDelegateReq.split(finalText).length - 1).toBe(1);
   expect(finalDelegateReq).toContain("NEVER refer to");

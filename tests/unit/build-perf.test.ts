@@ -56,8 +56,9 @@ afterEach(() => {
 
 describe("agent size budget", () => {
   test("larger runtime builds do not increase the limit on smaller targets", () => {
-    const windowsBytes = 118_514_688;
-    const macIntelBytes = 101_412_320;
+    // Sizes with precompiled bytecode: the plain builds plus the 11.9 MiB measured on Linux x64.
+    const windowsBytes = 130_994_688;
+    const macIntelBytes = 113_892_320;
     expect(checkAgentSize(windowsBytes, agentSizeBudget("win32", "x64")).ok).toBe(true);
     expect(checkAgentSize(windowsBytes, agentSizeBudget("linux", "x64")).ok).toBe(false);
     expect(checkAgentSize(macIntelBytes, agentSizeBudget("darwin", "x64")).ok).toBe(true);

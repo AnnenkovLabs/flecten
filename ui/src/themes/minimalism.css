@@ -1,0 +1,497 @@
+/* Minimalism theme: dense, matte, razor-hairline Cursor / Grok Build redesign. */
+
+html:root[data-theme="minimalism"] {
+  color-scheme: dark;
+  --bg: #181818;
+  --sidebar: #141414;
+  --panel: #141414;
+  --surface: #1e1e1e;
+  --raised: #252525;
+  --raised-hover: #2f2f2f;
+  --text: #ececec;
+  --text-body: #d4d4d4;
+  --text-2: #a3a3a3;
+  --muted: #8c8c8c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --primary: #e6e6e6;
+  --primary-end: #d6d6d6;
+  --primary-hover: #ffffff;
+  --on-primary: #141414;
+  --success: #52c47d;
+  --warning: #e0a94c;
+  --error: #f07171;
+  --add: #52c47d;
+  --del: #ee6f6f;
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Berkeley Mono", ui-monospace, "SF Mono", "Cascadia Mono", monospace;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-drawer: cubic-bezier(0.2, 0, 0, 1);
+  --ease-soft: cubic-bezier(0.2, 0, 0, 1);
+  --ease-jelly: cubic-bezier(0.2, 0, 0, 1);
+  --ease-goo: cubic-bezier(0.2, 0, 0, 1);
+  --t-touch: 100ms;
+  --space-1: 3px;
+  --space-2: 6px;
+  --space-3: 10px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 20px;
+  --space-8: 24px;
+  --space-10: 32px;
+  --control-h: 28px;
+  --control-sm-h: 24px;
+  --sidebar-w: clamp(228px, 16vw, 252px);
+  --panel-w: clamp(440px, 34vw, 620px);
+  --content-w: 740px;
+}
+
+@media (pointer: coarse) {
+  html:root[data-theme="minimalism"] {
+    --control-h: 44px;
+    --control-sm-h: 44px;
+  }
+}
+
+html:root[data-theme="minimalism"] body {
+  font-size: 13.5px;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+
+/* Compact IDE titlebar and flat segmented mode switcher. */
+html:root[data-theme="minimalism"] .app {
+  --titlebar-h: 40px;
+}
+
+html:root[data-theme="minimalism"] .titlebar {
+  border-bottom: 1px solid var(--line);
+}
+
+html:root[data-theme="minimalism"] .titlebar .brand {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+
+html:root[data-theme="minimalism"] .titlebar .tb-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+}
+
+html:root[data-theme="minimalism"] .mode-switch {
+  padding: 0;
+  gap: 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  height: 100%;
+  align-items: stretch;
+}
+
+html:root[data-theme="minimalism"] .mode-switch .selection {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .mode-switch button {
+  height: 100%;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+
+html:root[data-theme="minimalism"] .mode-switch button[aria-pressed="true"] {
+  color: var(--text);
+  border-bottom-color: #ececec;
+}
+
+/* Dense sidebar with Cursor-style full-width New Agent bar and hairline separation. */
+html:root[data-theme="minimalism"] .sidebar {
+  --side-row-h: 26px;
+}
+
+html:root[data-theme="minimalism"] .side-top {
+  gap: 6px;
+  padding: 8px 8px 6px;
+}
+
+html:root[data-theme="minimalism"] .side-top > .side-action:first-child {
+  height: 30px;
+  justify-content: flex-start;
+  background: #1d1d1d;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  color: var(--text);
+  font-weight: 500;
+}
+
+html:root[data-theme="minimalism"] .side-top > .side-action:first-child:hover {
+  background: #252525;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+html:root[data-theme="minimalism"] .side-action,
+html:root[data-theme="minimalism"] .side-search {
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+
+html:root[data-theme="minimalism"] .side-search {
+  background: #1b1b1b;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+html:root[data-theme="minimalism"] .side-projects {
+  overflow-x: hidden;
+}
+
+html:root[data-theme="minimalism"] .task-row,
+html:root[data-theme="minimalism"] .project-select {
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+
+html:root[data-theme="minimalism"] .side-projects .task-goo { filter: none; }
+html:root[data-theme="minimalism"] .side-projects .task-goo-trail { display: none; }
+html:root[data-theme="minimalism"] .side-projects .task-goo-pill {
+  border-radius: 5px;
+  background: #232323;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: translate 140ms var(--ease), width 140ms var(--ease), height 140ms var(--ease);
+}
+
+/* Flat compact task header and sharp tabs. */
+html:root[data-theme="minimalism"] .main-head {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px 0 14px;
+}
+
+html:root[data-theme="minimalism"] .main-head .title-line h1 {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+html:root[data-theme="minimalism"] .main-head .branch,
+html:root[data-theme="minimalism"] .main-head .split-button,
+html:root[data-theme="minimalism"] .main-head .dock-toggle {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+html:root[data-theme="minimalism"] .panel-tabs .tab-goo {
+  filter: none;
+}
+
+html:root[data-theme="minimalism"] .panel-tabs .tab-goo-trail {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .panel-tabs .tab-goo-pill {
+  border-radius: 5px;
+  transition: left 140ms var(--ease), width 140ms var(--ease);
+}
+
+/* Flat workspace canvas and Cursor-style left-aligned full-width prompt cards. */
+html:root[data-theme="minimalism"] .main {
+  background: var(--bg);
+}
+
+html:root[data-theme="minimalism"] .thread-stage .thread-inner {
+  padding: 14px 20px 40px;
+}
+
+html:root[data-theme="minimalism"] .thread-stage .thread-slot.is-user {
+  padding-top: 14px;
+}
+
+html:root[data-theme="minimalism"] .msg.user {
+  justify-content: flex-start;
+}
+
+html:root[data-theme="minimalism"] .msg.user .message-content {
+  align-items: stretch;
+  width: 100%;
+  max-width: 100%;
+}
+
+html:root[data-theme="minimalism"] .msg.user .bubble:not(.is-twin-bubble) {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: #202020;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+  font-size: calc(13.5px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+
+html:root[data-theme="minimalism"] .msg.user .bubble:not(.is-twin-bubble)::before {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .msg.user .msg-meta {
+  justify-content: flex-end;
+}
+
+/* Dense editorial prose and activity rows. */
+html:root[data-theme="minimalism"] .markdown {
+  font-size: calc(13.5px * var(--text-scale, 1));
+  line-height: 1.56;
+}
+
+html:root[data-theme="minimalism"] .markdown .code-block,
+html:root[data-theme="minimalism"] .markdown pre {
+  border-radius: 6px;
+  background: #141414;
+}
+
+html:root[data-theme="minimalism"] .run {
+  margin-top: 8px;
+}
+
+html:root[data-theme="minimalism"] .run-summary {
+  min-height: 24px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+html:root[data-theme="minimalism"] .run-files {
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Crisp Cursor-style composer box without halo glow. */
+html:root[data-theme="minimalism"] .composer-wrap { padding: 8px 20px 14px; }
+html:root[data-theme="minimalism"] .composer-wrap.is-hero { padding: 0; }
+
+html:root[data-theme="minimalism"] .composer-wrap::before {
+  top: -28px;
+  height: 28px;
+  background: linear-gradient(180deg, rgba(24, 24, 24, 0), var(--bg));
+}
+
+html:root[data-theme="minimalism"] .composer-wrap .composer,
+html:root[data-theme="minimalism"] .composer-wrap.is-hero .composer {
+  --composer-radius: 8px;
+  padding: 8px 10px;
+  background: #1f1f1f;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: none;
+}
+
+html:root[data-theme="minimalism"] .composer-wrap .composer::before {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .composer-wrap .composer:focus-within {
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: none;
+}
+
+html:root[data-theme="minimalism"] .composer-bar {
+  --action-size: 26px;
+  padding-top: 2px;
+}
+
+html:root[data-theme="minimalism"] .cursor-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  margin-right: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+html:root[data-theme="minimalism"] .cursor-infinity {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text);
+}
+
+html:root[data-theme="minimalism"] .composer-bar .attach {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .lh-context-ring {
+  display: none;
+}
+
+html:root[data-theme="minimalism"] .lh-context-button {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+html:root[data-theme="minimalism"] .composer-action-set,
+html:root[data-theme="minimalism"] .composer-bar .voice,
+html:root[data-theme="minimalism"] .composer-action-set button {
+  border-radius: 5px;
+}
+
+html:root[data-theme="minimalism"] .composer-action-set:not(.is-split) .composer-primary.send {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+}
+
+html:root[data-theme="minimalism"] .composer-action-set .composer-primary::before {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+/* Cursor-style top-anchored command launchpad and hairline-table recent agents list. */
+html:root[data-theme="minimalism"] .ns-frame {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 24px 36px;
+}
+
+html:root[data-theme="minimalism"] .ns-project-context {
+  margin-bottom: 6px;
+}
+
+html:root[data-theme="minimalism"] .ns-intro {
+  margin-bottom: 12px;
+}
+
+html:root[data-theme="minimalism"] .ns-greeting {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+html:root[data-theme="minimalism"] .ns-recent {
+  margin-top: 22px;
+}
+
+html:root[data-theme="minimalism"] .ns-recent-head {
+  min-height: 28px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+html:root[data-theme="minimalism"] .ns-recent-head h2 {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+html:root[data-theme="minimalism"] .ns-task-list {
+  gap: 0;
+  margin-inline: 0;
+}
+
+html:root[data-theme="minimalism"] .ns-task {
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+html:root[data-theme="minimalism"] .ns-task-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+html:root[data-theme="minimalism"] .ns-task-title {
+  font-size: 12.5px;
+}
+
+html:root[data-theme="minimalism"] .ns-task-meta {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* Flat precision controls, settings modal, and onboarding. */
+html:root[data-theme="minimalism"] .st-btn,
+html:root[data-theme="minimalism"] .st-icon-btn,
+html:root[data-theme="minimalism"] .st-input,
+html:root[data-theme="minimalism"] .st-select,
+html:root[data-theme="minimalism"] .st-textarea,
+html:root[data-theme="minimalism"] .st-search {
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+
+html:root[data-theme="minimalism"] .st-btn--primary {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+html:root[data-theme="minimalism"] .st-btn--primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+html:root[data-theme="minimalism"] .settings-dialog {
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 20px 56px rgba(0, 0, 0, 0.62);
+}
+
+html:root[data-theme="minimalism"] .settings-head {
+  height: 40px;
+  padding: 0 14px;
+}
+
+html:root[data-theme="minimalism"] .settings-body {
+  grid-template-columns: 208px minmax(0, 1fr);
+}
+
+html:root[data-theme="minimalism"] .settings-dialog .section-row,
+html:root[data-theme="minimalism"] .settings-dialog .section-main {
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+
+html:root[data-theme="minimalism"] .settings-dialog .main-scroll {
+  padding: 0 18px 18px;
+}
+
+html:root[data-theme="minimalism"] .settings-dialog .settings-foot {
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+html:root[data-theme="minimalism"] dialog.onboarding {
+  background: #121212;
+}
+
+html:root[data-theme="minimalism"] dialog.onboarding .ob-horizon {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22) 50%, transparent);
+}
+
+html:root[data-theme="minimalism"] dialog.onboarding .ob-primary {
+  border-radius: 6px;
+  background: #ececec;
+  color: #141414;
+  box-shadow: none;
+}
+
+html:root[data-theme="minimalism"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html:root[data-theme="minimalism"] ::-webkit-scrollbar-thumb {
+  border-width: 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}

@@ -18,8 +18,18 @@ test.skipIf(process.platform !== "linux")(
 const args = process.argv.slice(2);
 const file = ${JSON.stringify(vault)};
 const records = await Bun.file(file).json();
+const service = args[args.indexOf("service") + 1];
+if (args[0] === "search") {
+  const prefix = service + ":";
+  for (const full of Object.keys(records)) {
+    if (full.startsWith(prefix)) {
+      process.stderr.write("attribute.key = " + full.slice(prefix.length) + "\\nattribute.service = " + service + "\\n");
+    }
+  }
+  process.exit(0);
+}
 const name = args[args.indexOf("key") + 1];
-const key = args[args.indexOf("service") + 1] + ":" + name;
+const key = service + ":" + name;
 if (args[0] === "lookup") process.stdout.write(records[key] ?? "");
 if (args[0] === "store") records[key] = await new Response(Bun.stdin.stream()).text();
 if (args[0] === "clear") delete records[key];

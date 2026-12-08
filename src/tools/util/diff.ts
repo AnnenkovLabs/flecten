@@ -1,3 +1,5 @@
+import { nativeAddon } from "../../native";
+
 export type DiffLineKind = "ctx" | "add" | "del";
 
 export interface DiffLine {
@@ -161,6 +163,8 @@ function groupHunks(ops: Op[]): DiffHunk[] {
 }
 
 export function diffText(oldText: string, newText: string): DiffResult {
+  const native = nativeAddon();
+  if (native) return native.diffText(oldText, newText);
   const oldLines = splitLines(oldText);
   const newLines = splitLines(newText);
   if (oldText === newText) return { add: 0, del: 0, hunks: [] };

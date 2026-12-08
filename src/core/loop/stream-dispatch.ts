@@ -56,7 +56,9 @@ export class SpeculativeReadDispatcher {
 
   static create(options: SpeculativeDispatchOptions): SpeculativeReadDispatcher | undefined {
     if (options.parallelTools !== true) return undefined;
-    if (options.hooks !== undefined) return undefined;
+    if (options.hooks !== undefined && (!options.hooks.has || options.hooks.has("preToolUse"))) {
+      return undefined;
+    }
     if (options.signal.aborted || options.stopSignal?.aborted) return undefined;
     if (!hasFullToolContext(options.toolContext)) return undefined;
     return new SpeculativeReadDispatcher(options, options.toolContext);

@@ -1,5 +1,6 @@
 import type { AccessMode, ActiveAccessMode } from "../../shared/access-mode";
 import type { ProjectTrust } from "../../shared/project-index.cjs";
+import type { TerminalProfile } from "../../shared/terminal";
 import type { UpdateSettings } from "../../shared/update-settings.cjs";
 import type {
   WebSearchProviderId,
@@ -83,6 +84,7 @@ export interface SettingsPayload {
   config: HarnessConfig;
   info: AppInfo;
   subagentRoles?: Array<{ id: string; name: string; description: string }>;
+  terminalProfiles?: TerminalProfile[];
 }
 
 export interface CatalogSummary {

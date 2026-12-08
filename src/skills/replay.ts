@@ -13,7 +13,13 @@ const ActivationSchema = z.object({
   reused: z.boolean(),
 });
 
-/** Restrictions survive reopening because successful activations are durable tool events. */
+const DeactivationSchema = z.object({
+  kind: z.literal("skill-deactivate"),
+  names: z.array(z.string().min(1)),
+  all: z.boolean(),
+});
+
+/** Restrictions survive reopening because skill activation and deactivation events are durable. */
 export function replaySkillActivations(
   sessionId: string,
   events: readonly Event[],
@@ -22,12 +28,22 @@ export function replaySkillActivations(
   let session = activations.get(sessionId);
   for (const event of events) {
     if (event.type !== "tool.finished" || event.call.name !== "skill" || !event.result.ok) continue;
+    const deactivated = DeactivationSchema.safeParse(event.result.data);
+    if (deactivated.success) {
+      if (deactivated.data.all) {
+        session?.clear();
+      } else {
+        for (const name of deactivated.data.names) session?.delete(name);
+      }
+      continue;
+    }
     const parsed = ActivationSchema.safeParse(event.result.data);
     if (!parsed.success) continue;
     session ??= new Map();
     const { reused: _reused, version, ...rest } = parsed.data;
     const data = { ...rest, ...(version === undefined ? {} : { version }) };
-    session.set(data.name, { revision: "replayed", data, output: event.result.output });
+    session.set(data.name, { revision: "replayed", data });
   }
-  if (session) activations.set(sessionId, session);
+  if (session && session.size > 0) activations.set(sessionId, session);
+  else activations.delete(sessionId);
 }

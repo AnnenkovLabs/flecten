@@ -13,7 +13,9 @@
   import { isTerminalFocused } from "../../lib/terminal/xterm-config";
   import type { TerminalLine } from "../../lib/types";
   import ResizeHandle from "../ide/ResizeHandle.svelte";
-  import TerminalWorkbench from "./TerminalWorkbench.svelte";
+  import type TerminalWorkbenchComponent from "./TerminalWorkbench.svelte";
+
+  let TerminalWorkbench = $state<typeof TerminalWorkbenchComponent | null>(null);
 
   interface Props {
     store: TerminalStore;
@@ -71,6 +73,13 @@
       }
     }
   });
+  $effect(() => {
+    if (open && !TerminalWorkbench) {
+      void import("./TerminalWorkbench.svelte").then((m) => {
+        TerminalWorkbench = m.default;
+      });
+    }
+  });
 </script>
 
 <svelte:window bind:innerHeight={viewportHeight} />
@@ -93,14 +102,16 @@
       onChange={updateHeight}
     />
     <div class="terminal-drawer-surface">
-      <TerminalWorkbench
-        {store}
-        visible={true}
-        {commandLines}
-        showHide
-        onHide={onClose}
-        {onOpenFile}
-      />
+      {#if TerminalWorkbench}
+        <TerminalWorkbench
+          {store}
+          visible={true}
+          {commandLines}
+          showHide
+          onHide={onClose}
+          {onOpenFile}
+        />
+      {/if}
     </div>
   </section>
 {/if}

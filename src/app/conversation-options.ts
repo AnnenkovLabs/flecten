@@ -40,6 +40,8 @@ export interface ConversationOptions {
   ): Promise<{ talker: SessionOptions; worker: SessionOptions }>;
 }
 
+const roleReads = new WeakMap<SessionOptions, { talker: ReadTracker; worker: ReadTracker }>();
+
 /** Keep presentation and skill discovery with the Talker; execution retains project rules. */
 export async function conversationOptions(
   options: SessionOptions,
@@ -49,9 +51,12 @@ export async function conversationOptions(
   projectRoot?: string | null,
   choice?: ModelChoice,
   promptStability?: PromptStability,
+  includeRepoMap?: boolean,
 ) {
-  const reads = options.reads ?? new ReadTracker();
-  options.reads = reads;
+  const existingReads = roleReads.get(options);
+  const talkerReads = existingReads?.talker ?? options.reads ?? new ReadTracker();
+  const workerReads = existingReads?.worker ?? new ReadTracker();
+  if (!existingReads) roleReads.set(options, { talker: talkerReads, worker: workerReads });
   const workerChoice = choice ?? config.conversation?.worker;
   const workerConfig = workerChoice ? withModelChoice(config, workerChoice) : config;
   const talkerConfig = config.conversation?.talker
@@ -96,6 +101,7 @@ export async function conversationOptions(
           (tool) =>
             tool.name !== "done" &&
             tool.name !== "context" &&
+            tool.name !== "skill" &&
             (options.memory || tool.name !== "memory"),
         ),
       ...(options.pages ? [contextTool] : []),
@@ -108,15 +114,14 @@ export async function conversationOptions(
       authorize: (tool, context) =>
         tool.name === contextTool.name || tool.name === criteria.name || tool.name === question.name
           ? undefined
-          : (source.authorize(tool.name, context) ??
-            source.authorize(tool.name, {
-              ...context,
-              sessionId: options.sessionId ?? context.sessionId,
-            })),
+          : source.authorize(tool.name, context),
     },
   );
   const [rawTalker, rawWorker] = await Promise.all([
-    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot),
+    // Both role prompts reuse the git snapshot the pre-run refresh has just taken.
+    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
+      git: false,
+    }),
     systemPrompt(
       options.cwd,
       workerConfig,
@@ -124,6 +129,7 @@ export async function conversationOptions(
       workerTools,
       "worker",
       projectRoot,
+      { git: false, ...(includeRepoMap === undefined ? {} : { repoMap: includeRepoMap }) },
     ),
   ]);
   const talker = promptStability
@@ -137,7 +143,7 @@ export async function conversationOptions(
   return {
     talker: {
       ...talkerBase,
-      reads,
+      reads: talkerReads,
       ...modelOptions(talkerConfig, Boolean(config.conversation?.talker || workerChoice)),
       ...(options.subagentRunnerFactory
         ? {
@@ -159,7 +165,7 @@ export async function conversationOptions(
     },
     worker: {
       ...options,
-      reads,
+      reads: workerReads,
       ...modelOptions(workerConfig, Boolean(workerChoice)),
       ...(options.subagentRunnerFactory
         ? {

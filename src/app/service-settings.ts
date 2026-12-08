@@ -1,5 +1,6 @@
 import { mergeModelDraft } from "../../shared/model-draft";
 import { type HarnessConfig, HarnessConfigSchema } from "../config/schema";
+import { listShellProfiles } from "../terminal/profiles";
 import { configWithAccessMode } from "./access";
 import { mergeSecrets } from "./provider-secrets";
 import { sanitizeConfig } from "./service-policy";
@@ -72,6 +73,7 @@ export function settingsActions(
       config: sanitizeConfig(current()),
       info: info(),
       subagentRoles: subagentRoles?.() ?? [],
+      terminalProfiles: listShellProfiles(),
     }),
     setAccessMode: (mode) => commit(() => configWithAccessMode(current(), mode)).then(info),
     async saveSettings(input) {

@@ -156,7 +156,7 @@
 .st-card {
   overflow: hidden;
   border-radius: 12px;
-  background: #1b1b1b;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -191,6 +191,7 @@
   font-size: 12px;
   line-height: 1.45;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .st-row-control {
@@ -307,7 +308,7 @@
 .server-card {
   padding: 16px;
   border-radius: 12px;
-  background: #1b1b1b;
+  background: var(--surface);
 }
 
 .st-card .st-input,
@@ -394,4 +395,22 @@
 .st-row--stacked .st-row-control > [role="combobox"].st-input,
 .st-row--stacked .st-row-control > input.st-input {
   width: 100%;
+}
+
+@media (max-width: 720px) {
+  .st-row:not(.st-switch) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .st-row:not(.st-switch) .st-row-control {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .st-row:not(.st-row--stacked) .st-row-control > [role="combobox"].st-input,
+  .st-row:not(.st-row--stacked) .st-row-control > input.st-input:not(.st-input--number) {
+    width: 100%;
+  }
 }

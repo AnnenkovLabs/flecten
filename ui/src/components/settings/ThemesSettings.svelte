@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { DEFAULT_THEME, type ThemeId } from "../../../../shared/theme";
+  import { t } from "../../lib/i18n.svelte";
+  import { trackUiAction } from "../../lib/telemetry";
+  import { setPrismOption, setTheme, themeState } from "../../lib/theme.svelte";
+  import Icon from "../Icon.svelte";
+  import ThemePicker from "../ThemePicker.svelte";
+
+  const isCustom = $derived(themeState.current !== DEFAULT_THEME);
+
+  function selectTheme(next: ThemeId): void {
+    if (setTheme(next)) trackUiAction("theme_changed");
+  }
+</script>
+
+<section class="settings-section themes-settings" aria-labelledby="settings-themes">
+  <div class="themes-head">
+    <h2 id="settings-themes">{t("Themes")}</h2>
+    <button
+      class="st-btn st-btn--quiet st-btn--sm"
+      type="button"
+      disabled={!isCustom}
+      onclick={() => selectTheme(DEFAULT_THEME)}
+    >
+      <Icon name="refresh" size={14} />
+      {t("Reset to default")}
+    </button>
+  </div>
+  <p class="st-section-description">
+    {t("Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.")}
+  </p>
+
+  <ThemePicker value={themeState.current} onchange={selectTheme} />
+
+  {#if themeState.current === "obsidian-prism"}
+    <div class="st-group">
+      <h3 class="st-group-title">{t("Obsidian Prism options")}</h3>
+      <div class="st-card">
+        <label class="st-switch st-row">
+          <span class="st-switch-copy">
+            <strong>{t("Pixel companions")}</strong>
+            <span>{t("Show interactive Clawd and Octo pixel mascots perched above the composer.")}</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={themeState.prism.companions}
+            onchange={(event) => setPrismOption("companions", event.currentTarget.checked)}
+          />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+        <label class="st-switch st-row">
+          <span class="st-switch-copy">
+            <strong>{t("Optical shaders")}</strong>
+            <span>{t("Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.")}</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={themeState.prism.shaders}
+            onchange={(event) => setPrismOption("shaders", event.currentTarget.checked)}
+          />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .themes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .themes-head h2 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+</style>

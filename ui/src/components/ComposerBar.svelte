@@ -4,12 +4,14 @@
   import type { SendMode } from "../lib/composer/types";
   import type { ContextView } from "../lib/context-meter.svelte";
   import { REASONING_LABELS } from "../lib/settings-utils";
+  import { themeState } from "../lib/theme.svelte";
   import type { ProviderInfo, ReasoningChoice, ReasoningEffort } from "../lib/types";
   import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import MorphIcon from "./MorphIcon.svelte";
   import ContextMeter from "./composer/ContextMeter.svelte";
   import ComposerSelect from "./composer/ComposerSelect.svelte";
+  import PrismEffortControl from "./themes/PrismEffortControl.svelte";
   import "./composer/composer-bar.css";
 
   interface Props {
@@ -155,6 +157,12 @@
 
 <div class="composer-bar">
   <div class="composer-left">
+    {#if themeState.current === "minimalism"}
+      <span class="cursor-mode-pill" aria-hidden="true">
+        <span class="cursor-infinity">∞</span>
+        <span>{t("Agent")}</span>
+      </span>
+    {/if}
     <button
       class="attach"
       type="button"
@@ -163,7 +171,7 @@
       onclick={onAttach}
       disabled={editPending}
     >
-      <Icon name="attachment" size={15} />
+      <Icon name={themeState.current === "obsidian-prism" ? "plus" : "attachment"} size={15} />
     </button>
     <ModelPicker
       {providers}
@@ -178,8 +186,17 @@
         disabled={running || editPending} onChange={(value) => onVariantChange(value || undefined)} />
     {/if}
     {#if hasReasoning}
-      <ComposerSelect label={t("Model reasoning level")} value={current} options={reasoningOptions}
-        disabled={running || editPending} onChange={(value) => onReasoningChange(value as ReasoningChoice)} />
+      {#if themeState.current === "obsidian-prism" && !running && !editPending}
+        <PrismEffortControl
+          label={t("Model reasoning level")}
+          value={current}
+          options={reasoningOptions}
+          onchange={(value) => onReasoningChange(value as ReasoningChoice)}
+        />
+      {:else}
+        <ComposerSelect label={t("Model reasoning level")} value={current} options={reasoningOptions}
+          disabled={running || editPending} onChange={(value) => onReasoningChange(value as ReasoningChoice)} />
+      {/if}
     {/if}
   </div>
   <div class="composer-right">

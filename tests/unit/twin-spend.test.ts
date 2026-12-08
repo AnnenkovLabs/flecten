@@ -87,3 +87,62 @@ test("A late cancelled review belongs to its original task and unknown prices re
   spend.note(activity("second", { state: "error", usage: { input: 10, output: 5, cached: 0 } }));
   expect(spend.get("task")?.cost).toBeUndefined();
 });
+
+test("RunSpend tracks checkpoint/final Twin costs without prepare and resets on a new human turn", () => {
+  const spend = new RunSpend();
+  pricedRun(spend, false, 1);
+  pricedRun(spend, true, 4);
+  spend.note({
+    type: "twin.activity",
+    sessionId: "task",
+    activity: {
+      phase: "final",
+      state: "running",
+      emotion: "calm",
+      voice: "",
+      instructions: "",
+      entryIds: [],
+      corrections: 0,
+      provider: "provider",
+      model: "model",
+    },
+  });
+  spend.note({
+    type: "twin.activity",
+    sessionId: "task",
+    activity: {
+      phase: "final",
+      state: "revise",
+      emotion: "angry",
+      voice: "Fix it",
+      instructions: "Fix it",
+      entryIds: [],
+      corrections: 1,
+      provider: "provider",
+      model: "model",
+      usage: { input: 10, output: 5, cached: 0, costUsd: 2 },
+    },
+  });
+  pricedRun(spend, true, 3);
+  spend.note({
+    type: "twin.activity",
+    sessionId: "task",
+    activity: {
+      phase: "final",
+      state: "pass",
+      emotion: "pleased",
+      voice: "Good",
+      instructions: "",
+      entryIds: [],
+      corrections: 1,
+      provider: "provider",
+      model: "model",
+      usage: { input: 10, output: 5, cached: 0, costUsd: 1 },
+    },
+  });
+  expect(spend.get("task")?.cost).toBe(11);
+
+  // A new human turn resets prior Twin and Worker spend cleanly.
+  pricedRun(spend, false, 0.5);
+  expect(spend.get("task")?.cost).toBe(0.5);
+});

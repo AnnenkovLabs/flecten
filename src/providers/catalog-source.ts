@@ -48,6 +48,21 @@ export function cachePath(cwd: string, name: string): string {
   return join(projectPaths(cwd).flecten, "cache", name);
 }
 
+/** Cheap freshness check by mtime so background startup does not parse thousands of models. */
+export async function isCacheStale(
+  cwd: string,
+  name: string,
+  ttlMs = CACHE_TTL_MS,
+  now = Date.now(),
+): Promise<boolean> {
+  try {
+    const info = await stat(cachePath(cwd, name));
+    return now - info.mtimeMs > ttlMs;
+  } catch {
+    return true;
+  }
+}
+
 export interface CatalogLoadOptions {
   url?: string;
   fetch?: typeof fetch;

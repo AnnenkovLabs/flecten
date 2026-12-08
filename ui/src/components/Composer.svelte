@@ -3,11 +3,8 @@
   import { onMount, tick } from "svelte";
   import { isModifier } from "../lib/platform";
   import { preferences } from "../lib/preferences.svelte";
-  import {
-    mentionedPaths,
-    mentionEntries,
-    type PickedFile,
-  } from "../lib/composer/attachments";
+  import { mentionedPaths, mentionEntries, type PickedFile } from "../lib/composer/attachments";
+  import ComposerThemeChrome from "./themes/ComposerThemeChrome.svelte";
   import type { Attachment, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { attachDraftFiles } from "../lib/composer/attachment-draft";
   import { imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
@@ -430,7 +427,9 @@
     {#if twin && layout === "dock"}
       <TwinWork view={twin} enabled={twinEnabled} hidden={mentionOpen || slashOpen || dropActive} {onOpenTwin} {onOpenModels} />
     {/if}
+    <ComposerThemeChrome placement="above" {running} hideCompanions={showTwinPerch || mentionOpen || slashOpen || dropActive} />
   <form class="composer" class:is-dropping={dropActive} class:is-editing={Boolean(editing)} aria-busy={savingEdit} inert={savingEdit} bind:this={form} onsubmit={submit}>
+    <ComposerThemeChrome placement="inside" {running} onAddContext={() => void pickFiles()} />
     {#if editing}
       <div class="composer-edit-header"><span><Icon name="edit" size={14} />{t("Editing message")}</span><button class="composer-edit-cancel" type="button" disabled={savingEdit} onclick={cancelEdit}>{t("Cancel")}</button></div>
       {#if editError}<p class="composer-edit-error" role="alert">{t("Could not save this message. Your edit is still here. Try again.")}</p>{/if}

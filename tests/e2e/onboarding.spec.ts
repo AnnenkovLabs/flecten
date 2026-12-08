@@ -10,12 +10,13 @@ const problem = environmentProblem();
 test.describe("onboarding flows", () => {
   test.skip(Boolean(problem), problem ?? "");
 
-  test("shows API and telemetry steps when no provider is connected, and persists choices", async () => {
+  test("shows API, theme, and telemetry steps when no provider is connected, and persists choices", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "flecten-e2e-onboard-fresh-"));
     writeFileSync(
       join(cwd, "flecten.config.json"),
       JSON.stringify(
         {
+          schemaVersion: 4,
           useDefaults: false,
           provider: "openai",
           model: "test-model",
@@ -52,8 +53,14 @@ test.describe("onboarding flows", () => {
       await keyInput.fill("sk-ant-test-onboarding-key");
       await expect(continueBtn).toBeEnabled();
 
-      // Advance to Step 2 (Telemetry).
+      // Advance to Step 2 (Theme).
       await continueBtn.click();
+      await expect(dialog.getByRole("heading", { name: "Выберите тему" })).toBeVisible();
+      await dialog.locator('[data-theme-option="obsidian-prism"]').click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian-prism");
+      await dialog.getByRole("button", { name: "Продолжить" }).click();
+
+      // Advance to Step 3 (Telemetry).
       await expect(
         dialog.getByRole("heading", { name: "Помогите сделать Flecten лучше" }),
       ).toBeVisible();
@@ -78,23 +85,34 @@ test.describe("onboarding flows", () => {
       await expect(dialog).toBeHidden({ timeout: 15_000 });
 
       const saved = JSON.parse(readFileSync(join(cwd, "flecten.config.json"), "utf8")) as {
-        onboarding?: { completed?: boolean };
+        onboarding?: { completed?: boolean; completedSteps?: string[] };
         provider?: string;
         telemetry?: { enabled?: boolean; diagnostics?: boolean; usage?: boolean };
       };
-      expect(saved.onboarding?.completed).toBe(true);
+      expect(saved.onboarding).toEqual({
+        completed: true,
+        completedSteps: ["provider", "theme", "telemetry"],
+      });
       expect(saved.provider).toBe("anthropic");
       expect(saved.telemetry).toEqual({ enabled: true, diagnostics: true, usage: false });
+      expect(await page.evaluate(() => localStorage.getItem("flecten.theme"))).toBe(
+        "obsidian-prism",
+      );
 
-      // Reloading must not show onboarding again.
+      // Reloading must not show onboarding again and keeps the selected theme.
       await page.reload();
       await page.waitForSelector('#prompt[contenteditable="true"]', { timeout: 15_000 });
       await expect(page.locator("dialog.onboarding")).toHaveCount(0);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian-prism");
 
-      // Settings > About reflects saved telemetry and lets user reopen full onboarding.
+      // Settings > Themes switches theme immediately, and Settings > About reflects saved telemetry.
       await page.getByRole("button", { name: "Настройки" }).first().click();
       const settingsDialog = page.locator("dialog.st-dialog").first();
       await expect(settingsDialog).toBeVisible({ timeout: 10_000 });
+      await settingsDialog.getByRole("button", { name: "Темы" }).click();
+      await settingsDialog.locator('[data-theme-option="minimalism"]').click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "minimalism");
+
       await settingsDialog.getByRole("button", { name: "О программе" }).click();
       await expect(settingsDialog.getByLabel(/Отправлять анонимную телеметрию/)).toBeChecked();
       await expect(settingsDialog.getByLabel(/Техническая телеметрия и ошибки/)).toBeChecked();
@@ -113,17 +131,21 @@ test.describe("onboarding flows", () => {
     }
   });
 
-  test("shows only telemetry on upgrade when a provider is already connected", async () => {
+  test("shows theme and telemetry on upgrade when a provider is already connected", async () => {
     const app: AppHarness = await launchApp({ onboardingRequired: true, locale: "ru" });
     try {
       const { page, cwd } = app;
-      // Default E2E fixture already has a connected local provider; remove `onboarding` to simulate upgrading.
+      // Default E2E fixture already has a connected local provider; onboarding.completed is false.
       const dialog = page.locator("dialog.onboarding");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
+      await expect(dialog.getByRole("heading", { name: "Выберите тему" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Назад" })).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Продолжить" }).click();
+
       await expect(
         dialog.getByRole("heading", { name: "Помогите сделать Flecten лучше" }),
       ).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Назад" })).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: "Назад" })).toHaveCount(1);
       await expect(dialog.getByLabel(/Ошибки и стабильность/)).toBeChecked();
       await expect(dialog.getByLabel(/Использование функций/)).toBeChecked();
 
@@ -137,16 +159,79 @@ test.describe("onboarding flows", () => {
       await expect(dialog).toBeHidden({ timeout: 15_000 });
 
       const saved = JSON.parse(readFileSync(join(cwd, "flecten.config.json"), "utf8")) as {
-        onboarding?: { completed?: boolean };
+        onboarding?: { completed?: boolean; completedSteps?: string[] };
         provider?: string;
         telemetry?: { enabled?: boolean; diagnostics?: boolean; usage?: boolean };
       };
-      expect(saved.onboarding?.completed).toBe(true);
+      expect(saved.onboarding).toEqual({
+        completed: true,
+        completedSteps: ["provider", "theme", "telemetry"],
+      });
       expect(saved.provider).toBe("e2e");
       expect(saved.telemetry).toEqual({ enabled: true, diagnostics: true, usage: true });
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await app.close();
+    }
+  });
+
+  test("shows only the unseen theme step for users who already completed earlier onboarding", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "flecten-e2e-onboard-theme-only-"));
+    writeFileSync(
+      join(cwd, "flecten.config.json"),
+      JSON.stringify(
+        {
+          schemaVersion: 4,
+          useDefaults: false,
+          provider: "openai",
+          model: "test-model",
+          providers: {
+            openai: {
+              name: "OpenAI",
+              protocol: "openai-responses",
+              baseUrl: "https://api.openai.com/v1",
+              models: {
+                "test-model": { name: "Test Model", context: 128000, output: 16384, tools: true },
+              },
+            },
+          },
+          onboarding: { completed: true },
+          telemetry: { enabled: false, diagnostics: false, usage: false },
+          catalog: { autoRefresh: false },
+          sandbox: { enabled: false },
+        },
+        null,
+        2,
+      ),
+    );
+    let app: AppHarness | undefined;
+    try {
+      app = await launchApp({ cwd, onboardingRequired: true, locale: "ru" });
+      const { page } = app;
+      const dialog = page.locator("dialog.onboarding");
+      await expect(dialog).toBeVisible({ timeout: 15_000 });
+      await expect(dialog.getByRole("heading", { name: "Выберите тему" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Назад" })).toHaveCount(0);
+
+      await dialog.locator('[data-theme-option="minimalism"]').click();
+      await dialog.getByRole("button", { name: "Начать работу" }).click();
+      await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+      const saved = JSON.parse(readFileSync(join(cwd, "flecten.config.json"), "utf8")) as {
+        onboarding?: { completed?: boolean; completedSteps?: string[] };
+        telemetry?: { enabled?: boolean; diagnostics?: boolean; usage?: boolean };
+      };
+      expect(saved.onboarding).toEqual({
+        completed: true,
+        completedSteps: ["provider", "theme", "telemetry"],
+      });
+      // Existing telemetry preference must stay intact when telemetry step was already completed.
+      expect(saved.telemetry).toEqual({ enabled: false, diagnostics: false, usage: false });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "minimalism");
+      expect(app.consoleErrors).toEqual([]);
+    } finally {
+      await app?.close();
+      rmSync(cwd, { recursive: true, force: true });
     }
   });
 });

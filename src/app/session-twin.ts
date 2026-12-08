@@ -5,11 +5,21 @@ import type {
   TwinSnapshot,
 } from "../../shared/twin";
 import type { TwinActivity } from "../../shared/twin-activity";
-import { RepetitionLoopError } from "../core/loop/repetition";
+import type { AttachmentReference } from "../core/attachment-reference";
 import type { RunBudget } from "../core/session/budget";
-import type { Command, Event, RunResult, SessionEvent } from "../core/types";
+import type { Command, Event, ImagePart, RunResult, SessionEvent } from "../core/types";
 import { TwinInferenceError } from "../twin/inference-error";
 import { TwinRevisionLoopGuard } from "../twin/revision-loop";
+import {
+  dispatchTwinBargeIn,
+  evidenceForFinalReview,
+  finalSummaryText,
+  isRepetitionError,
+  PASSIVE_CHECKPOINT_TOOLS,
+  TwinImageCollector,
+  twinActivity,
+  twinMessageText,
+} from "./session-twin-media";
 import { accountTwinUsage } from "./twin-accounting";
 
 type TwinDelegatePhase = TwinDelegateInput["phase"];
@@ -35,58 +45,33 @@ export interface SessionTwinDriverOptions {
   emit: (event: Event) => void;
   sendToChat: (command: Command) => Promise<unknown>;
   sendToWorker?: (command: Command) => Promise<unknown>;
+  isWorkerRunning?: () => boolean;
+  managedWorkerFinal?: boolean;
+  loadMedia?: (sessionId: string, refs: readonly AttachmentReference[]) => Promise<ImagePart[]>;
 }
 
-const CHECKPOINT_STEP_INTERVAL = 2;
+export type TwinFinalReviewOutcome =
+  | { outcome: "pass" | "skip" | "exhausted" | "error" | "cancelled" }
+  | { outcome: "revise" | "ask_user"; text: string };
 
-function isRepetitionError(error: unknown): boolean {
-  if (error instanceof RepetitionLoopError) return true;
-  if (error instanceof TwinInferenceError && error.cause instanceof RepetitionLoopError) {
-    return true;
-  }
-  return false;
-}
-
-function twinMessageText(decision: TwinDecision): string {
-  const voice = decision.voice.trim();
-  const instructions = decision.instructions.trim();
-  if (!instructions || voice.includes(instructions)) return voice;
-  return `${voice}\n\n${instructions}`;
-}
-
-function finalSummaryText(summary: string, lastAssistant: string): string {
-  const primary = summary.trim();
-  const fallback = lastAssistant.trim();
-  if (!primary) return fallback;
-  if (!fallback || primary === fallback || primary.includes(fallback)) return primary;
-  if (fallback.includes(primary)) return fallback;
-  return `${primary}\n\n${fallback}`;
-}
-
-function evidenceForFinalReview(evidence: readonly string[], summaryText: string): string[] {
-  const trimmed = summaryText.trim();
-  if (!trimmed || evidence.length === 0) return [...evidence];
-  const last = evidence.at(-1);
-  if (last?.startsWith("assistant: ")) {
-    const snippet = last.slice("assistant: ".length).trim();
-    if (snippet && (trimmed === snippet || trimmed.includes(snippet))) {
-      return evidence.slice(0, -1);
-    }
-  }
-  return [...evidence];
-}
+export const CHECKPOINT_STEP_INTERVAL = 6;
 
 export class SessionTwinDriver {
   readonly #options: SessionTwinDriverOptions;
   readonly #userMessages: string[] = [];
   readonly #evidence: string[] = [];
+  readonly #images = new TwinImageCollector();
   readonly #runAssistant: Record<"main" | "worker", string> = { main: "", worker: "" };
   readonly #revisionLoops = new TwinRevisionLoopGuard();
   #lastAssistant = "";
+  #lastWorkerAssistant = "";
   #currentTask = "";
   #stepCount = 0;
   #correctionsInRun = 0;
   #reviewGeneration = 0;
+  #workerActive = false;
+  #mainInternal = false;
+  #mainUsedWorker = false;
   #activeReview:
     | {
         controller: AbortController;
@@ -114,21 +99,31 @@ export class SessionTwinDriver {
       event.role !== "worker" &&
       event.actor !== "twin"
     ) {
-      this.#abortReview();
-      this.#stepCount = 0;
-      this.#correctionsInRun = 0;
-      this.#revisionLoops.reset();
-      this.#evidence.length = 0;
-      this.#runAssistant.main = "";
-      this.#runAssistant.worker = "";
-      this.#currentTask = event.prompt;
+      this.#mainInternal = false;
+      this.#mainUsedWorker = false;
+      if (!this.#isWorkerActive()) {
+        this.#abortReview();
+        this.#stepCount = 0;
+        this.#correctionsInRun = 0;
+        this.#revisionLoops.reset();
+        this.#evidence.length = 0;
+        this.#images.clear();
+        this.#runAssistant.main = "";
+        this.#runAssistant.worker = "";
+        this.#lastWorkerAssistant = "";
+        this.#currentTask = event.prompt;
+      }
+      this.#images.record(event.sessionId, event.attachments);
       this.#observeUserMessage(event.prompt, this.#lastAssistant);
       return;
     }
 
     if (event.type === "steer.applied" && event.actor !== "twin") {
-      this.#abortReview();
-      this.#revisionLoops.reset();
+      this.#images.record(event.sessionId, event.attachments);
+      if (!this.#isWorkerActive()) {
+        this.#abortReview();
+        this.#revisionLoops.reset();
+      }
       this.#currentTask = event.text;
       this.#observeUserMessage(event.text, this.#lastAssistant);
       return;
@@ -140,6 +135,21 @@ export class SessionTwinDriver {
     }
 
     this.#noteInnerEvent(event, "main");
+  }
+
+  async reviewWorkerFinal(result: RunResult): Promise<TwinFinalReviewOutcome> {
+    this.#abortReview();
+    const summaryText = finalSummaryText(result.summary, this.#lastWorkerAssistant);
+    this.#lastWorkerAssistant = "";
+    const evidence = evidenceForFinalReview(this.#evidence, summaryText);
+    return this.#runDelegation(
+      "final",
+      "worker",
+      "Inspect the agents' final output against my request and taste.",
+      summaryText,
+      evidence,
+      false,
+    );
   }
 
   isBusy(): boolean {
@@ -155,6 +165,10 @@ export class SessionTwinDriver {
     this.#abortReview(false);
   }
 
+  #isWorkerActive(): boolean {
+    return this.#workerActive || Boolean(this.#options.isWorkerRunning?.());
+  }
+
   #abortReview(emitCancelled = true): void {
     this.#reviewGeneration += 1;
     const active = this.#activeReview;
@@ -162,17 +176,10 @@ export class SessionTwinDriver {
     this.#activeReview = undefined;
     active.controller.abort();
     if (emitCancelled && !this.#disposed) {
-      this.#emitActivity(active.sessionId, {
-        phase: active.phase,
-        state: "cancelled",
-        emotion: "calm",
-        voice: "",
-        instructions: "",
-        entryIds: [],
-        corrections: active.corrections,
-        provider: "",
-        model: "",
-      });
+      this.#emitActivity(
+        active.sessionId,
+        twinActivity(active.phase, "cancelled", active.corrections),
+      );
     }
   }
 
@@ -224,10 +231,31 @@ export class SessionTwinDriver {
   #noteInnerEvent(event: SessionEvent, target: "main" | "worker"): void {
     if (event.type === "session.started") {
       this.#runAssistant[target] = "";
+      if (target === "worker") {
+        this.#workerActive = true;
+        this.#images.record(event.sessionId, event.attachments);
+      } else {
+        this.#mainInternal = Boolean(event.internal);
+        this.#mainUsedWorker = false;
+      }
+      return;
+    }
+
+    if (event.type === "steer.applied" || event.type === "notice.applied") {
+      this.#images.record(event.sessionId, event.attachments);
+      return;
+    }
+
+    if (event.type === "tool.started") {
+      if (target === "main" && event.call.name === "worker") this.#mainUsedWorker = true;
       return;
     }
 
     if (event.type === "tool.finished") {
+      if (target === "main" && event.call.name === "worker") {
+        this.#mainUsedWorker = true;
+        return;
+      }
       if (
         event.call.name === "worker" ||
         event.call.name === "done" ||
@@ -235,12 +263,15 @@ export class SessionTwinDriver {
         event.call.name === "ask_talker"
       )
         return;
+      this.#images.record(event.sessionId, event.result.attachments);
       const summary = `${event.call.name}(${JSON.stringify(event.call.args).slice(0, 240)}): ${(event.result.ok ? event.result.output : (event.result.error ?? "failed")).slice(0, 600)}`;
       this.#evidence.push(summary);
       if (this.#evidence.length > 16) this.#evidence.shift();
-      this.#stepCount += 1;
-      if (this.#stepCount % CHECKPOINT_STEP_INTERVAL === 0 && !this.#activeReview) {
-        void this.#runDelegation("checkpoint", target, "Mid-work execution checkpoint.");
+      if (!PASSIVE_CHECKPOINT_TOOLS.has(event.call.name)) {
+        this.#stepCount += 1;
+        if (this.#stepCount % CHECKPOINT_STEP_INTERVAL === 0 && !this.#activeReview) {
+          void this.#runDelegation("checkpoint", target, "Mid-work execution checkpoint.");
+        }
       }
       return;
     }
@@ -256,6 +287,7 @@ export class SessionTwinDriver {
     }
 
     if (event.type === "run.interrupted") {
+      if (target === "worker") this.#workerActive = false;
       this.#stepCount = 0;
       this.#abortReview(true);
       return;
@@ -265,6 +297,10 @@ export class SessionTwinDriver {
       this.#stepCount = 0;
       const runAssistant = this.#runAssistant[target];
       this.#runAssistant[target] = "";
+      if (target === "worker") {
+        this.#workerActive = false;
+        this.#lastWorkerAssistant = runAssistant;
+      }
       if (
         event.result.stopReason === "stopped" ||
         event.result.stopReason === "error" ||
@@ -273,6 +309,12 @@ export class SessionTwinDriver {
         this.#abortReview(true);
         return;
       }
+      if (target === "worker" && this.#options.managedWorkerFinal) return;
+      if (
+        target === "main" &&
+        (this.#isWorkerActive() || this.#mainUsedWorker || this.#mainInternal)
+      )
+        return;
       if (event.result.stopReason === "done" || event.result.stopReason === "end") {
         void this.#runFinalReview(event.result, target, runAssistant);
       }
@@ -284,7 +326,7 @@ export class SessionTwinDriver {
     if (!twin) return undefined;
     try {
       const snapshot = await twin.get();
-      if (!snapshot.enabled || snapshot.entries.length === 0) return undefined;
+      if (!snapshot.enabled) return undefined;
       return snapshot;
     } catch {
       return undefined;
@@ -297,37 +339,34 @@ export class SessionTwinDriver {
     directive: string,
     resultText?: string,
     evidenceOverride?: readonly string[],
-  ): Promise<void> {
+    autoBargeIn = true,
+  ): Promise<TwinFinalReviewOutcome> {
     const twin = this.#options.twin;
-    if (!twin || this.#disposed || this.#activeReview) return;
-    if (this.#options.ledger.stopReason()) return;
+    if (!twin || this.#disposed || this.#activeReview) return { outcome: "skip" };
+    if (this.#options.ledger.stopReason()) return { outcome: "skip" };
     const generation = this.#reviewGeneration;
     const snapshot = await this.#enabledSnapshot();
     if (!snapshot || this.#disposed || this.#activeReview || generation !== this.#reviewGeneration)
-      return;
+      return { outcome: "skip" };
 
     const sessionId = this.#options.sessionId();
     const controller = new AbortController();
     const corrections = this.#correctionsInRun;
     const active = { controller, sessionId, phase, corrections };
     this.#activeReview = active;
-    this.#emitActivity(sessionId, {
-      phase,
-      state: "running",
-      emotion: "calm",
-      voice:
-        phase === "final"
-          ? "Checking the agents' summary against your standards..."
-          : "Watching the agents' work in progress...",
-      instructions: "",
-      entryIds: [],
-      corrections,
-      provider: "",
-      model: "",
-    });
+    this.#emitActivity(
+      sessionId,
+      twinActivity(phase, "running", corrections, {
+        voice:
+          phase === "final"
+            ? "Checking the agents' summary against your standards..."
+            : "Watching the agents' work in progress...",
+      }),
+    );
 
     try {
       const evidence = [...(evidenceOverride ?? this.#evidence)];
+      const images = await this.#images.load(this.#options.loadMedia);
       const decision = await twin.delegate(
         {
           phase,
@@ -336,12 +375,13 @@ export class SessionTwinDriver {
           directive,
           evidence,
           ...(resultText === undefined ? {} : { result: resultText }),
+          ...(images.length ? { images } : {}),
         },
         controller.signal,
       );
       accountTwinUsage(this.#options.ledger, decision.usage);
       if (this.#disposed || controller.signal.aborted || generation !== this.#reviewGeneration)
-        return;
+        return { outcome: "cancelled" };
 
       if (decision.verdict === "revise") {
         const loopHit = this.#revisionLoops.observe({
@@ -352,54 +392,56 @@ export class SessionTwinDriver {
           lastEvidence: evidence.at(-1),
         });
         if (loopHit) {
-          this.#emitActivity(sessionId, {
-            phase,
-            state: "exhausted",
-            emotion: "calm",
-            voice: loopHit.reason,
-            instructions: "",
-            entryIds: decision.entryIds,
-            corrections,
-            provider: decision.provider,
-            model: decision.model,
-            usage: decision.usage,
-          });
-          return;
+          this.#emitActivity(
+            sessionId,
+            twinActivity(phase, "exhausted", corrections, {
+              voice: loopHit.reason,
+              entryIds: decision.entryIds,
+              provider: decision.provider,
+              model: decision.model,
+              usage: decision.usage,
+            }),
+          );
+          return { outcome: "exhausted" };
         }
       }
 
       const nextCorrections = decision.verdict === "revise" ? corrections + 1 : corrections;
       if (decision.verdict === "revise") this.#correctionsInRun = nextCorrections;
-      this.#emitActivity(sessionId, {
-        phase,
-        state: decision.verdict,
-        emotion: decision.emotion,
-        voice: decision.voice,
-        instructions: decision.instructions,
-        entryIds: decision.entryIds,
-        corrections: nextCorrections,
-        provider: decision.provider,
-        model: decision.model,
-        usage: decision.usage,
-      });
+      this.#emitActivity(
+        sessionId,
+        twinActivity(phase, decision.verdict, nextCorrections, {
+          emotion: decision.emotion,
+          voice: decision.voice,
+          instructions: decision.instructions,
+          entryIds: decision.entryIds,
+          provider: decision.provider,
+          model: decision.model,
+          usage: decision.usage,
+        }),
+      );
 
       if (decision.verdict === "revise") {
-        await this.#bargeIn(decision, phase, target);
+        if (autoBargeIn) await dispatchTwinBargeIn(decision, phase, target, this.#options);
+        return { outcome: "revise", text: twinMessageText(decision) };
       }
+      if (decision.verdict === "ask_user") {
+        return { outcome: "ask_user", text: twinMessageText(decision) };
+      }
+      return { outcome: "pass" };
     } catch (error) {
-      if (this.#disposed || controller.signal.aborted) return;
-      this.#emitActivity(sessionId, {
-        phase,
-        state: isRepetitionError(error) ? "exhausted" : "error",
-        emotion: "calm",
-        voice: error instanceof Error ? error.message : String(error),
-        instructions: "",
-        entryIds: [],
-        corrections,
-        provider: error instanceof TwinInferenceError ? error.provider : "",
-        model: error instanceof TwinInferenceError ? error.model : "",
-        ...(error instanceof TwinInferenceError ? { usage: error.usage } : {}),
-      });
+      if (this.#disposed || controller.signal.aborted) return { outcome: "cancelled" };
+      const exhausted = isRepetitionError(error);
+      this.#emitActivity(
+        sessionId,
+        twinActivity(phase, exhausted ? "exhausted" : "error", corrections, {
+          voice: error instanceof Error ? error.message : String(error),
+          provider: error instanceof TwinInferenceError ? error.provider : "",
+          model: error instanceof TwinInferenceError ? error.model : "",
+          ...(error instanceof TwinInferenceError ? { usage: error.usage } : {}),
+        }),
+      );
+      return { outcome: exhausted ? "exhausted" : "error" };
     } finally {
       if (this.#activeReview === active) {
         this.#activeReview = undefined;
@@ -422,39 +464,6 @@ export class SessionTwinDriver {
       summaryText,
       evidence,
     );
-  }
-
-  async #bargeIn(
-    decision: TwinDecision,
-    phase: TwinDelegatePhase,
-    target: "main" | "worker",
-  ): Promise<void> {
-    const text = twinMessageText(decision);
-    if (!text) return;
-    if (phase === "checkpoint") {
-      if (target === "worker" && this.#options.sendToWorker) {
-        await this.#options.sendToWorker({
-          type: "queue.add",
-          text,
-          mode: "steer",
-          actor: "twin",
-        });
-      }
-      await this.#options.sendToChat({
-        type: "queue.add",
-        text,
-        mode: "steer",
-        actor: "twin",
-      });
-      return;
-    }
-    const sessionId = this.#options.sessionId();
-    await this.#options.sendToChat({
-      type: "run",
-      ...(sessionId ? { sessionId } : {}),
-      prompt: text,
-      actor: "twin",
-    });
   }
 
   #emitActivity(sessionId: string, activity: TwinActivity): void {

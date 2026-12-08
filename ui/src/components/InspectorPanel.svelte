@@ -38,7 +38,9 @@
   import RightDockBar from "./RightDockBar.svelte";
   import RightDockLauncher from "./RightDockLauncher.svelte";
   import SubagentPane from "./SubagentPane.svelte";
-  import TerminalWorkbench from "./terminal/TerminalWorkbench.svelte";
+  import type TerminalWorkbenchComponent from "./terminal/TerminalWorkbench.svelte";
+
+  let TerminalWorkbench = $state<typeof TerminalWorkbenchComponent | null>(null);
 
   interface Props {
     hidden: boolean;
@@ -278,6 +280,13 @@
       animation?.cancel();
     };
   });
+  $effect(() => {
+    if (keepTerminalMounted && !TerminalWorkbench) {
+      void import("./terminal/TerminalWorkbench.svelte").then((m) => {
+        TerminalWorkbench = m.default;
+      });
+    }
+  });
 </script>
 
 <aside
@@ -368,7 +377,7 @@
       hidden={activeTab !== "terminal"}
       bind:this={terminalPane}
     >
-      {#if keepTerminalMounted}
+      {#if keepTerminalMounted && TerminalWorkbench}
         <TerminalWorkbench
           store={terminals}
           visible={!hidden && activeTab === "terminal"}

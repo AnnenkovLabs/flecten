@@ -15,19 +15,39 @@ export function restoreWorkerResult(
     const workerEnd = events.findLastIndex(
       (event) => event.type === "worker.event" && event.event.type === "session.finished",
     );
+    const turnStart = Math.max(
+      0,
+      events
+        .slice(0, workerEnd + 1)
+        .findLastIndex(
+          (event) =>
+            event.type === "session.started" &&
+            !event.internal &&
+            !event.resumed &&
+            !event.continuation &&
+            event.role !== "worker" &&
+            event.actor !== "twin",
+        ),
+    );
     const reviewed = events
       .slice(workerEnd + 1)
       .some(
         (event) =>
           event.type === "twin.activity" &&
           event.activity.phase === "final" &&
-          event.activity.state === "pass",
+          (event.activity.state === "pass" || event.activity.state === "exhausted"),
       );
-    const preparation = events
-      .slice(0, workerEnd)
-      .findLast((event) => event.type === "twin.activity" && event.activity.phase === "prepare");
-    const usedTwin =
-      preparation?.type === "twin.activity" && preparation.activity.state !== "disabled";
+    const twinEvents = events
+      .slice(turnStart)
+      .filter(
+        (event): event is Extract<Event, { type: "twin.activity" }> =>
+          event.type === "twin.activity" &&
+          (event.activity.phase === "prepare" ||
+            event.activity.phase === "checkpoint" ||
+            event.activity.phase === "final"),
+      );
+    const latestTwin = twinEvents.at(-1);
+    const usedTwin = latestTwin !== undefined && latestTwin.activity.state !== "disabled";
     lastResult =
       usedTwin && !reviewed ? { ...restoredResult.result, pass: false } : restoredResult.result;
     if (usedTwin && !reviewed)

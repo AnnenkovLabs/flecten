@@ -78,17 +78,18 @@ export async function createAppService(
   const voice = voiceService(() => config);
   const ideTerminal = new IdeTerminal(cwd, () => terminalSettings(config));
   const language = translationOptions();
-  try {
-    await hydrateActiveModel(config, cwd);
-  } catch {}
   const memory = projectMemory(cwd, () => configSecrets(config));
-  await memory.port.list().catch(() => undefined);
-  const dictionary = await projectDictionary(cwd, memory.port, () => configSecrets(config));
-
-  const skills = await discoverAppSkills(cwd, config, projectRoot);
+  const checkpoints = new CheckpointStore({ cwd });
   const trustRequired = projectRoot !== null;
   let trustState = projectTrust(cwd, projectRoot);
   let trusted = trustState === "trusted";
+  const [, , skills, authority] = await Promise.all([
+    hydrateActiveModel(config, cwd).catch(() => undefined),
+    memory.port.list().catch(() => undefined),
+    discoverAppSkills(cwd, config, projectRoot),
+    permissionAuthority(cwd, config),
+    checkpoints.init().catch(() => undefined),
+  ]);
   const skillActivations: SkillActivations = new Map();
   let extensions: AppExtensions = withSkills(
     { ...deferredExtensions(skills), skillActivations },
@@ -96,14 +97,6 @@ export async function createAppService(
   );
   let extensionRefresh: Promise<void> = Promise.resolve();
   const extensionControl = extensionRuntime(cwd, () => extensions, refreshExtensions);
-  if (trusted)
-    extensions = await createExtensions(
-      cwd,
-      config,
-      extensionControl.options,
-      skillActivations,
-      projectRoot,
-    );
   let mcpConfiguration = trusted ? JSON.stringify(config.mcp) : undefined;
   const modules = moduleService(
     cwd,
@@ -119,9 +112,15 @@ export async function createAppService(
     () => modules.runtime.project.prepare(new AbortController().signal),
   );
   const models = sessionModels(logs);
-  await modules.runtime.project.prepare(new AbortController().signal);
+  const [dictionary, loadedExtensions] = await Promise.all([
+    projectDictionary(cwd, memory.port, () => configSecrets(config)),
+    trusted
+      ? createExtensions(cwd, config, extensionControl.options, skillActivations, projectRoot)
+      : Promise.resolve(extensions),
+    modules.runtime.project.prepare(new AbortController().signal),
+  ]);
+  extensions = loadedExtensions;
   let tools = registryFor(() => extensions, config, modules.runtime.tool);
-
   let writes: Promise<unknown> = Promise.resolve();
   function serialized<T>(task: () => Promise<T>): Promise<T> {
     const next = writes.then(task, task);
@@ -137,22 +136,13 @@ export async function createAppService(
       config = next;
     });
   }
-
-  const permissions = new PermissionEngine({
-    ...(await permissionAuthority(cwd, config)),
-    onRemember: rememberRule,
-  });
+  const permissions = new PermissionEngine({ ...authority, onRemember: rememberRule });
   let sandbox = sandboxFor(config, cwd);
   let osSandbox = osSandboxFor(config, cwd);
-
-  const checkpoints = new CheckpointStore({ cwd });
-  await checkpoints.init().catch(() => undefined);
   const pruning = pruneCheckpoints(checkpoints, config).catch(() => undefined);
   const shell = new ShellSnapshots(cwd, checkpoints, projectRoot !== null);
   shell.configure(config);
-
   let { provider, configError } = configuredProvider(config);
-  const twin = await createTwin(cwd, { config: () => config, provider: () => provider });
   const runChild = subagentChildRunner({
     modules: modules.runtime,
     memory: memory.port,
@@ -178,7 +168,14 @@ export async function createAppService(
     );
   let subagents = subagentsFor();
   subagentToolCatalog(tools, subagents);
-  let prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+  const [twin, initialPrompt] = await Promise.all([
+    createTwin(cwd, { config: () => config, provider: () => provider }),
+    systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot, {
+      repoMap: false,
+    }),
+  ]);
+  let prompt = initialPrompt;
+  let repoMapReady = false;
   const promptStability = new PromptStability(prompt, tools);
   const commands = slashCommands(
     cwd,
@@ -187,14 +184,15 @@ export async function createAppService(
     projectRoot !== null,
   );
 
-  function refreshExtensions(explicit = false): Promise<void> {
-    const task = () => refreshExtensionState(explicit);
+  function refreshExtensions(explicit = false, target?: string): Promise<void> {
+    const task = () => refreshExtensionState(explicit, target);
     const next = extensionRefresh.then(task, task);
     extensionRefresh = next.catch(() => undefined);
     return next;
   }
 
-  async function refreshExtensionState(explicit = false): Promise<void> {
+  async function refreshExtensionState(explicit = false, target?: string): Promise<void> {
+    repoMapReady = true;
     await modules.runtime.project.prepare(new AbortController().signal);
     const nextMcp = JSON.stringify(config.mcp);
     if (trusted && nextMcp !== mcpConfiguration) {
@@ -213,12 +211,18 @@ export async function createAppService(
     tools = registryFor(() => extensions, config, modules.runtime.tool);
     subagents = subagentsFor();
     subagentToolCatalog(tools, subagents);
-    prompt = await systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot);
+    const reuseGit = promptStability.frozen(target);
+    const build = (git: boolean) =>
+      systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot, { git });
+    prompt = await build(!reuseGit);
     const forcePrompt = promptStability.beginRefresh(prompt, tools, explicit);
+    if (forcePrompt && reuseGit) prompt = await build(true);
     pool.update((id) => ({
       tools: sessionModelTools(models.config(config, id), tools),
       ...promptStability.fields(promptStability.resolve(id, prompt, forcePrompt)),
-      hooks: trusted && hasConfiguredHooks(config.hooks) ? config.hooks : {},
+      hooks: (trusted && hasConfiguredHooks(config.hooks)
+        ? config.hooks
+        : undefined) as typeof config.hooks,
       subagentRunnerFactory: subagentModelFactory(subagents.factory, models.config(config, id)),
     }));
   }
@@ -270,8 +274,8 @@ export async function createAppService(
   const pool: SessionPool = new SessionPool({
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
     onEvict: (id) => logs.close(id),
-    beforeRun: async () => {
-      await refreshExtensions(false);
+    beforeRun: async (sessionId) => {
+      await refreshExtensions(false, sessionId);
       void dictionary.refresh();
     },
     secrets: () => configSecrets(config),
@@ -295,6 +299,7 @@ export async function createAppService(
               projectRoot,
               models.choice(current.sessionId ?? sessionId),
               promptStability,
+              repoMapReady ? undefined : false,
             ),
         });
       }

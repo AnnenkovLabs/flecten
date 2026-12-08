@@ -1,4 +1,11 @@
+import {
+  mergeCompletedOnboardingSteps,
+  ONBOARDING_STEPS,
+  type OnboardingStepId,
+  pendingOnboardingSteps,
+} from "../../../shared/onboarding";
 import { cleanProviderBaseUrl } from "../../../shared/provider-url";
+import type { ThemeId } from "../../../shared/theme";
 import { requestAgent } from "./desktop";
 import { t } from "./i18n.svelte";
 import { formatModelName } from "./model-name";
@@ -13,6 +20,7 @@ import { applyPreferences } from "./preferences.svelte";
 import { testableProvider } from "./settings/provider-draft";
 import { prepareSettingsForSave, providerIssue } from "./settings/validation";
 import { clone, emptyProvider } from "./settings-utils";
+import { setTheme, themeState } from "./theme.svelte";
 import type {
   AgentEvent,
   AgentInfo,
@@ -30,8 +38,8 @@ type Response = Extract<AgentEvent, { type: "response" }>;
 export type { FeaturedProvider } from "./onboarding-providers";
 
 export class OnboardingStore {
-  step = $state<"provider" | "telemetry">("provider");
-  showProviderStep = $state(true);
+  steps = $state<OnboardingStepId[]>([...ONBOARDING_STEPS]);
+  step = $state<OnboardingStepId>("provider");
   mode = $state<"catalog" | "custom">("catalog");
   loading = $state(false);
   saving = $state(false);
@@ -41,12 +49,31 @@ export class OnboardingStore {
   info = $state<AgentInfo | null>(null);
   selectedProvider = $state("openai");
   selectedModel = $state("");
+  selectedTheme = $state<ThemeId>(themeState.current);
+  #initialTheme: ThemeId = themeState.current;
   loadingModels = $state(false);
   testing = $state(false);
   testResult = $state<ProviderTestResult | null>(null);
   skippedProvider = $state(false);
   #draftKeys = $state<Record<string, string>>({});
   #catalogDetails = $state<Record<string, CatalogProviderInfo>>({});
+
+  get stepIndex(): number {
+    const index = this.steps.indexOf(this.step);
+    return index >= 0 ? index : 0;
+  }
+
+  get hasMultipleSteps(): boolean {
+    return this.steps.length > 1;
+  }
+
+  get canGoBack(): boolean {
+    return this.stepIndex > 0;
+  }
+
+  get isLastStep(): boolean {
+    return this.stepIndex >= this.steps.length - 1;
+  }
 
   custom = $state({
     baseUrl: "",
@@ -156,12 +183,16 @@ export class OnboardingStore {
       this.telemetryEnabled = this.telemetryDiagnostics || this.telemetryUsage;
 
       const alreadyConnected = hasConnectedProvider(this.config, this.info);
-      this.showProviderStep = options.forceFull === true || !alreadyConnected;
-      if (!this.showProviderStep) {
-        this.skippedProvider = true;
-        this.step = "telemetry";
-        return;
-      }
+      const pending = pendingOnboardingSteps(this.config.onboarding, {
+        providerConnected: alreadyConnected,
+        forceFull: options.forceFull === true,
+      });
+      this.steps = pending.length > 0 ? pending : ["theme"];
+      this.step = this.steps[0] ?? "theme";
+      this.#initialTheme = themeState.current;
+      this.selectedTheme = themeState.current;
+      this.skippedProvider = !this.steps.includes("provider");
+      if (!this.steps.includes("provider")) return;
 
       const withKey = this.info.providers.find(
         (entry) => entry.apiKeySet && FEATURED_PROVIDERS.some((item) => item.id === entry.id),
@@ -282,15 +313,35 @@ export class OnboardingStore {
     }
   }
 
-  continueToTelemetry(skip = false): void {
+  selectTheme(id: ThemeId): void {
     this.error = "";
-    this.skippedProvider = skip;
-    this.step = "telemetry";
+    this.selectedTheme = id;
+    setTheme(id, { persist: false });
   }
 
-  backToProvider(): void {
+  revertTheme(): void {
+    setTheme(this.#initialTheme, { persist: false });
+    this.selectedTheme = this.#initialTheme;
+  }
+
+  nextStep(skipProvider = false): void {
     this.error = "";
-    this.step = "provider";
+    if (this.step === "provider") this.skippedProvider = skipProvider;
+    const next = this.steps[this.stepIndex + 1];
+    if (next) this.step = next;
+  }
+
+  prevStep(): void {
+    this.error = "";
+    const previous = this.steps[this.stepIndex - 1];
+    if (previous) this.step = previous;
+  }
+
+  goToStep(target: OnboardingStepId): void {
+    const index = this.steps.indexOf(target);
+    if (index < 0 || index > this.stepIndex) return;
+    this.error = "";
+    this.step = target;
   }
 
   setTelemetryMaster(enabled: boolean): void {
@@ -313,14 +364,25 @@ export class OnboardingStore {
       if (!this.config) await this.load();
       if (!this.config) throw new Error(t("Could not load settings."));
       const next = clone(this.config);
-      next.onboarding = { completed: true };
-      next.telemetry = {
-        enabled: this.telemetryEnabled,
-        diagnostics: this.telemetryDiagnostics,
-        usage: this.telemetryUsage,
-        ...(next.telemetry?.endpoint ? { endpoint: next.telemetry.endpoint } : {}),
-      };
-      if (!this.skippedProvider) this.#applyProviderSelection(next);
+      const completedSteps = mergeCompletedOnboardingSteps(this.config.onboarding, this.steps, {
+        includeSkippedProvider: this.skippedProvider,
+      });
+      next.onboarding = { completed: true, completedSteps };
+      if (this.steps.includes("telemetry")) {
+        next.telemetry = {
+          enabled: this.telemetryEnabled,
+          diagnostics: this.telemetryDiagnostics,
+          usage: this.telemetryUsage,
+          ...(next.telemetry?.endpoint ? { endpoint: next.telemetry.endpoint } : {}),
+        };
+      }
+      if (this.steps.includes("provider") && !this.skippedProvider) {
+        this.#applyProviderSelection(next);
+      }
+      if (this.steps.includes("theme")) {
+        setTheme(this.selectedTheme, { persist: true });
+        this.#initialTheme = this.selectedTheme;
+      }
       const { config } = prepareSettingsForSave(next, this.baseline);
       const response = await requestAgent<Response>(
         {

@@ -15,7 +15,7 @@ export interface SessionPoolOptions {
   /** How many tasks may run at the same time (sessions.maxConcurrent). */
   maxActive(): number;
   /** Refresh live catalogs before a run reads its tool and instruction snapshot. */
-  beforeRun?(): Promise<void>;
+  beforeRun?(sessionId?: SessionId): Promise<void>;
   /** Called after an idle session handle is evicted so external resources (e.g. log FDs) can close. */
   onEvict?(sessionId: SessionId): void | Promise<void>;
   secrets?(): readonly string[];
@@ -265,7 +265,7 @@ export class SessionPool implements SessionHandle {
   }
 
   async #run(command: Extract<Command, { type: "run" }>, editing = false): Promise<unknown> {
-    await this.#options.beforeRun?.();
+    await this.#options.beforeRun?.(command.sessionId);
     const requested = command.sessionId;
     if (!editing && requested && this.#editing.has(requested))
       throw new Error("Conversation history is changing");

@@ -1,6 +1,6 @@
 {
   "name": "flecten",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "app:shot": "bun run build:ui && bun run build:agent && bun scripts/launch-electron.mjs --shot",
     "dev:ui": "vite",
     "build:ui": "vite build",
+    "build:native": "bun scripts/build-native.ts",
     "build:agent": "bun scripts/build-agent.ts",
     "test": "bun test --timeout 20000 tests/unit tests/integration tests/smoke.test.ts",
     "test:e2e": "bun run build:ui && bun run build:agent && bunx playwright test",

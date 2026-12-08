@@ -1,14 +1,43 @@
 import { z } from "zod";
 import { CriterionReportSchema, WorkerAssignmentSchema } from "../../shared/worker-assignment";
+import { MAX_ATTACHMENT_FILES } from "../core/attachment-reference";
 import { defineTool, type ToolContext } from "../tools/types";
+
+export const WorkerAttachmentSchema = z
+  .object({
+    path: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2048)
+      .describe(
+        "Attachment file path (temp or session attachment path shown in the user message).",
+      ),
+    comment: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2000)
+      .optional()
+      .describe("Optional Talker note explaining what to focus on or how to use this attachment."),
+  })
+  .strict();
+export type WorkerAttachment = z.infer<typeof WorkerAttachmentSchema>;
+
+const WorkerAttachmentsField = z.array(WorkerAttachmentSchema).max(MAX_ATTACHMENT_FILES).optional();
 
 const WorkerRequestSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("start"),
     task: z.string().min(1).max(60_000).optional(),
     assignment: WorkerAssignmentSchema.optional(),
+    attachments: WorkerAttachmentsField,
   }),
-  z.object({ operation: z.literal("steer"), message: z.string().min(1).max(30_000) }),
+  z.object({
+    operation: z.literal("steer"),
+    message: z.string().min(1).max(30_000),
+    attachments: WorkerAttachmentsField,
+  }),
   z.object({ operation: z.literal("resume") }),
   z.object({ operation: z.literal("status") }),
   z.object({ operation: z.literal("stop") }),
@@ -35,6 +64,9 @@ const WorkerParametersSchema = z
       .describe(
         "Steer direction for a running Worker focused on updated intent, taste, or output changes rather than check checklists.",
       ),
+    attachments: WorkerAttachmentsField.describe(
+      "Optional attachments to forward to the Worker (each with its temp or session path and an optional comment explaining what to focus on).",
+    ),
   })
   .strict();
 const CriterionParametersSchema = z

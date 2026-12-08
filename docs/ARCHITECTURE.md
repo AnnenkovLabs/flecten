@@ -2,21 +2,17 @@
 
 ## 1. Overview
 
-Flecten keeps three questions strictly separate: what the user wants, what the worker executes, and what the model sees. User persona (Twin), Jev, project memory, and context pages operate as services around those three boundaries rather than standalone bolt-on features.
+Flecten keeps three questions strictly separate: what the user wants, what the worker executes, and what the model sees. User persona (Twin), project memory, and context pages operate as services around those three boundaries rather than standalone bolt-on features.
 
-Goal: higher engineering quality at lower token cost - achieved through context discipline, verified memory, and deterministic gates rather than prompt magic.
+Goal: higher engineering quality at lower token cost - achieved through context discipline, verified memory, and deterministic runtime boundaries rather than prompt magic.
 
-Contracts governing streams, working context, persisted outcomes, shared chat budgets, and remote jobs following the Physicss audit live in [EXECUTION-CONTRACTS.md](EXECUTION-CONTRACTS.md).
-
-## 2. Non-Goals
+## 2. Core Boundaries
 
 - Does not replace the underlying model; providers attach via protocol adapters.
-- Makes no recursive self-improvement claims.
-- Is not a general-purpose agent framework.
 - Never stuffs full session history into a single context window.
 - Never mixes core runtime logic with the UI or window shell.
 
-## 2a. Current Baseline
+## 3. Implemented Subsystems
 
 Storage migration executes before acquiring the project lock, loading config, initializing modules, or recovering sessions. `StorageBootstrap` enumerates the active folder, desktop profile, and accessible saved workspaces. Pre-existing `.liquid` data triggers a mandatory blocking migration screen, while fresh storage initializes directly. Runtime startup proceeds only after migration verification and a separate durable acceptance record. Migration state and untouched originals live in `.flecten-migration/v1/`, which is hidden from models and excluded from the IDE, search, and checkpoints. Wire details and failure bounds live in [PROTOCOL.md](PROTOCOL.md).
 
@@ -67,93 +63,11 @@ Implemented subsystems:
 - **Verification.** `bun run verify` runs unit/integration tests, typecheck, lint, `docs-check`, and both builds. Packaged smoke tests verify the compiled sidecar, preload bridge, editable composer, and live `status` model display (including AppImage smoke on Linux). Headless Playwright E2E exercises Electron + sidecar + mock provider across core flows and visual snapshots at `1480x940` and `1180x640`. `bun scripts/coverage.mjs` enforces an `85%` line-coverage gate, and `bun scripts/docs-check.mjs` cross-checks `PROTOCOL.md`, `TOOLS.md`, config schemas, and security contracts against code in both directions.
 - **Extensions.** Supports user/project Agent Skills, MCP over `stdio` and Streamable HTTP with OAuth PKCE and UI elicitation, MCP resource attachments, and command/HTTP hooks (`shared/hooks.ts`) sharing timeouts, cancellation, output caps, `failClosed` semantics, pre-save draft dry-runs, and a 50-run live/replayed execution log. See [HOOKS.md](HOOKS.md) and [EXTENSIONS.md](EXTENSIONS.md).
 
-Implementation and external-infrastructure boundaries: signed production releases require CI signing keys; persistent Windows PTY relies on Bun 1.4.2 ConPTY while Windows AppContainer and per-command Job Objects remain open; Bun's no-orphans cleanup reaps children on sidecar exit but does not replace per-command sandboxing. Auto-update (`update` config section: `stable`/`beta` channel, `update.github` or custom HTTPS feed, auto-check `10 s` after launch and every `4 h` with `15 min` to `4 h` error backoff, background download, restart/quit install) verifies Ed25519 channel manifests before checking installer SHA512 and byte size, blocking unsigned updates. Custom user modes are excluded by design; `done` ends a run loop without replacing acceptance gates; full Spec/Gates/Critic orchestration remains the target architecture below.
+Implementation and external-infrastructure boundaries: signed production releases require CI signing keys; persistent Windows PTY relies on Bun 1.4.2 ConPTY while Windows AppContainer and per-command Job Objects remain open; Bun's no-orphans cleanup reaps children on sidecar exit but does not replace per-command sandboxing. Auto-update (`update` config section: `stable`/`beta` channel, `update.github` or custom HTTPS feed, auto-check `10 s` after launch and every `4 h` with `15 min` to `4 h` error backoff, background download, restart/quit install) verifies Ed25519 channel manifests before checking installer SHA512 and byte size, blocking unsigned updates.
 
 Skills reload before each new run and when opening the `/` menu, verifying SHA-256 trust before loading bodies and enforcing `allowed-tools` immediately even within the same tool batch, with restrictions replayed from durable events. Structured `@` mentions pass validated `ContextReference` payloads (editor selection/AST symbol, task item, public GitHub PR, or MCP resource) as untrusted data alongside verbatim prompts. Session export streams logs and copied attachments atomically into a private directory while rejecting symlinks and irregular files; retention never prunes active sessions or non-empty queues. `DiagnosticsRuntime` writes bounded structured logs and redacted config-shape bundles, while `TelemetryRuntime` ships anonymous zero-PII reliability, token/cache, and feature events to PostHog EU Cloud with settings opt-out and `DO_NOT_TRACK=1` / `FLECTEN_TELEMETRY=0` kill-switches.
 
-## 3. Target Execution Loop
-
-```text
-raw message (user language, verbatim)
-  │
-  ├─ intake: term tagging, translation, persona profile
-  ▼
-spec.json: goal, non-goals, acceptance criteria, user voice
-  │
-  ├─ Scout (parallel): brief.md
-  ▼
-page N: Worker ─► Gates ─► pages/N.md ─► compaction
-  │
-  ▼ repeat until all criteria pass
-Critic in clean context window ─► PASS / REJECT
-  │
-  ▼
-localized answer to user
-```
-
-A Worker page corresponds to one cohesive, self-contained subtask sized by cognitive load rather than file count, URL, or window percentage; a single acceptance criterion may span multiple pages.
-
-## 4. Roles
-
-### Twin
-
-Acts as the session's client rather than a helpful assistant: speaks in the user's voice, enforces user taste, and holds veto power over deliverables.
-
-- **Input:** verbatim bilingual prompt, persona profile, repository map.
-- **Output:** `spec.json`, mid-run steering decisions, and clean-window final verdict.
-- **Rule:** every persona claim requires provenance from prior sessions or `spec.json` - otherwise Twin asks the user directly. A fabricated persona is worse than none.
-
-### Orchestrator
-
-Lightweight model paired with deterministic state rules: selects the next step and page boundary, dispatches Scout, executes Gates, and replans on failure. Never debates requirements or writes product code.
-
-### Scout
-
-Ephemeral read-only researcher spawned per step and terminated upon writing `brief.md` (relevant files, symbols, reusable code, and risks). Writes zero product code.
-
-### Worker
-
-Sees `spec.json`, `brief.md`, the prior page's summary, and the active page - never raw session history - and authors its own page summary on completion.
-
-### Critic
-
-Twin instantiated in a fresh context window seeing only the raw user request, `spec.json`, and the resulting diff/evidence (never intermediate Worker chatter), auditing acceptance criteria, user voice, dead/unrequested code, and project rules.
-
-### Primary Model and Memory
-
-The primary model curates workspace memory directly via the `memory` tool during normal turns without a background Janitor or user-diff observer. Up to three memory candidates can piggyback on existing compaction summary or `done` turns without extra model round-trips.
-
-## 5. Handoffs
-
-Every inter-role boundary is an explicit disk artifact or typed payload with a single writer:
-
-| Boundary | Payload | Writer | Reader |
-|---|---|---|---|
-| message -> terms | matched term IDs, aliases, and safe spelling fixes | `src/dictionary/match.ts` | `DictionaryRuntime` |
-| terms -> model | bounded Markdown reference definitions | `src/core/dictionary/runtime.ts` | active provider request |
-| Twin -> orchestrator | `spec.json` | Twin | orchestrator, Critic |
-| orchestrator -> Scout | step target and acceptance criterion | orchestrator | Scout |
-| Scout -> Worker | `brief.md` | Scout | Worker |
-| Worker -> Gates | mutated workspace files | Worker | verification commands from `spec.json` |
-| Worker -> page summary | `pages/N.md` | Worker | context budget, next page |
-| page summary -> budget | compacted page summary | `context.ts` | subsequent model request |
-| diff -> Critic | workspace diff, `spec.json`, verbatim prompt | loop | Critic |
-| conversation -> memory | entry with verified source quote and revision | primary model via `memory` | bounded index, plus on-demand `read` |
-
-## 6. Spec
-
-`spec.json` defines:
-
-- Single-paragraph goal.
-- Explicit non-goals.
-- Verifiable acceptance criteria.
-- User voice and dealbreakers.
-- Source requirements (for research tasks).
-- Verification commands (when known).
-
-"Done" means every criterion is backed by concrete evidence; no evidence means not done.
-
-## 7. Context
+## 4. Context and Pages
 
 ### Page
 
@@ -169,7 +83,7 @@ Talker and single-session mode retain threshold-based compaction; for Worker, wi
 
 ### Prefix Stability
 
-Within an active page, the system prompt, `spec.json`, persona summary, and prior page summaries stay byte-identical; only the trailing messages and tool results append, keeping provider KV-cache hits intact across an entire page rather than thrashing every 12-15k tokens.
+Within an active page, the system prompt, persona summary, and prior page summaries stay byte-identical; only the trailing messages and tool results append, keeping provider KV-cache hits intact across an entire page rather than thrashing every 12-15k tokens.
 
 ### Output Truncation
 
@@ -184,7 +98,7 @@ Oversized tool outputs keep deterministic head and tail lines while preserving e
 
 Three consecutive compaction failures trip the circuit breaker and disable auto-compaction rather than burning API quota in a retry loop.
 
-## 8. Memory
+## 5. Memory
 
 `MemoryPort` is shared across all chats belonging to the same canonical workspace. The primary model curates entries explicitly via `memory` (`topics`, `list`, `read`, `sources`, `save`, `forget`, `reconcile`) across built-in kinds (`preference`, `lesson`, `decision`, `commitment`, `context`, `procedure`) or schema-valid custom kinds, using model-authored `topics` and `appliesWhen` routing with no global cross-project bank, auto-graph, or background extraction model.
 
@@ -192,40 +106,24 @@ The runtime verifies exact verbatim quotes against real user or tool events, rec
 
 `.flecten/memory.json` (v2) stores active entries (up to `500` with zero silent eviction), tombstones, and audit history using CAS revisions, atomic `reconcile`, mutex serialization, metadata-cached snapshots, and explicit failure on corruption. Legacy v1 entries migrate as `unverified` and are excluded from automatic injection; `forget` suppresses active recall while preserving the audit log and `events.jsonl`. Full budgets and constraints live in [MEMORY.md](MEMORY.md).
 
-## 9. Verification
-
-- **Gates:** Verification commands from `spec.json` run automatically after each page; failures return to Worker as structured tool errors rather than prompt persuasion.
-- **`done`:** Returns `REJECTED` until Critic issues `PASS`.
-- **Criteria -> Evidence:** Sessions close with a strict criterion-to-evidence mapping; unverified criteria block completion.
-- **Sources:** Research specs enforce `sources_required` (count, domain/date logging, freshness, and `independence: strict` forbidding single-source claims).
-- **Untrusted Input:** File reads, web fetches, MCP responses, and tool outputs wrap inside fenced `Untrusted data` Markdown sections (`src/core/loop/tool-message.ts`) paired with system-prompt non-execution rules - enforced structurally rather than via regex sanitization.
-
-## 10. Comprehension
-
-Intake flags uncertain term spans and resolves them in order across the term dictionary, local docs, and web search, attaching dated, source-attributed definitions beside the user turn rather than mutating the system prompt. Unresolved ambiguity triggers a single targeted Twin question whose answer persists with `source: user`. `message.raw` is stored character-for-character; Worker executes against `message.en`, and localized replies verify identifier, path, and numeric fidelity.
-
-## 11. Reuse
-
-Prior to the first `write`, Scout checks the local cross-project index, installed package types/docs, and web references. If a diff introduces more than `40` lines duplicating an indexed local pattern, Critic requires explicit justification.
-
-## 12. Runtime
+## 6. Runtime
 
 The Electron shell passes a stable `FLECTEN_PROFILE` directory (`userData`) to the sidecar, consolidating all settings (including permissions, sandbox, MCP, hooks, modules, and slash commands) into a single global `flecten.config.json` and ignoring repo-local config files (unless an explicit `FLECTEN_CONFIG` override is set for tests/integrations). First launch non-destructively imports legacy settings and destination-bound credentials.
 
 `shared/project-index.cjs` tracks the active canonical workspace, saved folders, and trust decisions (`unknown`, `trusted`, `untrusted`). Selecting a new or undecided folder prompts in the UI (`trust.accept` / `trust.reject`, editable anytime from the project menu); `untrusted` workspaces keep built-in tools active while disabling repo-local executable extensions. Legacy profiles with a global config but no project index register the startup `cwd` as `unknown` (or fall back to `projectless` if inaccessible), while fresh profiles write an empty index immediately and honor explicit `FLECTEN_CWD` overrides.
 
-Fresh profiles boot in `projectless` mode: the shell provisions an isolated `projectless` directory inside the profile with `FLECTEN_PROJECTLESS=1` and `AppInfo.projectRoot = null`, keeping sessions, memory, attachments, and logs self-contained without scanning parent directories for `AGENTS.md`, local skills, commands, subagents, or shadow Git (inspired by `/home/oleksandr/reverse_codex`).
+Fresh profiles boot in `projectless` mode: the shell provisions an isolated `projectless` directory inside the profile with `FLECTEN_PROJECTLESS=1` and `AppInfo.projectRoot = null`, keeping sessions, memory, attachments, and logs self-contained without scanning parent directories for `AGENTS.md`, local skills, commands, subagents, or shadow Git.
 
 Opening a broad parent directory never recursively preloads sibling project instructions. Workspace file indexing streams entries under a `1.5 s` budget capped at `5,000` files, `2,000` directories, `10,000` total entries, depth `32`, and `1 MiB` Git output, setting `files.list.limited` so the explorer and search warn when results are truncated and suggest opening a narrower project root. `projects.list` aggregates saved workspaces and standalone sessions. The Agent sidebar groups standalone sessions under the collapsible **Separate chats** section below the folders. Removing a folder from the list never deletes files or session history on disk.
 
 Stack summary:
 
-- **Bun 1.4:** `Bun.serve`, `Bun.spawn`, `Bun.Terminal`, `Bun.WebView`, `bun:sqlite`, `Bun.cron`, `bun test`, and `bun build --compile`.
-- **Core sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Separate Bun process speaking newline-delimited JSON over `stdin`/`stdout` with zero open network ports, auth tokens, or Electron/Svelte imports, and no standalone user CLI.
+- **Bun:** `Bun.serve`, `Bun.spawn`, `Bun.Terminal`, `bun test`, and `bun build --compile`.
+- **Core sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Separate Bun process speaking newline-delimited JSON over `stdin`/`stdout` with zero open network ports, auth tokens, or Electron/Svelte imports.
 - **UI (`ui/`):** Svelte 5 + Vite with zero direct filesystem or model access; state enters via props and `window.desktop.agent`.
-- **Shell (`shell/`):** Electron 45 serving `flecten://app/index.html` and `preload.cjs`, packaged via `electron-builder` with `flecten-agent` and `prompts/` in `resources/`. Electrobun remains the long-term shell target per ADR-003 without changing the renderer contract.
+- **Shell (`shell/`):** Electron serving `flecten://app/index.html` and `preload.cjs`, packaged via `electron-builder` with `flecten-agent` and `prompts/` in `resources/`.
 
-## 13. Modules and Layer Boundaries
+## 7. Modules and Layer Boundaries
 
 Reference module [Computer Use](COMPUTER-USE.md) (`tests/fixtures/modules/computer-use/`) builds strictly on the public module SDK ([MODULES.md](MODULES.md)) without a second agent loop: serializing input actions, requiring current observation IDs, separating human control from model calls via trusted transport metadata, isolating Xvfb/D-Bus and Firefox profiles from the host pointer (within OS user permissions), and routing screenshots through content-addressed session attachments. `src/modules` manages verified module generations while `core` depends only on the abstract session port. Full directory ownership lives in [STRUCTURE.md](STRUCTURE.md).
 
@@ -243,31 +141,24 @@ Layer rules (one responsibility per file; `300` lines soft limit, `500` hard lim
 - `core/hooks` runs lifecycle hooks without depending on `app`.
 - `app` wires dependencies together without embedding harness business logic.
 
-## 14. Invariants
+## 8. Invariants
 
-1. Minimal hardcoding: no brittle keyword lists, arbitrary three-state enums, or aesthetic ban checklists.
-2. Enforce rules in runtime code and deterministic gates - prompt reminders do not count as guarantees.
-3. Keep request prefixes byte-stable within an active page; compact strictly at page boundaries.
-4. Invoke frontier models cleanly on distilled context rather than polluted transcripts.
-5. Use lightweight models only where deterministic checks catch mistakes cheaply.
-6. Core stays completely agnostic of UI and desktop shell internals.
-7. Store raw user messages verbatim, character for character.
-8. Validate every external boundary with an explicit schema.
+1. Minimal hardcoding: no brittle keyword lists, arbitrary enums, or prompt ban checklists.
+2. Enforce rules in runtime code and schemas - prompt reminders do not count as guarantees.
+3. Keep request prefixes byte-stable within an active page; compact at page boundaries.
+4. Core stays completely agnostic of UI and desktop shell internals.
+5. Store raw user messages verbatim, character for character.
+6. Validate every external boundary with an explicit schema.
 
-## 15. Security Boundaries
+## 9. Security and State Guarantees
 
 - Sidecar IPC runs exclusively over `stdin`/`stdout`; loopback HTTP listeners open solely during explicit interactive OAuth callbacks.
 - Inline tool outputs are size-capped with full logs on disk; renderer `files.read` previews resolve symlinks prior to workspace bounds checks, cap payloads at `512 KB`, and redact secrets.
 - Secrets redact before hitting `events.jsonl`, tool logs, live IPC streams, or replay.
 - File writes outside declared task scope require an explicit `why` justification.
-- All content from the web, workspace files, skills, MCP servers, and hooks is treated as untrusted data.
+- All content from the web, workspace files, skills, MCP servers, and hooks is treated as untrusted data and wrapped inside fenced `Untrusted data` Markdown sections (`src/core/loop/tool-message.ts`).
 - MCP child processes receive only a minimal safe environment allowlist plus explicit `env` entries from `flecten.config.json`.
 - Command hooks and MCP servers spawn processes only when configured in `flecten.config.json` and workspace trust permits.
 - `PermissionEngine` and `SandboxPolicy` verify canonical paths, symlinks, protected prefixes, network rules, and env allowlists before any tool executes.
 - `bash` and interactive terminals run inside `bubblewrap` on Linux and `Seatbelt` on macOS when available on the host (Windows AppContainer isolation remains pending); hooks configured with `failClosed` block execution on hook failure.
-
-## 16. Cut Scope and State Guarantees
-
-Explicitly cut: `Hardness` three-state toggles, "no purple gradients" prompt checklists, Jev in summarization/fact-extraction/grading, a separate Talker window, 30-second command polling crons, a custom terminal emulator, Go/Rust/C# core rewrites for v1, Tauri for v1 (retained as fallback), and LangChain or third-party agent SDKs.
-
-Binary attachments copy into private content-addressed session storage on send so durable events, chat reopens, and branch forks restore full multimodal parts even if source files are deleted. `auth.command` token caches key on provider config and expiry, updating live adapters on re-authorization. Lifecycle phase, queue, approvals, and background jobs publish from core as schema-validated `SessionState` snapshots carrying `epoch` and `revision` - the UI projects canonical backend snapshots rather than guessing local phases or optimistically confirming queued/approved actions before IPC acknowledgement.
+- Binary attachments copy into private content-addressed session storage on send so durable events, chat reopens, and branch forks restore full multimodal parts even if source files are deleted. `auth.command` token caches key on provider config and expiry, updating live adapters on re-authorization. Lifecycle phase, queue, approvals, and background jobs publish from core as schema-validated `SessionState` snapshots carrying `epoch` and `revision` - the UI projects canonical backend snapshots rather than guessing local phases or optimistically confirming queued/approved actions before IPC acknowledgement.

@@ -25,13 +25,26 @@ export function buildTerminalTheme(host: HTMLElement): ITheme {
   const fg = tokens.getPropertyValue("--text-body").trim() || "rgba(240, 239, 237, 0.86)";
   const cursor = tokens.getPropertyValue("--primary").trim() || "#b7a1e8";
   const onPrimary = tokens.getPropertyValue("--on-primary").trim() || "#1b1422";
+  const activeTheme = host.ownerDocument?.documentElement?.dataset.theme;
+  const selectionBackground =
+    activeTheme === "obsidian-prism"
+      ? "rgba(102, 157, 246, 0.30)"
+      : activeTheme === "minimalism"
+        ? "rgba(255, 255, 255, 0.20)"
+        : "rgba(183, 161, 232, 0.30)";
+  const selectionInactiveBackground =
+    activeTheme === "obsidian-prism"
+      ? "rgba(102, 157, 246, 0.16)"
+      : activeTheme === "minimalism"
+        ? "rgba(255, 255, 255, 0.11)"
+        : "rgba(183, 161, 232, 0.16)";
   return {
     background: bg,
     foreground: fg,
     cursor,
     cursorAccent: onPrimary,
-    selectionBackground: "rgba(183, 161, 232, 0.30)",
-    selectionInactiveBackground: "rgba(183, 161, 232, 0.16)",
+    selectionBackground,
+    selectionInactiveBackground,
     scrollbarSliderBackground: "rgba(240, 239, 237, 0.14)",
     scrollbarSliderHoverBackground: "rgba(240, 239, 237, 0.26)",
     scrollbarSliderActiveBackground: "rgba(240, 239, 237, 0.38)",

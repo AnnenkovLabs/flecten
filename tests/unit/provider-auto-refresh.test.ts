@@ -1,10 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { providerAutoRefresh } from "../../src/app/provider-auto-refresh";
 import { type HarnessConfig, HarnessConfigSchema } from "../../src/config/schema";
-import { resetCatalogCache } from "../../src/providers/catalog-source";
+import { cachePath, isCacheStale, resetCatalogCache } from "../../src/providers/catalog-source";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -310,4 +310,15 @@ test("hourly refresh removes a missing active model and switches to an available
     await app.refresh.dispose();
     fetcher.mockRestore();
   }
+});
+
+test("isCacheStale checks mtime without parsing catalog payloads", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-cache-stale-"));
+  dirs.push(cwd);
+  expect(await isCacheStale(cwd, "models-dev.json", 60_000)).toBe(true);
+  const path = cachePath(cwd, "models-dev.json");
+  await mkdir(join(cwd, ".flecten", "cache"), { recursive: true });
+  await writeFile(path, "not-even-json");
+  expect(await isCacheStale(cwd, "models-dev.json", 60_000)).toBe(false);
+  expect(await isCacheStale(cwd, "models-dev.json", 60_000, Date.now() + 120_000)).toBe(true);
 });

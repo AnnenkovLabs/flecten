@@ -1,7 +1,21 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { win32 } from "node:path";
 import type { TerminalProfile } from "../../shared/terminal";
 import { resolveShell, shellName } from "./shell";
+
+const EXCLUDED_POSIX_SHELLS = new Set([
+  "false",
+  "true",
+  "nologin",
+  "git-shell",
+  "scponly",
+  "sftp-server",
+  "rbash",
+  "rksh",
+  "rzsh",
+  "rsh",
+  "systemd-home-fallback-shell",
+]);
 
 const STRIP_ENV_PREFIXES = ["FLECTEN_", "LIQUID_", "ELECTRON_", "NODE_CHANNEL_"];
 const STRIP_ENV_EXACT = new Set([
@@ -19,8 +33,29 @@ function canonicalPath(path: string): string {
   }
 }
 
+function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const upper = name.toUpperCase();
+  const key = Object.keys(env).find((entry) => entry.toUpperCase() === upper);
+  return key === undefined ? undefined : env[key]?.trim() || undefined;
+}
+
+function readSystemShells(platform: NodeJS.Platform): string[] {
+  if (platform === "win32") return [];
+  try {
+    return readFileSync("/etc/shells", "utf8")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("/"));
+  } catch {
+    return [];
+  }
+}
+
 function profileLabel(shell: string): string {
   const lower = shellName(shell).toLowerCase();
+  if (lower === "bash" && shell.toLowerCase().includes("\\git\\")) {
+    return "Git Bash";
+  }
   switch (lower) {
     case "zsh":
       return "zsh";
@@ -76,21 +111,49 @@ export function listShellProfiles(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
   which: (name: string) => string | null = (name) => Bun.which(name),
+  etcShells: readonly string[] = readSystemShells(platform),
 ): TerminalProfile[] {
   const defaultShell = detectDefaultUserShell(configured, platform, env, exists, which);
   const candidates: string[] = [defaultShell];
   if (platform === "win32") {
-    const programFiles = env.ProgramFiles ?? "C:\\Program Files";
+    const programFiles = envValue(env, "ProgramFiles") ?? "C:\\Program Files";
+    const programFilesX86 = envValue(env, "ProgramFiles(x86)");
+    const localAppData = envValue(env, "LOCALAPPDATA");
+    const comSpec = envValue(env, "ComSpec");
+    candidates.push("pwsh", "powershell");
+    if (comSpec) candidates.push(comSpec);
+    candidates.push("cmd.exe", win32.join(programFiles, "Git", "bin", "bash.exe"));
+    if (programFilesX86) candidates.push(win32.join(programFilesX86, "Git", "bin", "bash.exe"));
+    if (localAppData) {
+      candidates.push(win32.join(localAppData, "Programs", "Git", "bin", "bash.exe"));
+    }
     candidates.push(
-      "pwsh",
-      "powershell",
-      "cmd.exe",
-      win32.join(programFiles, "Git", "bin", "bash.exe"),
+      "C:\\msys64\\usr\\bin\\bash.exe",
+      "C:\\msys64\\usr\\bin\\zsh.exe",
+      "nu",
       "wsl.exe",
     );
   } else {
     if (env.SHELL?.trim()) candidates.push(env.SHELL.trim());
-    candidates.push("zsh", "bash", "fish", "nu", "sh");
+    candidates.push(
+      "zsh",
+      "bash",
+      "fish",
+      "nu",
+      "pwsh",
+      "elvish",
+      "xonsh",
+      "dash",
+      "ksh",
+      "tcsh",
+      "sh",
+    );
+    for (const entry of etcShells) {
+      const trimmed = entry.trim();
+      if (!trimmed.startsWith("/")) continue;
+      if (EXCLUDED_POSIX_SHELLS.has(shellName(trimmed).toLowerCase())) continue;
+      candidates.push(trimmed);
+    }
   }
 
   const seen = new Set<string>();

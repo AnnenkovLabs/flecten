@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
+import { startupRepoMap } from "../core/repo-map";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
 import { DiagnosticsRuntime } from "../observability/runtime";
@@ -195,6 +196,7 @@ async function main(): Promise<void> {
   }
 
   process.once("exit", () => lock.release());
+  const projectless = productEnv("PROJECTLESS") === "1";
   const broadcast = (message: unknown): void => {
     writeLocal(message);
     broker?.broadcast(message);
@@ -218,7 +220,7 @@ async function main(): Promise<void> {
     await lock.publishEndpoint(broker.endpoint);
   }
 
-  const app = await createAppService(cwd, productEnv("PROJECTLESS") === "1" ? null : cwd, () => {
+  const app = await createAppService(cwd, projectless ? null : cwd, () => {
     void ready().catch(fail(localSink, undefined));
   });
   let cachedConfig = app.settings().config;
@@ -345,6 +347,9 @@ async function main(): Promise<void> {
   releaseRuntime();
   writeLocal(await status());
   for (const queued of bufferedLines.splice(0)) handleLocalLine(queued);
+  // Warm the repository map after the first status leaves so AST parsing never delays startup.
+  if (!projectless && process.env.FLECTEN_NO_REPO_MAP !== "1")
+    void startupRepoMap(cwd).catch(() => undefined);
 
   void app
     .resumeInterrupted()

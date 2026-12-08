@@ -64,7 +64,7 @@ function actionsOf(tool: Tool): readonly PermissionAction[] {
   if (tool.source === "mcp" || tool.name === "tool_catalog") return [];
   if (tool.source === "skill") return ["skill"];
   if (NETWORK_TOOLS.has(tool.name)) return ["network"];
-  if (tool.name === "bash") return ["shell"];
+  if (tool.name === "bash" || tool.name === "batch_exec") return ["shell"];
   // terminal(read/list) and jobs(list/status/output/wait) use "read" per permission-request.ts.
   if (tool.name === "terminal" || tool.name === "jobs") return ["shell", "read"];
   if (tool.name === "write" || tool.name === "edit" || tool.name === "apply_patch") {

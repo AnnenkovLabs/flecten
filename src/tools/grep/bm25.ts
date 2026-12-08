@@ -1,3 +1,4 @@
+import { nativeAddon } from "../../native";
 import {
   type CodeSymbol,
   enclosingSymbolForLine,
@@ -201,6 +202,8 @@ export function findBm25LinesInFile(
   queryTerms: readonly string[],
   filePath = "",
 ): Array<{ index: number; score: number }> {
+  const native = nativeAddon();
+  if (native) return native.findBm25LinesInFile(lines, queryTerms, filePath);
   const filtered = [...new Set(queryTerms.filter((t) => t.length >= 2 && !STOPWORDS.has(t)))];
   if (filtered.length < 2) return [];
 

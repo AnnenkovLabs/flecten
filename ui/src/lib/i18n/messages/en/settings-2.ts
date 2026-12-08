@@ -26,6 +26,11 @@ export default {
   "Restore tasks when the app starts.": "Restore tasks when the app starts.",
   Shell: "Shell",
   "System default": "System default",
+  "Custom path": "Custom path",
+  "Shell path": "Shell path",
+  "Enter a shell name on PATH or a full executable path.":
+    "Enter a shell name on PATH or a full executable path.",
+  "Uses {0}": ["Uses ", 0],
   "Command wait time, s": "Move to background after (s)",
   "After this, the command continues in the background.":
     "Commands still running past this threshold continue as background jobs.",

@@ -113,13 +113,12 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 ## Prompts, Tooling, and Verification
 
 - `prompts/`: System prompt Markdown, capability sections, role contracts, and completion protocols; `memory.md`, `memory-checkpoint.md`, and `tool-description-memory.md` define the memory contract.
-- `scripts/`: Build pipelines, lint/architecture rules, docs-as-code checks, coverage, performance benchmarks, packaged smoke tests, and release tooling.
-- `bench/`: 20 deterministic harness tasks, local mock provider, runner, Codex CLI baseline adapter, and generated reports.
+- `scripts/`: Build pipelines, lint/architecture rules, docs-as-code checks, coverage, packaged smoke tests, and release tooling.
 - `tests/unit/`, `tests/integration/`, `tests/smoke.test.ts`: Tests exercising real services and protocol adapters against local fixtures.
 - `tests/e2e/`: Headless Electron suite with a local mock provider covering core user journeys and visual regression at 1480x940 and 1180x640.
 - `tests/fixtures/modules/`: Reference SDK module packages kept exclusively for tests rather than shipped in builds; `computer-use/` exercises Linux Computer Use (session control, private Xvfb/D-Bus display backend, bounded AT-SPI tree, instructions, and Computer surface) via `tests/integration/computer-use.test.ts`.
 - `.github/workflows/`: Reusable quality gates, text/LCOV coverage, Electron visual regression, per-OS packaged smoke tests, signing/release pipelines, and diagnostics.
-- `docs/`: Architecture, decision log, wire protocol, security model, and acceptance reports; `docs/research/access-ux-2026-11-14.md` records upstream versions and sources for the permissions UX design.
+- `docs/`: Architecture, wire protocol, tools, extensions, modules, security model, and feature guides.
 
 `docs/MEMORY.md` specifies the memory runtime and token budgets. `src/tools/memory/run.ts` implements the `memory` tool, while compaction checkpoints piggyback on `src/core/pages/writer.ts` without an extra model round-trip.
 

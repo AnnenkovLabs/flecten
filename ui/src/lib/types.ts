@@ -385,7 +385,7 @@ export interface HarnessSettings {
     timeoutMs: number;
   };
   telemetry?: { enabled: boolean; diagnostics?: boolean; usage?: boolean; endpoint?: string };
-  onboarding?: { completed: boolean };
+  onboarding?: import("../../../shared/onboarding").OnboardingState;
   update?: {
     channel: "stable" | "beta";
     feedUrl?: string;

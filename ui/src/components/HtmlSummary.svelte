@@ -2,6 +2,7 @@
   import { SummaryInteractionPacketSchema, type SummaryInteraction } from "../../../shared/summary-interaction";
   import { appearance } from "../lib/appearance.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { themeState } from "../lib/theme.svelte";
   import manropeCyrillic from "../assets/fonts/manrope-cyrillic.woff2?url";
   import manropeLatin from "../assets/fonts/manrope-latin.woff2?url";
   import { parseSummaryMessage, SUMMARY_SANDBOX } from "../lib/markdown/sanitize";
@@ -302,6 +303,16 @@
     const currentVariant = variant;
     if (!frameReady) return;
     post({ kind: "scale", scale, textScale, codeFontSize, variant: currentVariant });
+  });
+
+  $effect(() => {
+    const activeTheme = themeState.current;
+    void activeTheme;
+    config = null;
+    if (!frameReady) return;
+    void configCss().then((css) => {
+      if (frameReady) post({ kind: "theme", css });
+    });
   });
 
   $effect(() => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { toolAction } from "../../ui/src/lib/agent";
 import { countLabel, formatNumber } from "../../ui/src/lib/format";
 import { catalogs, english } from "../../ui/src/lib/i18n/catalogs";
+import { loadLocaleCatalog } from "../../ui/src/lib/i18n/load-locale";
 import { DEFAULT_LOCALE, isLocale, locales, savedLocale } from "../../ui/src/lib/i18n/locales";
 import { i18n, setLocale, t } from "../../ui/src/lib/i18n.svelte";
 import { renderMarkdown } from "../../ui/src/lib/markdown/render";
@@ -102,6 +103,12 @@ describe("interface languages", () => {
       expect(html).toContain(`>${t("Copy")}</button>`);
       const raw = "<script>$HOME & `日本語`</script>";
       expect(t("Read {0}", [raw])).toContain(raw);
+    }
+  });
+
+  test("lazy locale loader returns the exact catalog for every supported locale", async () => {
+    for (const { id } of locales) {
+      expect(await loadLocaleCatalog(id)).toBe(catalogs[id]);
     }
   });
 });

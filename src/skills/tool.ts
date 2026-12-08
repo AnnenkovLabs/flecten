@@ -20,10 +20,32 @@ export interface SkillActivationData {
   reused: boolean;
 }
 
+export interface SkillDeactivationData {
+  kind: "skill-deactivate";
+  names: string[];
+  all: boolean;
+}
+
 export interface CachedActivation {
   revision: string;
-  output: string;
   data: Omit<SkillActivationData, "reused">;
+}
+
+function alreadyActiveMessage(data: Omit<SkillActivationData, "reused">): string {
+  const lines = [
+    `Skill "${data.name}" is already active in this session (unchanged since last load). Follow the previously loaded instructions.`,
+    ...(data.allowedTools.length > 0
+      ? [
+          `Allowed tools: ${data.allowedTools.join(", ")}. Deactivate with \`skill({ name: ${JSON.stringify(data.name)}, action: "deactivate" })\` when finished.`,
+        ]
+      : []),
+    ...(data.resources.length > 0
+      ? [
+          `Resources remain readable via \`skill({ name: ${JSON.stringify(data.name)}, resource: "<path>" })\`.`,
+        ]
+      : []),
+  ];
+  return lines.join("\n");
 }
 
 function skillMessage(skill: Skill, body: string, resources: string[]): string {
@@ -35,7 +57,10 @@ function skillMessage(skill: Skill, body: string, resources: string[]): string {
     `- Trust: ${markdownValue(skill.trust)}`,
     ...(skill.version ? [`- Version: ${markdownValue(skill.version)}`] : []),
     ...(skill.allowedTools?.length
-      ? [`- Allowed tools: ${skill.allowedTools.map(markdownValue).join(", ")}`]
+      ? [
+          `- Allowed tools: ${skill.allowedTools.map(markdownValue).join(", ")}`,
+          `- Deactivate when finished: \`skill({ name: ${JSON.stringify(skill.name)}, action: "deactivate" })\``,
+        ]
       : []),
     "",
     "Relative paths in this skill are relative to the skill directory.",
@@ -114,13 +139,72 @@ async function runSkillResource(
   }
 }
 
-async function runSkill(
-  name: string,
+function runDeactivate(
+  name: string | undefined,
   resourcePath: string | undefined,
+  activations: SkillActivations,
+  sessionId: string,
+): ToolResult {
+  if (resourcePath !== undefined) {
+    return { ok: false, output: "", error: 'Cannot combine "resource" with action "deactivate".' };
+  }
+  const session = activations.get(sessionId);
+  if (name === undefined) {
+    const removed = session ? [...session.keys()] : [];
+    activations.delete(sessionId);
+    const output =
+      removed.length > 0
+        ? `Deactivated all active skills: ${removed.join(", ")}. Skill tool restrictions are cleared.`
+        : "No skills are currently active.";
+    return {
+      ok: true,
+      output,
+      data: { kind: "skill-deactivate", names: removed, all: true } satisfies SkillDeactivationData,
+    };
+  }
+  if (session?.delete(name)) {
+    if (session.size === 0) activations.delete(sessionId);
+    const remaining = session && session.size > 0 ? [...session.keys()] : [];
+    const suffix =
+      remaining.length > 0
+        ? ` Still active: ${remaining.join(", ")}.`
+        : " No skills remain active.";
+    return {
+      ok: true,
+      output: `Deactivated skill "${name}".${suffix}`,
+      data: { kind: "skill-deactivate", names: [name], all: false } satisfies SkillDeactivationData,
+    };
+  }
+  const active = session ? [...session.keys()] : [];
+  const suffix = active.length > 0 ? ` Active skills: ${active.join(", ")}.` : "";
+  return {
+    ok: true,
+    output: `Skill "${name}" is not currently active.${suffix}`,
+    data: { kind: "skill-deactivate", names: [], all: false } satisfies SkillDeactivationData,
+  };
+}
+
+async function runSkill(
+  args: {
+    name?: string | undefined;
+    action?: "activate" | "deactivate" | undefined;
+    resource?: string | undefined;
+  },
   byName: Map<string, Skill>,
-  activations: Map<string, Map<string, CachedActivation>>,
+  activations: SkillActivations,
   sessionId: string,
 ): Promise<ToolResult> {
+  if (args.action === "deactivate") {
+    return runDeactivate(args.name, args.resource, activations, sessionId);
+  }
+  const name = args.name;
+  if (!name) {
+    return {
+      ok: false,
+      output: "",
+      error: 'Skill "name" is required to activate a skill or read a resource.',
+    };
+  }
   const skill = byName.get(name);
   if (!skill) {
     return { ok: false, output: "", error: `Unknown skill: ${name}` };
@@ -135,8 +219,8 @@ async function runSkill(
     };
   }
 
-  if (resourcePath !== undefined) {
-    return runSkillResource(skill, resourcePath, activations, sessionId);
+  if (args.resource !== undefined) {
+    return runSkillResource(skill, args.resource, activations, sessionId);
   }
 
   let text: string;
@@ -172,7 +256,7 @@ async function runSkill(
   if (existing?.revision === revision) {
     return {
       ok: true,
-      output: existing.output,
+      output: alreadyActiveMessage(existing.data),
       data: { ...existing.data, reused: true } satisfies SkillActivationData,
     };
   }
@@ -204,7 +288,7 @@ async function runSkill(
     session = new Map();
     activations.set(sessionId, session);
   }
-  session.set(name, { output, data, revision });
+  session.set(name, { data, revision });
   return {
     ok: true,
     output,
@@ -227,9 +311,20 @@ export function createSkillTool(
     source: "skill",
     mutating: true,
     description:
-      "Load an installed Agent Skill's instructions, or read one of its bundled reference/playbook files on demand via the optional `resource` path.",
+      'Load an installed Agent Skill\'s instructions, read one of its bundled resource files via `resource`, or deactivate an active skill with `action: "deactivate"` to release its `allowed-tools` restriction.',
     schema: z.object({
-      name: z.enum(names).describe("Skill name from the Available skills catalog"),
+      name: z
+        .enum(names)
+        .optional()
+        .describe(
+          'Skill name from the Available skills catalog (required for activate/resource; omit with action: "deactivate" to deactivate all active skills)',
+        ),
+      action: z
+        .enum(["activate", "deactivate"])
+        .optional()
+        .describe(
+          'Defaults to "activate". Pass "deactivate" when finished with a skill to unload it and release its allowed-tools restriction.',
+        ),
       resource: z
         .string()
         .min(1)
@@ -237,7 +332,6 @@ export function createSkillTool(
         .optional()
         .describe("Optional relative resource path from the skill's Resources list to read"),
     }),
-    execute: (args, context) =>
-      runSkill(args.name, args.resource, byName, activations, context.sessionId),
+    execute: (args, context) => runSkill(args, byName, activations, context.sessionId),
   });
 }

@@ -2,13 +2,15 @@ import { isDeepStrictEqual } from "node:util";
 import type { HarnessConfig, ModelConfig, ProviderConfig } from "../config/schema";
 import { DiagnosticsRuntime } from "../observability/runtime";
 import { actualizeModels } from "../providers/actualize";
-import { catalogStatus, syncCatalog } from "../providers/catalog";
+import { syncCatalog } from "../providers/catalog";
+import { isCacheStale } from "../providers/catalog-source";
 import { discoverProvider } from "../providers/discovery";
 import { resolveApiKey } from "../providers/registry";
 import { reconcileProviderModels } from "./provider-model-reconcile";
 import { configSecrets, providerSecrets, redactSecrets } from "./provider-secrets";
 
 const HOUR_MS = 60 * 60 * 1000;
+const STARTUP_CATALOG_DELAY_MS = 5_000;
 
 interface RefreshContext {
   cwd: string;
@@ -178,11 +180,16 @@ export function providerAutoRefresh(context: RefreshContext) {
       )
     : undefined;
   catalogTimer?.unref?.();
-  if (catalog.autoRefresh) {
-    catalogPending = catalogStatus(context.cwd)
-      .then((status) => (status.stale ? syncCatalog(context.cwd) : status))
-      .catch((error: unknown) => failure(error));
-  }
+  // Defer startup staleness check and stat-check first so launching never parses 8k+ models on the critical path.
+  const startupCatalogTimer = catalog.autoRefresh
+    ? setTimeout(() => {
+        if (closed || !context.config().catalog.autoRefresh) return;
+        catalogPending = isCacheStale(context.cwd, "models-dev.json", catalog.ttlMs)
+          .then((stale) => (stale && !closed ? syncCatalog(context.cwd) : undefined))
+          .catch((error: unknown) => failure(error));
+      }, STARTUP_CATALOG_DELAY_MS)
+    : undefined;
+  startupCatalogTimer?.unref?.();
 
   return {
     refresh,
@@ -190,6 +197,7 @@ export function providerAutoRefresh(context: RefreshContext) {
       closed = true;
       clearInterval(providerTimer);
       if (catalogTimer) clearInterval(catalogTimer);
+      if (startupCatalogTimer) clearTimeout(startupCatalogTimer);
       await Promise.all([pending, catalogPending]);
       await diagnostics.flush();
     },

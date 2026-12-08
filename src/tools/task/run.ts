@@ -54,6 +54,9 @@ export async function runTask(args: TaskArgs, context: ToolContext): Promise<Too
     };
   }
 
+  if (context.signal.aborted) {
+    return { ok: false, output: "", error: "Task cancelled before starting subagent." };
+  }
   const invocation = factory(context);
   if (context.subagents) {
     const task = context.subagents.start(
@@ -79,6 +82,7 @@ export async function runTask(args: TaskArgs, context: ToolContext): Promise<Too
 async function waitForTask(
   task: {
     info: SubagentInfo;
+    controller?: AbortController;
     promise: Promise<import("../../core/subagents/types").SubagentRunResult>;
   },
   context: ToolContext,
@@ -90,6 +94,14 @@ async function waitForTask(
     return taskResult(task.info.agent, await abortable(task.promise, signal), task.info.id);
   } catch (error) {
     if (!signal.aborted) throw error;
+    if (task.controller?.signal.aborted) {
+      return {
+        ok: false,
+        output: "",
+        error: "Subagent was stopped.",
+        data: { kind: "subagent", id: task.info.id, agent: task.info.agent, state: "stopped" },
+      };
+    }
     return {
       ok: true,
       output: JSON.stringify({

@@ -164,15 +164,19 @@ test("stopping settles running Twin activity and stale acceptance so the Stop bu
     },
   });
 
-  // Trigger a checkpoint review after 2 tool calls.
-  const toolEvent = (id: string) => ({
+  // Passive reads do not spam checkpoints; 6 mutating tool steps trigger a checkpoint review.
+  const toolEvent = (id: string, name: string) => ({
     type: "tool.finished" as const,
     sessionId: "task",
-    call: { id, name: "read", args: { path: "a.ts" } },
+    call: { id, name, args: { path: "a.ts" } },
     result: { ok: true, output: "ok" },
   });
-  driver.note(toolEvent("c1"));
-  driver.note(toolEvent("c2"));
+  driver.note(toolEvent("r1", "read"));
+  driver.note(toolEvent("r2", "read"));
+  expect(driver.isBusy()).toBe(false);
+  for (let step = 1; step <= 6; step += 1) {
+    driver.note(toolEvent(`w${step}`, "write"));
+  }
   await started.promise;
 
   expect(driver.isBusy()).toBe(true);

@@ -1,3 +1,4 @@
+import type { TerminalProfile } from "../../../shared/terminal";
 import type { WebSearchProviderId } from "../../../shared/web-search";
 import { onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { modelsCount } from "./format";
@@ -54,6 +55,7 @@ export class SettingsStore {
   settings = $state<HarnessSettings | null>(null);
   baseline = $state<HarnessSettings | null>(null);
   subagentRoles = $state<{ id: string; name: string; description: string }[]>([]);
+  terminalProfiles = $state<TerminalProfile[]>([]);
   info = $state<AgentInfo | null>(null);
   catalog = $state<CatalogSummary[]>([]);
   catalogLoading = $state(false);
@@ -222,6 +224,7 @@ export class SettingsStore {
       this.settings = response.settings.config;
       this.baseline = clone(response.settings.config);
       this.subagentRoles = response.settings.subagentRoles ?? [];
+      this.terminalProfiles = response.settings.terminalProfiles ?? [];
       this.info = {
         ...response.settings.info,
         ...(this.info?.approvals ? { approvals: this.info.approvals } : {}),

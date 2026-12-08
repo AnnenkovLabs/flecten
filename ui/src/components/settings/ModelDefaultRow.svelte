@@ -137,7 +137,7 @@
     height: var(--control-h);
     padding: 0 11px;
     border-radius: 8px;
-    background: #141414;
+    background: var(--bg);
     color: var(--text);
     font-size: 13px;
     box-shadow: inset 0 0 0 1px var(--line-strong);

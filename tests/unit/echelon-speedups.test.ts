@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { createCompactionState } from "../../src/context";
+import { createHookRunner, type HookRunner } from "../../src/core/hooks/runner";
+import { emptyHookOutcome } from "../../src/core/hooks/types";
 import { extractToolMutationPaths, PathMutexPool } from "../../src/core/loop/path-locks";
 import { streamAssistant } from "../../src/core/loop/stream";
+import { SpeculativeReadDispatcher } from "../../src/core/loop/stream-dispatch";
 import { executeCalls } from "../../src/core/loop/tools";
 import type { LoopEvent, LoopOptions } from "../../src/core/loop/types";
+import type { ModuleSessionPort } from "../../src/core/modules/types";
+import { sessionHookRunner } from "../../src/core/session/hooks";
 import type { ToolResult } from "../../src/core/types";
 import type { ModelEvent, ModelProvider } from "../../src/providers/types";
 import { PermissionEngine } from "../../src/security/permissions";
@@ -178,6 +183,68 @@ describe("Wall-clock speedups", () => {
     expect(results[0]?.output).toBe("read:x.ts");
     expect(emitted.some((e) => e.type === "tool.started")).toBe(true);
     expect(emitted.some((e) => e.type === "tool.finished")).toBe(true);
+  });
+
+  test("SpeculativeReadDispatcher.create allows HookRunner with 0 preToolUse hooks and blocks when preToolUse exists", async () => {
+    const cwd = await makeTempDir();
+    const emptyModules = {
+      hooks: () => ({}),
+    } as unknown as ModuleSessionPort;
+    const preToolUseModules = {
+      hooks: () => ({
+        preToolUse: [{ command: "echo hi", timeoutMs: 1000, enabled: true }],
+      }),
+    } as unknown as ModuleSessionPort;
+
+    // Modules present with no configured hooks: SpeculativeReadDispatcher must stay active.
+    const noPreHooks = sessionHookRunner(undefined, "s-mod", cwd, () => undefined, emptyModules);
+    expect(noPreHooks.runner).toBeDefined();
+    if (!noPreHooks.runner) throw new Error("expected sessionHookRunner to return runner");
+    expect(noPreHooks.runner.has?.("preToolUse")).toBe(false);
+    expect(
+      SpeculativeReadDispatcher.create(baseOptions(cwd, { hooks: noPreHooks.runner })),
+    ).toBeDefined();
+
+    // Non-preToolUse hooks and disabled preToolUse hooks must not disable speculative reads.
+    const onlyPostAndDisabled = createHookRunner({
+      postToolUse: [{ command: "echo post", timeoutMs: 1000, enabled: true }],
+      preToolUse: [{ command: "echo off", timeoutMs: 1000, enabled: false }],
+    });
+    expect(onlyPostAndDisabled.has?.("postToolUse")).toBe(true);
+    expect(onlyPostAndDisabled.has?.("preToolUse")).toBe(false);
+    expect(
+      SpeculativeReadDispatcher.create(baseOptions(cwd, { hooks: onlyPostAndDisabled })),
+    ).toBeDefined();
+
+    // Enabled preToolUse hook in config disables speculative dispatch.
+    const configuredPre = createHookRunner({
+      preToolUse: [{ command: "echo guard", timeoutMs: 1000, enabled: true }],
+    });
+    expect(configuredPre.has?.("preToolUse")).toBe(true);
+    expect(
+      SpeculativeReadDispatcher.create(baseOptions(cwd, { hooks: configuredPre })),
+    ).toBeUndefined();
+
+    // Enabled preToolUse hook supplied dynamically by a module disables speculative dispatch.
+    const modulePre = sessionHookRunner(
+      undefined,
+      "s-mod-pre",
+      cwd,
+      () => undefined,
+      preToolUseModules,
+    );
+    expect(modulePre.runner).toBeDefined();
+    if (!modulePre.runner) throw new Error("expected module sessionHookRunner to return runner");
+    expect(modulePre.runner.has?.("preToolUse")).toBe(true);
+    expect(
+      SpeculativeReadDispatcher.create(baseOptions(cwd, { hooks: modulePre.runner })),
+    ).toBeUndefined();
+
+    // Custom mock HookRunner without has() fails closed and disables speculative dispatch.
+    const legacyMock: HookRunner = { run: async () => emptyHookOutcome() };
+    expect(
+      SpeculativeReadDispatcher.create(baseOptions(cwd, { hooks: legacyMock })),
+    ).toBeUndefined();
   });
 
   test("ReadTracker mtime+size fast-path skips unchanged files and detects modifications/deletions", async () => {

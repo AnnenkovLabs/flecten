@@ -7,7 +7,9 @@
   import Select from "../controls/Select.svelte";
   import Icon from "../Icon.svelte";
   import OnboardingProviderStep from "./OnboardingProviderStep.svelte";
+  import OnboardingThemeStep from "./OnboardingThemeStep.svelte";
   import OnboardingTelemetryStep from "./OnboardingTelemetryStep.svelte";
+  import type { OnboardingStepId } from "../../../../shared/onboarding";
 
   interface Props {
     dismissible?: boolean;
@@ -24,8 +26,15 @@
     lang: entry.id,
   }));
 
+  function stepLabel(step: OnboardingStepId): string {
+    if (step === "provider") return t("API");
+    if (step === "theme") return t("Themes");
+    return t("Telemetry");
+  }
+
   function closeModal(): void {
     if (!dismissible || store.saving) return;
+    store.revertTheme();
     onClose?.();
   }
 
@@ -73,9 +82,9 @@
         <span translate="no">Flecten</span>
       </span>
 
-      {#if store.showProviderStep}
+      {#if store.hasMultipleSteps}
         <span class="ob-index" aria-hidden="true">
-          {store.step === "provider" ? "01" : "02"} <span>/ 02</span>
+          {String(store.stepIndex + 1).padStart(2, "0")} <span>/ {String(store.steps.length).padStart(2, "0")}</span>
         </span>
       {:else}
         <span></span>
@@ -106,13 +115,20 @@
     </header>
 
     <main class="ob-center">
-      <div class="ob-column">
+      <div class="ob-column" class:is-wide={store.step === "theme"}>
         {#if store.loading}
           <p class="ob-loading" role="status">{t("Preparing setup…")}</p>
         {:else if store.step === "provider"}
-          <OnboardingProviderStep {store} />
+          <OnboardingProviderStep {store} isLast={store.isLastStep} onFinish={submitFinish} />
+        {:else if store.step === "theme"}
+          <OnboardingThemeStep
+            {store}
+            showBack={store.canGoBack}
+            isLast={store.isLastStep}
+            onFinish={submitFinish}
+          />
         {:else}
-          <OnboardingTelemetryStep {store} showBack={store.showProviderStep} onFinish={submitFinish} />
+          <OnboardingTelemetryStep {store} showBack={store.canGoBack} onFinish={submitFinish} />
         {/if}
 
         {#if store.error}
@@ -121,22 +137,25 @@
       </div>
     </main>
 
-    {#if store.showProviderStep}
+    {#if store.hasMultipleSteps}
       <footer class="ob-progress" aria-label={t("Setup progress")}>
-        <button
-          class="ob-dash"
-          class:is-on={store.step === "provider"}
-          type="button"
-          aria-label={t("API")}
-          aria-current={store.step === "provider" ? "step" : undefined}
-          disabled={store.saving}
-          onclick={() => store.backToProvider()}
-        ></button>
-        <span
-          class="ob-dash"
-          class:is-on={store.step === "telemetry"}
-          aria-current={store.step === "telemetry" ? "step" : undefined}
-        ></span>
+        {#each store.steps as entry, index (entry)}
+          {#if index < store.stepIndex}
+            <button
+              class="ob-dash"
+              type="button"
+              aria-label={stepLabel(entry)}
+              disabled={store.saving}
+              onclick={() => store.goToStep(entry)}
+            ></button>
+          {:else}
+            <span
+              class="ob-dash"
+              class:is-on={store.step === entry}
+              aria-current={store.step === entry ? "step" : undefined}
+            ></span>
+          {/if}
+        {/each}
       </footer>
     {:else}
       <div class="ob-progress-spacer" aria-hidden="true"></div>
@@ -287,6 +306,10 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .ob-column.is-wide {
+    width: min(100%, 840px);
   }
 
   .ob-loading {

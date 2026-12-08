@@ -436,7 +436,7 @@ export function createSession(options: SessionOptions): SessionHandle {
     saveQueue,
   };
   return {
-    isBusy: (): boolean => active !== undefined || starting || subagents.running > 0,
+    isBusy: (): boolean => active !== undefined || starting,
     getSessionId: (): SessionId | undefined => currentSessionId,
     peek: (): SessionPeek => statePublisher.peek(runtime),
     waitsFor: (id: string): boolean =>
@@ -467,6 +467,7 @@ export function createSession(options: SessionOptions): SessionHandle {
       if (command.type === "stop" && !command.target) {
         holdQueue = true;
         preparing?.abort("stopped");
+        if (command.mode !== "graceful") subagents.stopAll();
       }
       if (command.type !== "run") {
         const preWake = shouldWakeFromCommand(runtime, command);

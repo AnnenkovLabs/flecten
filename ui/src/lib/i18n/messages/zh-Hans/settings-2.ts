@@ -22,6 +22,11 @@ export default {
   "Restore tasks when the app starts.": "启动应用时恢复任务。",
   Shell: "Shell",
   "System default": "系统默认",
+  "Custom path": "自定义路径",
+  "Shell path": "Shell 路径",
+  "Enter a shell name on PATH or a full executable path.":
+    "输入 PATH 中的 shell 名称或可执行文件的完整路径。",
+  "Uses {0}": ["当前使用 ", 0],
   "Command wait time, s": "转为后台运行等待秒数",
   "After this, the command continues in the background.":
     "超过此时限仍在运行的命令将转为后台任务继续执行。",

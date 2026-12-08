@@ -99,7 +99,7 @@ export async function runAcpBridge(service: AppService, cwd: string): Promise<vo
             result: {
               protocolVersion: 1,
               agentCapabilities: { loadSession: true },
-              agentInfo: { name: "flecten", version: "0.2.2" },
+              agentInfo: { name: "flecten", version: "0.2.3" },
             },
           });
         }

@@ -7,6 +7,9 @@
     type NewSessionTask,
     RECENT_STATUS,
   } from "../../lib/new-session";
+  import { themeState } from "../../lib/theme.svelte";
+  import PrismHomeCanvas from "../themes/PrismHomeCanvas.svelte";
+  import PrismStudioCard from "../themes/PrismStudioCard.svelte";
   import ProjectPicker from "./ProjectPicker.svelte";
   import RecentTasks from "./RecentTasks.svelte";
   import "./new-session.css";
@@ -45,6 +48,9 @@
 </script>
 
 <section class="ns" aria-label={t("New task")} aria-busy={busy || undefined}>
+  {#if themeState.current === "obsidian-prism" && themeState.prism.shaders}
+    <PrismHomeCanvas />
+  {/if}
   <div class="ns-frame">
     <div class="ns-project-context">
       <ProjectPicker
@@ -65,25 +71,31 @@
         {/if}
       </header>
 
+      {#if themeState.current === "obsidian-prism"}
+        <PrismStudioCard {tasks} {onSelectTask} />
+      {/if}
+
       {@render composer()}
     </section>
 
-    <section class="ns-recent" aria-labelledby="new-session-recent">
-      <div class="ns-recent-head">
-        <h2 id="new-session-recent">{t("Back to work")}</h2>
-        {#if attention.length > 0}
-          <button
-            class="ns-attention-filter"
-            class:is-active={attentionOnly}
-            type="button"
-            aria-pressed={attentionOnly}
-            onclick={() => (attentionOnly = !attentionOnly)}
-          > {t("Needs attention")} <span>{attention.length}</span>
-          </button>
-        {/if}
-      </div>
-      <RecentTasks tasks={recent} projectName={project?.name ?? ""} onSelect={onSelectTask} />
-    </section>
+    {#if themeState.current !== "obsidian-prism"}
+      <section class="ns-recent" aria-labelledby="new-session-recent">
+        <div class="ns-recent-head">
+          <h2 id="new-session-recent">{t("Back to work")}</h2>
+          {#if attention.length > 0}
+            <button
+              class="ns-attention-filter"
+              class:is-active={attentionOnly}
+              type="button"
+              aria-pressed={attentionOnly}
+              onclick={() => (attentionOnly = !attentionOnly)}
+            > {t("Needs attention")} <span>{attention.length}</span>
+            </button>
+          {/if}
+        </div>
+        <RecentTasks tasks={recent} projectName={project?.name ?? ""} onSelect={onSelectTask} />
+      </section>
+    {/if}
   </div>
 </section>
 

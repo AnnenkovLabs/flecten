@@ -11,6 +11,7 @@ import {
   type HookName,
   type HookOutcome,
   type HookRun,
+  type HookRunner,
   type HookRunnerOptions,
   type HooksConfig,
 } from "./types";
@@ -201,9 +202,7 @@ async function runOne(
   };
 }
 
-export interface HookRunner {
-  run(event: HookName, input: HookInput, signal: AbortSignal): Promise<HookOutcome>;
-}
+export type { HookRunner } from "./types";
 
 export function createHookRunner(
   config: HooksConfig | (() => HooksConfig),
@@ -212,6 +211,10 @@ export function createHookRunner(
   const mutex = new Mutex();
 
   return {
+    has(event): boolean {
+      const current = typeof config === "function" ? config() : config;
+      return (current[event] ?? []).some((hook) => hook.enabled !== false);
+    },
     run(event, input, signal): Promise<HookOutcome> {
       const dispatch = async (): Promise<HookOutcome> => {
         const current = typeof config === "function" ? config() : config;

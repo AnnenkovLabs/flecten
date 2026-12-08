@@ -50,4 +50,43 @@ export default {
   "Feature usage metrics": "Métricas anónimas de uso de funciones",
   "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
     "Qué vistas, modos y herramientas integradas se usan más, además de métricas agregadas de caché y tokens. Ayuda a priorizar lo que realmente usas.",
+  Themes: "Temas",
+  "Reset to default": "Restablecer predeterminado",
+  "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
+    "Cambia el diseño, espaciado, tipografía y colores del espacio de trabajo por completo. Se aplica al instante.",
+  "Choose a theme": "Elige un tema",
+  "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
+    "Los temas cambian el diseño, espaciado, tipografía y superficies. Puedes cambiar en cualquier momento desde Configuración.",
+  Minimalism: "Minimalismo",
+  "Optical dark": "Oscuro óptico",
+  "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
+    "Marco grafito sereno, tipografía editorial Manrope y espaciado equilibrado con acentos iris.",
+  "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.":
+    "Espacio mate y denso, barras compactas, bordes finos y bloques de mensajes alineados a la izquierda.",
+  "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
+    "Superficies de obsidiana ahumada, mascotas pixel, probeta líquida de contexto, deslizador estelar y shaders ópticos pulidos.",
+  Balanced: "Equilibrado",
+  Graphite: "Grafito",
+  Compact: "Compacto",
+  "System sans": "Sans del sistema",
+  Neutral: "Neutro",
+  Airy: "Amplio",
+  "Smoked glass": "Vidrio ahumado",
+  Cobalt: "Cobalto",
+  "Add context": "Añadir contexto",
+  "Obsidian Prism options": "Opciones de Obsidian Prism",
+  "Pixel companions": "Mascotas pixel",
+  "Show interactive Clawd and Octo pixel mascots perched above the composer.":
+    "Muestra las mascotas pixel interactivas Clawd y Octo sobre el compositor.",
+  "Optical shaders": "Shaders ópticos",
+  "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.":
+    "Ondas interactivas de glifos en la pantalla inicial y borde prismático en el compositor.",
+  "Context vial": "Probeta de contexto",
+  Activity: "Actividad",
+  "active days": "días activos",
+  messages: "mensajes",
+  tokens: "tokens",
+  "Recent sessions": "Sesiones recientes",
+  "Start a task below to light up your workspace activity.":
+    "Inicia una tarea abajo para ver la actividad de tu espacio de trabajo.",
 } as const;

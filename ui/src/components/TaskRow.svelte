@@ -5,6 +5,7 @@
   import { toast } from "../lib/toast.svelte";
   import { absoluteTime } from "../lib/ui-polish";
   import type { IconName, Task, TaskStatusKind } from "../lib/types";
+  import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
 
@@ -31,27 +32,16 @@
     interrupted: { icon: "refresh", label: t("interrupted") },
   });
 
-  let root: HTMLDivElement;
+  let root = $state<HTMLDivElement | null>(null);
   let moreBtn = $state<HTMLButtonElement | undefined>(undefined);
   let input = $state<HTMLInputElement | undefined>(undefined);
   let editing = $state(false);
   let confirming = $state(false);
   let menuOpen = $state(false);
-  let menuTop = $state(0);
-  let menuLeft = $state(0);
   let draft = $state("");
 
   function toggleMenu(): void {
-    if (menuOpen) {
-      menuOpen = false;
-      return;
-    }
-    const rect = (moreBtn ?? root)?.getBoundingClientRect();
-    if (rect) {
-      menuTop = Math.min(rect.bottom + 4, window.innerHeight - 168);
-      menuLeft = Math.max(8, Math.min(rect.right - 188, window.innerWidth - 196));
-    }
-    menuOpen = true;
+    menuOpen = !menuOpen;
   }
 
   const meta = $derived(STATUS[task.status]);
@@ -119,17 +109,12 @@
   }
 
   $effect(() => {
-    if (!menuOpen && !confirming) return;
+    if (!confirming) return;
     const onPointer = (event: PointerEvent): void => {
-      if (root && !root.contains(event.target as Node)) {
-        menuOpen = false;
-        confirming = false;
-      }
+      if (root && !root.contains(event.target as Node)) confirming = false;
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
-      menuOpen = false;
-      confirming = false;
+      if (event.key === "Escape") confirming = false;
     };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -143,6 +128,7 @@
 <div
   class="task"
   class:is-active={active}
+  class:is-menu-open={menuOpen}
   data-task-active={active ? "true" : undefined}
   bind:this={root}
 >
@@ -191,22 +177,36 @@
   {/if}
 
   {#if menuOpen}
-    <div class="task-menu" role="menu" style:top={`${menuTop}px`} style:left={`${menuLeft}px`}>
-      <button class="task-menu-row" type="button" role="menuitem" onclick={startRename}>
-        <Icon name="edit" size={14} /> {t("Rename")} </button>
-      <button class="task-menu-row" type="button" role="menuitem" onclick={startFork}>
-        <Icon name="branch" size={14} /> {t("Fork")} </button>
-      <button
-        class="task-menu-row is-danger"
-        type="button"
-        role="menuitem"
-        disabled={task.status === "working"}
-        onclick={startDelete}
-      >
-        <Icon name="trash" size={14} /> {t("Delete")} </button>
-      <button class="task-menu-row" type="button" role="menuitem" onclick={exportTask}>
-        <Icon name="copy" size={14} />{t("Export history")} </button>
-    </div>
+    <FloatingMenu
+      anchor={moreBtn ?? root}
+      label={t("Actions")}
+      width={188}
+      maxHeight={220}
+      preferred="below"
+      class="task-menu-pop"
+      onClose={() => (menuOpen = false)}
+    >
+      <div class="task-menu-list" role="menu">
+        <button class="task-menu-row" type="button" role="menuitem" onclick={startRename}>
+          <Icon name="edit" size={14} /> {t("Rename")}
+        </button>
+        <button class="task-menu-row" type="button" role="menuitem" onclick={startFork}>
+          <Icon name="branch" size={14} /> {t("Fork")}
+        </button>
+        <button
+          class="task-menu-row is-danger"
+          type="button"
+          role="menuitem"
+          disabled={task.status === "working"}
+          onclick={startDelete}
+        >
+          <Icon name="trash" size={14} /> {t("Delete")}
+        </button>
+        <button class="task-menu-row" type="button" role="menuitem" onclick={exportTask}>
+          <Icon name="copy" size={14} /> {t("Export history")}
+        </button>
+      </div>
+    </FloatingMenu>
   {/if}
 </div>
 
@@ -218,6 +218,10 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     border-radius: 7px;
+  }
+
+  .task.is-menu-open {
+    z-index: 60;
   }
 
   .task-row {
@@ -371,19 +375,13 @@
     color: var(--error);
   }
 
-  .task-menu {
-    position: fixed;
-    z-index: 40;
+  :global(.task-menu-pop) {
+    padding: 4px;
+  }
+
+  .task-menu-list {
     display: grid;
     gap: 1px;
-    width: 188px;
-    padding: 4px;
-    border-radius: 11px;
-    background: #1d1d1d;
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.07),
-      0 12px 32px rgba(0, 0, 0, 0.45),
-      inset 0 1px 0 rgba(240, 239, 237, 0.07);
   }
 
   .task-menu-row {

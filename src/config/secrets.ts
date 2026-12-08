@@ -173,28 +173,58 @@ function account(cwd: string, name: string): string {
   return `${createHash("sha256").update(project).digest("hex")}:${name}`;
 }
 
-function keychainGet(name: string, service = SERVICE): string | undefined {
+const KEYCHAIN_CONCURRENCY = 8;
+
+async function keychainGetAsync(name: string, service = SERVICE): Promise<string | undefined> {
   try {
-    if (process.platform === "linux") {
-      const result = Bun.spawnSync(["secret-tool", "lookup", "service", service, "key", name], {
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      if (!result.success) return undefined;
-      const value = result.stdout.toString().trim();
-      return value.length > 0 ? value : undefined;
+    const cmd =
+      process.platform === "linux"
+        ? ["secret-tool", "lookup", "service", service, "key", name]
+        : process.platform === "darwin"
+          ? ["security", "find-generic-password", "-s", service, "-a", name, "-w"]
+          : null;
+    if (!cmd) return undefined;
+    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore" });
+    const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    if (code !== 0) return undefined;
+    const value = text.trim();
+    return value.length > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lists existing keychain keys for one Linux libsecret service in a single process spawn. */
+async function linuxKeychainIndex(service: string): Promise<Set<string> | undefined> {
+  try {
+    const proc = Bun.spawn(["secret-tool", "search", "--all", "service", service], {
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    if (code !== 0) return undefined;
+    const keys = new Set<string>();
+    for (const raw of stderr.split("\n")) {
+      const line = raw.trim();
+      if (line.startsWith("attribute.key = ")) {
+        keys.add(line.slice("attribute.key = ".length));
+      }
     }
-    if (process.platform === "darwin") {
-      const result = Bun.spawnSync(
-        ["security", "find-generic-password", "-s", service, "-a", name, "-w"],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      if (!result.success) return undefined;
-      const value = result.stdout.toString().trim();
-      return value.length > 0 ? value : undefined;
+    return keys;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runBounded<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      if (item !== undefined) await fn(item);
     }
-  } catch {}
-  return undefined;
+  });
+  await Promise.all(workers);
 }
 
 export function macKeychainStoreCommand(service: string, name: string, value: string): string {
@@ -266,12 +296,27 @@ async function readSecretsFile(path: string): Promise<Secrets> {
 
 export async function loadSecrets(cwd: string, names: string[] = []): Promise<Secrets> {
   const output = await readSecretsFile(secretsPath(cwd));
-  if (secretBackend() === "keychain") {
-    for (const name of names) {
-      const key = account(cwd, name);
-      const value = keychainGet(key) ?? keychainGet(key, LEGACY_SERVICE);
-      if (value) output[name] = value;
+  if (secretBackend() === "keychain" && names.length > 0) {
+    let primaryIndex: Set<string> | undefined;
+    let legacyIndex: Set<string> | undefined;
+    if (process.platform === "linux" && names.length > 2) {
+      [primaryIndex, legacyIndex] = await Promise.all([
+        linuxKeychainIndex(SERVICE),
+        linuxKeychainIndex(LEGACY_SERVICE),
+      ]);
     }
+    const entries = names.map((name) => ({ name, key: account(cwd, name) }));
+    await runBounded(entries, KEYCHAIN_CONCURRENCY, async ({ name, key }) => {
+      const checkPrimary = !primaryIndex || primaryIndex.has(key);
+      const primary = checkPrimary ? await keychainGetAsync(key, SERVICE) : undefined;
+      if (primary) {
+        output[name] = primary;
+        return;
+      }
+      const checkLegacy = !legacyIndex || legacyIndex.has(key);
+      const legacy = checkLegacy ? await keychainGetAsync(key, LEGACY_SERVICE) : undefined;
+      if (legacy) output[name] = legacy;
+    });
   }
   return output;
 }

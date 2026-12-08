@@ -22,6 +22,7 @@
   import ModulesSettings from "./settings/ModulesSettings.svelte";
   import AboutSettings from "./settings/AboutSettings.svelte";
   import AppearanceSettings from "./settings/AppearanceSettings.svelte";
+  import ThemesSettings from "./settings/ThemesSettings.svelte";
   import GeneralSettings from "./settings/GeneralSettings.svelte";
   import ModelsSettings from "./settings/ModelsSettings.svelte";
   import HistorySettings from "./settings/HistorySettings.svelte";
@@ -218,6 +219,8 @@
               <GeneralSettings />
             {:else if section === "appearance"}
               <AppearanceSettings />
+            {:else if section === "themes"}
+              <ThemesSettings />
             {:else if section === "models"}
               <ModelsSettings
                 onOpenSearchProvider={(id) => {

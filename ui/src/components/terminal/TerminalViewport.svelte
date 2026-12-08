@@ -8,9 +8,11 @@
   import { openExternal } from "../../lib/desktop";
   import { t } from "../../lib/i18n.svelte";
   import { macPlatform } from "../../lib/platform";
+  import { themeState } from "../../lib/theme.svelte";
   import type { TerminalStore } from "../../lib/terminal/store.svelte";
   import {
     buildTerminalOptions,
+    buildTerminalTheme,
     createTerminalLinkProvider,
     highlightTerminalMatch,
     protectTerminalPalette,
@@ -310,6 +312,17 @@
     const size = store.fontSize;
     if (terminal && terminal.options.fontSize !== size) {
       terminal.options.fontSize = size;
+      requestAnimationFrame(fitAndResize);
+    }
+  });
+
+  $effect(() => {
+    void themeState.current;
+    if (!terminal || !host) return;
+    const mono = getComputedStyle(host).getPropertyValue("--mono").trim();
+    terminal.options.theme = buildTerminalTheme(host);
+    if (mono && terminal.options.fontFamily !== mono) {
+      terminal.options.fontFamily = mono;
       requestAnimationFrame(fitAndResize);
     }
   });

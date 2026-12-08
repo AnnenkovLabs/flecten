@@ -50,4 +50,43 @@ export default {
   "Feature usage metrics": "Feature usage metrics",
   "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
     "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.",
+  Themes: "Themes",
+  "Reset to default": "Reset to default",
+  "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
+    "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.",
+  "Choose a theme": "Choose a theme",
+  "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
+    "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.",
+  Minimalism: "Minimalism",
+  "Optical dark": "Optical dark",
+  "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
+    "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.",
+  "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.":
+    "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.",
+  "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
+    "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.",
+  Balanced: "Balanced",
+  Graphite: "Graphite",
+  Compact: "Compact",
+  "System sans": "System sans",
+  Neutral: "Neutral",
+  Airy: "Airy",
+  "Smoked glass": "Smoked glass",
+  Cobalt: "Cobalt",
+  "Add context": "Add context",
+  "Obsidian Prism options": "Obsidian Prism options",
+  "Pixel companions": "Pixel companions",
+  "Show interactive Clawd and Octo pixel mascots perched above the composer.":
+    "Show interactive Clawd and Octo pixel mascots perched above the composer.",
+  "Optical shaders": "Optical shaders",
+  "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.":
+    "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.",
+  "Context vial": "Context vial",
+  Activity: "Activity",
+  "active days": "active days",
+  messages: "messages",
+  tokens: "tokens",
+  "Recent sessions": "Recent sessions",
+  "Start a task below to light up your workspace activity.":
+    "Start a task below to light up your workspace activity.",
 } as const;

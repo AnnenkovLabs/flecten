@@ -1,13 +1,16 @@
 import { cp, rm, stat } from "node:fs/promises";
+import { buildNativeAddon } from "./build-native";
 
 export const AGENT_BINARY_PATH =
   process.platform === "win32" ? "dist/flecten-agent.exe" : "dist/flecten-agent";
 // Bun 1.4.4 compiled agents: Windows x64 113.0, Linux x64 107.2,
-// macOS x64 96.7, macOS arm64 88.2 MiB. Keep roughly 2 MiB headroom on each target.
+// macOS x64 96.7, macOS arm64 88.2 MiB without bytecode. Precompiled bytecode adds 11.9 MiB
+// (Linux x64 measured at 119.1 MiB) and removes source parsing from every launch.
+// Keep roughly 2 MiB headroom on each target.
 export function agentSizeBudget(platform: NodeJS.Platform, arch = process.arch): number {
-  if (platform === "win32") return 115 * 1024 * 1024;
-  if (platform === "darwin") return (arch === "arm64" ? 90 : 98) * 1024 * 1024;
-  return 109 * 1024 * 1024;
+  if (platform === "win32") return 127 * 1024 * 1024;
+  if (platform === "darwin") return (arch === "arm64" ? 102 : 110) * 1024 * 1024;
+  return 121 * 1024 * 1024;
 }
 export const AGENT_SIZE_BUDGET_BYTES = agentSizeBudget(process.platform);
 
@@ -58,6 +61,7 @@ if (import.meta.main) {
       "build",
       "--compile",
       "--minify",
+      "--bytecode",
       "--env=FLECTEN_BUILD_*",
       "src/app/server.ts",
       "--outfile",
@@ -75,6 +79,7 @@ if (import.meta.main) {
   await rm("dist/prompts", { recursive: true, force: true });
   await cp("prompts", "dist/prompts", { recursive: true });
   await rm("dist/module-marketplace", { recursive: true, force: true });
+  await buildNativeAddon({ optional: true });
   console.log(`built ${AGENT_BINARY_PATH} with dist/prompts`);
 
   const size = (await stat(AGENT_BINARY_PATH)).size;

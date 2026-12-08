@@ -26,6 +26,11 @@ export default {
   "Restore tasks when the app starts.": "Restaurar tarefas ao iniciar o aplicativo.",
   Shell: "Shell",
   "System default": "Do sistema",
+  "Custom path": "Caminho personalizado",
+  "Shell path": "Caminho do shell",
+  "Enter a shell name on PATH or a full executable path.":
+    "Informe o nome de um shell no PATH ou o caminho completo do executável.",
+  "Uses {0}": ["Usa ", 0],
   "Command wait time, s": "Mover para segundo plano após (s)",
   "After this, the command continues in the background.":
     "Comandos que ultrapassarem esse tempo continuam em segundo plano.",

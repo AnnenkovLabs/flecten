@@ -209,6 +209,17 @@
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
+.model-picker .row .model-glyph {
+  opacity: 0.92;
+  transition: opacity 120ms var(--ease);
+}
+
+.model-picker .row:hover .model-glyph,
+.model-picker .row-wrap.is-cursor .model-glyph,
+.model-picker .row.is-active .model-glyph {
+  opacity: 1;
+}
+
 .model-picker .row-name {
   flex: 1;
   min-width: 0;
@@ -312,6 +323,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .model-picker .row,
+  .model-picker .row .model-glyph,
   .model-picker .chevron {
     animation: none;
     transition: none;

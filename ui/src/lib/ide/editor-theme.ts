@@ -1,6 +1,20 @@
 import type { editor } from "monaco-editor";
+import type { ThemeId } from "../../../../shared/theme";
 
 export const FLECTEN_THEME = "flecten-dark";
+export const FLECTEN_MINIMALISM_THEME = "flecten-minimalism";
+export const FLECTEN_OBSIDIAN_PRISM_THEME = "flecten-obsidian-prism";
+
+export function monacoThemeFor(theme: ThemeId): string {
+  switch (theme) {
+    case "minimalism":
+      return FLECTEN_MINIMALISM_THEME;
+    case "obsidian-prism":
+      return FLECTEN_OBSIDIAN_PRISM_THEME;
+    default:
+      return FLECTEN_THEME;
+  }
+}
 
 /**
  * VS Code Dark Modern-inspired syntax palette harmonized with Flecten's
@@ -143,5 +157,62 @@ export const flectenDarkTheme: editor.IStandaloneThemeData = {
     "editorLink.activeForeground": "#98b9e8",
     "editorGhostText.foreground": "#76736f",
     "editorUnicodeHighlight.border": "#d3bd9180",
+  },
+};
+
+export const flectenMinimalismTheme: editor.IStandaloneThemeData = {
+  ...flectenDarkTheme,
+  colors: {
+    ...flectenDarkTheme.colors,
+    "editor.background": "#181818",
+    "editor.foreground": "#d4d4d4",
+    "editorCursor.foreground": "#ececec",
+    "editorCursor.background": "#181818",
+    "editor.lineHighlightBackground": "#1f1f1f",
+    "editorGutter.background": "#181818",
+    "editor.selectionBackground": "#ffffff24",
+    "editor.selectionHighlightBackground": "#ffffff12",
+    "editor.selectionHighlightBorder": "#ffffff22",
+    "editor.findMatchBackground": "#ffffff2c",
+    "editor.findMatchBorder": "#ffffff66",
+    "editorBracketMatch.background": "#ffffff18",
+    "editorBracketMatch.border": "#ffffff44",
+    "editorStickyScroll.background": "#181818",
+    "minimap.background": "#181818",
+    "editorWidget.background": "#1e1e1e",
+    "input.background": "#141414",
+    focusBorder: "#e6e6e6",
+    "menu.background": "#1e1e1e",
+    "list.activeSelectionBackground": "#ffffff18",
+  },
+};
+
+export const flectenObsidianPrismTheme: editor.IStandaloneThemeData = {
+  ...flectenDarkTheme,
+  colors: {
+    ...flectenDarkTheme.colors,
+    "editor.background": "#0e0f14",
+    "editor.foreground": "#e8ebf2",
+    "editorCursor.foreground": "#669df6",
+    "editorCursor.background": "#0e0f14",
+    "editor.lineHighlightBackground": "#141720",
+    "editorLineNumber.foreground": "#565c70",
+    "editorLineNumber.activeForeground": "#d8deed",
+    "editorGutter.background": "#0e0f14",
+    "editor.selectionBackground": "#669df638",
+    "editor.selectionHighlightBackground": "#669df61c",
+    "editor.selectionHighlightBorder": "#669df634",
+    "editor.findMatchBackground": "#669df648",
+    "editor.findMatchBorder": "#669df6cc",
+    "editorBracketMatch.background": "#669df624",
+    "editorBracketMatch.border": "#669df670",
+    "editorStickyScroll.background": "#0e0f14",
+    "minimap.background": "#0e0f14",
+    "editorWidget.background": "#13151d",
+    "editorWidget.border": "#dae4ff1f",
+    "input.background": "#0a0b10",
+    focusBorder: "#669df6",
+    "menu.background": "#141720",
+    "list.activeSelectionBackground": "#669df62a",
   },
 };

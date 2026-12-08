@@ -5,6 +5,7 @@ node_modules/
 # Build output
 dist/
 release/
+/native/target/
 *.tsbuildinfo
 /ui/.svelte-check/
 
@@ -52,9 +53,6 @@ $RECYCLE.BIN/
 tmp/
 *.local
 
-# Private research data, never publish
-docs/SOURCE-MESSAGES.md
-
 # Private operator playbook for AI agents, never publish
 AGENT-PLAYBOOK.md
 
@@ -67,19 +65,3 @@ AGENT-PLAYBOOK.md
 
 # Generated benchmark runs; keep curated acceptance evidence
 /bench/results/20*/
-
-# Internal process documents: acceptance, research, plans, audits (kept locally)
-docs/ACCEPTANCE-*.md
-docs/COMPUTER-USE-ACCEPTANCE.md
-docs/audit-*.md
-docs/IMPLEMENTATION-CHECKLIST.md
-docs/IMPLEMENTATION-PLAN.md
-docs/ROADMAP.md
-docs/harness-plan.html
-docs/BENCH.md
-docs/BENCHMARK.md
-docs/research/
-docs/PROVIDER-GATEWAY-RESEARCH.md
-docs/flecten-teacher-guide*
-docs/liquid-harness-teacher-guide*
-docs/DECISIONS.md

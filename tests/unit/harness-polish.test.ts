@@ -100,6 +100,20 @@ describe("harness polish pack", () => {
     expect(afterEdit.output).toContain("export const a = 2;");
   });
 
+  test("clearShownRanges resets tracked AST symbols so grep re-expands evicted symbol bodies", () => {
+    const reads = new ReadTracker();
+    const path = "/repo/src/example.ts";
+    const body = "export function hello() {\n  return 42;\n}";
+
+    expect(reads.markSymbolShown(path, 1, 3, body)).toBe(false);
+    expect(reads.markSymbolShown(path, 1, 3, body)).toBe(true);
+
+    reads.clearShownRanges();
+
+    expect(reads.markSymbolShown(path, 1, 3, body)).toBe(false);
+    expect(reads.markSymbolShown(path, 1, 3, body)).toBe(true);
+  });
+
   test("grep skips lockfiles and minified files by default unless targeted explicitly", async () => {
     expect(isNoisySearchFile("bun.lock")).toBe(true);
     expect(isNoisySearchFile("dist/app.min.js")).toBe(true);

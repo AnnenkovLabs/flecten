@@ -7,10 +7,14 @@
 </picture>
 
 <p>
-  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/версия-0.2.2%20Beta-b7a1e8?style=flat-square" alt="Версия: 0.2.2 Beta"></a>
+  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/версия-0.2.3%20Beta-b7a1e8?style=flat-square" alt="Версия: 0.2.3 Beta"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/лицензия-AGPL--3.0-7c65b8?style=flat-square" alt="Лицензия: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/платформы-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="Платформы: Windows, Linux, macOS">
   <a href="../../README.md"><img src="https://img.shields.io/badge/lang-English-a6c19f?style=flat-square" alt="Read in English"></a>
+</p>
+
+<p>
+  <a href="../../README.md">English</a> · <strong>Русский</strong> · <a href="README.uk.md">Українська</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-Hans.md">简体中文</a>
 </p>
 
 <p><strong>Пока Talker общается с тобой, Worker работает за тебя.</strong><br>
@@ -418,7 +422,6 @@ bun run app:dev
 | [Computer Use](../COMPUTER-USE.md) | Модуль управления экраном, мышью и клавиатурой |
 | [Голос](../VOICE.md) | Диктовка по горячей клавише через Whisper и Groq |
 | [Защита провайдеров](../PROVIDER-PROTECTION.md) | Перебор резервов, карантин и защита бюджета |
-| [Бенчмарки](../BENCHMARK.md) | Сравнительные замеры скорости и расхода токенов |
 | [Архитектура](../ARCHITECTURE.md) | Устройство слоёв, границ доверия и безопасности |
 
 <div align="center">

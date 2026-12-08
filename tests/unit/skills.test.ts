@@ -196,6 +196,8 @@ describe("skills", () => {
       context(cwd),
     );
     expect(activation(repeated).reused).toBe(true);
+    expect(repeated.output).toContain("already active");
+    expect(repeated.output).not.toContain("Changed body.");
 
     const otherSession = await registry.run(
       { id: "skill-3", name: "skill", args: { name: "review" } },
@@ -367,6 +369,111 @@ describe("skills", () => {
     await expect(readSkillResource(skill, "references/linked")).rejects.toThrow(
       "not listed in this skill",
     );
+  });
+
+  test("unions disjoint active allowlists without deadlock and releases restrictions on deactivate", async () => {
+    const cwd = await tempDir();
+    const home = await tempDir();
+    await writeSkill(cwd, ".agents/skills", "reader", "Read only", {
+      frontmatter: "allowed-tools: read grep\n",
+    });
+    await writeSkill(cwd, ".agents/skills", "runner", "Shell runner", {
+      frontmatter: "allowed-tools: bash\n",
+    });
+    await writeSkill(cwd, ".agents/skills", "guide", "Unrestricted guide");
+    await Bun.write(join(cwd, "source.txt"), "source");
+    const discovery = await discoverSkills(cwd, { home });
+    const activations = new Map();
+    const skill = createSkillTool(discovery.skills, activations);
+    if (!skill) throw new Error("missing skill");
+    const { builtinTools } = await import("../../src/tools/builtin");
+    const registry = new ToolRegistry([...builtinTools(), skill], {
+      limits,
+      authorize: skillToolPolicy(activations, () => discovery),
+    });
+
+    // Activate reader + unrestricted guide: reader's restriction must still hold.
+    await registry.run({ id: "a1", name: "skill", args: { name: "reader" } }, context(cwd));
+    await registry.run({ id: "a2", name: "skill", args: { name: "guide" } }, context(cwd));
+    const deniedByReader = await registry.run(
+      { id: "b1", name: "bash", args: { command: "printf blocked" } },
+      context(cwd),
+    );
+    expect(deniedByReader.ok).toBe(false);
+    expect(deniedByReader.error).toContain('action: "deactivate"');
+
+    // Activating runner alongside reader unions [read, grep] U [bash] instead of deadlocking.
+    await registry.run({ id: "a3", name: "skill", args: { name: "runner" } }, context(cwd));
+    expect(
+      (await registry.run({ id: "r1", name: "read", args: { path: "source.txt" } }, context(cwd)))
+        .ok,
+    ).toBe(true);
+    expect(
+      (await registry.run({ id: "b2", name: "bash", args: { command: "printf ok" } }, context(cwd)))
+        .ok,
+    ).toBe(true);
+    const deniedWrite = await registry.run(
+      { id: "w1", name: "write", args: { path: "note.txt", content: "nope" } },
+      context(cwd),
+    );
+    expect(deniedWrite.ok).toBe(false);
+    expect(deniedWrite.error).toContain("Active skills (reader, runner)");
+
+    // Deactivating runner narrows back to reader; deactivating all releases write.
+    const dropRunner = await registry.run(
+      { id: "d1", name: "skill", args: { name: "runner", action: "deactivate" } },
+      context(cwd),
+    );
+    expect(dropRunner.ok).toBe(true);
+    expect(dropRunner.data).toEqual({ kind: "skill-deactivate", names: ["runner"], all: false });
+    expect(
+      (await registry.run({ id: "b3", name: "bash", args: { command: "printf no" } }, context(cwd)))
+        .ok,
+    ).toBe(false);
+
+    const dropAll = await registry.run(
+      { id: "d2", name: "skill", args: { action: "deactivate" } },
+      context(cwd),
+    );
+    expect(dropAll.ok).toBe(true);
+    expect(dropAll.data).toEqual({
+      kind: "skill-deactivate",
+      names: ["reader", "guide"],
+      all: true,
+    });
+    expect(
+      (
+        await registry.run(
+          { id: "w2", name: "write", args: { path: "note.txt", content: "allowed" } },
+          context(cwd),
+        )
+      ).ok,
+    ).toBe(true);
+
+    // Re-activating after deactivation loads full body again (reused: false).
+    const reactivated = await registry.run(
+      { id: "a4", name: "skill", args: { name: "reader" } },
+      context(cwd),
+    );
+    expect(activation(reactivated).reused).toBe(false);
+    expect(reactivated.output).toContain("Do the thing.");
+
+    // Validation errors on invalid calls.
+    expect((await registry.run({ id: "bad1", name: "skill", args: {} }, context(cwd))).ok).toBe(
+      false,
+    );
+    expect(
+      (
+        await registry.run(
+          {
+            id: "bad2",
+            name: "skill",
+            args: { name: "reader", action: "deactivate", resource: "references/guide.md" },
+          },
+          context(cwd),
+        )
+      ).ok,
+    ).toBe(false);
   });
 
   test("omits the skill tool when no skills are installed", () => {

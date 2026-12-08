@@ -50,4 +50,43 @@ export default {
   "Feature usage metrics": "Анонімна статистика функцій",
   "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
     "Які режими, панелі та вбудовані інструменти використовуються найчастіше, а також загальні метрики кешу й токенів. Допомагає розвивати те, чим ви справді користуєтеся.",
+  Themes: "Теми",
+  "Reset to default": "Скинути за замовчуванням",
+  "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
+    "Повне переосмислення інтерфейсу: компонування, відступи, типографіка й кольори. Застосовується миттєво.",
+  "Choose a theme": "Оберіть тему",
+  "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
+    "Теми змінюють компонування, відступи, типографіку та поверхні. Перемкнутися можна будь-коли в налаштуваннях.",
+  Minimalism: "Мінімалізм",
+  "Optical dark": "Темна оптика",
+  "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
+    "Спокійний графіт, редакційна типографіка Manrope, збалансовані відступи та ірисові акценти фокуса.",
+  "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.":
+    "Щільний матовий простір, компактні панелі, чіткі лінії та вирівняні ліворуч картки запитів.",
+  "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
+    "Димчастий обсидіан, піксельні маскоти, рідинна колба контексту, зоряний повзунок міркувань і відполіровані оптичні шейдери.",
+  Balanced: "Збалансована",
+  Graphite: "Графіт",
+  Compact: "Компактна",
+  "System sans": "Системний гротеск",
+  Neutral: "Нейтральна",
+  Airy: "Простора",
+  "Smoked glass": "Димчасте скло",
+  Cobalt: "Кобальт",
+  "Add context": "Додати контекст",
+  "Obsidian Prism options": "Параметри Obsidian Prism",
+  "Pixel companions": "Піксельні маскоти",
+  "Show interactive Clawd and Octo pixel mascots perched above the composer.":
+    "Показувати інтерактивних маскотів Клода й Восьминіжку над полем вводу.",
+  "Optical shaders": "Оптичні шейдери",
+  "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.":
+    "Інтерактивна хвиля символів на стартовому екрані та призматична грань поля вводу.",
+  "Context vial": "Колба контексту",
+  Activity: "Активність",
+  "active days": "акт. дн.",
+  messages: "повідомлень",
+  tokens: "токенів",
+  "Recent sessions": "Нещодавні сесії",
+  "Start a task below to light up your workspace activity.":
+    "Запустіть задачу нижче, щоб тут з'явилася активність робочого простору.",
 } as const;

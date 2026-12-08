@@ -6,7 +6,7 @@
 
   interface Props extends Omit<HTMLButtonAttributes, "value" | "onchange" | "onclick" | "onkeydown" | "children"> {
     value: Value;
-    options: readonly { value: Value; label: string; disabled?: boolean; lang?: string }[];
+    options: readonly { value: Value; label: string; detail?: string; mono?: boolean; disabled?: boolean; lang?: string }[];
     placeholder?: string;
     onchange?: (value: Value) => void;
   }
@@ -21,6 +21,12 @@
   let prefix = "";
   let lastTyped = 0;
   const selected = $derived(options.find((option) => option.value === value));
+  const hasDetail = $derived(options.some((option) => Boolean(option.detail)));
+  const tooltip = $derived(
+    title ??
+      (selected?.detail ? `${selected.label} (${selected.detail})` : selected?.label) ??
+      placeholder,
+  );
   const listId = `${uid}-list`;
 
   $effect(() => { if (disabled) open = false; });
@@ -91,7 +97,7 @@
 <button {...attributes} {id} bind:this={trigger} type="button" role="combobox"
   class="custom-select {className}" class:is-open={open} value={String(value ?? "")}
   {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
-  data-tooltip={title ?? selected?.label ?? placeholder}
+  data-tooltip={tooltip}
   onclick={() => open ? close() : void show()}
   onkeydown={(event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
@@ -107,14 +113,21 @@
 </button>
 {#if open}
   <FloatingMenu anchor={trigger} {label} preferred="below"
-    width={Math.max(200, trigger?.getBoundingClientRect().width ?? 200)} maxHeight={280}
+    width={Math.max(hasDetail ? 280 : 200, trigger?.getBoundingClientRect().width ?? 200)} maxHeight={280}
     onClose={() => close()} onkeydown={keydown}>
     <div class="custom-select-list" id={listId} bind:this={list} role="listbox" aria-label={label} tabindex="-1">
       {#each options as option, index (index)}
         <button type="button" role="option" tabindex="-1" aria-selected={option.value === value}
           disabled={option.disabled} lang={option.lang} data-value={String(option.value ?? "")} data-index={index}
           onfocus={() => active = index} onclick={() => choose(index)}>
-          <span>{option.label}</span>
+          {#if option.detail}
+            <span class="custom-select-copy">
+              <span>{option.label}</span>
+              <span class="custom-select-detail" class:st-mono={option.mono}>{option.detail}</span>
+            </span>
+          {:else}
+            <span>{option.label}</span>
+          {/if}
           <span class="custom-select-check" aria-hidden="true">{#if option.value === value}<Icon name="check" size={14} />{/if}</span>
         </button>
       {/each}
@@ -133,6 +146,8 @@
   .custom-select-list button:focus-visible { background: var(--raised); outline-offset: -2px; }
   .custom-select-list button[aria-selected="true"] { color: var(--text); }
   .custom-select-list button:disabled { opacity: 0.45; }
+  .custom-select-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .custom-select-detail { color: var(--muted); font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
   .custom-select-check { display: grid; place-items: center; width: 16px; flex: none; }
   @media (hover: hover) { .custom-select-list button:hover:not(:disabled) { background: var(--raised); color: var(--text); } }
   @media (prefers-reduced-motion: reduce) { .custom-select-caret { transition: none; } }

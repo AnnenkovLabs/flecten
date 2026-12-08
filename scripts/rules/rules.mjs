@@ -29,8 +29,6 @@ const SIZE_DIRS = ["src", "ui/src", "shell", "scripts", "tests"];
 const TEXT_DIRS = ["docs", "prompts", "ui/src", "src", "shell"];
 const TEXT_FILES = ["README.md", "AGENTS.md", "CHANGELOG.md", "design.md", "CONTRIBUTING.md"];
 const EM_DASH = String.fromCharCode(0x2014);
-/** Files stored word for word on purpose (AGENTS.md: raw user messages are kept verbatim). */
-const EM_DASH_EXEMPT = new Set(["docs/SOURCE-MESSAGES.md", "docs/research/memory-v2-traces.jsonl"]);
 
 function lineCount(text) {
   if (text.length === 0) return 0;
@@ -160,7 +158,7 @@ function emDash() {
       continue;
     }
     const count = text.split(EM_DASH).length - 1;
-    if (count > 0 && !EM_DASH_EXEMPT.has(rel(file))) out.set(rel(file), count);
+    if (count > 0) out.set(rel(file), count);
   }
   return out;
 }

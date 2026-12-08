@@ -2,7 +2,7 @@
 
 ## Before You Start
 
-Read `docs/ARCHITECTURE.md`, `docs/STRUCTURE.md`, `docs/CONVENTIONS.md`, and `design.md`.
+Read `docs/ARCHITECTURE.md`, `docs/STRUCTURE.md`, and `design.md`.
 
 ## Commands
 
@@ -32,8 +32,9 @@ A change is not done until all relevant checks pass. UI changes additionally req
 - Dead code is forbidden. Every module must be wired into a real production path and covered by a test exercising that path, or deleted. Never keep scaffolding tested in isolation from production.
 - Model context is standardized. Everything sent to the model must match standard training formats: plain Markdown, standard tool calls, full field names, and predictable headings. No custom shorthand or ad-hoc encodings.
 - Never expose raw JSON in primary settings. Raw JSON belongs in a hidden advanced mode.
+- TypeScript in strict mode, ESM modules, Bun runtime. Use `kebab-case.ts` for TS files and `PascalCase.svelte` for Svelte components.
+- Long-running operations accept an `AbortSignal` and enforce explicit timeouts.
 - `core` never imports `ui`, `shell`, or `store`.
-- Any new dependency requires an entry in the decision log.
 - Validate all data from models, files, and the web against a schema at the boundary.
 - Core never writes to `console`. Emit events through the event bus.
 - Keep prompts in `prompts/`, never inline in code.
@@ -42,6 +43,7 @@ A change is not done until all relevant checks pass. UI changes additionally req
 - Never use em dashes (`U+2014`) in documentation or UI copy.
 - Mark deliberate simplifications that have known limits with `ponytail:` and note the upgrade path.
 - UI uses Svelte 5 and Vite: components in `ui/src/components`, state and pure functions in `ui/src/lib`, tokens in `ui/src/app.css`.
+- UI strings go through `t()` in `ui/src/lib/i18n.svelte.ts` (`en`, `ru`, `uk`, `es`, `pt-BR`, `ja`, `zh-Hans`); never translate user messages, model output, code, file paths, or command output.
 - Screen data comes from `run.svelte.ts` and props. Components never import core.
 - `ui` never imports `core`, `store`, or `tools`. `shell` contains no harness logic.
 

@@ -15,16 +15,21 @@ export interface DictionaryPort {
   list(): Promise<DictionaryRecord[]>;
 }
 
-const validatedEntries = new WeakSet<DictionaryRecord>();
+const MAX_REMEMBERED = 6_000;
+/** Validated entries by content: the port hands out fresh objects on every turn. */
+const validated = new Map<string, DictionaryRecord>();
 
 function parseDictionaryEntries(raw: DictionaryRecord[]): DictionaryRecord[] {
   if (raw.length > 5_500) {
     return DictionaryRecordSchema.array().max(5_500).parse(raw);
   }
   return raw.map((entry) => {
-    if (typeof entry === "object" && entry !== null && validatedEntries.has(entry)) return entry;
+    const key = JSON.stringify(entry);
+    const known = validated.get(key);
+    if (known) return known;
     const parsed = DictionaryRecordSchema.parse(entry);
-    validatedEntries.add(parsed);
+    if (validated.size >= MAX_REMEMBERED) validated.clear();
+    validated.set(key, parsed);
     return parsed;
   });
 }

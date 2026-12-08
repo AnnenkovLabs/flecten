@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import { themeState } from "../lib/theme.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
   import SidebarProjects from "./SidebarProjects.svelte";
@@ -73,7 +74,9 @@
 <aside class="sidebar" inert={hidden} aria-label={t("Projects and tasks")}>
   <div class="side-top">
     <button class="side-action" type="button" data-tooltip={t("New task")} onclick={onNewTask}>
-      <span class="side-icon" aria-hidden="true"><Icon name="plus" size={15} /></span>
+      <span class="side-icon" aria-hidden="true">
+        <Icon name={themeState.current === "obsidian-prism" ? "edit" : "plus"} size={15} />
+      </span>
       <span>{t("New task")}</span>
     </button>
     <div class="side-search">

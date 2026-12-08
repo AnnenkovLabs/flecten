@@ -12,6 +12,8 @@ import { runGrep } from "../grep/run";
 import { grepSpec } from "../grep/schema";
 import { readTool } from "../read/tool";
 import { defineTool, type Tool, type ToolContext } from "../types";
+import { prepareScratch } from "../util/scratch";
+import { type BatchExecSandboxDeps, prepareBatchExecSpawn } from "./sandbox";
 import type { BatchExecArgs } from "./schema";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -138,6 +140,7 @@ async function handleScratchToolRun(
   scratchToolsDir: string,
   context: ToolContext,
   deadlineMs: number,
+  deps?: BatchExecSandboxDeps,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   if (!isValidScratchToolName(name)) {
     throw new Error("Invalid scratch tool name: use 1-48 alphanumeric, '-', or '_' characters.");
@@ -151,12 +154,20 @@ async function handleScratchToolRun(
   }
   const remaining = Math.max(250, deadlineMs - Date.now());
   const payload = JSON.stringify(args ?? {});
-  const proc = Bun.spawn(scriptCommand(toolPath), {
+  const prepared = prepareBatchExecSpawn(
+    scriptCommand(toolPath),
+    scratchToolsDir,
+    context,
+    { FLECTEN_TOOL_ARGS: payload },
+    deps,
+  );
+  if (!prepared.ok) throw new Error(prepared.error);
+  const proc = Bun.spawn(prepared.cmd, {
     cwd: context.cwd,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...(context.env ?? {}), FLECTEN_TOOL_ARGS: payload },
+    env: prepared.env,
   });
   proc.stdin.write(payload);
   proc.stdin.end();
@@ -187,6 +198,7 @@ async function dispatchRpc(
   scratchToolsDir: string,
   context: ToolContext,
   deadlineMs: number,
+  deps?: BatchExecSandboxDeps,
 ): Promise<unknown> {
   const innerTool = INNER_TOOLS[method];
   if (innerTool) {
@@ -235,14 +247,26 @@ async function dispatchRpc(
     if (!isObject(params) || typeof params.name !== "string") {
       throw new Error("runScratchTool requires (name: string, args?: unknown).");
     }
-    return handleScratchToolRun(params.name, params.args, scratchToolsDir, context, deadlineMs);
+    return handleScratchToolRun(
+      params.name,
+      params.args,
+      scratchToolsDir,
+      context,
+      deadlineMs,
+      deps,
+    );
   }
   throw new Error(`Unknown RPC method: ${method}`);
 }
 
-export async function runBatchExec(args: BatchExecArgs, context: ToolContext): Promise<ToolResult> {
+export async function runBatchExec(
+  args: BatchExecArgs,
+  context: ToolContext,
+  deps?: BatchExecSandboxDeps,
+): Promise<ToolResult> {
   const timeoutMs = args.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const deadlineMs = Date.now() + timeoutMs;
+  await prepareScratch(context.scratchDir);
   const scratchBase = resolveScratchBase(context);
   const runnerDir = join(scratchBase, "batch-exec");
   const scratchToolsDir = join(scratchBase, "tools");
@@ -260,12 +284,20 @@ export async function runBatchExec(args: BatchExecArgs, context: ToolContext): P
 
   try {
     if (aborted) return { ok: false, output: "", error: "batch_exec aborted before start." };
-    const proc = Bun.spawn(scriptCommand(runnerPath), {
+    const prepared = prepareBatchExecSpawn(
+      scriptCommand(runnerPath),
+      runnerDir,
+      context,
+      undefined,
+      deps,
+    );
+    if (!prepared.ok) return { ok: false, output: "", error: prepared.error };
+    const proc = Bun.spawn(prepared.cmd, {
       cwd: context.cwd,
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, ...(context.env ?? {}) },
+      env: prepared.env,
     });
 
     const timer = setTimeout(() => {
@@ -313,7 +345,7 @@ export async function runBatchExec(args: BatchExecArgs, context: ToolContext): P
         const id = frame.id;
         const method = frame.method;
         const params = frame.params;
-        const task = dispatchRpc(method, params, scratchToolsDir, context, deadlineMs)
+        const task = dispatchRpc(method, params, scratchToolsDir, context, deadlineMs, deps)
           .then((result) => {
             if (method === "edit" && isObject(params) && typeof params.path === "string") {
               edited.add(params.path);

@@ -80,6 +80,7 @@ export class ReadTracker {
 
   clearShownRanges(): void {
     this.#shownRanges.clear();
+    this.#shownSymbols.clear();
   }
 
   /** Returns true the first time a scoped instruction path is seen in this session. */

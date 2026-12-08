@@ -22,6 +22,11 @@ export default {
   "Restore tasks when the app starts.": "アプリの起動時にタスクを復元します。",
   Shell: "シェル",
   "System default": "システム標準",
+  "Custom path": "カスタムパス",
+  "Shell path": "シェルのパス",
+  "Enter a shell name on PATH or a full executable path.":
+    "PATH にあるシェル名または実行ファイルのフルパスを入力してください。",
+  "Uses {0}": ["使用中: ", 0],
   "Command wait time, s": "バックグラウンド移行までの秒数",
   "After this, the command continues in the background.":
     "この時間を超えて実行中のコマンドはバックグラウンドジョブに移行します。",

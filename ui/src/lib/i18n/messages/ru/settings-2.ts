@@ -26,6 +26,11 @@ export default {
   "Restore tasks when the app starts.": "Восстанавливать задачи при запуске приложения.",
   Shell: "Оболочка",
   "System default": "Системная",
+  "Custom path": "Свой путь",
+  "Shell path": "Путь к оболочке",
+  "Enter a shell name on PATH or a full executable path.":
+    "Укажите имя оболочки из PATH или полный путь к исполняемому файлу.",
+  "Uses {0}": ["Используется ", 0],
   "Command wait time, s": "Переводить в фон через, с",
   "After this, the command continues in the background.":
     "Команды, не завершившиеся за это время, продолжают работу в фоне.",

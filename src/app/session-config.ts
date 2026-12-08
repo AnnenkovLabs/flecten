@@ -91,7 +91,14 @@ export async function systemPrompt(
   tools: ToolRegistry,
   role?: "talker" | "worker",
   projectRoot?: string | null,
-  options?: { headless?: boolean; responseFormat?: "summary" | "structured" | "plain" },
+  options?: {
+    headless?: boolean;
+    responseFormat?: "summary" | "structured" | "plain";
+    /** False reuses the last git snapshot: the caller knows the dynamic block will not be read. */
+    git?: boolean;
+    /** False skips awaiting the repo map during initial boot; beforeRun refreshes it before any turn. */
+    repoMap?: boolean;
+  },
 ): Promise<SystemPrompt> {
   const headless = options?.headless ?? process.env.FLECTEN_CLI_HEADLESS === "1";
   const noMemory = process.env.FLECTEN_NO_MEMORY === "1";
@@ -100,13 +107,16 @@ export async function systemPrompt(
     ? effectiveTools.specs().filter((spec) => spec.name !== "ask")
     : effectiveTools.specs();
   const maxPromptTokens = config.context.promptBudget ?? configuredBudget();
+  const includeRepoMap =
+    options?.repoMap ?? (role !== "talker" && process.env.FLECTEN_NO_REPO_MAP !== "1");
   const built = await buildPrompt(cwd, {
     sections,
     tools: specs,
     maxPromptTokens,
     ...(projectRoot === undefined ? {} : { projectRoot }),
+    ...(options?.git === false ? { reuseGit: true } : {}),
     ...(role ? { role } : {}),
-    ...(role !== "talker" && process.env.FLECTEN_NO_REPO_MAP !== "1" ? { repoMap: true } : {}),
+    ...(includeRepoMap ? { repoMap: true } : {}),
     ...(headless && !role
       ? { headless: true, responseFormat: options?.responseFormat ?? "plain" }
       : {}),

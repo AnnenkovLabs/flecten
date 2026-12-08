@@ -225,6 +225,7 @@ type AgentLeafEvent =
         config: HarnessSettings;
         info: AgentInfo;
         subagentRoles?: { id: string; name: string; description: string }[];
+        terminalProfiles?: import("../../../shared/terminal").TerminalProfile[];
       };
       providers?: CatalogSummary[];
       provider?: CatalogProviderInfo;

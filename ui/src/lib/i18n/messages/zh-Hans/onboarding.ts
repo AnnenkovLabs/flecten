@@ -49,4 +49,43 @@ export default {
   "Feature usage metrics": "匿名功能使用统计",
   "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
     "常用视图、模式与内置工具的汇总频次，以及整体令牌与缓存命中率，帮助我们把精力放在你真正使用的功能上。",
+  Themes: "主题",
+  "Reset to default": "恢复默认",
+  "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
+    "完整重塑工作区布局、间距、字体排印与配色，选择后立即生效。",
+  "Choose a theme": "选择主题",
+  "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
+    "主题会同步改变布局、间距、字体与界面质感，之后随时可在设置中切换。",
+  Minimalism: "极简",
+  "Optical dark": "光学深色",
+  "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
+    "沉静石墨边框、Manrope 排印风格、均衡留白与鸢尾紫焦点提示。",
+  "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.":
+    "紧凑哑光工作区、精简顶栏与侧栏、利落细线以及左对齐的框选提示块。",
+  "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
+    "烟熏黑曜石质感、像素伙伴、液体上下文试管、星场推理滑块以及打磨过的光学着色器。",
+  Balanced: "均衡",
+  Graphite: "石墨",
+  Compact: "紧凑",
+  "System sans": "系统无衬线",
+  Neutral: "中性",
+  Airy: "舒展",
+  "Smoked glass": "烟熏玻璃",
+  Cobalt: "钴蓝",
+  "Add context": "添加上下文",
+  "Obsidian Prism options": "Obsidian Prism 选项",
+  "Pixel companions": "像素伙伴",
+  "Show interactive Clawd and Octo pixel mascots perched above the composer.":
+    "在输入框上方显示可互动的 Clawd 与 Octo 像素小宠物。",
+  "Optical shaders": "光学着色器",
+  "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.":
+    "开启起始页交互字符涟漪背景与输入框棱镜边缘光效。",
+  "Context vial": "上下文试管",
+  Activity: "活跃轨迹",
+  "active days": "活跃天",
+  messages: "条消息",
+  tokens: "令牌",
+  "Recent sessions": "最近会话",
+  "Start a task below to light up your workspace activity.":
+    "在下方开始任务后，这里将点亮工作区活跃轨迹。",
 } as const;

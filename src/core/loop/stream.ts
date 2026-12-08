@@ -13,6 +13,7 @@ import {
   recordProviderContextTokens,
   resetStablePrefix,
 } from "./context";
+import { DeltaFrames } from "./delta-frames";
 import { RepetitionGuard, type RepetitionLoopHit } from "./repetition";
 import { SpeculativeReadDispatcher } from "./stream-dispatch";
 import type { LoopEvent, LoopOptions } from "./types";
@@ -84,8 +85,10 @@ export async function streamAssistant(
       };
   },
   usage: Usage,
-  emit: (event: LoopEvent) => void,
+  emitEvent: (event: LoopEvent) => void,
 ): Promise<StreamedTurn> {
+  const frames = new DeltaFrames(emitEvent);
+  const emit = frames.push;
   const effectiveCeiling = effectiveWorkingSetLimit(
     options.contextWindow,
     options.reserveTokens,
@@ -351,6 +354,7 @@ export async function streamAssistant(
     if (!usageReported && !missingReported && !responseReported)
       emit({ type: "usage.unavailable", ...route });
     await presentation?.cancel();
+    frames.flush();
     guard.done();
   }
   if (repetitionLoop) {

@@ -2,6 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  isOnboardingRequired,
+  mergeCompletedOnboardingSteps,
+  ONBOARDING_STEPS,
+  pendingOnboardingSteps,
+} from "../../shared/onboarding";
 import { telemetryEventCategory } from "../../shared/telemetry";
 import { loadConfig, saveConfig } from "../../src/config/load";
 import { HarnessConfigSchema } from "../../src/config/schema";
@@ -36,12 +42,48 @@ describe("onboarding config defaults and upgrade behavior", () => {
     const upgradedConfig = await loadConfig(upgradedDir, upgradedPath);
     expect(upgradedConfig.onboarding?.completed).toBe(false);
 
-    upgradedConfig.onboarding = { completed: true };
+    upgradedConfig.onboarding = { completed: true, completedSteps: [...ONBOARDING_STEPS] };
     upgradedConfig.telemetry = { enabled: true, diagnostics: true, usage: false };
     await saveConfig(upgradedDir, upgradedConfig, { path: upgradedPath });
     const saved = await loadConfig(upgradedDir, upgradedPath);
-    expect(saved.onboarding?.completed).toBe(true);
+    expect(saved.onboarding).toEqual({ completed: true, completedSteps: [...ONBOARDING_STEPS] });
     expect(saved.telemetry).toEqual({ enabled: true, diagnostics: true, usage: false });
+  });
+
+  test("computes unseen onboarding sections for fresh, legacy, and upgraded profiles", () => {
+    // Brand-new install with no provider sees all steps.
+    expect(isOnboardingRequired({ completed: false })).toBe(true);
+    expect(pendingOnboardingSteps({ completed: false }, { providerConnected: false })).toEqual([
+      "provider",
+      "theme",
+      "telemetry",
+    ]);
+
+    // Pre-onboarding upgrade with an already connected provider skips API and shows theme + telemetry.
+    expect(pendingOnboardingSteps({ completed: false }, { providerConnected: true })).toEqual([
+      "theme",
+      "telemetry",
+    ]);
+
+    // Upgraded user who finished prior onboarding (completed: true, no completedSteps) only sees theme.
+    expect(isOnboardingRequired({ completed: true })).toBe(true);
+    expect(pendingOnboardingSteps({ completed: true }, { providerConnected: true })).toEqual([
+      "theme",
+    ]);
+    expect(pendingOnboardingSteps({ completed: true }, { providerConnected: false })).toEqual([
+      "theme",
+    ]);
+
+    // Merging finished steps produces the full canonical list and satisfies onboarding.
+    const merged = mergeCompletedOnboardingSteps({ completed: true }, ["theme"]);
+    expect(merged).toEqual(["provider", "theme", "telemetry"]);
+    expect(isOnboardingRequired({ completed: true, completedSteps: merged })).toBe(false);
+    expect(pendingOnboardingSteps({ completed: true, completedSteps: merged })).toEqual([]);
+
+    // Reopening onboarding manually always shows every step.
+    expect(
+      pendingOnboardingSteps({ completed: true, completedSteps: merged }, { forceFull: true }),
+    ).toEqual(["provider", "theme", "telemetry"]);
   });
 
   test("detects whether the user already has a connected API or local provider", () => {

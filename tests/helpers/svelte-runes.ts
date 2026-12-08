@@ -17,5 +17,7 @@ await Bun.plugin({
 });
 
 // Existing behavior fixtures use Russian; localization tests choose their own language.
-const { setLocale } = await import("../../ui/src/lib/i18n.svelte");
+const { catalogs } = await import("../../ui/src/lib/i18n/catalogs");
+const { registerCatalogs, setLocale } = await import("../../ui/src/lib/i18n.svelte");
+registerCatalogs(catalogs);
 beforeEach(() => setLocale("ru"));

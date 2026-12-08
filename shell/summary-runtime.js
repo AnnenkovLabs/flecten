@@ -369,6 +369,10 @@
       applyScale(data.scale, data.textScale, data.codeFontSize, data.variant);
       return;
     }
+    if (data.kind === "theme") {
+      configure(data.css);
+      return;
+    }
     if (data.kind === "find") {
       applyFind(data.query, Boolean(data.matchCase), data.activeOccurrence);
       return;

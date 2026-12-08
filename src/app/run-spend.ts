@@ -25,20 +25,27 @@ export class RunSpend {
     if (!event.sessionId) return;
     this.#touch(event.sessionId);
     if (event.type === "twin.activity") {
-      if (event.activity.phase === "prepare" && event.activity.state === "disabled") {
+      if (event.activity.state === "disabled") {
         this.#twin.delete(event.sessionId);
         this.#workerCarry.delete(event.sessionId);
         this.#tasks.delete(event.sessionId);
+        return;
       }
       if (
-        event.activity.phase === "prepare" &&
-        event.activity.state === "running" &&
-        (!event.activity.taskId || this.#tasks.get(event.sessionId) !== event.activity.taskId)
+        (event.activity.phase === "prepare" ||
+          event.activity.phase === "checkpoint" ||
+          event.activity.phase === "final") &&
+        event.activity.state === "running"
       ) {
-        this.#twin.set(event.sessionId, { cost: 0, known: true });
-        this.#workerCarry.set(event.sessionId, { cost: 0, known: true });
-        this.#values.delete(`${event.sessionId}:worker`);
-        if (event.activity.taskId) this.#tasks.set(event.sessionId, event.activity.taskId);
+        if (event.activity.taskId && this.#tasks.get(event.sessionId) !== event.activity.taskId) {
+          this.#twin.set(event.sessionId, { cost: 0, known: true });
+          this.#workerCarry.set(event.sessionId, { cost: 0, known: true });
+          this.#values.delete(`${event.sessionId}:worker`);
+          this.#tasks.set(event.sessionId, event.activity.taskId);
+        } else if (!this.#twin.has(event.sessionId)) {
+          this.#twin.set(event.sessionId, { cost: 0, known: true });
+          this.#workerCarry.set(event.sessionId, { cost: 0, known: true });
+        }
       }
       if (
         event.activity.usage &&
@@ -64,7 +71,22 @@ export class RunSpend {
       this.note({ ...event.event, sessionId: `${event.sessionId}:worker` });
       return;
     }
-    if (event.type === "session.started") this.#values.set(event.sessionId, {});
+    if (event.type === "session.started") {
+      const isHumanStart =
+        !event.sessionId.endsWith(":worker") &&
+        !event.internal &&
+        !event.resumed &&
+        !event.continuation &&
+        event.role !== "worker" &&
+        event.actor !== "twin";
+      if (isHumanStart) {
+        this.#twin.delete(event.sessionId);
+        this.#workerCarry.delete(event.sessionId);
+        this.#values.delete(`${event.sessionId}:worker`);
+        this.#tasks.delete(event.sessionId);
+      }
+      this.#values.set(event.sessionId, {});
+    }
     const value = this.#values.get(event.sessionId);
     if (!value) return;
     if (event.type === "budget") {

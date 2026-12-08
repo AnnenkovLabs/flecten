@@ -4,7 +4,7 @@ Flecten opens around a single task: write immediately, inspect the result, and d
 
 **Character: quiet surface, living seam.** Deep graphite frames the workspace while warm light text keeps reading effortless. Iris marks the user's active locus of control, and a brief, soft morph connects adjacent states of a single control. Even a static screenshot is unmistakable: quiet navigation in the frame, an open reading column, an iris-ruled prompt, a compact activity trace, and a clear outcome.
 
-This document governs the desktop app. Token definitions live in [app.css](ui/src/app.css); the marketing site follows [web/design.md](web/design.md). Accessibility and truthful runtime state always outrank visual ornament. Target specifications here guide upcoming UI work; baseline gaps and rollout order live in [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md).
+This document governs the desktop app. Token definitions live in [app.css](ui/src/app.css); the marketing site follows [web/design.md](web/design.md). Accessibility and truthful runtime state always outrank visual ornament.
 
 ## 1. At a Glance
 
@@ -129,5 +129,3 @@ Reserve WebGL strictly where a 3D/shader object carries semantic state. Twin exp
 3. **Verifiable round-trips.** Follow an answer reference into a real file or check, return to the exact reading offset, switch tasks with an unsent draft, verify user-opened disclosures stay open after run completion, and confirm split view collapses and restores cleanly across resize thresholds.
 4. **Keyboard, contrast, and motion.** Walk the full flow by keyboard, audit composited contrast across interactive states, verify `prefers-reduced-motion`, and test mid-transition interruptions rather than judging interactive UI from a single static frame.
 5. **Architectural discipline.** Consume tokens from `app.css`, state from `run.svelte.ts` and props, and runtime truth from schema-validated events. Components never read files or invoke core directly; add no dependencies or product actions purely for visual demo value, and run all required checks in [AGENTS.md](AGENTS.md) when code changes (edits confined to this spec alone do not count as shipped UI).
-
-Selected interaction patterns and rejected alternatives are documented in [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md).

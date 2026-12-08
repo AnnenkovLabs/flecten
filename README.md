@@ -7,10 +7,14 @@
 </picture>
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.2%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.2 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.3%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.3 Beta"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-7c65b8?style=flat-square" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platform-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="Platforms: Windows, Linux, macOS">
   <a href="docs/i18n/README.ru.md"><img src="https://img.shields.io/badge/lang-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-a6c19f?style=flat-square" alt="Читать на русском"></a>
+</p>
+
+<p>
+  <strong>English</strong> · <a href="docs/i18n/README.ru.md">Русский</a> · <a href="docs/i18n/README.uk.md">Українська</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.zh-Hans.md">简体中文</a>
 </p>
 
 <p><strong>While Talker talks with you, Worker works for you.</strong><br>
@@ -418,7 +422,6 @@ Existing `~/.liquidharness`, `.liquidharness/`, and `liquid.config.json` project
 | [Computer Use](docs/COMPUTER-USE.md) | Screen, mouse & keyboard automation module |
 | [Voice](docs/VOICE.md) | Local Whisper & Groq push-to-talk dictation |
 | [Provider Protection](docs/PROVIDER-PROTECTION.md) | Adaptive safety & endpoint cooldown rules |
-| [Benchmarks](docs/BENCHMARK.md) | Real comparative runs & latency measurements |
 | [Architecture](docs/ARCHITECTURE.md) | System boundaries, layers & security model |
 
 <div align="center">

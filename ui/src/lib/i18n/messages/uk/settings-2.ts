@@ -26,6 +26,11 @@ export default {
   "Restore tasks when the app starts.": "Відновлювати завдання під час запуску застосунку.",
   Shell: "Оболонка",
   "System default": "Системна",
+  "Custom path": "Власний шлях",
+  "Shell path": "Шлях до оболонки",
+  "Enter a shell name on PATH or a full executable path.":
+    "Вкажіть назву оболонки з PATH або повний шлях до виконуваного файлу.",
+  "Uses {0}": ["Використовується ", 0],
   "Command wait time, s": "Переводити у фон через, с",
   "After this, the command continues in the background.":
     "Команди, що не завершилися за цей час, продовжують роботу у фоні.",

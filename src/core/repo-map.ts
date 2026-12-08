@@ -96,30 +96,42 @@ function score(relPath: string): number {
   return test ? value - 30 : value;
 }
 
+const SCAN_BATCH_SIZE = 16;
+
 async function scanSources(cwd: string, deadline: number): Promise<string[]> {
   const files: string[] = [];
-  const queue: Array<{ dir: string; depth: number }> = [{ dir: cwd, depth: 0 }];
+  let level: Array<{ dir: string; depth: number }> = [{ dir: cwd, depth: 0 }];
   let visited = 0;
-  while (queue.length > 0 && visited < MAX_ENTRIES && performance.now() < deadline) {
-    const current = queue.shift();
-    if (!current) break;
-    let entries: Dirent[];
-    try {
-      entries = await readdir(current.dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    entries.sort((left, right) => left.name.localeCompare(right.name));
-    for (const entry of entries) {
-      visited += 1;
-      if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name) && current.depth < MAX_DEPTH) {
-          queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 });
+  while (level.length > 0 && visited < MAX_ENTRIES && performance.now() < deadline) {
+    const nextLevel: Array<{ dir: string; depth: number }> = [];
+    for (let offset = 0; offset < level.length; offset += SCAN_BATCH_SIZE) {
+      if (visited >= MAX_ENTRIES || performance.now() >= deadline) break;
+      const batch = level.slice(offset, offset + SCAN_BATCH_SIZE);
+      const listings = await Promise.all(
+        batch.map(async (current) => {
+          try {
+            const entries = await readdir(current.dir, { withFileTypes: true });
+            entries.sort((left, right) => left.name.localeCompare(right.name));
+            return { current, entries };
+          } catch {
+            return { current, entries: [] as Dirent[] };
+          }
+        }),
+      );
+      for (const { current, entries } of listings) {
+        for (const entry of entries) {
+          visited += 1;
+          if (entry.isDirectory()) {
+            if (!SKIP_DIRS.has(entry.name) && current.depth < MAX_DEPTH) {
+              nextLevel.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 });
+            }
+          } else if (entry.isFile() && SOURCE_EXTS.has(extname(entry.name).toLowerCase())) {
+            files.push(relative(cwd, join(current.dir, entry.name)).replaceAll("\\", "/"));
+          }
         }
-      } else if (entry.isFile() && SOURCE_EXTS.has(extname(entry.name).toLowerCase())) {
-        files.push(relative(cwd, join(current.dir, entry.name)).replaceAll("\\", "/"));
       }
     }
+    level = nextLevel;
   }
   return files;
 }
@@ -144,16 +156,26 @@ async function packageScripts(cwd: string): Promise<string[]> {
   }
 }
 
+const MAX_CACHED_FILES = 512;
+const symbolCache = new Map<string, { mtimeMs: number; size: number; names: string[] }>();
+
 async function topSymbols(cwd: string, relPath: string): Promise<string[]> {
   const path = join(cwd, relPath);
   try {
-    if ((await stat(path)).size > MAX_FILE_BYTES) return [];
+    const { size, mtimeMs } = await stat(path);
+    if (size > MAX_FILE_BYTES) return [];
+    // Parsing a file costs milliseconds, a stat costs microseconds: unchanged files are never parsed twice.
+    const cached = symbolCache.get(path);
+    if (cached && cached.size === size && cached.mtimeMs === mtimeMs) return cached.names;
     const symbols = extractCodeSymbolsForFile(path, (await readFile(path, "utf8")).split("\n"));
     const exported = symbols.filter((symbol) => (symbol as { exported?: boolean }).exported);
     const chosen: readonly CodeSymbol[] = exported.length > 0 ? exported : symbols;
-    return [
+    const names = [
       ...new Set(chosen.filter((symbol) => symbol.kind !== "method").map((s) => s.name)),
     ].slice(0, MAX_SYMBOLS_PER_FILE);
+    if (symbolCache.size >= MAX_CACHED_FILES) symbolCache.clear();
+    symbolCache.set(path, { mtimeMs, size, names });
+    return names;
   } catch {
     return [];
   }
@@ -181,17 +203,69 @@ export async function buildStartupRepoMap(
     ...(scripts.length > 0 ? [`Package scripts: ${scripts.join(", ")}`] : []),
     "",
   ];
-  let text = header.join("\n");
+  const text = header.join("\n");
   const ranked = sources.sort(
     (left, right) => score(right) - score(left) || left.localeCompare(right),
   );
+  const symbolCandidates =
+    performance.now() < deadline ? ranked.slice(0, maxFiles) : ([] as string[]);
+  const symbolLists = await Promise.all(
+    symbolCandidates.map((relPath) => topSymbols(cwd, relPath)),
+  );
+  let tokens = estimateTokens(text, PROFILE_4).tokens;
+  const lines = [text];
   for (const [index, relPath] of ranked.entries()) {
-    const symbols =
-      index < maxFiles && performance.now() < deadline ? await topSymbols(cwd, relPath) : [];
+    const symbols = symbolLists[index] ?? [];
     const entry = symbols.length > 0 ? `- ${relPath}: ${symbols.join(", ")}` : `- ${relPath}`;
-    const next = `${text}\n${entry}`;
-    if (estimateTokens(next, PROFILE_4).tokens > maxTokens) break;
-    text = next;
+    const entryTokens = estimateTokens(entry, PROFILE_4).tokens + 1;
+    if (tokens + entryTokens > maxTokens) break;
+    lines.push(entry);
+    tokens += entryTokens;
   }
-  return text;
+  return lines.join("\n");
+}
+
+const SNAPSHOT_TTL_MS = 10 * 60_000;
+const MAX_SNAPSHOTS = 64;
+
+interface RepoMapSnapshot {
+  text: Promise<string | undefined>;
+  builtAt: number;
+  refreshing: boolean;
+}
+
+const snapshots = new Map<string, RepoMapSnapshot>();
+
+/**
+ * The repository map of a workspace as one process-wide snapshot. A run reuses it instead of
+ * walking and parsing the tree before every message, and its text stays byte-identical between
+ * runs, so a file created by the previous turn no longer rewrites the cached prompt prefix of
+ * every open chat. A snapshot older than ten minutes is rebuilt in the background and swapped in
+ * for the next run.
+ */
+export function startupRepoMap(cwd: string, now: number = Date.now()): Promise<string | undefined> {
+  const current = snapshots.get(cwd);
+  if (!current) {
+    if (snapshots.size >= MAX_SNAPSHOTS) snapshots.clear();
+    const snapshot: RepoMapSnapshot = {
+      text: buildStartupRepoMap(cwd),
+      builtAt: now,
+      refreshing: false,
+    };
+    snapshots.set(cwd, snapshot);
+    return snapshot.text;
+  }
+  if (!current.refreshing && now - current.builtAt >= SNAPSHOT_TTL_MS) {
+    current.refreshing = true;
+    void buildStartupRepoMap(cwd)
+      .then((text) => {
+        current.text = Promise.resolve(text);
+        current.builtAt = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        current.refreshing = false;
+      });
+  }
+  return current.text;
 }

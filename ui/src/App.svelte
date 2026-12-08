@@ -6,21 +6,21 @@
   import MainHeader from "./components/MainHeader.svelte";
   import InspectorPanel from "./components/InspectorPanel.svelte";
   import MainPane from "./components/MainPane.svelte";
-  import FileViewer from "./components/FileViewer.svelte";
   import RestoreDialog from "./components/RestoreDialog.svelte";
-  import SettingsModal from "./components/SettingsModal.svelte";
-  import StorageMigration from "./components/StorageMigration.svelte";
-  import OnboardingModal from "./components/onboarding/OnboardingModal.svelte";
   import ExtensionRequests from "./components/settings/ExtensionRequests.svelte";
   import ProjectNavigation from "./components/ProjectNavigation.svelte";
   import TitleBar from "./components/TitleBar.svelte";
-  import IdePane from "./components/ide/IdePane.svelte";
   import SubagentPane from "./components/SubagentPane.svelte";
-  import TwinPanel from "./components/twin/TwinPanel.svelte";
   import ModuleSurface from "./components/ModuleSurface.svelte";
   import ModuleApprovals from "./components/ModuleApprovals.svelte";
   import ModuleInterfaceHost from "./components/ModuleInterfaceHost.svelte";
   import TerminalDrawer from "./components/terminal/TerminalDrawer.svelte";
+  import type FileViewerComponent from "./components/FileViewer.svelte";
+  import type SettingsModalComponent from "./components/SettingsModal.svelte";
+  import type StorageMigrationComponent from "./components/StorageMigration.svelte";
+  import type OnboardingModalComponent from "./components/onboarding/OnboardingModal.svelte";
+  import type IdePaneComponent from "./components/ide/IdePane.svelte";
+  import type TwinPanelComponent from "./components/twin/TwinPanel.svelte";
   import { moduleHarness } from "./lib/modules/harness";
   import { OPEN_SUBAGENT } from "./lib/run/intents";
   import { chooseProject, pasteImage, pickAttachments } from "./lib/desktop";
@@ -119,6 +119,18 @@
   let focusToken = $state(0);
   let onboardingDone = $state(false);
   const showOnboarding = $derived(settings.onboardingOpen || (Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
+  let IdePane = $state<typeof IdePaneComponent | null>(null);
+  let TwinPanel = $state<typeof TwinPanelComponent | null>(null);
+  let SettingsModal = $state<typeof SettingsModalComponent | null>(null);
+  let FileViewer = $state<typeof FileViewerComponent | null>(null);
+  let StorageMigration = $state<typeof StorageMigrationComponent | null>(null);
+  let OnboardingModal = $state<typeof OnboardingModalComponent | null>(null);
+  $effect(() => { if (ideEntered && !IdePane) void import("./components/ide/IdePane.svelte").then((m) => (IdePane = m.default)); });
+  $effect(() => { if (twinOpen && !TwinPanel) void import("./components/twin/TwinPanel.svelte").then((m) => (TwinPanel = m.default)); });
+  $effect(() => { if (settings.open && !SettingsModal) void import("./components/SettingsModal.svelte").then((m) => (SettingsModal = m.default)); });
+  $effect(() => { if (fileViewer.current && !FileViewer) void import("./components/FileViewer.svelte").then((m) => (FileViewer = m.default)); });
+  $effect(() => { if (run.migration.snapshot && !StorageMigration) void import("./components/StorageMigration.svelte").then((m) => (StorageMigration = m.default)); });
+  $effect(() => { if (showOnboarding && !OnboardingModal) void import("./components/onboarding/OnboardingModal.svelte").then((m) => (OnboardingModal = m.default)); });
 
   function toggleSidebar(): void {
     if (mode === "ide") ideExplorerHidden = !ideExplorerHidden;
@@ -305,7 +317,7 @@
         <div class="task-loading" role="status">{t("Opening task…")}</div>
       {/if}
       <div class="workspace-content" hidden={mode === "ide"} inert={run.openingTask !== null || mode === "ide"}>
-        {#if twinOpen}
+        {#if twinOpen && TwinPanel}
           <TwinPanel twin={run.twin} {run} onClose={() => (twinOpen = false)} />
         {/if}
         <div class="task-workspace" hidden={twinOpen} inert={twinOpen}>
@@ -403,7 +415,7 @@
         </div>
         <TerminalDrawer store={run.terminals} open={showTerminalDrawer} commandLines={run.view.thread.terminalLines} onClose={() => (terminalDockOpen = false)} onOpenFile={(path, line) => void fileViewer.open(path, line)} />
       </div>
-      {#if ideEntered}
+      {#if ideEntered && IdePane}
         <IdePane {run} active={mode === "ide"} explorerHidden={ideExplorerHidden}
           onShowExplorer={() => (ideExplorerHidden = false)} onToggleExplorer={() => (ideExplorerHidden = !ideExplorerHidden)} onChooseProject={() => void switchProject("pick")}
           onShowAgent={() => { workspace.select("thread"); setMode("agent"); }} onCommand={handleCommand} />
@@ -419,14 +431,14 @@
     onDismiss={() => run.checkpoints.dismiss()}
   />
 {/if}
-<FileViewer />
-<SettingsModal hookRuns={run.view.hookRuns} dictionary={run.dictionary} />
+{#if FileViewer}<FileViewer />{/if}
+{#if SettingsModal}<SettingsModal hookRuns={run.view.hookRuns} dictionary={run.dictionary} />{/if}
 <ExtensionRequests />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
 <TooltipLayer />
-{#if run.migration.snapshot}
+{#if run.migration.snapshot && StorageMigration}
   <StorageMigration state={run.migration.snapshot} onStart={run.migration.start} onAccept={run.migration.accept} />
-{:else if showOnboarding}
+{:else if showOnboarding && OnboardingModal}
   <OnboardingModal dismissible={settings.onboardingOpen} onClose={() => { settings.onboardingOpen = false; }} onComplete={() => { settings.onboardingOpen = false; onboardingDone = true; focusToken += 1; }} />
 {/if}
 

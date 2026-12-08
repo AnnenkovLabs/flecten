@@ -5,6 +5,7 @@ import {
   HooksConfigSchema as SharedHooksConfigSchema,
 } from "../../shared/hooks";
 import { ModelChoiceSchema } from "../../shared/model-choice";
+import { OnboardingStepSchema } from "../../shared/onboarding";
 import { isGithubName, UPDATE_CHANNELS } from "../../shared/update-settings.cjs";
 import { defaultTerminalEnvAllowlist } from "../terminal/settings";
 
@@ -196,6 +197,7 @@ export const TelemetryConfigSchema = z
 export const OnboardingConfigSchema = z
   .object({
     completed: z.boolean().default(false),
+    completedSteps: z.array(OnboardingStepSchema).optional(),
   })
   .optional();
 

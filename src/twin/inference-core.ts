@@ -133,6 +133,8 @@ function traceDetail(name: string, args: unknown): string | undefined {
   return undefined;
 }
 
+export const DEFAULT_MAX_TOOL_TURNS = 8;
+
 export async function infer(
   target: InferenceTarget,
   system: string,
@@ -174,7 +176,7 @@ export async function infer(
   };
   const toolkit = buildTwinTools(toolOptions);
   const explicitMaxTurns = toolOptions?.maxToolTurns;
-  const maxTurns = toolOptions ? (explicitMaxTurns ?? Number.POSITIVE_INFINITY) : 1;
+  const maxTurns = toolOptions ? (explicitMaxTurns ?? DEFAULT_MAX_TOOL_TURNS) : 1;
   const maxTokens = target.maxOutputTokens ?? 16_384;
   const toolLoops = new CommandRepeatTracker();
   let toolLoopHits = 0;

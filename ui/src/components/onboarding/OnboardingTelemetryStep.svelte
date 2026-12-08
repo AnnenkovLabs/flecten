@@ -107,7 +107,7 @@
         class="ob-ghost"
         type="button"
         disabled={store.saving}
-        onclick={() => store.backToProvider()}
+        onclick={() => store.prevStep()}
       >
         {t("Back")}
       </button>

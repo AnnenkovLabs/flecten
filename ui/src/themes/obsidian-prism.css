@@ -1,0 +1,488 @@
+/* Obsidian Prism theme: polished Smoked Obsidian optical surfaces, zero shader noise. */
+
+html:root[data-theme="obsidian-prism"] {
+  color-scheme: dark;
+  --bg: #0e0f14;
+  --sidebar: #08090d;
+  --panel: #0a0b10;
+  --surface: #13151d;
+  --raised: #1a1e29;
+  --raised-hover: #232838;
+  --text: #f2f3f7;
+  --text-body: rgba(242, 243, 247, 0.85);
+  --text-2: #c0c4d4;
+  --muted: #8a90a6;
+  --line: rgba(218, 228, 255, 0.08);
+  --line-strong: rgba(218, 228, 255, 0.15);
+  --primary: #669df6;
+  --primary-end: #4285f4;
+  --primary-hover: #8ab4f8;
+  --on-primary: #07101f;
+  --success: #50b887;
+  --warning: #f0b84b;
+  --error: #ea6460;
+  --add: #58c28e;
+  --del: #ea6a66;
+  --font: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drawer: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-touch: 140ms;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 13px;
+  --space-4: 18px;
+  --space-5: 22px;
+  --space-6: 26px;
+  --space-8: 36px;
+  --space-10: 44px;
+  --control-h: 34px;
+  --control-sm-h: 29px;
+  --sidebar-w: clamp(276px, 18.5vw, 308px);
+  --panel-w: clamp(500px, 35vw, 700px);
+  --content-w: 800px;
+}
+
+@media (pointer: coarse) {
+  html:root[data-theme="obsidian-prism"] {
+    --control-h: 44px;
+    --control-sm-h: 44px;
+  }
+}
+
+html:root[data-theme="obsidian-prism"] body {
+  font-size: 14.5px;
+  line-height: 1.56;
+}
+
+/* Smoked obsidian titlebar with icy hairline seam. */
+html:root[data-theme="obsidian-prism"] .app {
+  --titlebar-h: 50px;
+}
+
+html:root[data-theme="obsidian-prism"] .titlebar {
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .mode-switch {
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .mode-switch .selection span {
+  border-radius: 999px;
+  background: linear-gradient(180deg, #252b3b, #1d2230);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html:root[data-theme="obsidian-prism"] .titlebar .tb-btn,
+html:root[data-theme="obsidian-prism"] .sidebar-user .user-settings {
+  border-radius: 999px;
+}
+
+html:root[data-theme="obsidian-prism"] .panel-tabs .tab-goo-pill {
+  border-radius: 999px;
+}
+
+/* Deep obsidian sidebar with faceted active surfaces. */
+html:root[data-theme="obsidian-prism"] .sidebar {
+  --side-row-h: 32px;
+  border-right: 1px solid var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .side-search {
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .side-action {
+  border-radius: 8px;
+}
+
+html:root[data-theme="obsidian-prism"] .side-projects {
+  overflow-x: hidden;
+}
+
+html:root[data-theme="obsidian-prism"] .side-services .side-action.is-current,
+html:root[data-theme="obsidian-prism"] .side-projects .task-goo-pill {
+  background: rgba(102, 157, 246, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(102, 157, 246, 0.2);
+}
+
+/* Sleek main header with subtle specular badges. */
+html:root[data-theme="obsidian-prism"] .main-head {
+  height: 46px;
+  min-height: 46px;
+  padding: 0 20px 0 24px;
+  background: #0d0e13;
+  border-bottom: 1px solid var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .main-head .branch {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px var(--line);
+}
+
+/* Calm smoked canvas with subtle static zenith optical sheen (no animated shaders). */
+html:root[data-theme="obsidian-prism"] .main {
+  background:
+    radial-gradient(ellipse 68% 24% at 50% 0%, rgba(102, 157, 246, 0.055), transparent 72%),
+    var(--bg);
+}
+
+html:root[data-theme="obsidian-prism"] .thread-stage .thread-inner {
+  padding: 24px 32px 60px;
+}
+
+html:root[data-theme="obsidian-prism"] .thread-stage .thread-slot.is-user {
+  padding-top: 28px;
+}
+
+/* Smoked Obsidian faceted user message capsule. */
+html:root[data-theme="obsidian-prism"] .msg.user .bubble:not(.is-twin-bubble) {
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #191c26, #13151d);
+  border: 1px solid rgba(218, 228, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 8px 24px -12px rgba(0, 0, 0, 0.68);
+  line-height: 1.58;
+}
+
+html:root[data-theme="obsidian-prism"] .msg.user .bubble:not(.is-twin-bubble)::before {
+  display: none;
+}
+
+/* Airy editorial markdown & smoked obsidian code console wells. */
+html:root[data-theme="obsidian-prism"] .markdown {
+  line-height: 1.66;
+}
+
+html:root[data-theme="obsidian-prism"] .markdown .code-block {
+  border-radius: 11px;
+  border-color: var(--line);
+  background: #0a0b10;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html:root[data-theme="obsidian-prism"] .markdown .code-head {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+html:root[data-theme="obsidian-prism"] .markdown pre {
+  background: #0a0b10;
+}
+
+/* Cobalt-tinted activity rail and faceted file chips. */
+html:root[data-theme="obsidian-prism"] .run-details,
+html:root[data-theme="obsidian-prism"] .run-preview {
+  border-left-color: rgba(102, 157, 246, 0.34);
+}
+
+html:root[data-theme="obsidian-prism"] .run-files {
+  border-radius: 9px;
+  background: #13151d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 0 0 1px var(--line);
+}
+
+/* Faceted smoked obsidian composer with refined optical prism focus rim. */
+html:root[data-theme="obsidian-prism"] .composer-wrap {
+  padding: 26px 32px 24px;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-wrap.is-hero {
+  padding: 36px 0 0;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-wrap::before {
+  background: linear-gradient(180deg, rgba(14, 15, 20, 0), var(--bg));
+}
+
+html:root[data-theme="obsidian-prism"] .composer-wrap .composer,
+html:root[data-theme="obsidian-prism"] .composer-wrap.is-hero .composer {
+  --composer-radius: 20px;
+  padding: 13px 14px;
+  background: linear-gradient(180deg, #161923, #11131b);
+  border: 1px solid rgba(218, 228, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 14px 34px -14px rgba(0, 0, 0, 0.72);
+}
+
+html:root[data-theme="obsidian-prism"] .composer-wrap .composer::before {
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(102, 157, 246, 0.72) 28%,
+    rgba(148, 128, 240, 0.56) 62%,
+    rgba(116, 206, 250, 0.58) 100%
+  );
+}
+
+html:root[data-theme="obsidian-prism"] .composer-wrap .composer:focus-within {
+  border-color: rgba(102, 157, 246, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 16px 38px -14px rgba(0, 0, 0, 0.78);
+}
+
+/* Signature Obsidian Prism circular buttons, frosted model pill, and luminous white Send circle. */
+html:root[data-theme="obsidian-prism"] .composer-bar .attach,
+html:root[data-theme="obsidian-prism"] .composer-bar .voice,
+html:root[data-theme="obsidian-prism"] .composer-bar .voice-cancel,
+html:root[data-theme="obsidian-prism"] .composer-action-set:not(.is-split),
+html:root[data-theme="obsidian-prism"] .composer-action-set:not(.is-split) .composer-primary {
+  border-radius: 999px;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-bar .attach {
+  width: 30px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(218, 228, 255, 0.1);
+  color: var(--text-2);
+}
+
+html:root[data-theme="obsidian-prism"] .composer-bar .attach:hover {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(218, 228, 255, 0.18);
+  color: var(--text);
+}
+
+html:root[data-theme="obsidian-prism"] .composer-left {
+  gap: 6px;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-left .model-picker .model-button {
+  height: 30px;
+  padding: 0 10px 0 9px;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(218, 228, 255, 0.12);
+  color: var(--text);
+}
+
+html:root[data-theme="obsidian-prism"] .composer-left .model-picker .model-button:hover {
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(218, 228, 255, 0.2);
+}
+
+html:root[data-theme="obsidian-prism"] .prism-model-spark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-action-set .composer-primary.send:disabled {
+  background-color: rgba(242, 245, 255, 0.13);
+  color: rgba(236, 240, 252, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html:root[data-theme="obsidian-prism"] .composer-action-set .composer-primary.send:not(:disabled) {
+  color: #0b0d14;
+}
+
+html:root[data-theme="obsidian-prism"] .composer-action-set .composer-primary.send:not(:disabled)::before {
+  background: #f4f6fb;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 18px rgba(242, 245, 255, 0.36),
+    0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Micro-interactions on Obsidian Prism SVG icon parts. */
+html:root[data-theme="obsidian-prism"] .prism-icon :is(.ai-part-gear, .ai-part-plus, .ai-part-arrow, .ai-part-rail, .ai-part-lid, .ai-part-pen, .ai-part-spark) {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-gear { transform: rotate(45deg); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-plus { transform: rotate(90deg); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-arrow { transform: translateY(-2px); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-rail { transform: translateX(1.6px); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-lid { transform: translateY(-1.8px) rotate(-8deg); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-pen { transform: translate(1.2px, -1.2px) rotate(-6deg); }
+html:root[data-theme="obsidian-prism"] button:hover .prism-icon .ai-part-spark { transform: scale(1.12) rotate(10deg); }
+
+/* Two-column Context Vial popover layout. */
+html:root[data-theme="obsidian-prism"] .prism-context-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+html:root[data-theme="obsidian-prism"] .prism-context-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Obsidian Studio start screen stage above the optical glyph-ripple canvas. */
+html:root[data-theme="obsidian-prism"] .ns {
+  position: relative;
+  isolation: isolate;
+}
+
+html:root[data-theme="obsidian-prism"] .ns-frame {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+}
+
+html:root[data-theme="obsidian-prism"] .ns-intro {
+  margin-bottom: 14px;
+}
+
+html:root[data-theme="obsidian-prism"] .ns-greeting {
+  font-size: clamp(28px, 3vw, 36px);
+  letter-spacing: -0.038em;
+  background: linear-gradient(125deg, #ffffff 24%, #cad9fb 74%, #9eb7ee 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Optical controls, settings dialog, and menus. */
+html:root[data-theme="obsidian-prism"] .st-btn,
+html:root[data-theme="obsidian-prism"] .st-icon-btn,
+html:root[data-theme="obsidian-prism"] .st-input,
+html:root[data-theme="obsidian-prism"] .st-select,
+html:root[data-theme="obsidian-prism"] .st-textarea,
+html:root[data-theme="obsidian-prism"] .st-search {
+  border-radius: 9px;
+}
+
+html:root[data-theme="obsidian-prism"] .st-input,
+html:root[data-theme="obsidian-prism"] .st-select,
+html:root[data-theme="obsidian-prism"] .st-textarea,
+html:root[data-theme="obsidian-prism"] .st-search {
+  background: #0c0e14;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .st-card,
+html:root[data-theme="obsidian-prism"] .server-card,
+html:root[data-theme="obsidian-prism"] .st-details {
+  background: #131620;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px var(--line);
+}
+
+html:root[data-theme="obsidian-prism"] .st-switch-track {
+  background: rgba(186, 206, 255, 0.1);
+}
+
+html:root[data-theme="obsidian-prism"] .st-switch input:checked + .st-switch-track {
+  background: rgba(102, 157, 246, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(136, 184, 255, 0.36);
+}
+
+html:root[data-theme="obsidian-prism"] .settings-dialog {
+  border-radius: 16px;
+  background: #0d0e13;
+  box-shadow:
+    0 0 0 1px rgba(218, 228, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 32px 96px rgba(0, 0, 0, 0.72);
+}
+
+html:root[data-theme="obsidian-prism"] .settings-dialog .section-row.is-active {
+  background: rgba(102, 157, 246, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(102, 157, 246, 0.22);
+}
+
+html:root[data-theme="obsidian-prism"] .lh-menu,
+html:root[data-theme="obsidian-prism"] .project-menu {
+  border-radius: 13px;
+  border: 0;
+  background: #141720;
+  box-shadow:
+    0 0 0 1px rgba(218, 228, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 18px 42px -10px rgba(0, 0, 0, 0.72);
+}
+
+html:root[data-theme="obsidian-prism"] dialog.onboarding {
+  background:
+    radial-gradient(ellipse 64% 42% at 50% -4%, rgba(102, 157, 246, 0.14), transparent 70%),
+    radial-gradient(ellipse 84% 58% at 50% 38%, #111420 0%, #090a0f 64%, #06070a 100%);
+}
+
+html:root[data-theme="obsidian-prism"] dialog.onboarding .ob-horizon {
+  background: linear-gradient(90deg, transparent, rgba(102, 157, 246, 0.56) 50%, transparent);
+}
+
+html:root[data-theme="obsidian-prism"] dialog.onboarding .ob-primary {
+  background: linear-gradient(135deg, #f4f8ff 0%, #c8ddff 100%);
+  color: #07101f;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 10px 30px rgba(102, 157, 246, 0.24);
+}
+
+html:root[data-theme="obsidian-prism"] .prompt-editor {
+  caret-color: #7ab3ff;
+}
+
+html:root[data-theme="obsidian-prism"] .markdown pre .code-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgba(16, 18, 26, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+html:root[data-theme="obsidian-prism"] .markdown kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #171a24;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 1px 0 rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(218, 228, 255, 0.14);
+}
+
+/* Sleek 6px smoked obsidian scrollbars. */
+html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar-thumb {
+  border-width: 1px;
+  background: rgba(218, 228, 255, 0.18);
+}
+
+html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(218, 228, 255, 0.34);
+}

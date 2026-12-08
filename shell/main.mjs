@@ -157,6 +157,7 @@ const agentStartup = new AgentStartup();
 let closeAgentOutput = null;
 let smokeAgent = null;
 let updateRuntime = null;
+let lastStatus = null;
 let smokeDone = false;
 const queued = [];
 let pendingSession = null;
@@ -229,6 +230,7 @@ function startAgent() {
         shellTelemetry.onShellError(message.code);
       }
       if (message.type === "status") {
+        lastStatus = message;
         shellTelemetry.onStatus(message);
         updateRuntime?.applyStatus(message);
         sessionLinks.status();
@@ -450,6 +452,9 @@ ipcMain.on("agent:command", (event, command) => {
   if (command.type === "hello") sessionLinks.listening();
 });
 
+// Start the sidecar immediately so it boots in parallel with Electron's Chromium initialization.
+if (primary) startAgent();
+
 app.whenReady().then(async () => {
   if (!primary) return;
   protocol.handle("flecten", handleProtocol);
@@ -462,16 +467,11 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   startAgent();
   createWindow();
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
-  });
+  app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   updateRuntime = installUpdateRuntime({
-    ipcMain,
-    isTrusted: isTrustedIpcSender,
-    emit: sendUpdaterStatus,
-    automated,
-    packaged: app.isPackaged,
+    ipcMain, isTrusted: isTrustedIpcSender, emit: sendUpdaterStatus, automated, packaged: app.isPackaged,
   });
+  if (lastStatus) updateRuntime.applyStatus(lastStatus);
   if (smoke) {
     setTimeout(() => {
       if (smokeDone) return;
@@ -479,10 +479,7 @@ app.whenReady().then(async () => {
       app.exit(1);
     }, 35_000);
   }
-
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
 registerQuitLifecycle({

@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { activeAccessMode } from "../../shared/access-mode";
 import { productEnv } from "../../shared/environment.cjs";
+import { isOnboardingRequired } from "../../shared/onboarding";
 import type { ProjectTrust } from "../../shared/project-index.cjs";
 import { normalizeUpdateSettings } from "../../shared/update-settings.cjs";
 import { configPath } from "../config/load";
@@ -67,7 +68,7 @@ export function appInfo(input: AppInfoInput): AppInfo {
     system: input.prompt,
     shellCheckpoints: input.shell,
     onboardingRequired:
-      config.onboarding?.completed !== true &&
+      isOnboardingRequired(config.onboarding) &&
       productEnv("SKIP_ONBOARDING") !== "1" &&
       productEnv("SMOKE") !== "1",
     ...(cost === undefined ? {} : { cost }),

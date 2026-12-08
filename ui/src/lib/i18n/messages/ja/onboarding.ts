@@ -49,4 +49,43 @@ export default {
   "Feature usage metrics": "匿名での機能利用統計",
   "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
     "よく使われる画面・モード・内蔵ツールの集計やキャッシュ効率など。実際に使われている機能の改善に開発力を集中させるために役立てます。",
+  Themes: "テーマ",
+  "Reset to default": "デフォルトに戻す",
+  "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
+    "レイアウト、余白、タイポグラフィ、配色をまとめて刷新します。変更はすぐに反映されます。",
+  "Choose a theme": "テーマを選択",
+  "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
+    "テーマはレイアウト、余白、タイポグラフィ、サーフェス全体を切り替えます。設定からいつでも変更できます。",
+  Minimalism: "ミニマリズム",
+  "Optical dark": "オプティカルダーク",
+  "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
+    "落ち着いたグラファイト、Manrope の端正な文字組み、バランスの良い余白とアイリスのアクセント。",
+  "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.":
+    "高密度なマット調、コンパクトなバー、シャープな罫線、左揃えの枠付きプロンプト。",
+  "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
+    "スモークオブシディアンの質感、ピクセルマスコット、液体コンテキストバイアル、スターフィールド推論スライダー、洗練された光学シェーダー。",
+  Balanced: "バランス",
+  Graphite: "グラファイト",
+  Compact: "コンパクト",
+  "System sans": "システムサンセリフ",
+  Neutral: "ニュートラル",
+  Airy: "ゆとり",
+  "Smoked glass": "スモークガラス",
+  Cobalt: "コバルト",
+  "Add context": "コンテキストを追加",
+  "Obsidian Prism options": "Obsidian Prism オプション",
+  "Pixel companions": "ピクセルマスコット",
+  "Show interactive Clawd and Octo pixel mascots perched above the composer.":
+    "入力欄の上にインタラクティブな Clawd と Octo のピクセルマスコットを表示します。",
+  "Optical shaders": "光学シェーダー",
+  "Interactive glyph-ripple horizon on the start screen and prismatic rim around the composer.":
+    "スタート画面のグリフ波紋シェーダーと入力欄のプリズムエッジを有効にします。",
+  "Context vial": "コンテキストバイアル",
+  Activity: "アクティビティ",
+  "active days": "稼働日",
+  messages: "メッセージ",
+  tokens: "トークン",
+  "Recent sessions": "最近のセッション",
+  "Start a task below to light up your workspace activity.":
+    "下の入力欄からタスクを始めるとアクティビティが表示されます。",
 } as const;

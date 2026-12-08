@@ -1,5 +1,7 @@
 import { detectRepetitionLoop, formatRepetitionLoop } from "../core/loop/repetition";
 
+export const DEFAULT_MAX_REVISIONS_PER_RUN = 3;
+
 export interface RevisionCheckInput {
   readonly phase: "prepare" | "checkpoint" | "final" | "question";
   readonly voice: string;
@@ -9,7 +11,7 @@ export interface RevisionCheckInput {
 }
 
 export interface RevisionLoopHit {
-  readonly kind: "repeated_directive" | "stalled_output" | "text_repetition";
+  readonly kind: "repeated_directive" | "stalled_output" | "text_repetition" | "max_revisions";
   readonly reason: string;
 }
 
@@ -58,18 +60,26 @@ function normalizeText(value: string): string {
 }
 
 /**
- * Detects behavioral revision doom loops in Twin without capping total constructive revisions:
+ * Detects behavioral revision doom loops in Twin and enforces a finite per-run safety cap:
  * 1. Degenerate repetition inside Twin's own voice or instructions.
  * 2. Twin issuing the exact same revision directive twice within the same review phase.
  * 3. Agent returning identical final output and evidence after Twin already requested a revision.
+ * 4. Total automatic revisions exceeding the per-run cap (prevents paraphrased loops burning budget).
  */
 export class TwinRevisionLoopGuard {
   readonly #directivesByPhase = new Map<RevisionCheckInput["phase"], Set<string>>();
   readonly #finalWork = new Set<string>();
+  readonly #maxRevisions: number;
+  #revisions = 0;
+
+  constructor(maxRevisions = DEFAULT_MAX_REVISIONS_PER_RUN) {
+    this.#maxRevisions = maxRevisions;
+  }
 
   reset(): void {
     this.#directivesByPhase.clear();
     this.#finalWork.clear();
+    this.#revisions = 0;
   }
 
   observe(input: RevisionCheckInput): RevisionLoopHit | undefined {
@@ -85,6 +95,13 @@ export class TwinRevisionLoopGuard {
       return {
         kind: "text_repetition",
         reason: formatRepetitionLoop(instructionsLoop, "output"),
+      };
+    }
+
+    if (this.#revisions >= this.#maxRevisions) {
+      return {
+        kind: "max_revisions",
+        reason: `Twin reached the maximum of ${this.#maxRevisions} automatic revisions for this run.`,
       };
     }
 
@@ -120,6 +137,7 @@ export class TwinRevisionLoopGuard {
       }
     }
 
+    this.#revisions += 1;
     return undefined;
   }
 }

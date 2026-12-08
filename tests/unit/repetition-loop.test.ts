@@ -102,10 +102,58 @@ test("RepetitionGuard aborts Twin provider stream immediately on text or reasoni
   }
 });
 
-test("Twin tool inspection has no artificial 8-turn cap and halts cleanly on repeated tool loops", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "flecten-twin-unbounded-tools-"));
+test("Twin tool inspection enforces the default finite turn cap, allows explicit override, and halts cleanly on repeated tool loops", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-twin-bounded-tools-"));
   try {
     await Bun.write(join(cwd, "note.txt"), "hello world\n");
+    let cappedTurns = 0;
+    let sawDefaultCapFinalTurn = false;
+    const cappedProvider: ModelProvider = {
+      id: "test",
+      model: "test",
+      async *stream(request) {
+        cappedTurns += 1;
+        if (request.tools.length === 0) {
+          sawDefaultCapFinalTurn = true;
+          yield {
+            type: "text",
+            delta: JSON.stringify({
+              verdict: "pass",
+              voice: "Достаточно проверок.",
+              instructions: "",
+              entryIds: [],
+              emotion: "calm",
+            }),
+          };
+          yield { type: "done", reason: "end" };
+          return;
+        }
+        yield {
+          type: "tool_call",
+          id: `cap-${cappedTurns}`,
+          name: "read",
+          args: { path: "note.txt", offset: cappedTurns, limit: 1 },
+        };
+        yield { type: "done", reason: "tool_use" };
+      },
+    };
+    const cappedDecision = await delegate(
+      { provider: cappedProvider, providerId: "test", model: "test", cwd, price: () => 0 },
+      {
+        phase: "final",
+        userMessages: ["Audit"],
+        task: "Audit",
+        directive: "Check files",
+        evidence: [],
+      },
+      [],
+      new AbortController().signal,
+      { cwd },
+    );
+    expect(sawDefaultCapFinalTurn).toBe(true);
+    expect(cappedTurns).toBe(8);
+    expect(cappedDecision.verdict).toBe("pass");
+
     let distinctTurns = 0;
     const distinctProvider: ModelProvider = {
       id: "test",
@@ -146,7 +194,7 @@ test("Twin tool inspection has no artificial 8-turn cap and halts cleanly on rep
       },
       [],
       new AbortController().signal,
-      { cwd },
+      { cwd, maxToolTurns: 12 },
     );
     expect(distinctTurns).toBe(11);
     expect(decision.verdict).toBe("pass");
@@ -204,16 +252,16 @@ test("Twin tool inspection has no artificial 8-turn cap and halts cleanly on rep
   }
 });
 
-test("SessionTwinDriver allows more than 4 distinct revisions and stops immediately on repeating revision loops", async () => {
+test("SessionTwinDriver caps automatic revisions per run and stops immediately on repeating revision loops", async () => {
   expect(
     TwinActivitySchema.safeParse({
       phase: "final",
       state: "revise",
       emotion: "angry",
-      voice: "Fix item 6",
-      instructions: "Fix item 6",
+      voice: "Fix item 3",
+      instructions: "Fix item 3",
       entryIds: [],
-      corrections: 6,
+      corrections: 3,
       provider: "test",
       model: "test",
     }).success,
@@ -263,12 +311,11 @@ test("SessionTwinDriver allows more than 4 distinct revisions and stops immediat
     },
     async delegate() {
       call += 1;
-      // 6 distinct constructive revisions, then a 7th that repeats revision #6 (doom loop).
-      const issue = Math.min(call, 6);
+      // Even distinct paraphrased revisions stop at the per-run cap (3).
       return {
         verdict: "revise",
-        voice: `Исправь проблему номер ${issue}.`,
-        instructions: `Fix distinct issue number ${issue} right now.`,
+        voice: `Исправь проблему номер ${call}.`,
+        instructions: `Fix distinct issue number ${call} right now.`,
         entryIds: ["t1"],
         emotion: "angry",
         usage: { input: 20, output: 10, cached: 0 },
@@ -282,7 +329,7 @@ test("SessionTwinDriver allows more than 4 distinct revisions and stops immediat
   const commands: Command[] = [];
   const driver = new SessionTwinDriver({
     twin,
-    sessionId: () => "s_unbounded",
+    sessionId: () => "s_bounded",
     ledger: new RunBudget({}),
     emit: (event) => emitted.push(event),
     sendToChat: async (cmd) => {
@@ -292,18 +339,18 @@ test("SessionTwinDriver allows more than 4 distinct revisions and stops immediat
 
   driver.note({
     type: "session.started",
-    sessionId: "s_unbounded",
+    sessionId: "s_bounded",
     provider: "test",
     model: "test",
     prompt: "Large multi-part task",
   });
 
-  for (let round = 1; round <= 7; round += 1) {
+  for (let round = 1; round <= 4; round += 1) {
     driver.note({
       type: "session.finished",
-      sessionId: "s_unbounded",
+      sessionId: "s_bounded",
       result: {
-        sessionId: "s_unbounded",
+        sessionId: "s_bounded",
         pass: true,
         stopReason: "done",
         summary: `Completed iteration ${round}`,
@@ -322,14 +369,14 @@ test("SessionTwinDriver allows more than 4 distinct revisions and stops immediat
     }
   }
 
-  expect(commands).toHaveLength(6);
+  expect(commands).toHaveLength(3);
   const activities = emitted
     .filter((e): e is Extract<Event, { type: "twin.activity" }> => e.type === "twin.activity")
     .map((e) => e.activity);
   const revisions = activities.filter((a) => a.state === "revise");
-  expect(revisions.map((a) => a.corrections)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(revisions.map((a) => a.corrections)).toEqual([1, 2, 3]);
   expect(activities.at(-1)?.state).toBe("exhausted");
-  expect(activities.at(-1)?.corrections).toBe(6);
+  expect(activities.at(-1)?.corrections).toBe(3);
   driver.dispose();
 });
 

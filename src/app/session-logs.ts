@@ -60,6 +60,8 @@ export class SessionLogs {
   readonly #closing = new Map<string, Promise<void>>();
   readonly #activeWrites = new Map<string, number>();
   readonly #lastState = new Map<string, string>();
+  #indexWrites: Promise<void> = Promise.resolve();
+  #indexFailure: { error: unknown } | undefined;
 
   constructor(cwd: string, secrets: () => readonly string[], maxOpenLogs = DEFAULT_MAX_OPEN_LOGS) {
     this.#cwd = cwd;
@@ -86,13 +88,23 @@ export class SessionLogs {
       }
     }
 
+    const failed = this.#indexFailure;
+    if (failed) {
+      this.#indexFailure = undefined;
+      throw failed.error;
+    }
     const sessionId = event.sessionId ?? "system";
     this.#activeWrites.set(sessionId, (this.#activeWrites.get(sessionId) ?? 0) + 1);
     try {
       const log = await this.#open(sessionId);
       const safe = JSON.parse(redactSecrets(JSON.stringify(event), this.#secrets())) as Event;
       await log.append(safe, { fsync: true });
-      await recordSessionEvent(this.#cwd, safe);
+      // The index is derived from the fsynced log: its rewrite follows the event instead of
+      // holding the model request, keeps its order, and a failure surfaces on the next write.
+      const indexed = recordSessionEvent(this.#cwd, safe).catch((error: unknown) => {
+        this.#indexFailure ??= { error };
+      });
+      this.#indexWrites = Promise.all([this.#indexWrites, indexed]).then(() => undefined);
     } finally {
       const remaining = (this.#activeWrites.get(sessionId) ?? 1) - 1;
       if (remaining <= 0) this.#activeWrites.delete(sessionId);
@@ -121,6 +133,7 @@ export class SessionLogs {
       });
     this.#closing.set(sessionId, tracked);
     await closing;
+    await this.#indexWrites;
   }
 
   async closeAll(): Promise<void> {
@@ -129,6 +142,7 @@ export class SessionLogs {
       ...[...this.#logs.keys()].map((sessionId) => this.close(sessionId)),
       ...this.#closing.values(),
     ]);
+    await this.#indexWrites;
   }
 
   #clearStatePrefix(sessionId: string): void {

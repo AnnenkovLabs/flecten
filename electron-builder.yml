@@ -25,6 +25,7 @@ extraResources:
     to: .
     filter:
       - "flecten-agent*"
+      - "flecten-native.node"
   - from: prompts
     to: prompts
   - from: LICENSE
