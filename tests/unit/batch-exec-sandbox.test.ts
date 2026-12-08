@@ -241,9 +241,11 @@ describe("batch_exec environment isolation and OS sandbox wrapping", () => {
     if (seatbelt.ok) {
       expect(seatbelt.cmd[0]).toBe("/usr/bin/sandbox-exec");
       expect(seatbelt.cmd[1]).toBe("-p");
-      const escapeSeatbelt = (p: string) => p.replace(/\\/g, "\\\\");
-      expect(seatbelt.cmd[2]).toContain(escapeSeatbelt(dirname(process.execPath)));
-      expect(seatbelt.cmd[2]).toContain(escapeSeatbelt(scriptDir));
+      const normalize = (value: string) =>
+        value.replace(/\\\\/g, "/").replace(/\\/g, "/").toLowerCase();
+      const profile = normalize(seatbelt.cmd[2] ?? "");
+      expect(profile).toContain(normalize(dirname(process.execPath)));
+      expect(profile).toContain(normalize(scriptDir));
       expect(seatbelt.cmd[2]).toContain("(deny network*)");
       expect(seatbelt.env.FLECTEN_TOOL_ARGS).toBe('{"x":1}');
     }
