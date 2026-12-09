@@ -297,6 +297,7 @@ export async function buildPrompt(
       id: "repo-map",
       text: repoMap,
       workingLanguage: "en",
+      sessionFrozen: true,
     });
   }
   parts.push({

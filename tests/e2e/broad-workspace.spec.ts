@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
-test("a broad folder shows a partial file index and offers a focused project folder", async () => {
+test("a broad folder loads without a partial-index banner and still lets you open a project folder", async () => {
   const h = await launchApp({ locale: "en" });
   try {
     const { page } = h;
@@ -23,11 +23,11 @@ test("a broad folder shows a partial file index and offers a focused project fol
       .getByRole("group", { name: "Work mode" })
       .getByRole("button", { name: "IDE", exact: true })
       .click();
-    const notice = page.locator(".explorer .file-limit");
-    await expect(notice).toContainText(
-      "Only part of this folder is shown. Open a project folder to see its files.",
-    );
-    const choose = notice.getByRole("button", { name: "Open project folder", exact: true });
+    const explorer = page.locator(".explorer");
+    await expect(explorer.locator(".entry").first()).toBeVisible();
+    await expect(explorer.locator(".file-limit")).toHaveCount(0);
+    await expect(explorer).not.toContainText("Only part of this folder is shown");
+    const choose = explorer.getByRole("button", { name: "Open project folder", exact: true });
     await expect(choose).toBeEnabled();
     for (const [width, height] of [
       [1480, 940],
@@ -40,8 +40,8 @@ test("a broad folder shows a partial file index and offers a focused project fol
         { width, height },
       );
       await page.setViewportSize({ width, height });
-      await expect(notice).toBeVisible();
-      const geometry = await notice.evaluate((element) => {
+      await expect(explorer).toBeVisible();
+      const geometry = await explorer.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         return {
           horizontal: document.documentElement.scrollWidth - innerWidth,
@@ -68,7 +68,7 @@ test("a broad folder shows a partial file index and offers a focused project fol
     await expect(trust).toContainText(project);
     await trust.getByRole("button", { name: "Trust folder", exact: true }).click();
     await expect(trust).toHaveCount(0);
-    await expect(notice).toHaveCount(0);
+    await expect(explorer.locator(".file-limit")).toHaveCount(0);
     expect(h.consoleErrors).toEqual([]);
   } finally {
     await h.close();

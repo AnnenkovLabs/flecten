@@ -65,6 +65,7 @@ export function trackScreen(
 export function trackAppScreen(state: {
   mode: "agent" | "ide";
   twinOpen: boolean;
+  kanbanOpen?: boolean;
   surface: string;
   layout: "focus" | "split";
   viewportWidth: number;
@@ -77,6 +78,10 @@ export function trackAppScreen(state: {
   }
   if (state.surface.startsWith("module:")) {
     trackScreen("module", "module", "focus", state.viewportWidth);
+    return;
+  }
+  if (state.kanbanOpen) {
+    trackScreen("kanban", "kanban", "focus", state.viewportWidth);
     return;
   }
   if (state.twinOpen) {

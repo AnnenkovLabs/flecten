@@ -3,9 +3,11 @@ import { isObject } from "../util/json";
 import {
   apiModel,
   effectiveParallelTools,
+  isOpenRouter,
   modelConfig,
   normalizeEffort,
   promptCacheEnabled,
+  promptCacheTtl,
   requestExtra,
   supportsPromptCacheKey,
 } from "./compat";
@@ -17,6 +19,7 @@ import {
   structuredOutputFormat,
   type Warn,
 } from "./schema";
+import { orderToolsForCache } from "./tool-order";
 import type { ModelRequest, ProviderRuntime } from "./types";
 
 function responseItems(message: Message): unknown[] | undefined {
@@ -89,14 +92,21 @@ function reasoningPayload(
   runtime: ProviderRuntime,
   model: ReturnType<typeof modelConfig>,
 ): Record<string, unknown> {
-  if (model?.reasoning === false || runtime.config.thinking === "disabled") return {};
-  if (request.reasoning === "none") {
+  if (model?.reasoning === false) return {};
+  const thinkingMode = model?.compat?.thinking ?? runtime.config.thinking;
+  const explicitDisable = thinkingMode === "disabled" || request.reasoning === "none";
+  if (explicitDisable) {
     return model?.reasoningLevels?.includes("none") ? { reasoning: { effort: "none" } } : {};
   }
-  if (request.reasoning !== undefined) {
+  const requested =
+    request.reasoning ?? (thinkingMode === "enabled" ? ("medium" as const) : undefined);
+  if (requested !== undefined) {
+    const normalized = normalizeEffort(requested, model);
+    const effort =
+      normalized === "max" && !model?.reasoningLevels?.includes("max") ? "xhigh" : normalized;
     return {
       reasoning: {
-        effort: normalizeEffort(request.reasoning, model),
+        effort,
         summary: "auto",
       },
     };
@@ -115,7 +125,12 @@ export function buildResponsesBody(
   const parallel = hasTools ? effectiveParallelTools(runtime, model, request) : undefined;
   const cacheEnabled = promptCacheEnabled(runtime, model) && supportsPromptCacheKey(runtime, model);
   const cacheKey = request.promptCacheKey || runtime.config.promptCacheKey;
+  const cacheRetention =
+    cacheEnabled && !isOpenRouter(runtime) && promptCacheTtl(runtime, model) === "1h"
+      ? "24h"
+      : undefined;
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
+  const { orderedTools } = orderToolsForCache(request.tools);
   const format = request.responseFormat ?? structuredOutputFormat(model);
   const text = format
     ? {
@@ -132,7 +147,7 @@ export function buildResponsesBody(
     instructions: combinedSystem,
     input: stripOrphanReasoningItems(request.messages.flatMap(convertResponsesInput)),
     tools: hasTools
-      ? request.tools.map((tool) => {
+      ? orderedTools.map((tool) => {
           let parameters = openaiSchema(tool.parameters);
           let strict = false;
           if (strictTools) {
@@ -163,6 +178,7 @@ export function buildResponsesBody(
     ...reasoning,
     ...(parallel === undefined ? {} : { parallel_tool_calls: parallel }),
     ...(cacheEnabled && cacheKey ? { prompt_cache_key: cacheKey } : {}),
+    ...(cacheRetention ? { prompt_cache_retention: cacheRetention } : {}),
     ...(hasTools &&
     (request.toolChoice === "required" ||
       request.toolChoice === "none" ||

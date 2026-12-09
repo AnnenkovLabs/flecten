@@ -3,7 +3,9 @@ import type { PromptTextPart } from "../../context/prompt-budget";
 import type { ModelProvider } from "../../providers/types";
 import type { PermissionEngine } from "../../security/permissions";
 import type { SandboxPolicy } from "../../security/sandbox";
+import { hasAvailableLanguageServer } from "../../tools/diagnostics/availability";
 import type { ToolRegistry } from "../../tools/registry";
+import type { ToolLimits } from "../../tools/types";
 import { type LanguageOptions, LanguageRun } from "../../translation/run";
 import { createHookRunner } from "../hooks/runner";
 import type { HooksConfig } from "../hooks/types";
@@ -16,7 +18,8 @@ import {
 import type { LoopEvent } from "../loop/types";
 import type { MemoryPort } from "../memory/types";
 import { type PageMemoryCheckpoint, type PageSink, PageWriter } from "../pages/writer";
-import type { Message, SessionId } from "../types";
+import type { Message, ReasoningEffort, SessionId } from "../types";
+import { resolveRunTools, sessionDiagnosticsAvailable } from "./available-tools";
 import { sessionMemory } from "./memory";
 
 export interface ContextReading {
@@ -33,7 +36,14 @@ export interface SessionCompactionOptions {
   readonly cwd?: string;
   readonly hooks?: HooksConfig;
   readonly provider: ModelProvider;
+  readonly providerId?: string | undefined;
+  readonly model?: string | undefined;
   readonly maxOutputTokens: number;
+  readonly reasoning?: ReasoningEffort | undefined;
+  readonly variant?: string | undefined;
+  readonly limits?: ToolLimits | undefined;
+  readonly approvalTimeoutMs?: number | undefined;
+  readonly diagnostics?: unknown;
   readonly context: { window: number; reserve: number; workingSetTokens?: number };
   readonly system: string;
   readonly systemParts?: readonly PromptTextPart[];
@@ -174,13 +184,41 @@ export class SessionCompaction {
       const memory = options.cwd
         ? sessionMemory({ ...options, cwd: options.cwd }, sessionId, system, history)
         : undefined;
+      const tools =
+        options.cwd && options.limits
+          ? resolveRunTools(
+              {
+                tools: options.tools,
+                cwd: options.cwd,
+                model: options.model ?? options.provider.model,
+                providerId: options.providerId,
+                ...(options.permissions ? { permissions: options.permissions } : {}),
+                ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+                limits: options.limits,
+                ...(options.modules ? { modules: options.modules } : {}),
+              },
+              Boolean(memory),
+              false,
+              {
+                hasQuestions: options.approvalTimeoutMs !== 0,
+                hasDiagnostics: options.diagnostics
+                  ? sessionDiagnosticsAvailable(options.diagnostics)
+                  : hasAvailableLanguageServer(options.cwd, true),
+              },
+            ).forSession(history)
+          : options.tools.forSession(history);
       const pageWriter = await this.writer(sessionId, memory?.checkpoint(), emit);
       const result = await compactContextIfNeeded(history, {
         ...(options.role ? { role: options.role } : {}),
         language,
         ...(options.hooks ? { hooks: createHookRunner(options.hooks) } : {}),
+        provider: options.provider,
         system,
-        tools: options.tools.forSession(history),
+        ...(options.systemParts ? { systemParts: options.systemParts } : {}),
+        maxTokens: options.maxOutputTokens,
+        ...(options.reasoning ? { reasoning: options.reasoning } : {}),
+        ...(options.variant ? { variant: options.variant } : {}),
+        tools,
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
         ...(options.context.workingSetTokens

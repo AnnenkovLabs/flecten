@@ -10,6 +10,16 @@ export const REASONING_EFFORTS = [
 
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 
+export const THINKING_PARAMS = [
+  "auto",
+  "thinking",
+  "enable_thinking",
+  "chat_template_kwargs",
+  "none",
+] as const;
+
+export type ThinkingParam = (typeof THINKING_PARAMS)[number];
+
 export function isReasoningEffort(value: unknown): value is ReasoningEffort {
   return typeof value === "string" && (REASONING_EFFORTS as readonly string[]).includes(value);
 }
@@ -27,7 +37,8 @@ export function nearestReasoningEffort(
     const index = REASONING_EFFORTS.indexOf(effort);
     const distance = Math.abs(index - requestedIndex);
     const bestIndex = REASONING_EFFORTS.indexOf(best);
-    if (distance < bestDistance || (distance === bestDistance && index > bestIndex)) {
+    // Clamp down on equal distance (like oh-my-pi) so an unsupported effort never silently upgrades.
+    if (distance < bestDistance || (distance === bestDistance && index < bestIndex)) {
       best = effort;
       bestDistance = distance;
     }

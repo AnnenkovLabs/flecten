@@ -146,7 +146,7 @@
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     justify-content: space-between;
-    background: var(--sidebar);
+    background: var(--shell-frame, var(--sidebar));
     user-select: none;
     -webkit-app-region: drag;
   }

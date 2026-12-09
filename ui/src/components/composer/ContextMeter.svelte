@@ -68,46 +68,50 @@
   </button>
   {#if open}
     {@const prismVial = themeState.current === "obsidian-prism"}
-    <FloatingMenu anchor={button} label={t("Model context")} width={prismVial ? 426 : 328} maxHeight={540}
+    <FloatingMenu anchor={button} label={t("Model context")} width={prismVial ? 436 : 340} maxHeight={560}
       class={prismVial ? "lh-context-pop is-prism-vial" : "lh-context-pop"} onClose={() => { open = false; }} onkeydown={onKeydown}>
       <div class:prism-context-layout={prismVial}>
         {#if prismVial}
           <PrismContextVial percent={view.percent} windowTokens={view.window} level={view.level} {running} />
         {/if}
         <div class="prism-context-body">
-          <div class="lh-context-head">
-            <strong>{t("Context")}</strong>
-            <span>{t("{0} of {1} · {2}%", [shortTokens(view.used), shortTokens(view.window), view.percent])}</span>
-          </div>
-          {#if !prismVial}
-            <div class="lh-context-bar" role="progressbar" aria-label={t("Context")}
-              aria-valuenow={view.percent} aria-valuemin={0} aria-valuemax={100}>
-              <span style:width={`${Math.min(100, view.percent)}%`}></span>
+          <div class="lh-context-summary">
+            <div class="lh-context-head">
+              <strong>{t("Context")}</strong>
+              <span>{t("{0} of {1} · {2}%", [shortTokens(view.used), shortTokens(view.window), view.percent])}</span>
             </div>
-          {/if}
-          <p class="lh-context-note">{t("Auto-compaction at {0}%", [view.autoAt])}</p>
+            {#if !prismVial}
+              <div class="lh-context-bar" role="progressbar" aria-label={t("Context")}
+                aria-valuenow={view.percent} aria-valuemin={0} aria-valuemax={100}>
+                <span style:width={`${Math.min(100, view.percent)}%`}></span>
+              </div>
+            {/if}
+            <p class="lh-context-note">{t("Auto-compaction at {0}%", [view.autoAt])}</p>
+          </div>
           {#if view.usage}
             <ContextUsageDetails details={view.usage} />
           {/if}
           {#if onCompact}
-            <label class="lh-context-focus">
-              <span>{t("What should the summary focus on?")}</span>
-              <input
-                type="text"
-                bind:value={focus}
-                placeholder={t("For example: database migration, without test logs")}
-                onkeydown={(event) => {
-                  if (event.isComposing || event.keyCode === 229) return;
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    compact();
-                  }
-                }}
-              />
-            </label>
-            <button class="lh-context-compact" type="button" onclick={compact} disabled={view.used === 0}>
-              {running ? t("Compact before the next request") : t("Compact now")}
-            </button>
+            <div class="lh-context-actions">
+              <label class="lh-context-focus">
+                <span>{t("What should the summary focus on?")}</span>
+                <input
+                  type="text"
+                  bind:value={focus}
+                  placeholder={t("e.g. database migration, skip test logs")}
+                  onkeydown={(event) => {
+                    if (event.isComposing || event.keyCode === 229) return;
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      compact();
+                    }
+                  }}
+                />
+              </label>
+              <button class="lh-context-compact" type="button" onclick={compact} disabled={view.used === 0}>
+                {running ? t("Compact before the next request") : t("Compact now")}
+              </button>
+            </div>
           {/if}
         </div>
       </div>

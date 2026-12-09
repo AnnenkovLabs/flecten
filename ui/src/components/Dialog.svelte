@@ -38,9 +38,10 @@
 <style>
   .dialog {
     width: min(520px, calc(100vw - 32px));
-    max-height: calc(100dvh - 32px);
+    max-height: calc(100dvh - 24px);
+    overflow-x: hidden;
     overflow-y: auto;
-    padding: 24px;
+    padding: 20px 22px;
     border-radius: 14px;
     box-shadow:
       inset 0 0 0 1px var(--line-strong),
@@ -66,8 +67,9 @@
 
   .content {
     display: grid;
-    gap: 16px;
-    margin-top: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
   }
 
   footer {
@@ -75,6 +77,6 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 24px;
+    margin-top: 18px;
   }
 </style>

@@ -24,8 +24,8 @@
     onProjectTrust?: (project: Project) => void;
     twinActive?: boolean;
     onOpenTwin?: () => void;
-    onOpenDictionary?: () => void;
-    onOpenModules?: () => void;
+    kanbanActive?: boolean;
+    onOpenKanban?: () => void;
   }
 
   let {
@@ -43,8 +43,8 @@
     onSelectProject, onRemoveProject, onProjectTrust,
     twinActive = false,
     onOpenTwin,
-    onOpenDictionary,
-    onOpenModules,
+    kanbanActive = false,
+    onOpenKanban,
   }: Props = $props();
 
   let query = $state("");
@@ -68,12 +68,11 @@
     const timer = setTimeout(() => onSearch(value), 200);
     return () => clearTimeout(timer);
   });
-
 </script>
 
 <aside class="sidebar" inert={hidden} aria-label={t("Projects and tasks")}>
   <div class="side-top">
-    <button class="side-action" type="button" data-tooltip={t("New task")} onclick={onNewTask}>
+    <button class="side-action side-action--new" type="button" data-tooltip={t("New task")} onclick={onNewTask}>
       <span class="side-icon" aria-hidden="true">
         <Icon name={themeState.current === "obsidian-prism" ? "edit" : "plus"} size={15} />
       </span>
@@ -102,26 +101,35 @@
     </div>
   </div>
 
-  <nav class="side-services" aria-label={t("Project tools")}>
-    {#if onOpenTwin}
-      <button class="side-action side-action--twin" class:is-current={twinActive} aria-pressed={twinActive} type="button" onclick={onOpenTwin}>
-        <span class="side-icon side-twin-icon" aria-hidden="true"><TwinCharacter compact /></span>
-        <span>Twin</span>
-      </button>
-    {/if}
-    {#if onOpenDictionary}
-      <button class="side-action" type="button" onclick={onOpenDictionary}>
-        <span class="side-icon" aria-hidden="true"><Icon name="brain" size={15} /></span>
-        <span>{t("Memory and dictionary")}</span>
-      </button>
-    {/if}
-    {#if onOpenModules}
-      <button class="side-action" type="button" onclick={onOpenModules}>
-        <span class="side-icon" aria-hidden="true"><Icon name="layers" size={15} /></span>
-        <span>{t("Modules")}</span>
-      </button>
-    {/if}
-  </nav>
+  {#if onOpenKanban || onOpenTwin}
+    <nav class="side-services" aria-label={t("Project tools")}>
+      {#if onOpenKanban}
+        <button
+          class="side-action side-action--kanban"
+          class:is-current={kanbanActive}
+          aria-pressed={kanbanActive}
+          type="button"
+          onclick={onOpenKanban}
+        >
+          <span class="side-icon" aria-hidden="true"><Icon name="kanban" size={15} /></span>
+          <span>{t("Kanban")}</span>
+        </button>
+      {/if}
+      {#if onOpenTwin}
+        <button
+          class="side-action side-action--twin"
+          class:is-current={twinActive}
+          aria-pressed={twinActive}
+          type="button"
+          onclick={onOpenTwin}
+        >
+          <span class="side-icon side-twin-icon" aria-hidden="true"><TwinCharacter compact /></span>
+          <span>Twin</span>
+        </button>
+      {/if}
+    </nav>
+  {/if}
+
   <SidebarProjects {projects} {activeTask} {query} {hidden}
     {onSelectTask} {onRenameTask} {onDeleteTask}
     {onSelectProject} {onRemoveProject} {onProjectTrust} />
@@ -130,24 +138,48 @@
 </aside>
 
 <style>
-  .side-services { display: grid; gap: 1px; padding: 6px 8px; }
-  .side-services .side-action.is-current { background: var(--raised); color: var(--text); }
   .sidebar {
     --side-row-h: 30px;
+    --side-well: #0c0c0c;
+    --side-well-deep: #090909;
+    --side-well-radius: 12px;
+    --side-inner-radius: 7px;
+    --side-well-shadow:
+      inset 0 2px 5px rgba(0, 0, 0, 0.42),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.42),
+      0 1px 0 rgba(240, 239, 237, 0.036);
+    --side-well-deep-shadow:
+      inset 0 3px 8px rgba(0, 0, 0, 0.52),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.48),
+      0 1px 0 rgba(240, 239, 237, 0.042);
     display: flex;
     flex-direction: column;
+    gap: 8px;
+    padding: 0 8px 8px;
     min-width: 0;
     min-height: 0;
     overflow: clip;
-    background: var(--sidebar);
-    border-right: 1px solid var(--line);
+    background: var(--shell-frame, var(--sidebar));
     user-select: none;
   }
 
-  .side-top {
+  .side-top,
+  .side-services {
     display: grid;
     gap: 4px;
-    padding: 8px 8px 4px;
+    padding: 6px;
+    border-radius: var(--side-well-radius);
+    background: var(--side-well);
+    box-shadow: var(--side-well-shadow);
+  }
+
+  .side-services {
+    gap: 2px;
+  }
+
+  .side-services .side-action.is-current {
+    background: var(--raised);
+    color: var(--text);
   }
 
   .side-action {
@@ -156,7 +188,7 @@
     gap: 8px;
     height: var(--side-row-h);
     padding: 0 8px;
-    border-radius: 6px;
+    border-radius: var(--side-inner-radius);
     color: var(--text-2);
     font-size: 13px;
     font-weight: 500;
@@ -186,7 +218,7 @@
   }
 
   .side-action:hover {
-    background: rgba(240, 239, 237, 0.045);
+    background: rgba(240, 239, 237, 0.05);
     color: var(--text);
   }
 
@@ -201,18 +233,16 @@
     height: var(--side-row-h);
     padding: 0 0 0 8px;
     border-radius: 7px;
-    background: rgba(240, 239, 237, 0.035);
-    box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
+    background: var(--side-well-deep);
+    box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.04);
     transition:
       background 200ms var(--ease),
       box-shadow 200ms var(--ease);
   }
 
   .side-search:focus-within {
-    background: rgba(240, 239, 237, 0.05);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.05),
-      0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
+    background: var(--side-well-deep);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
   }
 
   .side-search :global(.icon) {

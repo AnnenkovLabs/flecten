@@ -17,7 +17,7 @@ import { memoryActive, memoryBody, memoryIndex } from "./render";
 import { memoryWriteSchema } from "./schema";
 import { memorySources, safeMemoryText, validateEvidence } from "./sources";
 import type { MemoryPort, MemoryWrite } from "./types";
-import { staleMemoryReferences, withdrawMemoryMessages } from "./withdraw";
+import { staleMemoryReferences } from "./withdraw";
 
 export interface MemoryRuntimeOptions {
   port: MemoryPort;
@@ -52,7 +52,6 @@ export class MemoryRuntime {
       const records = await options.port.list();
       const withdrawn = staleMemoryReferences(records, options.messages());
       if (withdrawn.length) {
-        withdrawMemoryMessages(options.messages(), withdrawn);
         let current: MemoryDelivery | undefined;
         if (budgetTokens > 160) {
           try {
@@ -67,8 +66,17 @@ export class MemoryRuntime {
             current = undefined;
           }
         }
+        const mentioned = new Set(
+          (current?.references ?? [])
+            .filter((ref) => ref.level === "invalidated")
+            .map((ref) => ref.id),
+        );
+        const unlisted = withdrawn.filter((ref) => !mentioned.has(ref.id));
+        const invalidatedList = unlisted.length
+          ? `\n\nInvalidated records: ${unlisted.map((ref) => `${ref.id} (revision ${ref.revision})`).join(", ")}.`
+          : "";
         return {
-          text: `# Project memory update\n\nEarlier saved-memory deliveries were superseded, expired or forgotten and have been withdrawn from this context. Disregard their old versions and any conclusions relying on them. Use memory for current records.${current ? `\n\n${current.text}` : ""}`,
+          text: `# Project memory update\n\nEarlier saved-memory deliveries were superseded, expired or forgotten and have been withdrawn from this context. Disregard their old versions and any conclusions relying on them. Use memory for current records.${invalidatedList}${current ? `\n\n${current.text}` : ""}`,
           references: [...withdrawn, ...(current?.references ?? [])],
         };
       }

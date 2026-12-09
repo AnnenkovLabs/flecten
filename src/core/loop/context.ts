@@ -6,7 +6,6 @@ import {
   createCompactionState,
   estimateTokens,
   PROFILE_4,
-  pageStartIndex,
   type SummarizeContext,
 } from "../../context";
 import { HarnessError } from "../../errors";
@@ -23,8 +22,10 @@ import {
   budgetPageToolOutputs,
   emergencyShrinkMessages,
   microcompactMessages,
+  PRUNE_MINIMUM_TOKENS,
   PRUNE_PROTECT_TOKENS,
   type ToolOutputBudgetInput,
+  trailingToolBatchStart,
 } from "./microcompact";
 import { tryWarmCompactionSummary, type WarmSummaryOptions } from "./page-compact";
 import { buildWorkingSetRecovery } from "./post-compact";
@@ -49,7 +50,6 @@ export {
 };
 
 const budgetedToolMessages = new WeakSet<Message>();
-
 export type ToolOutputBudgetContext = ToolOutputBudgetInput;
 
 export function applyToolOutputBudgets(
@@ -61,11 +61,7 @@ export function applyToolOutputBudgets(
 
 export interface CompactionRequest {
   focus?: string | undefined;
-  /**
-   * - `page_checkpoint`: checkpoint the whole logical block, including every paired tool result.
-   * - `context_overflow_half`: Stage 1 overflow recovery, compacting the older half of history.
-   * - `context_overflow_deep`: Stage 2 overflow recovery, compacting down to a small working tail.
-   */
+  /** `page_checkpoint`, `context_overflow_half` (Stage 1), or `context_overflow_deep` (Stage 2). */
   reason?: "page_checkpoint" | "context_overflow_half" | "context_overflow_deep";
   /** Summary already generated in-context on the warm prompt prefix. */
   precomputedSummary?: PageSummary | undefined;
@@ -139,10 +135,11 @@ function recalibrateContext(
   system: string,
   toolTokens: number,
   options: CompactionOptions,
+  toolsKey: string,
 ): number {
   resetStablePrefix(messages);
   clearProviderContextTokens(messages);
-  checkStablePrefix(messages, system, options.emit);
+  checkStablePrefix(messages, system, options.emit, toolsKey);
   return estimateContextTokens(system, toContextMessages(messages), toolTokens);
 }
 
@@ -184,9 +181,11 @@ async function defaultCompaction(
   options: CompactionOptions,
 ): Promise<CompactionResult> {
   const system = options.system ?? "";
-  checkStablePrefix(messages, system, options.emit);
+  const specs = options.tools.specs();
+  const toolsKey = JSON.stringify(specs.filter((tool) => !tool.name.startsWith("mcp_")));
+  checkStablePrefix(messages, system, options.emit, toolsKey);
 
-  const toolTokens = estimateTokens(JSON.stringify(options.tools.specs()), PROFILE_4).tokens;
+  const toolTokens = estimateTokens(JSON.stringify(specs), PROFILE_4).tokens;
   const used = estimateContextTokens(system, toContextMessages(messages), toolTokens);
   const apiLimit = options.contextWindow - options.reserveTokens;
   const limit = effectiveWorkingSetLimit(
@@ -200,10 +199,10 @@ async function defaultCompaction(
       "context_overflow",
       "Role working set cannot fit its system prompt and tool schemas",
     );
-  const pageStart = pageStartIndex(messages);
+  const batchStart = trailingToolBatchStart(messages);
   let unbudgetedTokens = 0;
   let unbudgetedCount = 0;
-  for (let i = pageStart; i < messages.length; i += 1) {
+  for (let i = batchStart; i < messages.length; i += 1) {
     const msg = messages[i];
     if (msg?.role === "tool" && !budgetedToolMessages.has(msg)) {
       unbudgetedTokens += estimateTokens(msg.content, PROFILE_4).tokens;
@@ -217,7 +216,7 @@ async function defaultCompaction(
     ...(unbudgetedCount > 0 ? { pendingCalls: unbudgetedCount } : {}),
     logDir: options.toolContext.logDir,
   });
-  if (trimmedBudgets > 0) refreshStablePrefix(messages, system);
+  if (trimmedBudgets > 0) refreshStablePrefix(messages, system, toolsKey);
 
   const charEstimate = estimateContextTokens(system, toContextMessages(messages), toolTokens);
   let estimate = calibratedTokenEstimate(messages, charEstimate);
@@ -228,20 +227,37 @@ async function defaultCompaction(
   let microChanged = false;
   if ((!request || isOverflow) && (isOverflow || estimate > limit * 0.8)) {
     const emergency = isOverflow || estimate > limit;
-    const micro = await microcompactMessages(messages, options.toolContext.logDir, {
-      mode: emergency ? "emergency" : "proactive",
-      offloadImages: emergency,
-      ...(emergency
-        ? {
-            protectTokens: Math.min(PRUNE_PROTECT_TOKENS, Math.floor(limit * 0.25)),
-            ...(isDeepOverflow ? { keepRecentTools: 2 } : {}),
-          }
-        : {}),
-    });
-    if (micro.prunedTools > 0 || micro.offloadedImages > 0) {
-      microChanged = true;
-      if (micro.prunedTools > 0) options.toolContext.reads?.clearShownRanges();
-      estimate = recalibrateContext(messages, system, toolTokens, options);
+    const minTokens = isOverflow ? 0 : Math.min(PRUNE_MINIMUM_TOKENS, Math.floor(limit * 0.15));
+    const microOptions = emergency
+      ? {
+          mode: "emergency" as const,
+          offloadImages: true,
+          protectTokens: Math.min(PRUNE_PROTECT_TOKENS, Math.floor(limit * 0.25)),
+          minimumTokens: minTokens,
+          ...(isDeepOverflow ? { keepRecentTools: 2 } : {}),
+        }
+      : { mode: "proactive" as const, offloadImages: false };
+    // Only mutate in-place if microcompact alone avoids full compaction with headroom;
+    // otherwise keep the warm KV-cache prefix intact for tryWarmCompactionSummary.
+    const shouldMicro =
+      isOverflow || estimate <= limit
+        ? true
+        : await microcompactMessages(messages, options.toolContext.logDir, {
+            ...microOptions,
+            dryRun: true,
+          }).then(
+            (plan) =>
+              plan.reclaimableTokens > 0 &&
+              plan.reclaimableTokens >= minTokens &&
+              estimate - plan.reclaimableTokens <= limit,
+          );
+    if (shouldMicro) {
+      const micro = await microcompactMessages(messages, options.toolContext.logDir, microOptions);
+      if (micro.prunedTools > 0 || micro.offloadedImages > 0) {
+        microChanged = true;
+        if (micro.prunedTools > 0) options.toolContext.reads?.clearShownRanges();
+        estimate = recalibrateContext(messages, system, toolTokens, options, toolsKey);
+      }
     }
   }
   if (!request && (estimate <= limit || (messages.length <= 1 && estimate <= apiLimit))) {
@@ -274,10 +290,11 @@ async function defaultCompaction(
     !precomputed &&
     !isDeepOverflow &&
     request?.reason !== "page_checkpoint" &&
-    (!request || isHalfOverflow) &&
     estimate < apiLimit;
+  let usedWriter = false;
   const summarize = writer
     ? async (old: readonly ContextMessage[], context: SummarizeContext) => {
+        usedWriter = false;
         const warmSummary = canTryWarmSummary
           ? await tryWarmCompactionSummary(
               messages.slice(0, old.length),
@@ -286,9 +303,15 @@ async function defaultCompaction(
               writer.memoryCheckpoint,
             )
           : undefined;
+        if (canTryWarmSummary && !warmSummary) {
+          contextSummary = continuationPage(old, summaryContext(old, context));
+          return renderContinuation(contextSummary);
+        }
+        usedWriter = true;
         return writer.write(old, summaryContext(old, context), focus, warmSummary ?? precomputed);
       }
     : (old: readonly ContextMessage[], context: SummarizeContext) => {
+        usedWriter = false;
         contextSummary = continuationPage(old, summaryContext(old, context), precomputed);
         return renderContinuation(contextSummary);
       };
@@ -358,7 +381,7 @@ async function defaultCompaction(
       );
       if (shrunk || microChanged) {
         options.toolContext.reads?.clearShownRanges();
-        const after = recalibrateContext(messages, system, toolTokens, options);
+        const after = recalibrateContext(messages, system, toolTokens, options, toolsKey);
         emitUsage(options, after);
         return { compacted: true, used: after };
       }
@@ -417,7 +440,8 @@ async function defaultCompaction(
           budgetTokens: recoveryBudget,
         });
   const summaryText = `${outcome.summary}${recovery}`;
-  contextSummary = writer?.last?.contextSummary ?? contextSummary;
+  const page = usedWriter ? writer?.last : undefined;
+  contextSummary = page?.contextSummary ?? contextSummary;
   messages.splice(
     0,
     messages.length,
@@ -431,7 +455,7 @@ async function defaultCompaction(
     },
     ...kept,
   );
-  const after = recalibrateContext(messages, system, toolTokens, options);
+  const after = recalibrateContext(messages, system, toolTokens, options, toolsKey);
   const postCompactHook = await options.hooks?.run(
     "postCompact",
     {
@@ -447,7 +471,6 @@ async function defaultCompaction(
     options.signal,
   );
   for (const run of postCompactHook?.runs ?? []) options.emit({ type: "hook.finished", hook: run });
-  const page = writer?.last;
   options.emit({
     type: "context.compacted",
     summary: summaryText,

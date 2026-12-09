@@ -191,7 +191,7 @@ describe("dictionary request context", () => {
       id: "retry",
       model: "retry",
       async *stream(request): AsyncIterable<ModelEvent> {
-        if (request.tools.length === 0) {
+        if (request.tools.length === 0 || request.toolChoice === "none") {
           yield* finish;
           return;
         }

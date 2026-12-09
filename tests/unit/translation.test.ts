@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { RunSpend } from "../../src/app/run-spend";
 import { HarnessConfigSchema } from "../../src/config/schema";
+import { splitSystemParts } from "../../src/context/prompt-budget";
 import { RunBudget } from "../../src/core/session/budget";
 import type { Message } from "../../src/core/types";
 import type { ModelEvent } from "../../src/providers/types";
@@ -220,5 +221,31 @@ describe("translation boundary", () => {
       sourceLanguage: "ru",
       workingLanguage: "en",
     });
+  });
+
+  test("LanguageRun.system preserves static/dynamic split and keeps worker instructions before Environment", async () => {
+    const client = new TranslationClient(
+      scriptedProvider([translated("ru", ["Keep tests clean."])]),
+      1000,
+    );
+    const language = new LanguageRun(
+      { client, language: "auto", providerId: "t", price: () => 0 },
+      new AbortController().signal,
+      () => {},
+    );
+    const parts = [
+      { text: "BASE_EN", workingLanguage: "en" as const },
+      { text: "Держи тесты чистыми." },
+      { text: "# Environment\nDate: 2026-01-01", workingLanguage: "en" as const, dynamic: true },
+    ];
+    const system = await language.system(parts.map((p) => p.text).join("\n\n"), parts);
+    expect(language.systemParts).toBeDefined();
+    expect(language.systemParts?.map((p) => p.text).join("\n\n")).toBe(system);
+    const split = splitSystemParts(system, language.systemParts);
+    expect(split.staticText).toContain("BASE_EN");
+    expect(split.staticText).toContain("Keep tests clean.");
+    expect(split.staticText).not.toContain("# Environment");
+    expect(split.dynamicText).toBe("# Environment\nDate: 2026-01-01");
+    expect(system.indexOf("Keep tests clean.")).toBeLessThan(system.indexOf("# Environment"));
   });
 });

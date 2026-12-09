@@ -173,6 +173,13 @@ type AgentLeafEvent =
       focus?: string;
     }
   | {
+      type: "context.rewound";
+      sessionId: string;
+      summary: string;
+      next: string;
+      focus?: string;
+    }
+  | {
       type: "usage";
       sessionId: string;
       usage: AgentUsage;

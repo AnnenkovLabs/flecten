@@ -75,7 +75,12 @@ export function memoryDelivery(
         );
       }
     }
-    if (memoryActive(record) && current && current.revision !== record.revision) {
+    if (
+      memoryActive(record) &&
+      current &&
+      current.level !== "invalidated" &&
+      current.revision !== record.revision
+    ) {
       append(
         record,
         "invalidated",

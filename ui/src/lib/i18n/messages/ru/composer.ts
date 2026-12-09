@@ -85,7 +85,7 @@ export default {
   ],
   "Task cost: ${0}": ["Стоимость задачи: $", 0],
   "What should the summary focus on?": "Что важно сохранить при сжатии",
-  "For example: database migration, without test logs": "Например: миграция базы, без логов тестов",
+  "e.g. database migration, skip test logs": "Напр.: миграция БД, без логов тестов",
   "Compact before the next request": "Сжать перед следующим запросом",
   "Compact now": "Сжать сейчас",
   "Message the agent": "Сообщение агенту",

@@ -6,7 +6,7 @@ import { responseOfError } from "../../providers/response";
 import { isObject } from "../../util/json";
 import { markdownCode } from "../../util/markdown";
 import { parsePageCommand } from "../pages/control";
-import type { PageRuntime } from "../pages/runtime";
+import { PageRuntime } from "../pages/runtime";
 import {
   type PageSummary,
   PageSummaryResponseSchema,
@@ -152,6 +152,16 @@ export type WarmSummaryOptions = Pick<
     toolContext: Pick<LoopOptions["toolContext"], "inspectImage" | "sessionId">;
   };
 
+function isAnthropicProvider(providerId: string, messages: readonly Message[]): boolean {
+  if (providerId === "anthropic" || providerId === "anthropic-messages") return true;
+  return messages.some(
+    (msg) =>
+      msg.role === "assistant" &&
+      isObject(msg.providerData) &&
+      msg.providerData.kind === "anthropic",
+  );
+}
+
 async function generateInContextSummary(
   messages: Message[],
   options: WarmSummaryOptions,
@@ -171,8 +181,9 @@ async function generateInContextSummary(
 
   const summaryMessages: Message[] = [
     ...messages,
-    { role: "user", content: instruction, synthetic: true },
+    { role: "user", content: instruction, synthetic: true, ephemeral: true },
   ];
+  const isAnthropic = isAnthropicProvider(options.provider.id, messages);
   const modelMessages = await visionMessages(
     summaryMessages,
     options.toolContext.inspectImage,
@@ -219,11 +230,12 @@ async function generateInContextSummary(
         system: splitSystem.staticText,
         ...(splitSystem.dynamicText.length > 0 ? { systemDynamic: splitSystem.dynamicText } : {}),
         messages: modelMessages,
-        // Keep the identical tool schema list with toolChoice: "none" so provider prompt caches stay warm.
+        // Keep identical tool schemas; on Anthropic omit toolChoice and responseFormat
+        // so headers, tool_choice, and output_config match normal turns for full cache hits.
         tools: options.tools.specs(),
-        toolChoice: "none",
+        ...(isAnthropic ? {} : { toolChoice: "none" as const }),
         maxTokens: outputTokens,
-        ...(useStructured
+        ...(useStructured && !isAnthropic
           ? { responseFormat: { name: "page_summary", schema: jsonSchema, strict: false } }
           : {}),
         ...(options.reasoning ? { reasoning: options.reasoning } : {}),
@@ -259,18 +271,22 @@ async function generateInContextSummary(
   };
 
   try {
-    try {
-      await runStream(true);
-    } catch (error) {
-      if (signal.aborted) throw error;
-      const status =
-        typeof error === "object" && error !== null && "status" in error
-          ? (error as { status?: unknown }).status
-          : undefined;
-      if (status === 400 || status === 422) {
-        await runStream(false);
-      } else {
-        throw error;
+    if (isAnthropic) {
+      await runStream(false);
+    } else {
+      try {
+        await runStream(true);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? (error as { status?: unknown }).status
+            : undefined;
+        if (status === 400 || status === 422) {
+          await runStream(false);
+        } else {
+          throw error;
+        }
       }
     }
   } catch (error) {
@@ -362,8 +378,10 @@ export async function runInContextCompaction(
     trigger.focus,
     options.pageWriter?.memoryCheckpoint,
   );
+  // If warm summary failed, fall back directly to deterministic summary instead of a cold LLM call.
+  const { pageWriter: _pw, ...withoutWriter } = options;
   const compacted = await compactContextIfNeeded(messages, {
-    ...options,
+    ...(summary ? options : withoutWriter),
     takeCompactionRequest: () => ({
       reason: "page_checkpoint",
       ...(trigger.focus ? { focus: trigger.focus } : {}),
@@ -417,6 +435,29 @@ function findBeginPair(
   return undefined;
 }
 
+/** Shared rewind mutation used by both live loop execution and durable event replay. */
+export function applyContextRewind(
+  messages: Message[],
+  rewind: { readonly summary: string; readonly next: string; readonly focus?: string | undefined },
+  hadActivePage = new PageRuntime(messages).active() !== undefined,
+): void {
+  const start = pageStartIndex(messages);
+  const startMsg = messages[start];
+  const hasActiveSummary =
+    startMsg?.role === "user" && Boolean(startMsg.contextSummary?.activePage);
+  const beginPair = hasActiveSummary ? undefined : findBeginPair(messages, start);
+  messages.splice(start + 1);
+  if (hadActivePage && beginPair) {
+    messages.push(...beginPair);
+  }
+  const focusLine = rewind.focus ? `\nFocus: ${rewind.focus}` : "";
+  messages.push({
+    role: "user",
+    content: `[Context Rewound]\nSummary: ${rewind.summary}\nNext: ${rewind.next}${focusLine}`,
+    synthetic: true,
+  });
+}
+
 /**
  * Rewinds dead-end exploration inside the active page back to `pageStartIndex(messages)`
  * while keeping the active page open and disk files untouched.
@@ -438,24 +479,15 @@ export async function runInContextRewind(
   }
   if (!trigger) return false;
 
-  const start = pageStartIndex(messages);
-  const startMsg = messages[start];
-  const hasActiveSummary =
-    startMsg?.role === "user" && Boolean(startMsg.contextSummary?.activePage);
-  const beginPair = hasActiveSummary ? undefined : findBeginPair(messages, start);
-  const hadActivePage = pages.active() !== undefined;
-  messages.splice(start + 1);
-  if (hadActivePage && beginPair) {
-    messages.push(...beginPair);
-  }
-  const focusLine = trigger.focus ? `\nFocus: ${trigger.focus}` : "";
-  messages.push({
-    role: "user",
-    content: `[Context Rewound]\nSummary: ${trigger.summary}\nNext: ${trigger.next}${focusLine}`,
-    synthetic: true,
-  });
+  applyContextRewind(messages, trigger, pages.active() !== undefined);
   options.toolContext.reads?.clearShownRanges();
   resetStablePrefix(messages);
+  options.emit({
+    type: "context.rewound",
+    summary: trigger.summary,
+    next: trigger.next,
+    ...(trigger.focus ? { focus: trigger.focus } : {}),
+  });
   options.emit({
     type: "context.usage",
     used: contextEstimate(options.system, messages, options.tools),

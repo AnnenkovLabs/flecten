@@ -424,12 +424,19 @@ export function estimateMessages(
 
     if (message.role === "assistant") {
       if (message.reasoning) add(estimateTokens(message.reasoning, profile));
-      for (const call of message.toolCalls ?? []) {
+      const toolCalls = message.toolCalls ?? [];
+      for (const call of toolCalls) {
         addFixed(TOOL_CALL_TOKEN_OVERHEAD);
         add(estimateTokens(call.name, profile));
         if (call.args !== undefined) add(estimateTokens(textOf(call.args), profile));
       }
-      if (message.providerData !== undefined) {
+      const hasStructuredContent =
+        message.content.length > 0 ||
+        (message.reasoning !== undefined && message.reasoning.length > 0) ||
+        toolCalls.length > 0;
+      // Provider replay payloads mirror content, reasoning and tool calls on wire replay;
+      // only price providerData when no structured fields were captured.
+      if (!hasStructuredContent && message.providerData !== undefined) {
         add(estimateTokens(textOf(message.providerData), profile));
       }
     }

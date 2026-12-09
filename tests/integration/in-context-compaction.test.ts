@@ -176,8 +176,9 @@ test("tool-triggered compact strips the tool call from model view, injects summa
   );
 });
 
-test("tool-triggered compact falls back safely when the in-context summary response is invalid JSON", async () => {
+test("tool-triggered compact falls back directly to deterministic summary without a cold LLM call when in-context summary fails", async () => {
   let step = 0;
+  let coldCalls = 0;
   const provider: ModelProvider = {
     id: "in-context-fallback",
     model: "in-context-fallback",
@@ -187,6 +188,7 @@ test("tool-triggered compact falls back safely when the in-context summary respo
         return;
       }
       if (request.tools.length === 0) {
+        coldCalls += 1;
         for (const event of end(JSON.stringify(fallbackFields))) yield event;
         return;
       }
@@ -208,6 +210,9 @@ test("tool-triggered compact falls back safely when the in-context summary respo
   const result = await runLoop("Write note.txt and compact", options);
 
   expect(result.stopReason).toBe("done");
+  expect(coldCalls).toBe(0);
   expect(events.some((event) => event.type === "context.summary.failed")).toBe(true);
-  expect(events.some((event) => event.type === "context.compacted")).toBe(true);
+  expect(events.find((event) => event.type === "context.compacted")).toMatchObject({
+    source: "deterministic",
+  });
 });

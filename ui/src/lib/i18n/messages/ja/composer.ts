@@ -84,7 +84,7 @@ export default {
   ],
   "Task cost: ${0}": ["タスクの費用: $", 0],
   "What should the summary focus on?": "要約で重視する内容",
-  "For example: database migration, without test logs": "例: データベースの移行、テストログは除外",
+  "e.g. database migration, skip test logs": "例: DB移行、テストログは除外",
   "Compact before the next request": "次のリクエスト前に圧縮",
   "Compact now": "今すぐ圧縮",
   "Message the agent": "エージェントへのメッセージ",

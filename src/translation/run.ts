@@ -16,6 +16,7 @@ export interface LanguageOptions {
 /** One run owns its display language; simultaneous sessions never change each other's target. */
 export class LanguageRun {
   language = "en";
+  systemParts?: readonly PromptTextPart[];
   readonly #outputs = new Map<string, string>();
   #outputFailed = false;
   constructor(
@@ -59,14 +60,26 @@ export class LanguageRun {
         "provider_failed",
         "System prompt parts do not match the assembled text",
       );
-    const translated: string[] = [];
-    for (const part of blocks)
-      translated.push(
+    const staticBlocks: PromptTextPart[] = [];
+    const dynamicBlocks: PromptTextPart[] = [];
+    for (const part of blocks) {
+      const text =
         part.workingLanguage === "en"
           ? part.text
-          : (await this.inputResult(part.text, "system instructions")).text,
-      );
-    return `${translated.join("\n\n")}\n\n${workerPrompt.trim()}`;
+          : (await this.inputResult(part.text, "system instructions")).text;
+      const translatedPart: PromptTextPart = {
+        text,
+        workingLanguage: "en",
+        ...(part.dynamic ? { dynamic: true } : {}),
+        ...(part.sessionFrozen ? { sessionFrozen: true } : {}),
+      };
+      if (part.dynamic) dynamicBlocks.push(translatedPart);
+      else staticBlocks.push(translatedPart);
+    }
+    staticBlocks.push({ text: workerPrompt.trim(), workingLanguage: "en" });
+    const translated = [...staticBlocks, ...dynamicBlocks];
+    this.systemParts = translated;
+    return translated.map((part) => part.text).join("\n\n");
   }
 
   async input(text: string): Promise<string> {

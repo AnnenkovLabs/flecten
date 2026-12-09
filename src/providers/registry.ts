@@ -86,6 +86,38 @@ function createAdapter(protocol: Protocol, runtime: ProviderRuntime): ModelProvi
   }
 }
 
+function protectProviderConfig(
+  definition: ProviderConfig,
+  protection: ProviderProtection,
+): ProviderConfig {
+  const mask = <T>(value: T): T => protection.vault.protect(value);
+  const models: ProviderConfig["models"] = {};
+  for (const [name, model] of Object.entries(definition.models)) {
+    const variants = model.variants
+      ? Object.fromEntries(
+          Object.entries(model.variants).map(([k, v]) => [
+            k,
+            v.body ? { ...v, body: mask(v.body) } : v,
+          ]),
+        )
+      : undefined;
+    models[name] = {
+      ...model,
+      ...(model.extraBody ? { extraBody: mask(model.extraBody) } : {}),
+      ...(typeof model.structuredOutput === "object" && model.structuredOutput !== null
+        ? { structuredOutput: mask(model.structuredOutput) }
+        : {}),
+      ...(variants ? { variants } : {}),
+    };
+  }
+  return {
+    ...definition,
+    ...(definition.extraBody ? { extraBody: mask(definition.extraBody) } : {}),
+    ...(definition.promptCacheKey ? { promptCacheKey: mask(definition.promptCacheKey) } : {}),
+    models,
+  };
+}
+
 function createSingleProvider(
   config: HarnessConfig,
   id: string,
@@ -96,6 +128,7 @@ function createSingleProvider(
     ? (protectionFor?.() ?? new ProviderProtection(config))
     : undefined;
   let apiKey = resolveApiKey(id, definition);
+  if (apiKey) protection?.vault.seed([apiKey]);
   const transport = { ...config.transport, ...definition.transport };
   const timeoutMs = definition.transportTimeoutMs ?? transport.timeoutMs;
   const idleTimeoutMs =
@@ -116,28 +149,18 @@ function createSingleProvider(
     ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
   };
   const effectiveDefinition: ProviderConfig = { ...definition, transport: mergedTransport };
+  let runtimeConfig: ProviderConfig = protection
+    ? protectProviderConfig(effectiveDefinition, protection)
+    : effectiveDefinition;
   const baseRuntime: ProviderRuntime = {
     providerId: id,
     protocol: definition.protocol,
     baseUrl: definition.baseUrl,
     headers: definition.headers,
-    fetch: protection
-      ? (input, init) => {
-          if (typeof init?.body !== "string")
-            throw new HarnessError(
-              "invalid_input",
-              "Protected provider requires a JSON request body",
-            );
-          const body: unknown = JSON.parse(init.body);
-          return providerFetch(input, {
-            ...init,
-            body: JSON.stringify(protection.vault.protect(body)),
-          });
-        }
-      : providerFetch,
+    fetch: providerFetch,
     ...(apiKey ? { apiKey } : {}),
-    config: effectiveDefinition,
-    modelConfig: (model) => definition.models[model],
+    config: runtimeConfig,
+    modelConfig: (model) => runtimeConfig.models[model],
   };
 
   const adapters = new Map<Protocol, ModelProvider>();
@@ -159,8 +182,16 @@ function createSingleProvider(
       if (currentKey !== apiKey) {
         clearProviderRateLimits(id);
         apiKey = currentKey;
-        if (currentKey) baseRuntime.apiKey = currentKey;
-        else delete baseRuntime.apiKey;
+        if (currentKey) {
+          baseRuntime.apiKey = currentKey;
+          protection?.vault.seed([currentKey]);
+        } else {
+          delete baseRuntime.apiKey;
+        }
+        if (protection) {
+          runtimeConfig = protectProviderConfig(effectiveDefinition, protection);
+          baseRuntime.config = runtimeConfig;
+        }
         adapters.clear();
       }
       const model = definition.models[request.model];
@@ -179,7 +210,6 @@ function createSingleProvider(
         },
         protocol,
       );
-      if (currentKey) protection?.vault.seed([currentKey]);
       const protectedRequest = protection ? protection.request(adapted) : adapted;
       const stream = adapterFor(protocol).stream(protectedRequest, signal);
       return providerAttempt(protection ? protection.events(stream, protectedRequest) : stream, {

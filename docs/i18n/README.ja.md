@@ -7,7 +7,7 @@
 </picture>
 
 <p>
-  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3-0.2.3%20Beta-b7a1e8?style=flat-square" alt="バージョン: 0.2.3 Beta"></a>
+  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3-0.2.4%20Beta-b7a1e8?style=flat-square" alt="バージョン: 0.2.4 Beta"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9-AGPL--3.0-7c65b8?style=flat-square" alt="ライセンス: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/%E5%AF%BE%E5%BF%9COS-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="対応OS: Windows, Linux, macOS">
   <a href="../../README.md"><img src="https://img.shields.io/badge/lang-English-a6c19f?style=flat-square" alt="Read in English"></a>

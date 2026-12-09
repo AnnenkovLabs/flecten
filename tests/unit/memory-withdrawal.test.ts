@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { visibleMemory } from "../../src/core/memory/delivery";
 import { MemoryRuntime } from "../../src/core/memory/runtime";
 import { memoryDigest } from "../../src/core/memory/sources";
 import { createSession } from "../../src/core/session/session";
@@ -12,7 +13,7 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
 
-test("mass withdrawal removes every stale body before a request even with no discovery room, and survives replay", async () => {
+test("mass withdrawal invalidates every stale record append-only without mutating earlier prefix, fires once, and survives replay", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "memory-withdrawal-"));
   const store = new MemoryStore({ cwd });
   const limits = {
@@ -90,6 +91,7 @@ test("mass withdrawal removes every stale body before a request even with no dis
       });
     const envelopes = events.map((event, index) => ({ seq: index + 1, event }));
     const history = replayMessages(envelopes).messages;
+    const prefixBefore = structuredClone(history);
     expect(history.filter((message) => message.content.includes("WITHDRAWN_BODY_"))).toHaveLength(
       24,
     );
@@ -101,30 +103,56 @@ test("mass withdrawal removes every stale body before a request even with no dis
     });
     const notice = await runtime.refresh(0);
     expect(notice?.references).toHaveLength(24);
-    expect(history.some((message) => message.content.includes("WITHDRAWN_BODY_"))).toBe(false);
+    expect(notice?.references.every((ref) => ref.level === "invalidated")).toBe(true);
+    // Append-only invalidation keeps earlier prefix messages byte-identical for KV-cache preservation.
+    expect(history).toEqual(prefixBefore);
     expect(notice?.text).toContain("withdrawn");
+    expect(notice?.text).toContain(records[0]?.id ?? "");
     if (!notice) throw new Error("Missing withdrawal event");
+    history.push({
+      role: "user",
+      content: notice.text,
+      synthetic: true,
+      memoryReferences: notice.references,
+    });
+    // Single-fire: once invalidated in visibleMemory, subsequent refreshes do not re-trigger.
+    expect(await runtime.refresh(0)).toBeUndefined();
+    const visible = visibleMemory(history);
+    expect(records.every((record) => visible.get(record.id)?.level === "invalidated")).toBe(true);
+
     const event: Event = { type: "memory.context", sessionId: "restored" as SessionId, ...notice };
     const restored = replayMessages([...envelopes, { seq: envelopes.length + 1, event }]).messages;
-    expect(restored.some((message) => message.content.includes("WITHDRAWN_BODY_"))).toBe(false);
+    expect(restored.slice(0, prefixBefore.length)).toEqual(prefixBefore);
+    const restoredVisible = visibleMemory(restored);
+    expect(records.every((record) => restoredVisible.get(record.id)?.level === "invalidated")).toBe(
+      true,
+    );
+
     const nextProvider = scriptedProvider([
       [
         { type: "text", delta: "Use current rules" },
         { type: "done", reason: "end" },
       ],
     ]);
+    const nextEvents: Event[] = [];
     const next = createSession({
       ...options,
       provider: nextProvider,
       sessionId: "restored",
       loadHistory: async () => restored,
     });
+    next.subscribe((e) => nextEvents.push(e));
     await next.send({ type: "run", sessionId: "restored", prompt: "Continue" });
+    expect(nextEvents.some((e) => e.type === "memory.context")).toBe(false);
+    expect(nextProvider.requests[0]?.messages.slice(0, prefixBefore.length)).toEqual(prefixBefore);
     expect(
-      nextProvider.requests[0]?.messages.some((message) =>
-        message.content.includes("WITHDRAWN_BODY_"),
+      nextProvider.requests[0]?.messages.some(
+        (message) =>
+          message.role === "user" &&
+          message.content.includes("# Project memory update") &&
+          message.memoryReferences?.length === 24,
       ),
-    ).toBe(false);
+    ).toBe(true);
     await next.dispose();
   } finally {
     await rm(cwd, { recursive: true, force: true });

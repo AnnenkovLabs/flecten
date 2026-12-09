@@ -213,8 +213,17 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    padding: 4px 8px 8px;
+    padding: 8px 6px;
+    border-radius: var(--side-well-radius, 12px);
+    background: var(--side-well-deep, #090909);
+    box-shadow: var(
+      --side-well-deep-shadow,
+      inset 0 3px 8px rgba(0, 0, 0, 0.52),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.48),
+      0 1px 0 rgba(240, 239, 237, 0.042)
+    );
     overflow-y: auto;
+    overflow-x: hidden;
   }
 
   .side-empty {

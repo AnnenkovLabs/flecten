@@ -60,6 +60,7 @@
 
   const activeProvider = $derived(providers.find((entry) => entry.id === provider));
   const activeModel = $derived(activeProvider?.models[model]);
+  const hasSelectedModel = $derived(Boolean(model && (activeModel || provider)));
   const label = $derived(activeModel?.name ?? (model ? formatModelName(model) : placeholder ?? t("Select a model")));
   const searching = $derived(query.trim().length > 0);
   const groups = $derived(
@@ -269,16 +270,18 @@
     bind:this={triggerEl}
     onclick={toggle}
   >
-    {#if themeState.current === "obsidian-prism"}
-      <span class="prism-model-spark" aria-hidden="true">
-        {#if model}
+    <span class="model-trigger-main">
+      {#if hasSelectedModel}
+        <span class="model-trigger-glyph" aria-hidden="true">
           <ModelGlyph modelId={model} model={activeModel} provider={activeProvider} size={14} />
-        {:else}
+        </span>
+      {:else if themeState.current === "obsidian-prism"}
+        <span class="prism-model-spark" aria-hidden="true">
           <PrismIcon name="spark" size={14} colorSpark />
-        {/if}
-      </span>
-    {/if}
-    <span class="model-name">{label}</span>
+        </span>
+      {/if}
+      <span class="model-name">{label}</span>
+    </span>
     <span class="chevron"><Icon name="chevron-down" size={11} /></span>
   </button>
 

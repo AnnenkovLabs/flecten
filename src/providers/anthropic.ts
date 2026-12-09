@@ -124,12 +124,14 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
       const extendedCache =
         promptCacheEnabled(runtime, model) && promptCacheTtl(runtime, model) === "1h";
+      const hasDeferredTools = request.tools.some((tool) => tool.deferLoading === true);
       const betas = [
         ...(typeof thinking.beta === "string" && model?.interleavedReasoning !== false
           ? [thinking.beta]
           : []),
         ...(format !== undefined || strictTools ? ["structured-outputs-2025-11-13"] : []),
         ...(extendedCache ? ["extended-cache-ttl-2025-04-11"] : []),
+        ...(hasDeferredTools ? ["advanced-tool-use-2025-11-20"] : []),
       ];
       if (betas.length > 0) {
         const previous = headers["anthropic-beta"]?.split(",").map((entry) => entry.trim()) ?? [];

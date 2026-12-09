@@ -73,6 +73,7 @@ const KNOWN_EVENTS: Record<EventType, true> = {
   "question.requested": true,
   "question.resolved": true,
   "context.compacted": true,
+  "context.rewound": true,
   "context.usage": true,
   "model.fallback": true,
   "provider.retry": true,

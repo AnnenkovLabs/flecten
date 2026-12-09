@@ -27,6 +27,7 @@ import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
 import HighlighterIcon from "@hugeicons/core-free-icons/HighlighterIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
+import KanbanIcon from "@hugeicons/core-free-icons/KanbanIcon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
@@ -139,6 +140,7 @@ export const ICONS = {
   crop: CropIcon,
   eye: ViewIcon,
   "eye-off": ViewOffSlashIcon,
+  kanban: KanbanIcon,
 } satisfies Record<string, IconSvgElement>;
 
 /** Icon names come from the map itself, so a new icon needs exactly one line. */

@@ -157,7 +157,7 @@
           <label class="st-field">
             <span class="st-label">{t("thinking parameter")}</span>
             <Select class="st-select" bind:value={provider.thinkingParam} aria-label={t("thinking parameter")}
-              options={[{ value: "auto", label: t("Auto") }, { value: "thinking", label: "thinking" }, { value: "enable_thinking", label: "enable_thinking" }, { value: "none", label: t("None") }]} />
+              options={[{ value: "auto", label: t("Auto") }, { value: "thinking", label: "thinking" }, { value: "enable_thinking", label: "enable_thinking" }, { value: "chat_template_kwargs", label: "chat_template_kwargs" }, { value: "none", label: t("None") }]} />
           </label>
           <label class="st-field">
             <span class="st-label">{t("Store reasoning")}</span>

@@ -8,9 +8,11 @@
   import ProjectTrust from "./ProjectTrust.svelte";
   import Sidebar from "./Sidebar.svelte";
 
-  let { run, hidden, onSelectTask, onNewTask, twinActive, onOpenTwin, onOpenDictionary, onOpenModules, onOpenSettings }: {
+  let { run, hidden, onSelectTask, onNewTask, twinActive, onOpenTwin, kanbanActive, onOpenKanban, onOpenSettings }: {
     run: RunStore; hidden: boolean; onSelectTask: (id: string) => void; onNewTask: () => void;
-    twinActive: boolean; onOpenTwin: () => void; onOpenDictionary: () => void; onOpenModules: () => void; onOpenSettings: () => void;
+    twinActive: boolean; onOpenTwin: () => void;
+    kanbanActive: boolean; onOpenKanban: () => void;
+    onOpenSettings: () => void;
   } = $props();
   let requested = $state(false);
   let dismissed = $state<string | null>(null);
@@ -59,7 +61,7 @@
   onSelectProject={(project, taskId) => void select(project, taskId)}
   onRemoveProject={(project) => void remove(project)}
   onProjectTrust={(project) => void select(project, undefined, true)}
-  {twinActive} {onOpenTwin} {onOpenDictionary} {onOpenModules} />
+  {twinActive} {onOpenTwin} {kanbanActive} {onOpenKanban} />
 {#if prompt && run.info}
   {#key run.info.cwd}<ProjectTrust info={run.info} onResolve={resolve} onClose={close} />{/key}
 {/if}

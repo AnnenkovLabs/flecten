@@ -122,7 +122,10 @@ describe("translated session", () => {
       expect(translator.requests).toHaveLength(2);
       expect(translator.requests[1]?.messages[0]?.content).toContain("Сохрани API.");
       for (const part of first.systemParts.filter((part) => part.workingLanguage === "en")) {
-        expect(provider.requests[0]?.system).toContain(part.text);
+        const target = part.dynamic
+          ? provider.requests[0]?.systemDynamic
+          : provider.requests[0]?.system;
+        expect(target).toContain(part.text);
         expect(
           translator.requests.some((request) => request.messages[0]?.content.includes(part.text)),
         ).toBe(false);

@@ -81,7 +81,7 @@ export default {
   ],
   "Task cost: ${0}": ["任务费用：$", 0],
   "What should the summary focus on?": "摘要重点",
-  "For example: database migration, without test logs": "例如：数据库迁移，不含测试日志",
+  "e.g. database migration, skip test logs": "例如：数据库迁移，跳过测试日志",
   "Compact before the next request": "下次请求前压缩",
   "Compact now": "立即压缩",
   "Message the agent": "给 AI 助手的消息",

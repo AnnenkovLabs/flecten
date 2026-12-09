@@ -82,8 +82,7 @@ export default {
   ],
   "Task cost: ${0}": ["Вартість завдання: $", 0],
   "What should the summary focus on?": "На чому зосередити підсумок",
-  "For example: database migration, without test logs":
-    "Наприклад: міграція бази, без журналів тестів",
+  "e.g. database migration, skip test logs": "Напр.: міграція БД, без логів тестів",
   "Compact before the next request": "Стиснути перед наступним запитом",
   "Compact now": "Стиснути зараз",
   "Message the agent": "Повідомлення агенту",

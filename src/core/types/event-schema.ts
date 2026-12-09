@@ -274,6 +274,13 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     focus: z.string().optional(),
   }),
   z.object({
+    type: z.literal("context.rewound"),
+    sessionId: z.string(),
+    summary: z.string(),
+    next: z.string(),
+    focus: z.string().optional(),
+  }),
+  z.object({
     type: z.literal("context.usage"),
     sessionId: z.string(),
     used: z.number(),

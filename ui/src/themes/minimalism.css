@@ -62,10 +62,11 @@ html:root[data-theme="minimalism"] body {
 /* Compact IDE titlebar and flat segmented mode switcher. */
 html:root[data-theme="minimalism"] .app {
   --titlebar-h: 40px;
+  --shell-frame: #131313;
 }
 
 html:root[data-theme="minimalism"] .titlebar {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 
 html:root[data-theme="minimalism"] .titlebar .brand {
@@ -110,44 +111,37 @@ html:root[data-theme="minimalism"] .mode-switch button[aria-pressed="true"] {
   border-bottom-color: #ececec;
 }
 
-/* Dense sidebar with Cursor-style full-width New Agent bar and hairline separation. */
+/* Dense sidebar with sculpted recessed pockets matching the rounded workspace sheet. */
 html:root[data-theme="minimalism"] .sidebar {
   --side-row-h: 26px;
-}
-
-html:root[data-theme="minimalism"] .side-top {
+  --side-well: #0e0e0e;
+  --side-well-deep: #0b0b0b;
+  --side-well-radius: 9px;
+  --side-inner-radius: 5px;
   gap: 6px;
-  padding: 8px 8px 6px;
+  padding: 0 6px 6px;
 }
 
+html:root[data-theme="minimalism"] .side-top { gap: 5px; padding: 5px; }
 html:root[data-theme="minimalism"] .side-top > .side-action:first-child {
-  height: 30px;
+  height: 28px;
   justify-content: flex-start;
-  background: #1d1d1d;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  background: #1a1a1a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   color: var(--text);
   font-weight: 500;
 }
-
 html:root[data-theme="minimalism"] .side-top > .side-action:first-child:hover {
-  background: #252525;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  background: #232323;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
-
 html:root[data-theme="minimalism"] .side-action,
-html:root[data-theme="minimalism"] .side-search {
-  border-radius: 5px;
-  font-size: 12.5px;
-}
-
+html:root[data-theme="minimalism"] .side-search { border-radius: 5px; font-size: 12.5px; }
 html:root[data-theme="minimalism"] .side-search {
   background: #1b1b1b;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-
-html:root[data-theme="minimalism"] .side-projects {
-  overflow-x: hidden;
-}
+html:root[data-theme="minimalism"] .side-projects { overflow-x: hidden; }
 
 html:root[data-theme="minimalism"] .task-row,
 html:root[data-theme="minimalism"] .project-select {

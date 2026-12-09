@@ -14,6 +14,7 @@ import part18 from "./editor-2";
 import part19 from "./editor-3";
 import hooks from "./hooks";
 import imageEditor from "./image-editor";
+import kanban from "./kanban";
 import marketplace from "./marketplace";
 import messageHistory from "./message-history";
 import modelDefaults from "./model-defaults";
@@ -52,6 +53,7 @@ export default {
   ...approvals,
   ...hooks,
   ...imageEditor,
+  ...kanban,
   ...vision,
   ...webSearch,
   ...modelDefaults,

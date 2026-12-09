@@ -219,8 +219,6 @@ function reasoningFrom(raw: RawModel): ReasoningFields {
     ...(raw.reasoning === undefined ? {} : { reasoning: raw.reasoning }),
     ...(mode === undefined ? {} : { reasoningMode: mode }),
     ...(levels.length === 0 ? {} : { reasoningLevels: levels }),
-    // models.dev uses -1 for automatic budgets; config stores only explicit positive budgets.
-    ...(budget?.min !== undefined && budget.min > 0 ? { reasoningBudget: budget.min } : {}),
     ...(toggle ? { reasoningToggle: true } : {}),
   };
 }

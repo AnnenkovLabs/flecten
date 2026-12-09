@@ -12,6 +12,7 @@ import { normalizeBaseUrl, postStream } from "./http";
 import { geminiSchema, structuredOutputFormat } from "./schema";
 import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
+import { orderToolsForCache } from "./tool-order";
 import type { ModelEvent, ModelProvider, ModelRequest, ProviderRuntime } from "./types";
 
 interface GeminiPart {
@@ -129,23 +130,30 @@ function convertMessages(messages: Message[]): Record<string, unknown>[] {
 
 function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
-  const thinking = geminiThinking(request.model, model, request.reasoning) as {
+  const thinking = geminiThinking(
+    request.model,
+    model,
+    request.reasoning,
+    runtime.config.thinking,
+  ) as {
     thinkingConfig?: Record<string, unknown>;
   };
   const format = request.responseFormat ?? structuredOutputFormat(model);
   const hasTools = request.tools.length > 0;
-  const combinedSystem = [request.system, request.systemDynamic?.trim()]
-    .filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
-    .join("\n\n");
+  const { orderedTools } = orderToolsForCache(request.tools);
+  const dynamic = request.systemDynamic?.trim() ?? "";
+  const systemParts = [
+    ...(request.system.length > 0 ? [{ text: request.system }] : []),
+    ...(dynamic.length > 0 ? [{ text: dynamic }] : []),
+  ];
+  // ponytail: Gemini relies on implicit prefix caching; explicit cachedContents CRUD lifecycle is deferred unless needed.
   const body: Record<string, unknown> = {
     contents: convertMessages(request.messages),
-    ...(combinedSystem.length > 0
-      ? { systemInstruction: { parts: [{ text: combinedSystem }] } }
-      : {}),
+    ...(systemParts.length > 0 ? { systemInstruction: { parts: systemParts } } : {}),
     tools: hasTools
       ? [
           {
-            functionDeclarations: request.tools.map((tool) => ({
+            functionDeclarations: orderedTools.map((tool) => ({
               name: tool.name,
               description: tool.description,
               parameters: geminiSchema(tool.parameters),

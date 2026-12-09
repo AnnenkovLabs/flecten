@@ -8,10 +8,17 @@ const fail = (error = "boom") => ({ ok: false, output: "", error });
 const call = (name: string, args: Record<string, unknown> = {}) => ({ id: "c", name, args });
 
 describe("reasoning sandwich", () => {
-  test("plans and recovers at xhigh, implements at high", () => {
-    expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: false })).toBe("xhigh");
-    expect(sandwichReasoning({ turn: 3, hasMutations: true, boost: false })).toBe("high");
-    expect(sandwichReasoning({ turn: 4, hasMutations: true, boost: true })).toBe("xhigh");
+  test("leaves unset base effort untouched and modulates high/xhigh/max", () => {
+    expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: false })).toBeUndefined();
+    expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: false, base: "high" })).toBe(
+      "xhigh",
+    );
+    expect(sandwichReasoning({ turn: 3, hasMutations: true, boost: false, base: "high" })).toBe(
+      "high",
+    );
+    expect(sandwichReasoning({ turn: 4, hasMutations: true, boost: true, base: "high" })).toBe(
+      "xhigh",
+    );
   });
   test("keeps an explicit low effort and an explicit max peak", () => {
     expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: true, base: "low" })).toBe(

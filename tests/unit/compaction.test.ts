@@ -66,17 +66,28 @@ describe("token estimates", () => {
     expect(estimateTokens("", PROFILE_4)).toEqual({ tokens: 0, confidence: 1 });
   });
 
-  test("message estimates count roles, tool calls, reasoning, images and provider data once", () => {
+  test("message estimates skip redundant providerData when structured fields exist and fall back once when empty", () => {
     let providerReads = 0;
     const providerData = {
       toJSON() {
         providerReads += 1;
-        return { text: "x".repeat(2000) };
+        return { kind: "anthropic", blocks: [{ type: "text", text: "x".repeat(2000) }] };
       },
     };
 
     const plain = estimateMessages([{ role: "assistant", content: "ok" }], PROFILE_4);
-    const rich = estimateMessages(
+    const structuredWithoutProvider = estimateMessages(
+      [
+        {
+          role: "assistant",
+          content: "ok",
+          reasoning: "reasoning step ".repeat(50),
+          toolCalls: [{ name: "read", args: { path: "src/context/tokenizer.ts" } }],
+        },
+      ],
+      PROFILE_4,
+    );
+    const structuredWithProvider = estimateMessages(
       [
         {
           role: "assistant",
@@ -88,11 +99,19 @@ describe("token estimates", () => {
       ],
       PROFILE_4,
     );
+    expect(providerReads).toBe(0);
+    expect(structuredWithProvider.tokens).toBe(structuredWithoutProvider.tokens);
+    expect(structuredWithProvider.tokens).toBeGreaterThan(plain.tokens);
+
+    const opaqueOnly = estimateMessages(
+      [{ role: "assistant", content: "", providerData }],
+      PROFILE_4,
+    );
     const withImage = estimateMessages([{ role: "user", content: "look", images: 1 }], PROFILE_4);
     const withoutImage = estimateMessages([{ role: "user", content: "look" }], PROFILE_4);
 
     expect(providerReads).toBe(1);
-    expect(rich.tokens).toBeGreaterThan(plain.tokens);
+    expect(opaqueOnly.tokens).toBeGreaterThan(plain.tokens);
     expect(withImage.tokens - withoutImage.tokens).toBe(IMAGE_TOKEN_OVERHEAD);
   });
 });

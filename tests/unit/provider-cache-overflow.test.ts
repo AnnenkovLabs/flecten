@@ -69,8 +69,8 @@ describe("alias-aware unknown_tool_call", () => {
   });
 });
 
-describe("thinking vs reasoning_effort mutual exclusion & OpenRouter effort", () => {
-  test("does not send reasoning_effort alongside thinking or enable_thinking", async () => {
+describe("thinking dialects & OpenRouter reasoning", () => {
+  test("sends provider-native thinking without reasoning_effort on toggle-only models", async () => {
     const providers = [
       { id: "deepseek", key: "thinking" },
       { id: "zai", key: "thinking" },
@@ -95,7 +95,7 @@ describe("thinking vs reasoning_effort mutual exclusion & OpenRouter effort", ()
     }
   });
 
-  test("OpenRouter sends reasoning effort 'none' when supported and omits when disabled or unset", async () => {
+  test("OpenRouter sends reasoning enabled:false on 'none' and omits when disabled or unset", async () => {
     let bodyNone: Record<string, unknown> = {};
     const url1 = sseServer(
       ['data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}', "data: [DONE]"],
@@ -113,7 +113,7 @@ describe("thinking vs reasoning_effort mutual exclusion & OpenRouter effort", ()
     await collect(
       orProvider.stream({ ...request(), reasoning: "none" }, new AbortController().signal),
     );
-    expect(bodyNone.reasoning).toEqual({ effort: "none" });
+    expect(bodyNone.reasoning).toEqual({ enabled: false });
 
     let bodyDisabled: Record<string, unknown> = {};
     const url2 = sseServer(

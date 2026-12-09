@@ -5,19 +5,17 @@ import { streamChatResponse } from "./chat-stream";
 import {
   apiModel,
   effectiveParallelTools,
-  effortField,
   emptyReasoningValue,
   hasHeader,
   isOpenRouter,
   modelConfig,
-  normalizeEffort,
-  openAiThinking,
+  openAiChatThinking,
   promptCacheEnabled,
+  promptCacheTtl,
   replayMode,
   requestExtra,
   requestHeaders,
   supportsPromptCacheKey,
-  thinkingParam,
 } from "./compat";
 import { endpoint, postStream } from "./http";
 import { chatMedia } from "./input-media";
@@ -30,6 +28,7 @@ import {
   structuredOutputFormat,
   type Warn,
 } from "./schema";
+import { orderToolsForCache } from "./tool-order";
 import type { ModelEvent, ModelProvider, ModelRequest, ProviderRuntime } from "./types";
 
 function openRouterDetails(message: Message): unknown[] | undefined {
@@ -105,11 +104,18 @@ function maxTokensField(
   return { max_tokens: maxTokens };
 }
 
-function tagOpenRouterContent(message: Record<string, unknown>): boolean {
+function cacheControl(ttl: "5m" | "1h"): Record<string, unknown> {
+  return ttl === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
+}
+
+function tagOpenRouterContent(
+  message: Record<string, unknown>,
+  control: Record<string, unknown>,
+): boolean {
   const { content } = message;
   if (typeof content === "string") {
     if (content.length === 0) return false;
-    message.content = [{ type: "text", text: content, cache_control: { type: "ephemeral" } }];
+    message.content = [{ type: "text", text: content, cache_control: control }];
     return true;
   }
   if (!Array.isArray(content)) return false;
@@ -119,13 +125,17 @@ function tagOpenRouterContent(message: Record<string, unknown>): boolean {
     if (block.type === "text" && typeof block.text === "string" && block.text.length === 0) {
       continue;
     }
-    content[i] = { ...block, cache_control: { type: "ephemeral" } };
+    content[i] = { ...block, cache_control: control };
     return true;
   }
   return false;
 }
 
-function applyOpenRouterClaudeCache(converted: Record<string, unknown>[], source: Message[]): void {
+function applyOpenRouterClaudeCache(
+  converted: Record<string, unknown>[],
+  source: Message[],
+  control: Record<string, unknown>,
+): void {
   let lastNonEphemeral = -1;
   for (let i = source.length - 1; i >= 0; i -= 1) {
     const msg = source[i];
@@ -136,13 +146,21 @@ function applyOpenRouterClaudeCache(converted: Record<string, unknown>[], source
   if (lastNonEphemeral < 0) return;
 
   let remaining = 2;
+  let skipToolGroup = false;
   for (let i = lastNonEphemeral; i >= 0 && remaining > 0; i -= 1) {
     const src = source[i];
     const target = converted[i];
     if (!src || !target) continue;
     if (src.role === "user" && src.ephemeral === true) continue;
-    if (i < lastNonEphemeral && src.role !== "user") continue;
-    if (tagOpenRouterContent(target)) remaining -= 1;
+    if (skipToolGroup) {
+      if (src.role === "tool") continue;
+      skipToolGroup = false;
+    }
+    if (i < lastNonEphemeral && src.role !== "user" && src.role !== "tool") continue;
+    if (tagOpenRouterContent(target, control)) {
+      remaining -= 1;
+      if (src.role === "tool") skipToolGroup = true;
+    }
   }
 }
 
@@ -153,45 +171,29 @@ function buildBody(
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
   const apiModelId = apiModel(request);
-  const effort = request.reasoning;
-  const explicitEffort =
-    model?.reasoningMode === "effort" ? effortField(runtime, apiModelId, model, effort) : {};
-  const hasExplicitEffort = Object.keys(explicitEffort).length > 0;
-  const thinking = hasExplicitEffort ? {} : openAiThinking(runtime, effort, model);
-  const activeThinkingParam =
-    model?.compat?.thinkingParam && model.compat.thinkingParam !== "auto"
-      ? model.compat.thinkingParam
-      : thinkingParam(runtime);
-  const effortPayload = hasExplicitEffort
-    ? explicitEffort
-    : activeThinkingParam === "none"
-      ? effortField(runtime, apiModelId, model, effort)
-      : {};
-  const openRouterEffort =
-    isOpenRouter(runtime) && effort && model?.reasoning !== false
-      ? { reasoning: { effort: effort === "none" ? "none" : normalizeEffort(effort, model) } }
-      : {};
+  const reasoningPayload = openAiChatThinking(
+    runtime,
+    model,
+    apiModelId,
+    request.reasoning,
+    request.maxTokens,
+  );
 
   const cacheEnabled = promptCacheEnabled(runtime, model);
+  const ttl = promptCacheTtl(runtime, model);
+  const control = cacheControl(ttl);
   const openRouterClaudeCache =
     cacheEnabled &&
     isOpenRouter(runtime) &&
     (apiModelId.toLowerCase().includes("claude") ||
       apiModelId.toLowerCase().startsWith("anthropic/"));
+  const cacheRetention =
+    cacheEnabled && !isOpenRouter(runtime) && supportsPromptCacheKey(runtime, model) && ttl === "1h"
+      ? "24h"
+      : undefined;
 
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
-  let orderedTools = request.tools;
-  let cacheToolIndex = request.tools.length - 1;
-  if (openRouterClaudeCache && request.tools.length > 0) {
-    const staticTools = request.tools.filter((tool) => !tool.name.startsWith("mcp_"));
-    const mcpTools = request.tools
-      .filter((tool) => tool.name.startsWith("mcp_"))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (mcpTools.length > 0 && staticTools.length > 0) {
-      orderedTools = [...staticTools, ...mcpTools];
-      cacheToolIndex = staticTools.length - 1;
-    }
-  }
+  const { orderedTools, cacheToolIndex } = orderToolsForCache(request.tools);
   const tools =
     orderedTools.length > 0
       ? orderedTools.map((tool, index) => {
@@ -214,7 +216,7 @@ function buildBody(
               ...(strict ? { strict: true } : {}),
             },
             ...(openRouterClaudeCache && index === cacheToolIndex
-              ? { cache_control: { type: "ephemeral" } }
+              ? { cache_control: control }
               : {}),
           };
         })
@@ -239,7 +241,7 @@ function buildBody(
         role: "system",
         content: [
           ...(request.system.length > 0
-            ? [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }]
+            ? [{ type: "text", text: request.system, cache_control: control }]
             : []),
           ...(dynamicSystem.length > 0 ? [{ type: "text", text: dynamicSystem }] : []),
         ],
@@ -256,7 +258,7 @@ function buildBody(
     convertMessage(message, runtime, request),
   );
   if (openRouterClaudeCache) {
-    applyOpenRouterClaudeCache(convertedMessages, request.messages);
+    applyOpenRouterClaudeCache(convertedMessages, request.messages, control);
   }
   const body: Record<string, unknown> = {
     model: apiModelId,
@@ -267,8 +269,7 @@ function buildBody(
     ...(request.temperature === undefined || model?.temperature === false
       ? {}
       : { temperature: request.temperature }),
-    ...thinking,
-    ...(isOpenRouter(runtime) ? openRouterEffort : effortPayload),
+    ...reasoningPayload,
     ...(parallel === undefined ? {} : { parallel_tool_calls: parallel }),
     ...(cacheEnabled && cacheKey
       ? isOpenRouter(runtime)
@@ -277,6 +278,7 @@ function buildBody(
           ? { prompt_cache_key: cacheKey }
           : {}
       : {}),
+    ...(cacheRetention ? { prompt_cache_retention: cacheRetention } : {}),
     ...(hasTools &&
     (request.toolChoice === "required" ||
       request.toolChoice === "none" ||

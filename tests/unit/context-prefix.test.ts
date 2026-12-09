@@ -11,6 +11,7 @@ import {
 } from "../../src/core/loop/context";
 import { runLoop } from "../../src/core/loop/loop";
 import type { LoopOptions } from "../../src/core/loop/types";
+import { createSession } from "../../src/core/session/session";
 import type { Message } from "../../src/core/types";
 import type { ModelEvent, ModelProvider } from "../../src/providers/types";
 import { ToolRegistry } from "../../src/tools/registry";
@@ -103,6 +104,52 @@ describe("stable prefix", () => {
     const result = await runLoop("hello", loopOptions({ provider }));
 
     expect(result.usage).toEqual({ input: 120, output: 8, cached: 90, reasoning: 3 });
+  });
+
+  test("session.update resets stable prefix when system changes so continuation runs do not crash", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "flecten-prefix-cont-"));
+    try {
+      const provider: ModelProvider = {
+        id: "cont",
+        model: "cont-1",
+        async *stream(): AsyncIterable<ModelEvent> {
+          yield { type: "text", delta: "ok" };
+          yield { type: "done", reason: "end" };
+        },
+      };
+      const session = createSession({
+        cwd,
+        provider,
+        providerId: "cont",
+        model: "cont-1",
+        system: "system v1",
+        tools: new ToolRegistry([], { limits }),
+        limits,
+        maxOutputTokens: 200,
+        context: { window: 100_000, reserve: 1_000 },
+        loop: { maxTurns: 1, continuations: 0, parallelTools: false },
+        logDir: () => join(cwd, "logs"),
+      });
+      try {
+        const first = (await session.send({ type: "run", prompt: "start" })) as {
+          sessionId: string;
+          stopReason: string;
+        };
+        expect(first.stopReason).toBe("end");
+        session.update({ system: "system v2" });
+        const cont = (await session.send({
+          type: "run",
+          prompt: "continue working",
+          sessionId: first.sessionId,
+          continuation: true,
+        })) as { stopReason: string };
+        expect(cont.stopReason).toBe("end");
+      } finally {
+        await session.dispose();
+      }
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
   });
 });
 

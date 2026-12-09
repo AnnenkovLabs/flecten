@@ -5,6 +5,7 @@ import { newId } from "../../util/ids";
 import { sessionDictionary } from "../dictionary/session";
 import { GoalState } from "../goal/state";
 import { ToolCalls } from "../loop/calls";
+import { resetStablePrefix } from "../loop/context";
 import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
@@ -109,6 +110,7 @@ export function createSession(options: SessionOptions): SessionHandle {
     } catch {}
   }
   function applyOptions(next: Partial<SessionOptions>): void {
+    if (next.system !== undefined && next.system !== options.system) resetStablePrefix(history);
     Object.assign(options, next);
     if (next.terminal) terminals.configure(next.terminal);
   }
@@ -138,21 +140,18 @@ export function createSession(options: SessionOptions): SessionHandle {
   ) {
     if (extras.queueId) await persistence.flush();
     await compaction.settled();
-    let sessionId: SessionId;
     const selected = requestedSessionId ?? (historyOf === undefined ? currentSessionId : undefined);
+    const sessionId: SessionId = selected ?? newId("s");
     if (selected) {
-      sessionId = selected;
       if (historyOf !== sessionId) {
         history = options.loadHistory ? [...(await options.loadHistory(sessionId))] : [];
         historyOf = sessionId;
       }
-      currentSessionId = sessionId;
     } else {
-      sessionId = newId("s");
-      currentSessionId = sessionId;
       historyOf = sessionId;
       history = [];
     }
+    currentSessionId = sessionId;
     return prepareSessionInput(prompt, sessionId, history, attachmentPaths, extras, options);
   }
   async function run(
@@ -283,6 +282,7 @@ export function createSession(options: SessionOptions): SessionHandle {
           ? undefined
           : sessionMemory(options, sessionId, system, history);
       const dictionary = sessionDictionary(options, prompt, sessionId);
+      const systemParts = language?.systemParts ?? options.systemParts;
       const loopResult = await runAgent(modelInput, {
         ...(options.role ? { role: options.role } : {}),
         language,
@@ -298,7 +298,7 @@ export function createSession(options: SessionOptions): SessionHandle {
           hasDiagnostics: sessionDiagnosticsAvailable(diagnostics),
         }),
         system,
-        ...(options.systemParts && !options.language ? { systemParts: options.systemParts } : {}),
+        ...(systemParts ? { systemParts } : {}),
         ...(extras.summaryWake
           ? { responseFormat: "conversation" as const }
           : options.responseFormat

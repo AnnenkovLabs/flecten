@@ -86,8 +86,7 @@ export default {
   ],
   "Task cost: ${0}": ["Custo da tarefa: $", 0],
   "What should the summary focus on?": "Em que focar o resumo",
-  "For example: database migration, without test logs":
-    "Exemplo: migração do banco de dados, sem logs de testes",
+  "e.g. database migration, skip test logs": "ex.: migração de BD, sem logs de teste",
   "Compact before the next request": "Resumir antes da próxima solicitação",
   "Compact now": "Resumir agora",
   "Message the agent": "Mensagem para o agente",

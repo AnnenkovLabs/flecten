@@ -73,7 +73,8 @@ test("idle compaction translates focus and display while retaining English conti
   expect(events.find((event) => event.type === "context.compacted")).toMatchObject({
     displaySummary: "Локализованное саммари.",
   });
-  expect(provider.requests[0]?.system).toContain("Tests only.");
+  expect(provider.requests).toHaveLength(1);
+  expect(provider.requests[0]?.messages.at(-1)?.content).toContain("Tests only.");
   expect(JSON.stringify(provider.requests)).not.toContain("Только тесты");
   expect(history[0]).toMatchObject({ workingLanguage: "en", sourceLanguage: "ru" });
   expect(history[0]?.content).not.toContain("Локализованное");

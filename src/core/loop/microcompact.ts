@@ -58,6 +58,8 @@ export interface MicrocompactOptions {
   mode?: "proactive" | "emergency";
   protectTokens?: number;
   minimumTokens?: number;
+  /** Estimate reclaimable tokens without mutating messages or writing log files. */
+  dryRun?: boolean;
 }
 
 /**
@@ -120,7 +122,7 @@ export async function microcompactMessages(
     reclaimableTokens += savedTokens;
   }
 
-  if (reclaimableTokens < minimumTokens) {
+  if (reclaimableTokens < minimumTokens || options.dryRun) {
     return { prunedTools: 0, offloadedImages: 0, reclaimableTokens, prunedTokens: 0 };
   }
 
@@ -249,13 +251,22 @@ export interface ToolOutputBudgetInput {
   readonly logDir: string;
 }
 
-/** Trim oversized current-page tool results (including errors) to their token budget. */
+/** Start of the trailing tool batch after the last assistant message on the current page. */
+export function trailingToolBatchStart(messages: readonly Message[]): number {
+  const pageStart = pageStartIndex(messages);
+  for (let index = messages.length - 1; index >= pageStart; index -= 1) {
+    if (messages[index]?.role === "assistant") return index + 1;
+  }
+  return pageStart;
+}
+
+/** Trim oversized trailing-batch tool results (including errors) to their token budget. */
 export async function budgetPageToolOutputs(
   messages: Message[],
   context: ToolOutputBudgetInput,
   seen: WeakSet<Message>,
 ): Promise<number> {
-  const start = pageStartIndex(messages);
+  const start = trailingToolBatchStart(messages);
   const indexes: number[] = [];
   for (let index = start; index < messages.length; index += 1) {
     const message = messages[index];

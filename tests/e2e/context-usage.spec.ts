@@ -58,7 +58,7 @@ test("context details show real usage, fit both viewports and survive reopening"
         "4k",
         "Нет данных",
       ]);
-      await expect(popup.locator(".lh-context-head span")).toHaveText("92.1k из 1.0M · 9%");
+      await expect(popup.locator(".lh-context-head span")).toHaveText("91.3k из 1.0M · 9%");
       await expect(popup.locator("[role=progressbar]")).toHaveAttribute("aria-valuenow", "9");
       await expect(popup).toContainText("Автосжатие при 100%");
       await expect(popup.locator(".lh-context-models")).toContainText("e2e-model");
@@ -82,7 +82,7 @@ test("context details show real usage, fit both viewports and survive reopening"
       "4k",
       "Нет данных",
     ]);
-    await expect(popup.locator(".lh-context-head span")).toHaveText("92.1k из 1.0M · 9%");
+    await expect(popup.locator(".lh-context-head span")).toHaveText("91.3k из 1.0M · 9%");
     await expect(popup.locator("[role=progressbar]")).toHaveAttribute("aria-valuenow", "9");
     await expect(popup.locator(".lh-context-costs")).toContainText("$0.19");
     expect(harness.consoleErrors).toEqual([]);

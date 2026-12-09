@@ -78,7 +78,8 @@ describe("models.dev metadata", () => {
       expect(catalog.nvidia?.models["budget--1"]?.reasoningMode).toBe("budget");
       expect(catalog.nvidia?.models["budget--1"]?.reasoningBudget).toBeUndefined();
       expect(catalog.nvidia?.models["budget-0"]?.reasoningBudget).toBeUndefined();
-      expect(catalog.nvidia?.models["budget-1024"]?.reasoningBudget).toBe(1024);
+      expect(catalog.nvidia?.models["budget-1024"]?.reasoningMode).toBe("budget");
+      expect(catalog.nvidia?.models["budget-1024"]?.reasoningBudget).toBeUndefined();
     } finally {
       resetCatalogCache();
       await rm(cwd, { recursive: true, force: true });

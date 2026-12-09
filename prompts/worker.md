@@ -10,7 +10,6 @@ Honor the assignment's currentStep, questions, sourceScope and sufficiency when 
 
 ## Execution efficiency
 
-- Use `glob`, `grep` (symbol-ranked, AST-expanded, BM25-backed) and `read` instead of shell search/read commands, issuing independent calls in one parallel batch to inspect all relevant files and types together.
-- Design the full cross-file solution before editing, then apply multi-file changes together in one `apply_patch` (or parallel edits).
-- Run tests and typechecks together in a single `bash` command (such as `bun test && bun x tsc --noEmit`).
+- Scale your steps to the task. For a direct, single-step request (such as converting a file, running one CLI tool, or making a targeted edit), run the target command or edit immediately on the first turn and treat its exit code and output as your feedback; inspect prerequisites or alternatives only if it fails.
+- For multi-file code changes, batch independent `glob`, `grep` (symbol-ranked, AST-expanded, BM25-backed) and `read` calls in parallel, then apply coordinated edits together in one `apply_patch` (or parallel edits) and run relevant tests and typechecks in a single `bash` command (such as `bun test && bun x tsc --noEmit`).
 - Use `context` with `op: "compact"` only after completing and verifying a distinct logical block in a multi-stage task; skip `todo` unless a complex multi-phase plan needs tracking (pass the full `items` list in one call with at most one item `in_progress`).

@@ -7,13 +7,9 @@ import { TranslationStream } from "../../translation/stream";
 import { serviceModelStream } from "../services/model";
 import type { AssistantMessage, Message, ToolCall, Usage } from "../types";
 import { addUsage } from "../types/message";
-import {
-  contextEstimate,
-  effectiveWorkingSetLimit,
-  recordProviderContextTokens,
-  resetStablePrefix,
-} from "./context";
+import { contextEstimate, effectiveWorkingSetLimit, recordProviderContextTokens } from "./context";
 import { DeltaFrames } from "./delta-frames";
+import { calibratedTokenEstimate } from "./prefix-guard";
 import { RepetitionGuard, type RepetitionLoopHit } from "./repetition";
 import { SpeculativeReadDispatcher } from "./stream-dispatch";
 import type { LoopEvent, LoopOptions } from "./types";
@@ -122,9 +118,6 @@ export async function streamAssistant(
       } satisfies Message)
     : undefined;
   if (delivery && pushedDelivery) {
-    if (delivery.references.some((reference) => reference.level === "invalidated")) {
-      resetStablePrefix(messages);
-    }
     messages.push(pushedDelivery);
     emit({ type: "memory.context", ...delivery });
   }
@@ -152,6 +145,12 @@ export async function streamAssistant(
   );
   const sessionId = options.toolContext.sessionId;
   const splitSystem = splitSystemParts(options.system, options.systemParts);
+  const rawEstimate = contextEstimate(options.system, modelMessages, options.tools);
+  const calibratedBase = calibratedTokenEstimate(
+    messages,
+    Math.max(0, rawEstimate - dictionaryTokens),
+  );
+  const requestEstimate = Math.max(rawEstimate, calibratedBase + dictionaryTokens);
   const request = {
     model: options.provider.model,
     system: splitSystem.staticText,
@@ -159,13 +158,7 @@ export async function streamAssistant(
     messages: modelMessages,
     tools: options.tools.specs(),
     toolAliases: TOOL_NAME_ALIASES,
-    maxTokens: Math.max(
-      1,
-      Math.min(
-        options.maxTokens,
-        options.contextWindow - contextEstimate(options.system, modelMessages, options.tools),
-      ),
-    ),
+    maxTokens: Math.max(1, Math.min(options.maxTokens, options.contextWindow - requestEstimate)),
     ...(options.reasoning ? { reasoning: options.reasoning } : {}),
     ...(options.variant ? { variant: options.variant } : {}),
     ...(options.parallelTools === undefined ? {} : { parallelToolCalls: options.parallelTools }),
@@ -182,6 +175,8 @@ export async function streamAssistant(
   const receipts = new Set<string>();
   let currentUsage = usage;
   let route: { provider?: string; model: string } = { model: options.provider.model };
+  let turnInput = 0;
+  let turnReplayableOutput = 0;
   let requestTokens = 0;
   let usageReported = false;
   let missingReported = false;
@@ -274,7 +269,10 @@ export async function streamAssistant(
         });
       } else if (event.type === "usage") {
         usageReported = true;
-        requestTokens += event.input + event.output;
+        const replayableOutput = Math.max(0, event.output - (event.reasoning ?? 0));
+        if (event.input > 0) turnInput = event.input;
+        if (replayableOutput > 0 || event.output > 0) turnReplayableOutput = replayableOutput;
+        requestTokens = turnInput + turnReplayableOutput;
         currentUsage = addUsage(currentUsage, {
           input: event.input,
           output: event.output,
@@ -300,6 +298,9 @@ export async function streamAssistant(
         });
       } else if (event.type === "route") {
         route = { provider: event.provider, model: event.model };
+        turnInput = 0;
+        turnReplayableOutput = 0;
+        requestTokens = 0;
         emit({
           type: "model.fallback",
           provider: event.provider,

@@ -273,6 +273,49 @@ describe("prompt budget", () => {
       await rm(cwd, { recursive: true, force: true });
     }
   });
+
+  test("places static optional sections before required dynamic environment and marks repo-map sessionFrozen", async () => {
+    const budget = promptBudget({
+      parts: [
+        { id: "base", text: "BASE_RULE", required: true },
+        {
+          id: "environment",
+          text: "# Environment\nDate: 2026-01-01",
+          required: true,
+          dynamic: true,
+        },
+        { id: "skills", text: "SKILL_CATALOG" },
+        { id: "repo-map", text: "## Repository Map\n- a.ts", sessionFrozen: true },
+      ],
+      maxTokens: 2_000,
+    });
+    expect(budget.text.indexOf("SKILL_CATALOG")).toBeLessThan(budget.text.indexOf("# Environment"));
+    expect(budget.text.indexOf("## Repository Map")).toBeLessThan(
+      budget.text.indexOf("# Environment"),
+    );
+    expect(budget.blocks.at(-1)).toMatchObject({ dynamic: true });
+
+    const cwd = await tempProject();
+    try {
+      await writeFile(join(cwd, "index.ts"), "export const answer = 42;\n");
+      const built = await buildPrompt(cwd, {
+        instructions: locations(),
+        repoMap: true,
+        sections: [{ id: "skills", text: "SKILL_SECTION" }],
+      });
+      expect(built.system.indexOf("SKILL_SECTION")).toBeLessThan(
+        built.system.indexOf("# Environment"),
+      );
+      expect(built.system.indexOf("## Repository Map")).toBeLessThan(
+        built.system.indexOf("# Environment"),
+      );
+      expect(built.systemStatic).toContain("## Repository Map");
+      expect(built.systemDynamic).toContain("# Environment");
+      expect(built.systemParts.some((part) => part.sessionFrozen === true)).toBe(true);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("prompt stamp", () => {

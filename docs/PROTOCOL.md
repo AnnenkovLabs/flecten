@@ -250,6 +250,7 @@ Field semantics:
 | `task.budget` | `budget`: combined chat ledger across Talker, Worker, and auxiliary calls |
 | `run.interrupted` | `at`, `reason` |
 | `context.compacted` | `summary`, `displaySummary?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
+| `context.rewound` | `summary`, `next`, `focus?` |
 | `context.usage` | `used`, `window`, `reserve`, `source` |
 | `memory.context` | `text`, `references`: array of `{ id, revision, level }` (`index`, `full`, `invalidated`) |
 | `usage` | `usage`, `purpose?`, `provider?`, `model?`, `durationMs?` |

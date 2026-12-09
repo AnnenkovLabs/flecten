@@ -248,7 +248,8 @@ describe("manual compaction", () => {
     });
     const history = session.getHistory();
     expect(String(history[0]?.content).startsWith(PAGE_HEADER)).toBe(true);
-    expect(provider.requests[2]?.system).toContain("focus the summary on: tests");
+    expect(provider.requests[2]?.system).toBe("test system");
+    expect(provider.requests[2]?.messages.at(-1)?.content).toContain("Focus the summary on: tests");
     const page = await readFile(join(sessionPaths(cwd, first.sessionId).pages, "1.md"), "utf8");
     expect(page).toContain("## Next step\nrun tests");
     const status = (await session.send({ type: "status" })) as { context?: { used: number } };

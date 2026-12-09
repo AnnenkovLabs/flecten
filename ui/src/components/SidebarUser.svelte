@@ -101,14 +101,22 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    min-height: 48px;
+    min-height: 46px;
     flex: none;
-    padding: 4px 8px;
+    padding: 4px 6px;
+    border-radius: var(--side-well-radius, 12px);
+    background: var(--side-well, #0c0c0c);
+    box-shadow: var(
+      --side-well-shadow,
+      inset 0 2px 5px rgba(0, 0, 0, 0.42),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.42),
+      0 1px 0 rgba(240, 239, 237, 0.036)
+    );
   }
 
   .user-profile, .user-settings {
-    height: 40px;
-    border-radius: 8px;
+    height: 36px;
+    border-radius: var(--side-inner-radius, 7px);
     color: var(--text-2);
     transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
   }

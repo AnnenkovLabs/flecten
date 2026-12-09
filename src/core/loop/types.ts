@@ -102,6 +102,12 @@ export type LoopEvent =
       focus?: string;
     }
   | {
+      type: "context.rewound";
+      summary: string;
+      next: string;
+      focus?: string;
+    }
+  | {
       type: "context.usage";
       used: number;
       window: number;

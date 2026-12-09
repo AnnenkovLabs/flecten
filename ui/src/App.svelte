@@ -20,7 +20,9 @@
   import type StorageMigrationComponent from "./components/StorageMigration.svelte";
   import type OnboardingModalComponent from "./components/onboarding/OnboardingModal.svelte";
   import type IdePaneComponent from "./components/ide/IdePane.svelte";
+  import type KanbanPanelComponent from "./components/kanban/KanbanPanel.svelte";
   import type TwinPanelComponent from "./components/twin/TwinPanel.svelte";
+  import { createKanbanRuntime } from "./lib/kanban/host";
   import { moduleHarness } from "./lib/modules/harness";
   import { OPEN_SUBAGENT } from "./lib/run/intents";
   import { chooseProject, pasteImage, pickAttachments } from "./lib/desktop";
@@ -84,15 +86,21 @@
 
   let sidebarHidden = $state(false);
   let twinOpen = $state(false);
+  let kanbanOpen = $state(false);
   let terminalDockOpen = $state(false);
   let mode = $state<"agent" | "ide">("agent");
   let ideExplorerHidden = $state(false);
   let ideEntered = $state(false);
   function setMode(next: "agent" | "ide"): void {
     twinOpen = false;
+    kanbanOpen = false;
     mode = next;
     if (next === "ide") ideEntered = true;
   }
+  const kanban = createKanbanRuntime(run, (id) => {
+    if (id) selectTask(id);
+    else { kanbanOpen = false; twinOpen = false; workspace.select("thread"); }
+  });
   const workspace = new Workspace();
   const topModuleSurfaces = $derived(run.modules.state.surfaces.filter((s) => !s.placement));
   const dockSurfaces = $derived(
@@ -114,19 +122,21 @@
   const showPanel = $derived(splitMode ? dockOpen : (!selectedSubagent && !selectedModule && !startScreen && workspace.surface !== "thread"));
   const showThread = $derived(startScreen || (splitMode ? !dockMaximized : workspace.surface === "thread"));
   const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.panel);
-  const agentTerminalVisible = $derived(!twinOpen && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
-  const showTerminalDrawer = $derived(mode === "agent" && terminalDockOpen && !agentTerminalVisible);
+  const agentTerminalVisible = $derived(!twinOpen && !kanbanOpen && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
+  const showTerminalDrawer = $derived(mode === "agent" && !kanbanOpen && terminalDockOpen && !agentTerminalVisible);
   let focusToken = $state(0);
   let onboardingDone = $state(false);
   const showOnboarding = $derived(settings.onboardingOpen || (Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
   let IdePane = $state<typeof IdePaneComponent | null>(null);
   let TwinPanel = $state<typeof TwinPanelComponent | null>(null);
+  let KanbanPanel = $state<typeof KanbanPanelComponent | null>(null);
   let SettingsModal = $state<typeof SettingsModalComponent | null>(null);
   let FileViewer = $state<typeof FileViewerComponent | null>(null);
   let StorageMigration = $state<typeof StorageMigrationComponent | null>(null);
   let OnboardingModal = $state<typeof OnboardingModalComponent | null>(null);
   $effect(() => { if (ideEntered && !IdePane) void import("./components/ide/IdePane.svelte").then((m) => (IdePane = m.default)); });
   $effect(() => { if (twinOpen && !TwinPanel) void import("./components/twin/TwinPanel.svelte").then((m) => (TwinPanel = m.default)); });
+  $effect(() => { if (kanbanOpen && !KanbanPanel) void import("./components/kanban/KanbanPanel.svelte").then((m) => (KanbanPanel = m.default)); });
   $effect(() => { if (settings.open && !SettingsModal) void import("./components/SettingsModal.svelte").then((m) => (SettingsModal = m.default)); });
   $effect(() => { if (fileViewer.current && !FileViewer) void import("./components/FileViewer.svelte").then((m) => (FileViewer = m.default)); });
   $effect(() => { if (run.migration.snapshot && !StorageMigration) void import("./components/StorageMigration.svelte").then((m) => (StorageMigration = m.default)); });
@@ -172,6 +182,7 @@
 
   function newTask(): void {
     twinOpen = false;
+    kanbanOpen = false;
     workspace.select("thread");
     run.newTask();
     focusToken += 1;
@@ -209,6 +220,7 @@
 
   function selectTask(id: string): void {
     twinOpen = false;
+    kanbanOpen = false;
     workspace.select("thread");
     void run.selectTask(id);
   }
@@ -278,7 +290,7 @@
 
   $effect(() => {
     document.title = windowTitle(startScreen ? "" : run.title);
-    trackAppScreen({ mode, twinOpen, surface: workspace.surface, layout: workspace.layout, viewportWidth, settingsOpen: settings.open });
+    trackAppScreen({ mode, twinOpen, kanbanOpen, surface: workspace.surface, layout: workspace.layout, viewportWidth, settingsOpen: settings.open });
   });
 </script>
 
@@ -307,8 +319,8 @@
         onSelectTask={selectTask} onNewTask={newTask}
         twinActive={twinOpen}
         onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); twinOpen = true; }}
-        onOpenDictionary={() => settings.openPanel("dictionary")}
-        onOpenModules={() => settings.openPanel("modules")}
+        kanbanActive={kanbanOpen}
+        onOpenKanban={() => { setMode("agent"); kanbanOpen = true; }}
         onOpenSettings={() => settings.openPanel()}
       />
     </div>
@@ -319,8 +331,10 @@
       <div class="workspace-content" hidden={mode === "ide"} inert={run.openingTask !== null || mode === "ide"}>
         {#if twinOpen && TwinPanel}
           <TwinPanel twin={run.twin} {run} onClose={() => (twinOpen = false)} />
+        {:else if kanbanOpen && KanbanPanel}
+          <KanbanPanel {kanban} {run} onClose={() => (kanbanOpen = false)} />
         {/if}
-        <div class="task-workspace" hidden={twinOpen} inert={twinOpen}>
+        <div class="task-workspace" hidden={twinOpen || kanbanOpen} inert={twinOpen || kanbanOpen}>
           {#if !startScreen && !splitMode}
             {@render taskHeader()}
           {/if}
@@ -444,8 +458,8 @@
 
 <style>
   @property --project-sidebar-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
-  .app { --titlebar-h: 54px; display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; }
-  .body { display: grid; grid-template-columns: calc(var(--sidebar-w) * var(--project-sidebar-reveal)) minmax(0, 1fr); min-height: 0; }
+  .app { --titlebar-h: 50px; --shell-frame: #121212; display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; background: var(--shell-frame); }
+  .body { display: grid; grid-template-columns: calc(var(--sidebar-w) * var(--project-sidebar-reveal)) minmax(0, 1fr); min-height: 0; background: var(--shell-frame); }
   .body.sidebar-hidden { --project-sidebar-reveal: 0; }
   .project-sidebar { display: flex; grid-column: 1; grid-row: 1; width: var(--sidebar-w); min-height: 0; translate: calc((var(--project-sidebar-reveal) - 1) * 100%) 0; }
   .project-sidebar :global(.sidebar) { width: 100%; }
@@ -454,7 +468,21 @@
     .body { transition: --project-sidebar-reveal 220ms var(--ease-drawer); }
     .project-sidebar { transition: visibility 220ms; }
   }
-  .workspace { grid-column: 2; grid-row: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .workspace {
+    grid-column: 2;
+    grid-row: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 8px 8px 0;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 0 0 1px var(--line);
+  }
+  .sidebar-hidden .workspace { margin-left: 8px; }
   .workspace-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .task-workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .workspace-content[inert] { opacity: 0.45; }

@@ -68,6 +68,10 @@ export function effectiveWorkingSetLimit(
   return Math.min(apiLimit, ceiling);
 }
 
+function systemKey(system: string, toolsKey?: string): string {
+  return toolsKey === undefined ? system : `${system}\0${toolsKey}`;
+}
+
 function boundaryPrefix(messages: readonly Message[]): { pageStart: number; prefix: string } {
   const pageStart = pageStartIndex(messages);
   return { pageStart, prefix: JSON.stringify(messages.slice(0, pageStart)) };
@@ -81,59 +85,58 @@ export function resetStablePrefix(messages: readonly Message[]): void {
   prefixStates.delete(messages as Message[]);
 }
 
-export function stablePrefixHash(system: string, messages: readonly Message[]): string {
-  return prefixHash(system, boundaryPrefix(messages).prefix);
+export function stablePrefixHash(
+  system: string,
+  messages: readonly Message[],
+  toolsKey?: string,
+): string {
+  return prefixHash(systemKey(system, toolsKey), boundaryPrefix(messages).prefix);
 }
 
-export function refreshStablePrefix(messages: Message[], system: string): void {
+export function refreshStablePrefix(messages: Message[], system: string, toolsKey?: string): void {
+  const key = systemKey(system, toolsKey);
   const { pageStart, prefix } = boundaryPrefix(messages);
-  const midEnd = Math.max(pageStart, messages.length - 1);
   prefixStates.set(messages, {
     pageStart,
-    hash: prefixHash(system, prefix),
+    hash: prefixHash(key, prefix),
     seenLen: messages.length,
-    midHash: midHash(system, messages, pageStart, midEnd),
+    midHash: midHash(key, messages, pageStart, messages.length),
   });
 }
 
 /**
  * Verifies prefix immutability across turns:
- * - Rejects system or prior-page drift via HarnessError (context_overflow).
- * - Tracks mid-page prefix hash even when pageStart === 0, emitting a non-fatal notice on drift.
+ * - Rejects system, tools or prior-page drift via HarnessError (context_overflow).
+ * - Tracks mid-page prefix hash through the full seen page without emitting persistent notices.
  */
 export function checkStablePrefix(
   messages: Message[],
   system: string,
-  emit?: (event: LoopEvent) => void,
-): void {
+  _emit?: (event: LoopEvent) => void,
+  toolsKey?: string,
+): { drifted: boolean } {
+  const key = systemKey(system, toolsKey);
   const { pageStart, prefix } = boundaryPrefix(messages);
-  const current = prefixHash(system, prefix);
+  const current = prefixHash(key, prefix);
   const state = prefixStates.get(messages);
+  let drifted = false;
   if (state !== undefined && state.pageStart === pageStart) {
     try {
-      assertStablePrefix(state.hash, system, prefix);
+      assertStablePrefix(state.hash, key, prefix);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new HarnessError("context_overflow", msg, { cause: error });
     }
-    const prevEnd = Math.max(pageStart, state.seenLen - 1);
-    const drifted =
-      prevEnd > pageStart &&
-      (messages.length < prevEnd ||
-        midHash(system, messages, pageStart, prevEnd) !== state.midHash);
-    if (drifted) {
-      emit?.({
-        type: "notice.applied",
-        text: "Stable prefix drifted inside the active page; prompt cache may miss.",
-        internal: true,
-      });
-    }
+    drifted =
+      state.seenLen > pageStart &&
+      (messages.length < state.seenLen ||
+        midHash(key, messages, pageStart, state.seenLen) !== state.midHash);
   }
-  const nextEnd = Math.max(pageStart, messages.length - 1);
   prefixStates.set(messages, {
     pageStart,
     hash: current,
     seenLen: messages.length,
-    midHash: midHash(system, messages, pageStart, nextEnd),
+    midHash: midHash(key, messages, pageStart, messages.length),
   });
+  return { drifted };
 }

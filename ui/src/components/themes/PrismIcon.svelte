@@ -109,5 +109,9 @@
     <path d="m3.2 16 8.8 4.5 8.8-4.5" />
   {:else if name === "x"}
     <path class="ai-part-cross" d="M17.5 6.5 6.5 17.5M6.5 6.5l11 11" />
+  {:else if name === "kanban"}
+    <rect x="3.5" y="4.5" width="4.5" height="14" rx="1.4" />
+    <rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.4" />
+    <rect x="16" y="4.5" width="4.5" height="12" rx="1.4" />
   {/if}
 </svg>

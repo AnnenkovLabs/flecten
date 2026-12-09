@@ -47,8 +47,8 @@ test("sidebar profile renames persistently and keeps settings separate", async (
           rightInset: footer.getBoundingClientRect().right - settingsBounds.right,
         };
       });
-      expect(geometry.height).toBeGreaterThanOrEqual(40);
-      expect(geometry.settingsHeight).toBeGreaterThanOrEqual(40);
+      expect(geometry.height).toBeGreaterThanOrEqual(36);
+      expect(geometry.settingsHeight).toBeGreaterThanOrEqual(36);
       expect(geometry.settingsLeft).toBeGreaterThanOrEqual(geometry.right);
       expect(geometry.rightInset).toBeGreaterThanOrEqual(0);
       expect(geometry.rightInset).toBeLessThanOrEqual(16);

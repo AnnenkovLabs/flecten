@@ -1,4 +1,3 @@
-import { splitSystemParts } from "../context/prompt-budget";
 import type { HooksConfig } from "../core/hooks/types";
 import type { Event } from "../core/types";
 import type { ToolRegistry } from "../tools/registry";
@@ -29,7 +28,15 @@ export class PromptStability {
   }
 
   #staticKey(prompt: SystemPrompt, tools: ToolRegistry): string {
-    const staticText = splitSystemParts(prompt.system, prompt.systemParts).staticText;
+    const parts = prompt.systemParts;
+    const staticText =
+      parts && parts.length > 0
+        ? parts
+            .filter((part) => !part.dynamic && !part.sessionFrozen)
+            .map((part) => part.text.trim())
+            .filter((text) => text.length > 0)
+            .join("\n\n")
+        : prompt.system;
     return `${staticText}\0${JSON.stringify(tools.specs())}`;
   }
 

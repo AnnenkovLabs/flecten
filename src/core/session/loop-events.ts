@@ -54,6 +54,7 @@ export function mapLoopEvent(event: LoopEvent, sessionId: SessionId): Event {
     case "provider.retry":
     case "provider.response":
     case "context.compacted":
+    case "context.rewound":
     case "context.usage":
       return { ...event, sessionId };
     case "usage.unavailable":

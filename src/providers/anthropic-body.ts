@@ -1,17 +1,20 @@
 import type { Message } from "../core/types";
 import { isObject } from "../util/json";
 import {
+  anthropicBudgetFor,
   apiModel,
-  budgetFor,
   isAdaptiveAnthropic,
+  isMandatoryMiniMaxThinking,
+  isMiniMaxAnthropic,
+  mapAnthropicEffort,
   modelConfig,
-  normalizeEffort,
   promptCacheEnabled,
   promptCacheTtl,
   requestExtra,
 } from "./compat";
 import { anthropicMedia } from "./input-media";
 import { anthropicSchema, strictSchema, structuredOutputFormat } from "./schema";
+import { orderToolsForCache } from "./tool-order";
 import type { ModelRequest, ProviderRuntime } from "./types";
 
 function pushUserBlocks(
@@ -152,24 +155,42 @@ export function anthropicThinkingConfig(
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
   if (model?.reasoning === false) return {};
-  const effort =
-    request.reasoning ?? (runtime.config.thinking === "enabled" ? ("medium" as const) : undefined);
+  const thinkingMode = model?.compat?.thinking ?? runtime.config.thinking;
+  const explicitDisable = thinkingMode === "disabled" || request.reasoning === "none";
+  const effort = explicitDisable
+    ? undefined
+    : (request.reasoning ?? (thinkingMode === "enabled" ? ("medium" as const) : undefined));
+  const minimax = isMiniMaxAnthropic(request.model);
 
-  if (runtime.config.thinking === "disabled" || effort === "none") {
+  if (explicitDisable) {
+    // MiniMax M2/M4 and M3.1 always think and reject thinking.type: "disabled".
+    if (isMandatoryMiniMaxThinking(request.model)) return {};
     return { thinking: { type: "disabled" } };
   }
   if (!effort) return {};
   if (!isAdaptiveAnthropic(request.model, model)) {
-    const budget = budgetFor(effort, request.maxTokens, model?.reasoningBudget);
+    const budget = anthropicBudgetFor(effort, request.maxTokens, model?.reasoningBudget);
     if (budget < 1024) return {};
+    const opus45 =
+      request.model.toLowerCase().includes("opus-4-5") ||
+      request.model.toLowerCase().includes("opus-4.5");
     return {
       thinking: { type: "enabled", budget_tokens: budget },
+      ...(opus45 ? { output_config: { effort: mapAnthropicEffort(effort, model) } } : {}),
       beta: "interleaved-thinking-2025-05-14",
+    };
+  }
+  if (minimax) {
+    const hasCustomLevels = Boolean(model?.reasoningLevels && model.reasoningLevels.length > 0);
+    const sendsEffort = hasCustomLevels || isMandatoryMiniMaxThinking(request.model);
+    return {
+      thinking: { type: "adaptive" },
+      ...(sendsEffort ? { output_config: { effort: mapAnthropicEffort(effort, model) } } : {}),
     };
   }
   return {
     thinking: { type: "adaptive", display: "summarized" },
-    output_config: { effort: normalizeEffort(effort, model) },
+    output_config: { effort: mapAnthropicEffort(effort, model) },
   };
 }
 
@@ -183,20 +204,7 @@ export function buildAnthropicBody(
   const ttl = promptCacheTtl(runtime, model);
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
   const hasTools = request.tools.length > 0;
-  let orderedTools = request.tools;
-  let cacheToolIndex = request.tools.length - 1;
-  if (hasTools) {
-    const staticTools = request.tools.filter(
-      (tool) => !tool.name.startsWith("mcp_") && !tool.deferLoading,
-    );
-    const dynamicTools = request.tools
-      .filter((tool) => tool.name.startsWith("mcp_") || tool.deferLoading)
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (dynamicTools.length > 0 && staticTools.length > 0) {
-      orderedTools = [...staticTools, ...dynamicTools];
-      cacheToolIndex = staticTools.length - 1;
-    }
-  }
+  const { orderedTools, cacheToolIndex } = orderToolsForCache(request.tools);
   const tools = hasTools
     ? orderedTools.map((tool, index) => {
         const strict = strictTools ? strictSchema(tool.parameters) : undefined;

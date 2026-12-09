@@ -24,6 +24,7 @@
     "layers",
     "x",
     "spark",
+    "kanban",
   ]);
 
   interface Props {

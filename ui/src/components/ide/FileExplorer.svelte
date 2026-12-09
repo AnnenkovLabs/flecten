@@ -93,9 +93,6 @@
     </div>
   </div>
   <label class="filter"><Icon name="search" size={13} /><input aria-label={t("Filter files")} placeholder={t("Filter files")} bind:value={query} /></label>
-  {#if ide.filesLimited && !ide.filesError}
-    <div class="file-limit" role="status"><p>{t("Only part of this folder is shown. Open a project folder to see its files.")}</p><button class="retry" type="button" onclick={onChooseProject}>{t("Open project folder")}</button></div>
-  {/if}
   <div class="tree">
     {#if ide.filesError}<p role="alert">{ide.filesError}</p><button class="retry" type="button" onclick={() => void ide.requestRefresh()}>{t("Retry")}</button>
     {:else if ide.loadingFiles && ide.files.length === 0}<p role="status">{t("Loading files…")}</p>

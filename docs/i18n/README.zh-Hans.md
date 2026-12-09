@@ -7,7 +7,7 @@
 </picture>
 
 <p>
-  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.2.3%20Beta-b7a1e8?style=flat-square" alt="版本: 0.2.3 Beta"></a>
+  <a href="../../CHANGELOG.md"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.2.4%20Beta-b7a1e8?style=flat-square" alt="版本: 0.2.4 Beta"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-AGPL--3.0-7c65b8?style=flat-square" alt="协议: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="平台: Windows, Linux, macOS">
   <a href="../../README.md"><img src="https://img.shields.io/badge/lang-English-a6c19f?style=flat-square" alt="Read in English"></a>

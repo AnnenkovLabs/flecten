@@ -11,6 +11,8 @@ export interface PromptTextPart {
   readonly workingLanguage?: "en";
   /** Dynamic per-session/per-turn sections kept after the cached static prompt prefix. */
   readonly dynamic?: boolean;
+  /** Static snapshot parts cached in staticText but ignored by PromptStability refresh checks. */
+  readonly sessionFrozen?: boolean;
 }
 
 /** Splits assembled prompt blocks into cache-stable static prefix and dynamic tail. */
@@ -122,27 +124,39 @@ function fit(
   const capChars = capTokens * profile.charsPerToken;
   const required = parts.filter((part) => part.required === true);
   const optional = parts.filter((part) => part.required !== true);
-  const visible: PromptTextPart[] = [];
+  const staticVisible: PromptTextPart[] = [];
+  const dynamicVisible: PromptTextPart[] = [];
   const sections: PromptBudgetSectionResult[] = [];
   const trimmed: string[] = [];
   const omitted: string[] = [];
+  let visibleCount = 0;
   let visibleChars = 0;
   let externalChars = 0;
 
-  const pushVisible = (text: string, workingLanguage?: "en", dynamic?: boolean): void => {
-    visibleChars += text.length + (visible.length > 0 ? 2 : 0);
-    visible.push({
+  const pushVisible = (
+    text: string,
+    workingLanguage?: "en",
+    dynamic?: boolean,
+    sessionFrozen?: boolean,
+  ): void => {
+    visibleChars += text.length + (visibleCount > 0 ? 2 : 0);
+    visibleCount += 1;
+    const part: PromptTextPart = {
       text,
       ...(workingLanguage ? { workingLanguage } : {}),
       ...(dynamic ? { dynamic: true } : {}),
-    });
+      ...(sessionFrozen ? { sessionFrozen: true } : {}),
+    };
+    if (dynamic) dynamicVisible.push(part);
+    else staticVisible.push(part);
   };
 
   for (const part of required) {
     const text = part.text.trim();
     const external = part.external === true;
     if (external) externalChars += text.length;
-    else if (text.length > 0) pushVisible(text, part.workingLanguage, part.dynamic);
+    else if (text.length > 0)
+      pushVisible(text, part.workingLanguage, part.dynamic, part.sessionFrozen);
     sections.push({
       id: part.id,
       tokens: estimateTokens(text, profile).tokens,
@@ -173,9 +187,9 @@ function fit(
       });
       continue;
     }
-    const separator = visible.length > 0 ? 2 : 0;
+    const separator = visibleCount > 0 ? 2 : 0;
     if (text.length + separator <= remaining) {
-      pushVisible(text, part.workingLanguage, part.dynamic);
+      pushVisible(text, part.workingLanguage, part.dynamic, part.sessionFrozen);
       remaining -= text.length + separator;
       sections.push({
         id: part.id,
@@ -193,7 +207,7 @@ function fit(
     if (room >= MIN_TRIMMED_PART_CHARS) {
       const kept = text.slice(0, room);
       const marker = omissionMarker(text.length - kept.length);
-      pushVisible(`${kept}${marker}`, part.workingLanguage, part.dynamic);
+      pushVisible(`${kept}${marker}`, part.workingLanguage, part.dynamic, part.sessionFrozen);
       remaining = Math.max(0, remaining - kept.length - marker.length - separator);
       trimmed.push(part.id);
       sections.push({
@@ -230,6 +244,7 @@ function fit(
     );
   }
 
+  const visible = [...staticVisible, ...dynamicVisible];
   const text = visible.map((part) => part.text).join("\n\n");
   const externalEstimate = parts
     .filter((part) => part.required === true && part.external === true)

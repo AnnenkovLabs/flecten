@@ -35,6 +35,19 @@
   cursor: default;
 }
 
+.model-picker .model-trigger-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.model-picker .model-trigger-glyph {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
 .model-picker .model-name {
   min-width: 0;
   overflow: hidden;

@@ -153,7 +153,7 @@ export async function conversationOptions(
             ),
           }
         : {}),
-      ...(talkerReasoning ? { reasoning: talkerReasoning } : {}),
+      reasoning: talkerReasoning ?? "none",
       variant: config.conversation?.talker?.variant ?? talkerConfig.variant,
       context: modelContext(talkerConfig),
       role: "talker" as const,

@@ -217,7 +217,7 @@ export interface ModelCompat {
   reasoningReplay?: "auto" | "always" | "never" | "alias";
   reasoningDetails?: "auto" | "always" | "never";
   thinking?: "auto" | "enabled" | "disabled";
-  thinkingParam?: "auto" | "thinking" | "enable_thinking" | "none";
+  thinkingParam?: "auto" | "thinking" | "enable_thinking" | "chat_template_kwargs" | "none";
   thinkingKeep?: "auto" | "all" | "none";
   clearThinking?: "auto" | "keep" | "clear";
   preserveThinking?: "auto" | "on" | "off";
@@ -301,7 +301,7 @@ export interface ProviderSettings {
   reasoningReplay: "auto" | "always" | "never" | "alias";
   reasoningDetails: "auto" | "always" | "never";
   thinking: "auto" | "enabled" | "disabled";
-  thinkingParam: "auto" | "thinking" | "enable_thinking" | "none";
+  thinkingParam: "auto" | "thinking" | "enable_thinking" | "chat_template_kwargs" | "none";
   thinkingKeep: "auto" | "all" | "none";
   clearThinking: "auto" | "keep" | "clear";
   preserveThinking: "auto" | "on" | "off";

@@ -15,6 +15,7 @@
   import "./prompt-editor.css";
 
   interface Props {
+    id?: string;
     value: string;
     mentions: MentionSpan[];
     placeholder: string;
@@ -30,6 +31,7 @@
     onImageClick?: ((info: { path: string; label: string }) => void) | undefined;
   }
   let {
+    id = "prompt",
     value = $bindable(), mentions = $bindable(), placeholder, menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
     onImageClick,
@@ -77,7 +79,7 @@
       enablePasteRules: false,
       editorProps: {
         attributes: {
-          id: "prompt", class: "prompt-editor", role: "textbox",
+          id, class: "prompt-editor", role: "textbox",
           "aria-label": t("Message the agent"), "aria-multiline": "true",
         },
         handleDOMEvents: {

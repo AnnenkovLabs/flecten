@@ -1,6 +1,6 @@
 import type { ContextSummary } from "../../context";
+import { applyContextRewind } from "../../core/loop/page-compact";
 import { toolMessage } from "../../core/loop/tool-message";
-import { withdrawMemoryMessages } from "../../core/memory/withdraw";
 import type { Event, Message, ToolCall, ToolResult, Usage } from "../../core/types";
 import { addUsage, emptyUsage } from "../../core/types/message";
 
@@ -160,10 +160,6 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
         break;
       case "memory.context":
         flushTools();
-        withdrawMemoryMessages(
-          messages,
-          event.references.filter((reference) => reference.level === "invalidated"),
-        );
         messages.push({
           role: "user",
           content: event.text,
@@ -188,6 +184,10 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
           messages[0].workingLanguage = workingLanguage;
           if (sourceLanguage) messages[0].sourceLanguage = sourceLanguage;
         }
+        break;
+      case "context.rewound":
+        flushTools();
+        applyContextRewind(messages, event);
         break;
       case "usage":
         usage = addUsage(usage, event.usage);

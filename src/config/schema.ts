@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ProviderProtectionSchema } from "../../shared/provider-protection";
 import { canDescribeImages } from "../../shared/vision";
 import { WebSearchConfigSchema } from "../../shared/web-search";
-import { REASONING_EFFORTS } from "../core/types/reasoning";
+import { REASONING_EFFORTS, THINKING_PARAMS } from "../core/types/reasoning";
 import { McpHttpServerConfigSchema, McpStdioServerConfigSchema } from "../mcp/config";
 import { ConversationConfigSchema, validateRoleModels } from "./model-roles";
 import { ModulesConfigSchema } from "./modules";
@@ -51,7 +51,7 @@ export const ReasoningModeSchema = z.enum(["effort", "budget", "toggle", "none"]
 
 export const ReasoningReplaySchema = z.enum(["auto", "always", "never", "alias"]);
 
-export const ThinkingParamSchema = z.enum(["auto", "thinking", "enable_thinking", "none"]);
+export const ThinkingParamSchema = z.enum(THINKING_PARAMS);
 
 export const ModelCostSchema = z.object({
   input: z.number().nonnegative(),

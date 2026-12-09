@@ -203,6 +203,13 @@ export type LeafSessionEvent =
       focus?: string;
     }
   | {
+      type: "context.rewound";
+      sessionId: SessionId;
+      summary: string;
+      next: string;
+      focus?: string;
+    }
+  | {
       type: "context.usage";
       sessionId: SessionId;
       used: number;

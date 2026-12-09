@@ -56,14 +56,15 @@ html:root[data-theme="obsidian-prism"] body {
   line-height: 1.56;
 }
 
-/* Smoked obsidian titlebar with icy hairline seam. */
+/* Smoked obsidian titlebar flowing into the sculpted chassis. */
 html:root[data-theme="obsidian-prism"] .app {
   --titlebar-h: 50px;
+  --shell-frame: #0b0d13;
 }
 
 html:root[data-theme="obsidian-prism"] .titlebar {
-  background: var(--sidebar);
-  border-bottom: 1px solid var(--line);
+  background: var(--shell-frame);
+  border-bottom: 0;
 }
 
 html:root[data-theme="obsidian-prism"] .mode-switch {
@@ -89,27 +90,25 @@ html:root[data-theme="obsidian-prism"] .panel-tabs .tab-goo-pill {
   border-radius: 999px;
 }
 
-/* Deep obsidian sidebar with faceted active surfaces. */
+/* Deep obsidian sidebar with recessed smoked pockets inside the unified chassis. */
 html:root[data-theme="obsidian-prism"] .sidebar {
   --side-row-h: 32px;
-  border-right: 1px solid var(--line);
+  --side-well: #07080d;
+  --side-well-deep: #05060a;
+  --side-well-radius: 13px;
+  --side-inner-radius: 8px;
+  --side-well-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(218, 228, 255, 0.045);
+  --side-well-deep-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(218, 228, 255, 0.05);
 }
 
 html:root[data-theme="obsidian-prism"] .side-search {
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 0 0 1px var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-html:root[data-theme="obsidian-prism"] .side-action {
-  border-radius: 8px;
-}
-
-html:root[data-theme="obsidian-prism"] .side-projects {
-  overflow-x: hidden;
-}
+html:root[data-theme="obsidian-prism"] .side-action { border-radius: 8px; }
+html:root[data-theme="obsidian-prism"] .side-projects { overflow-x: hidden; }
 
 html:root[data-theme="obsidian-prism"] .side-services .side-action.is-current,
 html:root[data-theme="obsidian-prism"] .side-projects .task-goo-pill {

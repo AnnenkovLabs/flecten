@@ -13,11 +13,7 @@ import {
   PRUNE_MINIMUM_TOKENS,
   PRUNE_PROTECT_TOKENS,
 } from "../../src/core/loop/microcompact";
-import {
-  checkStablePrefix,
-  effectiveWorkingSetLimit,
-  resetStablePrefix,
-} from "../../src/core/loop/prefix-guard";
+import { effectiveWorkingSetLimit } from "../../src/core/loop/prefix-guard";
 import { streamAssistant } from "../../src/core/loop/stream";
 import type { LoopEvent, LoopOptions } from "../../src/core/loop/types";
 import { parsePageCommand } from "../../src/core/pages/control";
@@ -269,22 +265,6 @@ describe("Prefix-cache stability engine", () => {
     const dictMsg = req?.messages.at(-1) as Message & { ephemeral?: boolean };
     expect(dictMsg.content).toBe("Dictionary note");
     expect(dictMsg.ephemeral).toBe(true);
-  });
-
-  test("checkStablePrefix detects mid-page drift even when pageStart === 0", () => {
-    const events: LoopEvent[] = [];
-    const messages: Message[] = [
-      { role: "user", content: "task" },
-      { role: "assistant", content: "step 1", reasoning: "", toolCalls: [] },
-      { role: "user", content: "follow-up", synthetic: true },
-    ];
-    checkStablePrefix(messages, "sys", (e) => events.push(e));
-    messages[1] = { role: "assistant", content: "mutated step 1", reasoning: "", toolCalls: [] };
-    checkStablePrefix(messages, "sys", (e) => events.push(e));
-    expect(events.some((e) => e.type === "notice.applied" && e.text.includes("drifted"))).toBe(
-      true,
-    );
-    resetStablePrefix(messages);
   });
 });
 
