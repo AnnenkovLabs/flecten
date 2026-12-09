@@ -54,7 +54,21 @@ function context(cwd: string, manager: TerminalManager): ToolContext {
     },
     reads: new ReadTracker(),
     terminals: manager,
-    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: cwd, LANG: "C.UTF-8" },
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: cwd,
+      LANG: "C.UTF-8",
+      ...(process.platform === "win32"
+        ? Object.fromEntries(
+            (["SystemRoot", "WINDIR", "ComSpec", "TEMP", "TMP", "PATHEXT"] as const).flatMap(
+              (key) => {
+                const value = process.env[key];
+                return value ? [[key, value]] : [];
+              },
+            ),
+          )
+        : {}),
+    },
   };
 }
 
@@ -235,8 +249,8 @@ describe("foreground commands with the native platform shell", () => {
     const child = await readPid(pidFile);
     expect(processAlive(child)).toBe(true);
     const result = await execution;
-    expect(result.ok).toBe(false);
-    expect((result.data as { timedOut: boolean }).timedOut).toBe(true);
+    expect(result.ok, JSON.stringify(result)).toBe(false);
+    expect((result.data as { timedOut: boolean }).timedOut, JSON.stringify(result)).toBe(true);
     await waitForDead(child);
   });
 

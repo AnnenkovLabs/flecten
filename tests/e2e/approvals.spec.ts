@@ -67,6 +67,7 @@ async function capture(h: AppHarness, name: string, locator?: Locator): Promise<
 async function openAccessSettings(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Settings", exact: true }).dispatchEvent("click");
   const dialog = page.locator("dialog.settings-dialog");
+  await expect(dialog).toHaveAttribute("aria-busy", "false");
   await dialog.getByRole("button", { name: "Access", exact: true }).dispatchEvent("click");
   await expect(dialog.locator("#settings-permissions")).toBeVisible();
   return dialog;
@@ -148,6 +149,7 @@ test("approval scope, both viewports, persisted rule and revocation", async () =
     expect(config.permissions.rules[0].cwd).toBe(h.cwd);
     await page.getByRole("button", { name: "Settings", exact: true }).dispatchEvent("click");
     const dialog = page.locator("dialog.settings-dialog");
+    await expect(dialog).toHaveAttribute("aria-busy", "false");
     await dialog
       .locator(".rail")
       .getByRole("button", { name: "Access", exact: true })
@@ -210,6 +212,7 @@ test("mandatory checkpoint and queued denial preserve human feedback", async () 
     );
     await expect(card.getByRole("button", { name: "Remember…", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Settings", exact: true }).dispatchEvent("click");
+    await expect(dialog).toHaveAttribute("aria-busy", "false");
     await dialog
       .locator(".rail")
       .getByRole("button", { name: "Access", exact: true })
