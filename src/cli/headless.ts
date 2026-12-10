@@ -87,6 +87,9 @@ const ENV_KEYS = [
   "FLECTEN_STATE_DIR",
   "FLECTEN_CLI_HEADLESS",
   "FLECTEN_HEADLESS",
+  "FLECTEN_BENCHMARK",
+  "FLECTEN_NO_CRITIC",
+  "FLECTEN_ARCHETYPE",
   "FLECTEN_NO_MEMORY",
   "FLECTEN_TELEMETRY",
   "FLECTEN_CONFIG",
@@ -129,6 +132,9 @@ export async function prepareHeadlessRun(opts: CliOptions): Promise<PreparedHead
 
     process.env.FLECTEN_CLI_HEADLESS = "1";
     if (opts.headless || opts.benchmark) process.env.FLECTEN_HEADLESS = "1";
+    if (opts.benchmark) process.env.FLECTEN_BENCHMARK = "1";
+    if (opts.noCritic) process.env.FLECTEN_NO_CRITIC = "1";
+    if (opts.archetype) process.env.FLECTEN_ARCHETYPE = opts.archetype;
     if (opts.noMemory) process.env.FLECTEN_NO_MEMORY = "1";
     if (opts.noTelemetry) process.env.FLECTEN_TELEMETRY = "0";
     if (opts.provider) process.env.FLECTEN_PROVIDER = opts.provider;

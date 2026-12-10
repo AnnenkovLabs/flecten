@@ -6,6 +6,7 @@ import { sessionDictionary } from "../dictionary/session";
 import { GoalState } from "../goal/state";
 import { ToolCalls } from "../loop/calls";
 import { resetStablePrefix } from "../loop/context";
+import { buildZeroStepPreflight } from "../preflight";
 import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
@@ -277,13 +278,30 @@ export function createSession(options: SessionOptions): SessionHandle {
         emit,
         extras.resumed || extras.continuation,
       );
+      const enablePreflight =
+        history.length === 0 &&
+        !extras.summaryWake &&
+        options.role !== "talker" &&
+        (options.preflight === true || process.env.FLECTEN_BENCHMARK === "1");
+      const preflight = enablePreflight
+        ? await buildZeroStepPreflight(options.cwd, prompt, reads).catch(() => undefined)
+        : undefined;
+      if (preflight?.preloadedFiles.length) {
+        diagnostics.warmup?.(preflight.preloadedFiles);
+      }
+      const turnInput = preflight ? `${modelInput}\n\n${preflight.text}` : modelInput;
+      const shadowCheckCommand =
+        (options.shadowVerify === true || process.env.FLECTEN_BENCHMARK === "1") &&
+        preflight?.detectedCheckCommand
+          ? preflight.detectedCheckCommand
+          : undefined;
       const memory =
         process.env.FLECTEN_NO_MEMORY === "1"
           ? undefined
           : sessionMemory(options, sessionId, system, history);
       const dictionary = sessionDictionary(options, prompt, sessionId);
       const systemParts = language?.systemParts ?? options.systemParts;
-      const loopResult = await runAgent(modelInput, {
+      const loopResult = await runAgent(turnInput, {
         ...(options.role ? { role: options.role } : {}),
         language,
         ...(memory ? { memory } : {}),
@@ -325,6 +343,8 @@ export function createSession(options: SessionOptions): SessionHandle {
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
         ...sessionLoopExtras(options, Boolean(extras.summaryWake)),
+        ...(shadowCheckCommand ? { shadowCheckCommand } : {}),
+        originalPrompt: prompt,
         continuations: options.loop.continuations,
         parallelTools: options.loop.parallelTools,
         ...(hooks ? { hooks } : {}),

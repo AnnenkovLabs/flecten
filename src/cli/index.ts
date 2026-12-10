@@ -4,10 +4,12 @@ import { fileURLToPath } from "node:url";
 import { type AccessMode, AccessModeSchema } from "../../shared/access-mode";
 import { lockProject } from "../app/project-lock";
 import { createAppService } from "../app/service";
+import type { HarnessArchetype } from "../core/session/model-profile";
 import type { Event, RunResult } from "../core/types";
 import { isReasoningEffort, type ReasoningEffort } from "../core/types/reasoning";
 import { runAcpBridge } from "./acp";
 import { buildAtifTrajectory, type CollectedCliEvent } from "./atif";
+import { runCalibrateCli } from "./calibrate";
 import { prepareHeadlessRun } from "./headless";
 
 export interface CliOptions {
@@ -28,6 +30,8 @@ export interface CliOptions {
   noCheckpoints: boolean;
   noTelemetry: boolean;
   noMemory: boolean;
+  noCritic: boolean;
+  archetype?: HarnessArchetype;
   stateDir?: string;
   maxTurns?: number;
   maxCostUsd?: number;
@@ -36,6 +40,8 @@ export interface CliOptions {
   baseUrl?: string;
   apiKey?: string;
 }
+
+const VALID_ARCHETYPES = new Set<string>(["frontier-minimal", "structured-open", "guided-small"]);
 
 function nextValue(argv: readonly string[], index: number, flag: string): string {
   const value = argv[index + 1];
@@ -73,6 +79,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     noCheckpoints: false,
     noTelemetry: false,
     noMemory: false,
+    noCritic: false,
   };
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i += 1) {
@@ -90,6 +97,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     else if (arg === "--no-checkpoints") opts.noCheckpoints = true;
     else if (arg === "--no-telemetry") opts.noTelemetry = true;
     else if (arg === "--no-memory") opts.noMemory = true;
+    else if (arg === "--no-critic") opts.noCritic = true;
     else if (arg === "--benchmark") {
       opts.benchmark = true;
       opts.headless = true;
@@ -119,6 +127,13 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
         opts.model = value.slice(slash + 1);
       } else {
         opts.model = value;
+      }
+      i += 1;
+    } else if (arg === "--archetype") {
+      const val = nextValue(argv, i, arg);
+      if (val !== "auto") {
+        if (!VALID_ARCHETYPES.has(val)) throw new Error(`Invalid --archetype: "${val}"`);
+        opts.archetype = val as HarnessArchetype;
       }
       i += 1;
     } else if (arg === "--output-format") {
@@ -180,6 +195,7 @@ const HELP_TEXT = [
   "",
   "Usage:",
   '  flecten -p "<prompt>" [options]',
+  "  flecten calibrate <model> [options]",
   "  flecten --mode acp [--cwd <dir>]",
   "  flecten --mode rpc [--cwd <dir>]",
   "",
@@ -189,6 +205,7 @@ const HELP_TEXT = [
   "  --session <id>                Resume an existing session by id",
   "  --provider <id>               Override provider id",
   "  --model <model|provider/id>   Override model (or provider/model)",
+  "  --archetype <type>            auto | frontier-minimal | structured-open | guided-small",
   "  --base-url <url>              Override active provider base URL",
   "  --api-key <key>               Override active provider API key",
   "  --reasoning <effort>          none | minimal | low | medium | high | xhigh | max",
@@ -197,7 +214,8 @@ const HELP_TEXT = [
   "  --single-session              Run single autonomous session (default in headless)",
   "  --conversation                Opt in to Talker/Worker conversation mode",
   "  --headless                    Enable lean UX-free headless prompt and toolset",
-  "  --benchmark                   Preset: single-session, full access, no checkpoints/telemetry/memory, headless",
+  "  --benchmark                   Preset: kinetic minimal/structured benchmark mode",
+  "  --no-critic                   Disable independent fresh-context diff critic",
   "  --access-mode <mode>          agent | confirm | full",
   "  --no-sandbox                  Disable OS sandbox for bash/terminal execution",
   "  --no-checkpoints              Disable shell shadow checkpoints",
@@ -221,6 +239,9 @@ async function readPipedStdin(): Promise<string> {
 }
 
 export async function runCli(argv: readonly string[]): Promise<number> {
+  if (argv[0] === "calibrate") {
+    return runCalibrateCli(argv.slice(1));
+  }
   let opts: CliOptions;
   try {
     opts = parseCliArgs(argv);

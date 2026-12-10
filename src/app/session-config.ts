@@ -14,6 +14,7 @@ import {
   promptStamp,
 } from "../core/prompt";
 import type { BudgetLimits, UsagePrice } from "../core/session/budget";
+import { compileModelProfile } from "../core/session/model-profile";
 import type { Usage } from "../core/types";
 import { fullTerminalEnvAllowlist, type TerminalSettingsInput } from "../terminal/settings";
 import type { ToolRegistry } from "../tools/registry";
@@ -93,6 +94,7 @@ export async function systemPrompt(
   projectRoot?: string | null,
   options?: {
     headless?: boolean;
+    benchmark?: boolean;
     responseFormat?: "summary" | "structured" | "plain";
     /** False reuses the last git snapshot: the caller knows the dynamic block will not be read. */
     git?: boolean;
@@ -101,6 +103,8 @@ export async function systemPrompt(
   },
 ): Promise<SystemPrompt> {
   const headless = options?.headless ?? process.env.FLECTEN_CLI_HEADLESS === "1";
+  const benchmark = options?.benchmark ?? process.env.FLECTEN_BENCHMARK === "1";
+  const profile = compileModelProfile(config.model, config.provider);
   const noMemory = process.env.FLECTEN_NO_MEMORY === "1";
   const effectiveTools = noMemory ? tools.without(new Set(["memory"])) : tools;
   const specs = headless
@@ -113,6 +117,8 @@ export async function systemPrompt(
     sections,
     tools: specs,
     maxPromptTokens,
+    archetype: profile.archetype,
+    ...(benchmark ? { benchmark: true } : {}),
     ...(projectRoot === undefined ? {} : { projectRoot }),
     ...(options?.git === false ? { reuseGit: true } : {}),
     ...(role ? { role } : {}),
