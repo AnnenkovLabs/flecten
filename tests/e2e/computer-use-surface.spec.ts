@@ -1,7 +1,47 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { HARNESS_TOKENS } from "../../ui/src/lib/markdown/tokens";
+import { launchApp } from "./fixtures";
+
+// CI installs only Electron (no standalone Playwright Chromium), so host the surface in Electron.
+const test = base.extend<{ page: Page }>({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright fixture signature
+  page: async ({}, use) => {
+    const h = await launchApp({ locale: "en" });
+    try {
+      const nextWindow = h.app.waitForEvent("window");
+      await h.app.evaluate(({ BrowserWindow }) => {
+        const win = new BrowserWindow({
+          width: 1280,
+          height: 800,
+          minWidth: 100,
+          minHeight: 100,
+          useContentSize: true,
+          show: false,
+          frame: false,
+          paintWhenInitiallyHidden: true,
+          webPreferences: { backgroundThrottling: false },
+        });
+        void win.loadURL("about:blank");
+      });
+      const page = await nextWindow;
+      const origResize = page.setViewportSize.bind(page);
+      page.setViewportSize = async (size) => {
+        await h.app.evaluate(({ BrowserWindow }, dims) => {
+          const win = BrowserWindow.getAllWindows().find(
+            (w) => w.webContents.getURL() !== "flecten://app/index.html",
+          );
+          win?.setContentSize(dims.width, dims.height);
+        }, size);
+        await origResize(size);
+      };
+      await use(page);
+    } finally {
+      await h.close();
+    }
+  },
+});
 
 async function openSurface(page: Page, locale = "en") {
   const source = await readFile(

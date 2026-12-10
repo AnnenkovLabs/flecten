@@ -167,9 +167,10 @@ export function reviewService(deps: ReviewRunnerDeps): ReviewService {
         })
         .then(async (next) => {
           if (suggesting !== controller) return;
+          if (next.status === "ready") await saveSuggestions(deps.cwd, next).catch(() => undefined);
+          if (suggesting !== controller) return;
           suggesting = undefined;
           suggestions = next;
-          if (next.status === "ready") await saveSuggestions(deps.cwd, next).catch(() => undefined);
         });
       return { suggestions };
     },

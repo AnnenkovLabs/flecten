@@ -473,11 +473,12 @@ app.whenReady().then(async () => {
   });
   if (lastStatus) updateRuntime.applyStatus(lastStatus);
   if (smoke) {
+    const smokeTimeoutMs = process.platform === "darwin" && process.arch === "x64" ? 75_000 : 35_000;
     setTimeout(() => {
       if (smokeDone) return;
       console.error("[smoke] timed out waiting for packaged renderer readiness");
       app.exit(1);
-    }, 35_000);
+    }, smokeTimeoutMs);
   }
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

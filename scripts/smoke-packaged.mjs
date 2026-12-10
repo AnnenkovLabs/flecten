@@ -12,7 +12,11 @@ import { join, resolve } from "node:path";
 import { smokeEnvironment, validateSmokeResult } from "./smoke-environment.mjs";
 
 const root = resolve(import.meta.dir, "..");
-const timeoutMs = 45_000;
+const isRosettaSmoke =
+  process.platform === "darwin" &&
+  process.arch === "arm64" &&
+  process.env.FLECTEN_TARGET_ARCH?.trim() === "x64";
+const timeoutMs = isRosettaSmoke ? 90_000 : 45_000;
 
 function findExecutable() {
   const candidates = [

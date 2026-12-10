@@ -7,7 +7,7 @@ export const AGENT_BINARY_PATH =
 // macOS x64 96.7, macOS arm64 88.2 MiB without bytecode. Precompiled bytecode adds 11.9 MiB
 // (Linux x64 measured at 119.1 MiB) and removes source parsing from every launch.
 // Keep roughly 2 MiB headroom on each target.
-export function agentSizeBudget(platform: NodeJS.Platform, arch = process.arch): number {
+export function agentSizeBudget(platform: NodeJS.Platform, arch: string = process.arch): number {
   if (platform === "win32") return 127 * 1024 * 1024;
   if (platform === "darwin") return (arch === "arm64" ? 102 : 110) * 1024 * 1024;
   return 121 * 1024 * 1024;
