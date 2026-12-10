@@ -174,8 +174,16 @@ export interface LoopOptions {
   parallelTools: boolean;
   hooks?: HookRunner;
   goal?: GoalState;
-  /** Proof gate, stuck escalation, step reflection and reasoning sandwich for this run. */
+  /** Proof gate, stuck escalation, step reflection and cache-safe guards for this run. */
   guards?: import("./run-guards").RunGuardOptions;
+  /** Append compact per-turn resource meter (context/cache/elapsed/step) to tool notices. */
+  turnMeter?: boolean;
+  /** Detected fast verification command used for shadow verification and Stage 0 checks. */
+  shadowCheckCommand?: string;
+  /** Run Stage 0 auto-test and Stage 1 independent fresh-context diff critic before completion. */
+  critic?: boolean;
+  /** Raw task requirement passed to the independent diff critic (without preflight noise). */
+  originalPrompt?: string;
   toolContext: Omit<ToolContext, "signal">;
 }
 

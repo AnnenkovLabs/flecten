@@ -115,6 +115,16 @@ function isPathChar(code: number): boolean {
   return isWordChar(code) || code === 46 || code === 47;
 }
 
+function stripLeadingPathPunct(text: string): string {
+  let cursor = 0;
+  while (cursor < text.length) {
+    const ch = text[cursor];
+    if (ch === "." || ch === "/" || ch === " " || ch === "\t") cursor += 1;
+    else break;
+  }
+  return text.slice(cursor);
+}
+
 function extractPromptSignals(prompt: string): { paths: string[]; terms: string[] } {
   const paths = new Set<string>();
   const terms = new Set<string>();
@@ -124,7 +134,7 @@ function extractPromptSignals(prompt: string): { paths: string[]; terms: string[
     const start = index;
     while (index < prompt.length && isPathChar(prompt.charCodeAt(index))) index += 1;
     if (index <= start) continue;
-    const raw = prompt.slice(start, index).replace(/^[\s./]+/, "");
+    const raw = stripLeadingPathPunct(prompt.slice(start, index));
     if (raw.length < 3) continue;
     if (raw.includes("/") || (raw.includes(".") && SOURCE_EXTS.has(extname(raw).toLowerCase()))) {
       paths.add(raw);

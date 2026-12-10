@@ -14,6 +14,7 @@ import { externalDirectories, externalRequest, withExternalAccess } from "./exte
 import { acquireToolLock, PathMutexPool } from "./path-locks";
 import { permissionRequest } from "./permission-request";
 import { type PermissionReview, withPermissionReview } from "./permission-review";
+import type { ShadowVerifier } from "./shadow-verify";
 import type { SpeculativeReadDispatcher } from "./stream-dispatch";
 import { authorizeCall, denied, recheckPermission } from "./tool-authorization";
 import type { LoopEvent, LoopOptions } from "./types";
@@ -25,6 +26,7 @@ export type ToolExecutionOptions = Pick<
   Partial<Pick<LoopOptions, "provider" | "userSource">> & {
     permissionReviewTimeoutMs?: number;
     speculative?: SpeculativeReadDispatcher | undefined;
+    shadowVerifier?: ShadowVerifier | undefined;
   };
 
 function cancelled(result: ToolResult): ToolResult {
@@ -359,6 +361,17 @@ export async function executeCalls(
       )
         return denied("Human authorization changed before execution. Request permission again.");
       if (blocked) return blocked;
+      if (
+        canonical === "bash" &&
+        options.shadowVerifier &&
+        typeof args.command === "string" &&
+        args.background !== true &&
+        args.cwd === undefined &&
+        args.expectedOutputs === undefined
+      ) {
+        const hit = await options.shadowVerifier.tryConsume(args.command);
+        if (hit) return hit;
+      }
       return options.speculative
         ? options.speculative.consume(prepared.call.id, latest.permissions?.revision, () =>
             run(prepared.call, latest),
