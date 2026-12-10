@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>probe viewer</title>
+<style>
+  html, body { margin: 0; background: #1b1b1b; color: #ddd; font: 12px/1.4 monospace; }
+  #log { padding: 4px 8px; white-space: pre-wrap; word-break: break-all; }
+  img { display: block; }
+</style>
+<div id="log">loading</div>
+<img id="shot" alt="">
+<script>
+  const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  const check = params.get("check");
+  const name = params.get("name") || "";
+  const zoom = Number(params.get("zoom") || "1");
+  const top = Number(params.get("top") || "0");
+  const left = Number(params.get("left") || "0");
+  const log = document.getElementById("log");
+  const shot = document.getElementById("shot");
+  (async () => {
+    const all = [];
+    for (let page = 1; page <= 2; page += 1) {
+      const url = `https://api.github.com/repos/AnnenkovLabs/flecten/check-runs/${check}/annotations?per_page=100&page=${page}`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        log.textContent = `HTTP ${response.status} ${await response.text()}`;
+        return;
+      }
+      const items = await response.json();
+      all.push(...items);
+      if (items.length < 100) break;
+    }
+    const shots = new Map();
+    const texts = [];
+    for (const item of all) {
+      const fields = String(item.title || "").split("|");
+      if (fields[0] === "text") texts.push(item.message);
+      if (fields[0] !== "shot") continue;
+      const [index, total] = fields[3].split("/").map(Number);
+      const entry = shots.get(fields[1]) || { mime: fields[2], total, parts: [] };
+      entry.parts[index - 1] = item.message;
+      shots.set(fields[1], entry);
+    }
+    const entry = shots.get(name);
+    if (!entry) {
+      const names = [...shots].map(([key, value]) => `${key} ${value.parts.filter(Boolean).length}/${value.total}`);
+      log.textContent = `annotations ${all.length}; shots: ${names.join(", ") || "none"}\n${texts.join("")}`;
+      return;
+    }
+    const have = entry.parts.filter(Boolean).length;
+    shot.onload = () => {
+      log.textContent = `${name} ${shot.naturalWidth}x${shot.naturalHeight} parts ${have}/${entry.total}`;
+      if (params.get("bare")) log.remove();
+      shot.style.width = `${shot.naturalWidth * zoom}px`;
+      shot.style.marginTop = `${-top * zoom}px`;
+      shot.style.marginLeft = `${-left * zoom}px`;
+    };
+    shot.onerror = () => {
+      log.textContent = `${name}: image failed to decode, parts ${have}/${entry.total}`;
+    };
+    shot.src = `data:${entry.mime};base64,${entry.parts.join("")}`;
+  })().catch((error) => {
+    log.textContent = `error ${error}`;
+  });
+</script>

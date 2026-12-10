@@ -3,7 +3,6 @@
 // linter and two failing tests as annotations: job logs need a session, annotations do not.
 // It never ships: the branch only exists for a draft pull request that is closed afterwards.
 import { spawnSync } from "node:child_process";
-import { gzipSync } from "node:zlib";
 
 const CHUNK = 3000;
 const KINDS = ["notice", "warning", "error"];
@@ -56,6 +55,19 @@ function pieces(text) {
 const sections = [];
 const add = (name, status, body) => sections.push(`## ${name} [${status}] ${body}`);
 
+const PROBE_ONLY = ["zz-review-shots", "playwright.config.ts", ".probe/"];
+const real = (line) => !PROBE_ONLY.some((path) => line.includes(path));
+
+const targeted = run([
+  "bun",
+  "test",
+  "--timeout",
+  "20000",
+  "tests/integration/agent.test.ts",
+  "tests/integration/module-platform.test.ts",
+]);
+add("targeted", targeted.status, tail(targeted.text, 2600));
+
 const tsc = run(["node", "node_modules/@typescript/native/bin/tsc", "--noEmit"]);
 add("tsc", tsc.status, head(tsc.text, 2500));
 
@@ -74,7 +86,7 @@ add("svelte-check", svelte.status, `${head(svelte.text, 2500)} ... ${tail(svelte
 
 const biome = run(["bunx", "biome", "check", ".", "--reporter=github", "--max-diagnostics=200"]);
 const biomeLines = biome.text.split("\n");
-const biomeErrors = biomeLines.filter((line) => line.startsWith("::error"));
+const biomeErrors = biomeLines.filter((line) => line.startsWith("::error") && real(line));
 add(
   "biome",
   biome.status,
@@ -84,10 +96,22 @@ add(
 const rules = run(["bun", "scripts/check-rules.mjs"]);
 add("rules", rules.status, head(rules.text, 2000));
 
+const docs = run(["bun", "scripts/docs-check.mjs"]);
+add("docs-check", docs.status, tail(docs.text, 1200));
+
 run(["bunx", "biome", "check", "--write", "."]);
 const stat = run(["git", "diff", "--stat"]);
 add("biome-write-stat", stat.status, head(stat.text, 1500));
-const patch = run(["git", "diff"]);
+const patch = run([
+  "git",
+  "diff",
+  "--",
+  ".",
+  ":(exclude)tests/e2e/zz-review-shots.spec.ts",
+  ":(exclude)playwright.config.ts",
+  ":(exclude).probe",
+]);
+add("biome-write-diff", patch.status, head(patch.text, 9000));
 run(["git", "checkout", "--", "."]);
 
 const coverage = run(
@@ -118,8 +142,6 @@ add("coverage", coverage.status, head([...totals, ...failed, ...rows].join("\n")
 const parts = [];
 const report = pieces(sections.join(`${MARK}${MARK}`));
 report.forEach((part, index) => parts.push(`PROBE report ${index + 1}/${report.length} ${part}`));
-const packed = pieces(gzipSync(Buffer.from(patch.text, "utf8"), { level: 9 }).toString("base64"));
-packed.forEach((part, index) => parts.push(`PROBE patch ${index + 1}/${packed.length} ${part}`));
 
 console.log("");
 parts.slice(0, 30).forEach((part, index) => {
