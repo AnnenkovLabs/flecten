@@ -1,6 +1,6 @@
 # Review
 
-Review is a dedicated workspace tab that runs an independent code review of a chosen target and returns a short list of verified findings. This document is the design contract for the feature.
+Review is a dedicated workspace tab that runs an independent code review of a chosen target and returns a short list of verified findings. This document describes the feature as it ships: what the user chooses, what a run does, and where the code lives.
 
 ## What the user chooses
 
@@ -12,25 +12,31 @@ A review is four independent choices plus an optional note.
 |---|---|
 | Uncommitted changes | Staged, unstaged, and untracked files against `HEAD` |
 | Last commit | The most recent commit |
-| Unpushed commits | From the upstream of the current branch to `HEAD` |
-| Branch | From the merge base with the default branch to `HEAD` |
-| Since last release | From the latest release tag to `HEAD` |
-| Commit or range | A commit or a range picked by the user |
-| Area | A set of paths reviewed as they stand |
-| Agent session | Files a session changed, with the session request as intent |
+| Unpushed commits | Commits on top of the merge base with the upstream branch |
+| Branch | Everything since the merge base with the default branch, uncommitted work included |
+| Since last release | Everything since the newest full release tag reachable from `HEAD`, uncommitted work included |
+| Commit or range | One revision is that commit alone. Two revisions, or `a..b`, are what the second has on top of their merge base |
+| Paths | Files, folders, or globs with `*` and `**`, reviewed as they stand. A suggested area is a named set of paths |
+| Agent session | The files a session wrote: those that differ from `HEAD` as a change, the rest as they stand, with the session requests as intent |
 | Whole project | The repository, guided by lenses and the note |
 
-Presets show their size (files, added and removed lines) before the run starts. An empty preset is disabled, not hidden. The merge base and the release tag are resolved by code, never by a model.
+Presets show their size (files, added and removed lines) before the run starts. A preset that cannot run here is disabled with the reason (no repository, no commits, no upstream, no default branch, already on the default branch, no release tag), not hidden. The merge base and the release tag are resolved by code, never by a model.
+
+Release tags are names made of numbers and dots, with an optional `v` or `release-` prefix. Any suffix marks a pre-release, and pre-releases are skipped unless the project tags nothing else. When `HEAD` is the newest release and the tree is clean, the release before it is used, so the preset shows what the release brought instead of nothing.
+
+Git is called with bounded output, a timeout, and cancellation. `core.quotePath=false`, `--no-ext-diff`, and `--no-textconv` keep paths readable and make sure no repository setting can run a program. A typed revision that starts with a dash is rejected, because git would read it as an option. A target is capped at 400 files, and the cap is reported as a note on the run.
 
 ### Suggested scopes
 
 A read-only agent (`prompts/review/suggest.md`) proposes three kinds of scopes: areas a person would name (authentication, dashboard, billing), lenses that fit the project (SEO only when public pages exist), and session scopes built from recent agent sessions in the project folder. Every suggested path is checked for existence before it is shown.
 
+Suggestions run in the background and never block the tab. `review.suggest` starts them, `review.overview` returns them once they are ready, and the last set is stored with the project, so the tab opens with it.
+
 ### Lenses: what to look for
 
 Built-in lenses: correctness, security, performance, maintainability, tests, intent, adversarial, accessibility, SEO, contracts. Each is one file in `prompts/review/lenses/`.
 
-Custom lenses are written by the user (a title and instructions), stored in the profile, available in every project, and sent inline with the run. A suggested lens becomes permanent with one click.
+Custom lenses are written by the user (a title and instructions). They belong to the user, not to one project: the application keeps them in its own storage, offers them in every project, and sends them inline with the run. A suggested lens becomes permanent with one click.
 
 ### Mode: how to review
 
@@ -58,7 +64,7 @@ The note is free text from the user and the only trusted instruction besides the
 6. Merge. Deduplicate after verification by location and root cause. Agreement raises standing only when it comes from different models.
 7. Score. Code computes the score, the verdict, and the coverage ledger. Models reason about issues and never compute scores.
 8. Summarize (swarm). The judge writes the closing summary and cannot add or change findings.
-9. Persist. The run is stored under `.flecten/reviews/` and the UI polls it.
+9. Persist. The run is written atomically after every stage under `reviews/` in the project state root (`.flecten/` in the project, or `FLECTEN_STATE_DIR` when it is set), and the interface polls it with `review.get`.
 
 Invariants:
 
@@ -66,6 +72,22 @@ Invariants:
 - An unread file is listed as unreviewed. Bounded context is not coverage.
 - Reviewed content is untrusted data in every prompt.
 - Stopping a run keeps what was verified so far and marks the run stopped.
+- One run per project at a time. A second `review.start` is refused until the first run ends or is stopped.
+- A stored run that still says running while nothing runs was cut off by a restart. It is settled as stopped the next time it is read.
+- History keeps the newest 60 runs. Intended dismissals keep the newest 200.
+
+## Budgets
+
+Review agents are read-only subagents: `read`, `grep`, `glob`, and `lsp` are allowed, shell and writes are denied. Turns bound how long an agent may explore, tokens bound what it may spend.
+
+| Agent | Turns | Tokens |
+|---|---|---|
+| Reviewer | 48 | 2,000,000 |
+| Verifier | 30 | 1,000,000 |
+| Judge | 4 | 200,000 |
+| Suggester | 18 | 500,000 |
+
+At most `sessions.maxConcurrent` agents run at once (4 by default, never more than 8). Prompts are imported as text at build time, so the compiled agent carries them and reads nothing from disk.
 
 ## Finding contract
 
@@ -81,7 +103,7 @@ type ReviewFinding = {
   evidence: string; // verbatim quote, at most three lines
   body: string; // problem, trigger, consequence
   suggestion?: string;
-  preExisting?: boolean;
+  preExisting: boolean;
   // added by the pipeline
   lens: string;
   sources: { reviewer: string; model: string }[];
@@ -89,6 +111,7 @@ type ReviewFinding = {
   inChange: boolean; // the range touches changed lines
   verification: 'confirmed' | 'refuted' | 'unresolved' | 'duplicate' | 'unverified';
   verificationReason?: string;
+  duplicateOf?: string; // the finding this one repeats
   triage: 'open' | 'fixing' | 'wrong' | 'intended' | 'later';
 };
 ```
@@ -108,18 +131,20 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 - Fix with agent: selected findings open a new chat with `prompts/review/fix-handoff.md`. The agent treats findings as unverified input and verifies before it edits. Nothing is changed without this explicit step.
 - Rounds: reviewing the same target again increments a round counter. From the third round the interface warns that review and fix loops stop paying off.
 
-## Planned protocol
+## Protocol
 
-| Command | Purpose |
-|---|---|
-| `review.overview` | Presets with sizes, default branch, last release tag, recent sessions |
-| `review.suggest` | Suggested areas, lenses, and session scopes |
-| `review.start` | Start a run and return its id |
-| `review.get` | Run state, agents, findings, coverage |
-| `review.stop` | Stop a run |
-| `review.list` | Review history for the project |
-| `review.triage` | Set the triage state of a finding |
-| `review.delete` | Delete a stored run |
+| Command | Fields | Reply |
+|---|---|---|
+| `review.overview` | none | `review.overview`: presets with their size, saved runs, remembered dismissals, and the latest suggestions |
+| `review.suggest` | `model?`, `language?` | `review.suggestions`: starts the suggester in the background and returns what is known so far |
+| `review.start` | `target`, `lenses`, `mode`, `models?`, `note?`, `language?` | `review.run`: the first snapshot, while reviewers run in the background |
+| `review.get` | `id` | `review.run`: stages, jobs, coverage, findings, score, and verdict |
+| `review.stop` | `id` | `review.run`: stops the agents and keeps what was verified |
+| `review.list` | none | `review.runs`: saved run summaries, newest first |
+| `review.triage` | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (the fix prompt for a new chat) when `triage` is `fixing` |
+| `review.delete` | `id` | `review.runs` after the saved run is removed |
+
+`language` is the interface language, so that titles, explanations, and suggestions come back in it. A run never streams events. The interface polls `review.get` every 1.5 seconds while a run is active and gives up with an error when the run stops answering. The wire format is in [PROTOCOL.md](PROTOCOL.md).
 
 ## Prompt map
 
@@ -134,13 +159,27 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `prompts/review/suggest.md` | Scope suggestions |
 | `prompts/review/fix-handoff.md` | The chat that fixes selected findings |
 
-## Implementation plan
+## Where the code lives
 
-- Shared contract: zod schemas for targets, lenses, reviewer and verifier reports, findings, runs, and commands in `shared/`.
-- Engine in `src/app/review/`: bounded git runner, scope resolution, diff parsing with string operations, planning, subagent specs, orchestration with `AbortSignal`, deterministic checks, merge, scoring, storage, suggestions.
-- Commands: a handler module registered in `src/app/server-handlers.ts`, `shell/agent-commands.json`, and `docs/PROTOCOL.md`.
-- UI: a Review entry next to Kanban and Twin in the sidebar and a full-workspace panel with setup on the left (targets, suggestions, lenses, mode, models, note) and the run on the right (stages, agents, findings, coverage, verdict, history). Custom lenses persist in profile storage.
-- Locale catalogs for all seven locales and unit tests for diff parsing, planning, checks, merge, scoring, and handler validation.
+| Path | Responsibility |
+|---|---|
+| `shared/review.ts`, `review-run.ts`, `review-protocol.ts` | Zod schemas of targets, lenses, modes, runs, suggestions, and the commands |
+| `shared/review-plan.ts`, `review-findings.ts` | Swarm shards and where a finding is shown, shared by the engine and the interface |
+| `src/app/review-handlers.ts` | The `review.*` commands, registered in `src/app/server-handlers.ts` and `shell/agent-commands.json` |
+| `src/app/review/service.ts`, `storage.ts`, `overview.ts` | One run per project, atomic storage, history, dismissals, and what the tab shows before a run |
+| `src/app/review/git.ts`, `refs.ts`, `change.ts`, `diff.ts` | Bounded read-only git, preset and range resolution, and diff parsing with string operations |
+| `src/app/review/resolve.ts`, `scope.ts`, `filters.ts`, `match.ts`, `sessions.ts` | Target to scope: files, skips, intent, project rules, path patterns, and agent session facts |
+| `src/app/review/plan.ts`, `prompt.ts`, `prompts.ts`, `schemas.ts` | Jobs per mode, prompt assembly within a patch budget, and the report schemas agents must return |
+| `src/app/review/runner.ts`, `agents.ts`, `reviewers.ts`, `verifiers.ts` | The pipeline, budgets and the agent pool, reviewer and verifier stages |
+| `src/app/review/checks.ts`, `merge.ts`, `text.ts` | Deterministic checks of candidates, deduplication, and string helpers |
+| `src/app/review/suggest.ts` | Background scope suggestions |
+| `ui/src/lib/review/form.svelte.ts`, `setup.ts`, `lenses.ts` | The setup form: target, lenses, custom lenses, mode, models, and note |
+| `ui/src/lib/review/store.svelte.ts`, `host.ts`, `labels.ts` | Overview, suggestions, the active run with polling, history, triage, and every label shown |
+| `ui/src/components/review/` | `ReviewPanel` (two columns), `ReviewSetup`, `ReviewTargets`, `ReviewLenses`, `ReviewRunView`, `ReviewFindingCard`, `ReviewHistory`, and their styles |
+| `ui/src/lib/i18n/messages/*/review.ts` | The catalogs of the seven locales |
+| `prompts/review/` | Reviewer, mode, lens, verifier, judge, suggester, and fix handoff prompts |
+
+Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form and the store.
 
 ## Where the design comes from
 
