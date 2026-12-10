@@ -51,6 +51,10 @@ test("a suggested scope is reviewed; findings are dismissed or handed to an agen
     // The fixture project is not a git repository: one hint replaces the change presets.
     await expect(panel.getByText("Not a git repository", { exact: true })).toBeVisible();
     await expect(panel.getByPlaceholder("HEAD~3..HEAD")).toHaveCount(0);
+    // Nothing is chosen yet: the whole project is the target, so a review can start at once.
+    const project = panel.locator("button.review-choice").filter({ hasText: "Whole project" });
+    await expect(project).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.getByRole("button", { name: "Start review", exact: true })).toBeEnabled();
 
     await panel.getByRole("button", { name: "Suggest scope", exact: true }).click();
     const area = panel.locator("button.review-choice").filter({ hasText: "Project readme" });

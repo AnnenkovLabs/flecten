@@ -210,6 +210,33 @@ describe("review store", () => {
     store.dispose();
   });
 
+  test("outside a git repository the whole project is the target and the start is not blocked", async () => {
+    const outside = overview({
+      git: false,
+      branch: undefined,
+      presets: overview().presets.map(({ kind }) => ({
+        kind,
+        issue: "no-git" as const,
+        files: 0,
+        additions: 0,
+        deletions: 0,
+      })),
+      sessions: [],
+      projectFiles: 4,
+    });
+    const { host } = createHost((command) =>
+      command.type === "review.list" ? { runs: [] } : { overview: outside },
+    );
+    const store = new ReviewStore(host);
+    await store.refresh();
+    // No preset can start here and none is shown, so the form must not stay on a hidden one.
+    expect(store.form.choice).toBe("project");
+    expect(store.form.target).toEqual({ kind: "project" });
+    expect(store.startIssue).toBeNull();
+    expect(store.form.files(store.overview)).toBe(4);
+    store.dispose();
+  });
+
   test("sends typed revisions, paths and sessions the way the engine reads them", async () => {
     const { host, sent } = createHost((command) => {
       if (command.type === "review.start") return { run: run({ status: "done", stage: "done" }) };
