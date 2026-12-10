@@ -1,20 +1,14 @@
-import type {
-  BuiltinLensId,
-  ReviewLens,
-  ReviewMode,
-  ReviewModel,
-  ReviewReply,
-  ReviewStartInput,
-  ReviewTarget,
-  ReviewTriage,
-} from "../../../../shared/review";
-import { BUILTIN_LENSES } from "../../../../shared/review";
+import type { ReviewReply, ReviewStartInput, ReviewTriage } from "../../../../shared/review";
+import { findingStanding } from "../../../../shared/review-findings";
+import { type ReviewPlanSize, reviewPlanSize } from "../../../../shared/review-plan";
 import type {
   ReviewOverview,
   ReviewRun,
   ReviewRunRef,
   ReviewSuggestions,
 } from "../../../../shared/review-run";
+import { ReviewForm } from "./form.svelte";
+import type { StartIssue } from "./setup";
 
 export interface ReviewHost {
   request(command: Record<string, unknown>): Promise<ReviewReply>;
@@ -23,221 +17,187 @@ export interface ReviewHost {
   language(): string;
 }
 
-const CUSTOM_LENSES_KEY = "flecten.review.customLenses.v1";
+/** A run that stops answering is given up after this many polls in a row. */
+const MAX_MISSES = 3;
 
-function loadCustomLenses(): Array<Extract<ReviewLens, { kind: "custom" }>> {
-  try {
-    const raw = localStorage.getItem(CUSTOM_LENSES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is Extract<ReviewLens, { kind: "custom" }> =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        item.kind === "custom" &&
-        typeof item.id === "string" &&
-        typeof item.title === "string" &&
-        typeof item.instructions === "string",
-    );
-  } catch {
-    return [];
-  }
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export class ReviewStore {
   overview = $state<ReviewOverview | null>(null);
   suggestions = $state<ReviewSuggestions | null>(null);
   runs = $state<ReviewRunRef[]>([]);
+  /** The run on screen. */
   activeRun = $state<ReviewRun | null>(null);
+  /** The run the engine is working on: one project runs one review at a time. */
+  runningId = $state<string | null>(null);
   busy = $state(false);
   error = $state("");
-
-  target = $state<ReviewTarget>({ kind: "uncommitted" });
-  selectedLenses = $state<BuiltinLensId[]>(["correctness", "security"]);
-  customLenses = $state<Array<Extract<ReviewLens, { kind: "custom" }>>>(loadCustomLenses());
-  selectedCustomIds = $state<string[]>([]);
-  mode = $state<ReviewMode>("single");
-  models = $state<ReviewModel[]>([]);
-  note = $state("");
-  rangeFrom = $state("HEAD~1");
-  rangeTo = $state("HEAD");
-  areaPaths = $state("");
+  readonly form = new ReviewForm();
 
   #host: ReviewHost;
-  #poll: ReturnType<typeof setTimeout> | undefined;
+  #pollMs: number;
+  #runTimer: ReturnType<typeof setTimeout> | undefined;
+  #suggestTimer: ReturnType<typeof setTimeout> | undefined;
+  #misses = 0;
 
-  constructor(host: ReviewHost) {
+  constructor(host: ReviewHost, pollMs = 1500) {
     this.#host = host;
+    this.#pollMs = pollMs;
   }
 
-  get allSelectedLenses(): ReviewLens[] {
-    const builtin: ReviewLens[] = this.selectedLenses.map((id) => ({ kind: "builtin", id }));
-    const custom: ReviewLens[] = this.customLenses.filter((l) =>
-      this.selectedCustomIds.includes(l.id),
+  /** The agents the chosen mode would start, counted by the function the engine plans with. */
+  get plan(): ReviewPlanSize {
+    const form = this.form;
+    return reviewPlanSize(
+      form.mode,
+      form.lenses.length,
+      form.models.length,
+      form.files(this.overview),
+      form.selectedLenses.includes("adversarial"),
     );
-    return [...builtin, ...custom];
   }
 
-  toggleLens(id: BuiltinLensId): void {
-    if (this.selectedLenses.includes(id)) {
-      if (this.selectedLenses.length + this.selectedCustomIds.length <= 1) return;
-      this.selectedLenses = this.selectedLenses.filter((item) => item !== id);
-    } else {
-      this.selectedLenses = [...this.selectedLenses, id];
+  /** Why a review cannot start right now. */
+  get startIssue(): StartIssue | null {
+    return this.runningId ? "running" : this.form.issue(this.overview);
+  }
+
+  /** Confirmed findings nobody has dealt with yet. */
+  get fixable(): string[] {
+    const run = this.activeRun;
+    const ids: string[] = [];
+    for (const finding of run?.findings ?? []) {
+      const open = finding.triage === "open";
+      if (run && open && findingStanding(finding, run.mode) === "finding") ids.push(finding.id);
     }
+    return ids;
   }
 
-  addCustomLens(title: string, instructions: string): void {
-    const cleanTitle = title.trim();
-    const cleanInstructions = instructions.trim();
-    if (!cleanTitle || !cleanInstructions) return;
-    const id = `custom_${Date.now().toString(36)}`;
-    const next = [
-      ...this.customLenses,
-      { kind: "custom" as const, id, title: cleanTitle, instructions: cleanInstructions },
-    ];
-    this.customLenses = next;
-    this.selectedCustomIds = [...this.selectedCustomIds, id];
-    try {
-      localStorage.setItem(CUSTOM_LENSES_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota issues.
-    }
-  }
-
-  async refresh(): Promise<void> {
+  /** Loads the overview and the history. `openActive` also puts a running review on screen. */
+  async refresh(openActive = false): Promise<void> {
     this.busy = true;
     this.error = "";
     try {
-      const [ov, list] = await Promise.all([
+      const [state, list] = await Promise.all([
         this.#host.request({ type: "review.overview" }),
         this.#host.request({ type: "review.list" }),
       ]);
-      if (ov.overview) {
-        this.overview = ov.overview;
-        const firstReady = ov.overview.presets.find((p) => !p.issue);
-        if (firstReady && this.target.kind === "uncommitted" && ov.overview.presets[0]?.issue) {
-          this.target = { kind: firstReady.kind };
-        }
-        if (ov.overview.activeRunId) {
-          await this.openRun(ov.overview.activeRunId);
-        }
-      }
+      this.#applyOverview(state);
       if (list.runs) this.runs = list.runs;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      const running = this.runningId;
+      if (openActive && running && !this.activeRun) await this.openRun(running);
+    } catch (error) {
+      this.error = message(error);
     } finally {
       this.busy = false;
     }
   }
 
-  async requestSuggestions(): Promise<void> {
+  /** Asks the agent for areas, lenses and sessions worth a review. The answer is polled. */
+  async suggest(): Promise<void> {
     this.error = "";
+    const model = this.form.models[0];
     try {
       const reply = await this.#host.request({
         type: "review.suggest",
         language: this.#host.language(),
+        ...(model ? { model: { ...model } } : {}),
       });
-      if (reply.suggestions) this.suggestions = reply.suggestions;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      if (reply.suggestions) this.#applySuggestions(reply.suggestions);
+    } catch (error) {
+      this.error = message(error);
     }
   }
 
   async start(): Promise<void> {
-    const lenses = this.allSelectedLenses;
-    if (lenses.length === 0) return;
-    let target = this.target;
-    if (target.kind === "range") {
-      target = {
-        kind: "range",
-        from: this.rangeFrom.trim() || "HEAD~1",
-        ...(this.rangeTo.trim() ? { to: this.rangeTo.trim() } : {}),
-      };
-    } else if (target.kind === "paths") {
-      const paths = this.areaPaths
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (paths.length === 0) {
-        target = { kind: "project" };
-      } else {
-        target = { kind: "paths", paths };
-      }
-    }
+    const form = this.form;
+    const target = form.target;
+    if (!target || this.startIssue || this.busy) return;
+    const note = form.note.trim();
+    const input: ReviewStartInput = {
+      target,
+      lenses: form.lenses,
+      mode: form.mode,
+      language: this.#host.language(),
+      ...(form.models.length > 0 ? { models: form.models.map((model) => ({ ...model })) } : {}),
+      ...(note ? { note } : {}),
+    };
     this.busy = true;
     this.error = "";
     try {
-      const payload: ReviewStartInput = {
-        target,
-        lenses,
-        mode: this.mode,
-        ...(this.models.length > 0 ? { models: this.models } : {}),
-        ...(this.note.trim() ? { note: this.note.trim() } : {}),
-        language: this.#host.language(),
-      };
-      const reply = await this.#host.request({ type: "review.start", ...payload });
-      if (reply.run) {
-        this.activeRun = reply.run;
-        this.#schedulePoll(reply.run.id);
+      const run = (await this.#host.request({ type: "review.start", ...input })).run;
+      if (run) {
+        this.activeRun = run;
+        if (run.status === "running") this.#watch(run.id);
       }
-      const list = await this.#host.request({ type: "review.list" });
-      if (list.runs) this.runs = list.runs;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      await this.#loadRuns();
+    } catch (error) {
+      this.error = message(error);
     } finally {
       this.busy = false;
+    }
+  }
+
+  async stop(): Promise<void> {
+    const id = this.runningId;
+    if (!id) return;
+    this.error = "";
+    try {
+      const reply = await this.#host.request({ type: "review.stop", id });
+      this.#settle(id, reply.run);
+      await this.refresh();
+    } catch (error) {
+      this.error = message(error);
     }
   }
 
   async openRun(id: string): Promise<void> {
     this.error = "";
     try {
-      const reply = await this.#host.request({ type: "review.get", id });
-      if (reply.run) {
-        this.activeRun = reply.run;
-        if (reply.run.status === "running") this.#schedulePoll(reply.run.id);
-      }
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      const run = (await this.#host.request({ type: "review.get", id })).run;
+      if (!run) return;
+      this.activeRun = run;
+      if (run.status === "running" && this.runningId !== id) this.#watch(id);
+    } catch (error) {
+      this.error = message(error);
     }
   }
 
-  async stop(): Promise<void> {
-    if (!this.activeRun) return;
-    clearTimeout(this.#poll);
-    try {
-      const reply = await this.#host.request({ type: "review.stop", id: this.activeRun.id });
-      if (reply.run) this.activeRun = reply.run;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
-    }
+  /** Back to the history. A running review keeps running and stays watched. */
+  closeRun(): void {
+    this.activeRun = null;
   }
 
-  async triage(findingIds: string[], triage: ReviewTriage): Promise<void> {
-    if (!this.activeRun || findingIds.length === 0) return;
+  async triage(findingIds: readonly string[], triage: ReviewTriage): Promise<void> {
+    const id = this.activeRun?.id;
+    if (!id || findingIds.length === 0) return;
+    this.error = "";
     try {
       const reply = await this.#host.request({
         type: "review.triage",
-        id: this.activeRun.id,
-        findingIds,
+        id,
+        findingIds: [...findingIds],
         triage,
       });
-      if (reply.run) this.activeRun = reply.run;
+      if (reply.run && this.activeRun?.id === id) this.activeRun = reply.run;
       if (reply.handoff) await this.#host.startFixChat(reply.handoff);
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      await this.#loadRuns();
+    } catch (error) {
+      this.error = message(error);
     }
   }
 
   async deleteRun(id: string): Promise<void> {
+    this.error = "";
     try {
       const reply = await this.#host.request({ type: "review.delete", id });
       if (reply.runs) this.runs = reply.runs;
+      this.#settle(id, undefined);
       if (this.activeRun?.id === id) this.activeRun = null;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+    } catch (error) {
+      this.error = message(error);
     }
   }
 
@@ -246,28 +206,79 @@ export class ReviewStore {
   }
 
   dispose(): void {
-    clearTimeout(this.#poll);
+    clearTimeout(this.#runTimer);
+    clearTimeout(this.#suggestTimer);
   }
 
-  #schedulePoll(id: string): void {
-    clearTimeout(this.#poll);
-    this.#poll = setTimeout(() => {
-      void this.#host
-        .request({ type: "review.get", id })
-        .then((reply) => {
-          if (reply.run && this.activeRun?.id === id) {
-            this.activeRun = reply.run;
-            if (reply.run.status === "running") this.#schedulePoll(id);
-            else {
-              void this.#host.request({ type: "review.list" }).then((l) => {
-                if (l.runs) this.runs = l.runs;
-              });
-            }
-          }
-        })
-        .catch(() => undefined);
-    }, 1500);
+  async #loadRuns(): Promise<void> {
+    const list = await this.#host.request({ type: "review.list" });
+    if (list.runs) this.runs = list.runs;
+  }
+
+  #applyOverview(reply: ReviewReply): void {
+    if (reply.suggestions) this.#applySuggestions(reply.suggestions);
+    const overview = reply.overview;
+    if (!overview) return;
+    this.overview = overview;
+    const active = overview.activeRunId;
+    if (active && active !== this.runningId) this.#watch(active);
+    this.form.settle(overview);
+  }
+
+  #applySuggestions(suggestions: ReviewSuggestions): void {
+    this.suggestions = suggestions;
+    clearTimeout(this.#suggestTimer);
+    if (suggestions.status !== "running") return;
+    this.#suggestTimer = setTimeout(() => {
+      void this.#pollSuggestions();
+    }, this.#pollMs);
+  }
+
+  async #pollSuggestions(): Promise<void> {
+    try {
+      const reply = await this.#host.request({ type: "review.overview" });
+      // No suggestions in the answer means the agent restarted and forgot the request.
+      if (!reply.suggestions) this.suggestions = null;
+      this.#applyOverview(reply);
+    } catch (error) {
+      this.suggestions = null;
+      this.error = message(error);
+    }
+  }
+
+  #watch(id: string): void {
+    this.runningId = id;
+    clearTimeout(this.#runTimer);
+    this.#runTimer = setTimeout(() => {
+      void this.#pollRun(id);
+    }, this.#pollMs);
+  }
+
+  async #pollRun(id: string): Promise<void> {
+    let run: ReviewRun | undefined;
+    try {
+      run = (await this.#host.request({ type: "review.get", id })).run;
+    } catch (error) {
+      this.error = message(error);
+    }
+    if (this.runningId !== id) return;
+    this.#misses = run ? 0 : this.#misses + 1;
+    if (run && this.activeRun?.id === id) this.activeRun = run;
+    const settled = run ? run.status !== "running" : this.#misses >= MAX_MISSES;
+    if (!settled) {
+      this.#watch(id);
+      return;
+    }
+    this.#settle(id, undefined);
+    this.#misses = 0;
+    await this.refresh();
+  }
+
+  #settle(id: string, run: ReviewRun | undefined): void {
+    if (this.runningId === id) {
+      this.runningId = null;
+      clearTimeout(this.#runTimer);
+    }
+    if (run && this.activeRun?.id === id) this.activeRun = run;
   }
 }
-
-export { BUILTIN_LENSES };
