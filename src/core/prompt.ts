@@ -29,6 +29,17 @@ import { collectGitSnapshot, formatGitSnapshot } from "./git-context";
 import { startupRepoMap } from "./repo-map";
 import type { HarnessArchetype } from "./session/model-profile";
 
+const BATCH_EXEC_PROMPT = [
+  "## Batching with `batch_exec`",
+  "",
+  "For 3+ file reads, search+filter, multi-file edits, or edit+test in one turn, use `batch_exec` (also exposes `grep`/`glob` when hidden at top level):",
+  "```ts",
+  'const hits = await grep("targetSymbol", "src");',
+  "const files = await mapLimit(paths, 8, (p) => read(p));",
+  'await edit("src/a.ts", "old", "next"); return (await bash("bun test")).output;',
+  "```",
+].join("\n");
+
 export interface PromptSection {
   readonly id?: string;
   readonly text: string;
@@ -289,6 +300,14 @@ export async function buildPrompt(
         ]
       : []),
   ];
+  if (options.tools?.some((tool) => tool.name === "batch_exec")) {
+    parts.push({
+      id: "batch-exec",
+      text: BATCH_EXEC_PROMPT,
+      required: true,
+      workingLanguage: "en",
+    });
+  }
   if (options.tools?.some((tool) => tool.name === "memory")) {
     parts.push({ id: "memory", text: memoryPrompt.trim(), required: true, workingLanguage: "en" });
   }

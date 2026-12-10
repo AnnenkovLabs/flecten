@@ -15,7 +15,7 @@ import { ShadowVerifier } from "../../src/core/loop/shadow-verify";
 import { executeCalls } from "../../src/core/loop/tools";
 import { buildZeroStepPreflight } from "../../src/core/preflight";
 import { buildPrompt } from "../../src/core/prompt";
-import { hiddenToolSpecs } from "../../src/core/session/available-tools";
+import { hiddenToolSpecs, sessionToolsForRun } from "../../src/core/session/available-tools";
 import {
   clearCalibratedProfileCache,
   loadCalibratedProfile,
@@ -138,8 +138,19 @@ describe("v0.2.5 three-archetype compiler and calibrated profiles", () => {
 });
 
 describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () => {
-  test("benchmark contour keeps batch_exec for frontier/open and hides it for guided-small", async () => {
+  test("benchmark contour keeps batch_exec first for frontier/open and hides it for guided-small", async () => {
     const tools = new ToolRegistry(builtinTools(), { limits });
+    expect(tools.specs()[0]?.name).toBe("batch_exec");
+
+    const frontierRunTools = sessionToolsForRun(tools, {
+      cwd: "/tmp",
+      hasMemory: false,
+      model: "claude-opus-5",
+      provider: "anthropic",
+      headless: true,
+      benchmark: true,
+    });
+    expect(frontierRunTools.specs()[0]?.name).toBe("batch_exec");
 
     const interactiveHidden = hiddenToolSpecs(tools, {
       cwd: "/tmp",
@@ -183,23 +194,28 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
     expect(guidedBench.has("web_search")).toBe(true);
   });
 
-  test("buildPrompt selects minimal-base for frontier benchmark and guided plan for guided-small", async () => {
+  test("buildPrompt includes 3-line batch_exec example only when batch_exec is available", async () => {
     const cwd = await makeTempDir();
-    const minimal = await buildPrompt(cwd, {
+    const minimalWithBatch = await buildPrompt(cwd, {
       headless: true,
       benchmark: true,
       archetype: "frontier-minimal",
+      tools: [{ name: "batch_exec" }, { name: "read" }],
       instructions: { managed: [], user: [], project: [], local: [], nested: false },
     });
-    expect(minimal.system).toContain("preflight context");
-    expect(minimal.system).toContain("autonomous coding agent");
+    expect(minimalWithBatch.system).toContain("preflight context");
+    expect(minimalWithBatch.system).toContain("autonomous coding agent");
+    expect(minimalWithBatch.systemStatic).toContain("Batching with `batch_exec`");
+    expect(minimalWithBatch.systemStatic).toContain("mapLimit(paths, 8, (p) => read(p))");
 
     const guided = await buildPrompt(cwd, {
       headless: true,
       archetype: "guided-small",
+      tools: [{ name: "read" }, { name: "edit" }],
       instructions: { managed: [], user: [], project: [], local: [], nested: false },
     });
     expect(guided.system).toContain("3-line plan");
+    expect(guided.systemStatic).not.toContain("Batching with `batch_exec`");
   });
 
   test("runRead uses hashline for TypeScript but standard line numbers for Python", async () => {
