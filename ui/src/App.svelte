@@ -284,7 +284,7 @@
 
   $effect(() => {
     document.title = windowTitle(startScreen ? "" : run.title);
-    trackAppScreen({ mode, twinOpen, kanbanOpen, surface: workspace.surface, layout: workspace.layout, viewportWidth, settingsOpen: settings.open });
+    trackAppScreen({ mode, twinOpen, kanbanOpen, reviewOpen, surface: workspace.surface, layout: workspace.layout, viewportWidth, settingsOpen: settings.open });
   });
 </script>
 

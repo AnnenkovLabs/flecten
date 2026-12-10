@@ -1,417 +1,163 @@
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ReviewPresetKind, ReviewTarget } from "../../../shared/review";
-import type {
-  ReviewNote,
-  ReviewOverview,
-  ReviewPreset,
-  ReviewSessionRef,
-  ReviewSkipReason,
-} from "../../../shared/review-run";
-import type { Event } from "../../core/types";
-import { parseUnifiedDiff } from "./diff";
+import type { ReviewTarget } from "../../../shared/review";
+import type { ReviewNote, ReviewSkipReason } from "../../../shared/review-run";
+import { changeIntent, dirtyOverlap, projectRules, readChange } from "./change";
 import { classifyPathSkip, isFileTooLarge, listProjectFiles, MAX_REVIEW_FILES } from "./filters";
-import { git, gitLine } from "./git";
 import { selectPaths } from "./match";
+import {
+  type ChangeRange,
+  commitOf,
+  isGitRepo,
+  resolvePreset,
+  resolveRange,
+  shortRevision,
+} from "./refs";
 import type { ReviewScope, ScopeFile } from "./scope";
-import { splitLines } from "./text";
+import type { SessionFactsReader } from "./sessions";
+import { clip } from "./text";
 
-export interface ReviewSessionLogSource {
-  list(options?: {
-    limit?: number;
-  }): Promise<Array<{ id: string; title: string; updatedAt: string }>>;
-  read(id: string): Promise<Event[]>;
+const SESSION_FILES = 200;
+const SESSION_INTENT = 6000;
+
+interface AreaRead {
+  files: ScopeFile[];
+  skipped: Array<{ path: string; reason: ReviewSkipReason }>;
+  notes: ReviewNote[];
 }
 
-async function detectDefaultBranch(cwd: string, signal?: AbortSignal): Promise<string | undefined> {
-  const sym = await gitLine(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], signal);
-  if (sym) return sym;
-  for (const candidate of ["origin/main", "origin/master", "main", "master"]) {
-    const ok = await gitLine(cwd, ["rev-parse", "--verify", "--quiet", candidate], signal);
-    if (ok) return candidate;
-  }
-  return undefined;
-}
-
-async function readRulesFromBase(
-  cwd: string,
-  base: string | undefined,
-  signal?: AbortSignal,
-): Promise<string> {
-  if (base) {
-    const res = await git(cwd, ["show", `${base}:REVIEW.md`], { signal, maxBytes: 128 * 1024 });
-    if (res.ok && res.stdout.trim().length > 0) return res.stdout;
-  }
-  try {
-    return await readFile(join(cwd, "REVIEW.md"), "utf8");
-  } catch {
-    return "";
-  }
-}
-
-async function listUntracked(cwd: string, signal?: AbortSignal): Promise<string[]> {
-  const res = await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"], { signal });
-  if (!res.ok) return [];
-  return res.stdout.split("\0").filter((item) => item.length > 0);
-}
-
-function sessionChangedFiles(events: readonly Event[]): { files: string[]; intent: string } {
-  const files = new Set<string>();
-  let intent = "";
-  for (const event of events) {
-    if (event.type === "session.started" && !intent) intent = event.prompt;
-    if (event.type === "tool.finished" && event.result.ok) {
-      const data = event.result.data as { path?: unknown; edited?: unknown } | undefined;
-      if (typeof data?.path === "string") files.add(data.path);
-      if (Array.isArray(data?.edited)) {
-        for (const item of data.edited) {
-          if (typeof item === "string") files.add(item);
-        }
-      }
+/** Files reviewed as they stand: there is no diff and the whole file is in scope. */
+async function readArea(cwd: string, paths: readonly string[]): Promise<AreaRead> {
+  const area: AreaRead = { files: [], skipped: [], notes: [] };
+  let beyond = 0;
+  for (const path of paths) {
+    const skip = classifyPathSkip(path);
+    if (skip) {
+      area.skipped.push({ path, reason: skip });
+      continue;
     }
+    if (area.files.length >= MAX_REVIEW_FILES) {
+      beyond += 1;
+      continue;
+    }
+    const size = await isFileTooLarge(join(cwd, path));
+    if (size) area.skipped.push({ path, reason: size });
+    else area.files.push({ path, status: "present", additions: 0, deletions: 0 });
   }
-  return { files: [...files], intent };
+  if (beyond > 0) {
+    const total = MAX_REVIEW_FILES + beyond;
+    area.notes.push({ code: "files-capped", detail: `${total} > ${MAX_REVIEW_FILES}` });
+  }
+  return area;
 }
 
-async function buildChangeScope(
+async function areaScope(
   cwd: string,
-  diffArgs: readonly string[],
-  base: string | undefined,
-  head: string | undefined,
-  detail: string | undefined,
-  includeUntracked: boolean,
-  intent: string,
+  paths: readonly string[],
   signal?: AbortSignal,
 ): Promise<ReviewScope> {
-  const diffRes = await git(cwd, ["diff", "--unified=3", ...diffArgs], { signal });
-  const parsed = parseUnifiedDiff(diffRes.stdout);
-  const files: ScopeFile[] = [];
-  const deleted: ScopeFile[] = [];
-  const skipped: Array<{ path: string; reason: ReviewSkipReason }> = [];
-  const notes: ReviewNote[] = [];
-  if (diffRes.truncated) notes.push({ code: "diff-truncated" });
+  const area = await readArea(cwd, paths);
+  const rules = await projectRules(cwd, undefined, signal);
+  if (rules.trim().length > 0) area.notes.push({ code: "rules" });
+  return {
+    kind: "area",
+    files: area.files,
+    deleted: [],
+    skipped: area.skipped,
+    intent: "",
+    rules,
+    notes: area.notes,
+  };
+}
 
-  const seen = new Set<string>();
-  for (const entry of parsed) {
-    seen.add(entry.path);
-    if (entry.status === "deleted") {
-      deleted.push({
-        path: entry.path,
-        status: "deleted",
-        additions: entry.additions,
-        deletions: entry.deletions,
-        patch: entry.patch,
-      });
-      continue;
-    }
-    const skip = entry.binary ? "binary" : classifyPathSkip(entry.path);
-    if (skip) {
-      skipped.push({ path: entry.path, reason: skip });
-      continue;
-    }
-    const sizeIssue = await isFileTooLarge(join(cwd, entry.path));
-    if (sizeIssue) {
-      skipped.push({ path: entry.path, reason: sizeIssue });
-      continue;
-    }
-    files.push({
-      path: entry.path,
-      ...(entry.oldPath ? { oldPath: entry.oldPath } : {}),
-      status: entry.status,
-      additions: entry.additions,
-      deletions: entry.deletions,
-      changed: entry.changed,
-      patch: entry.patch,
-    });
-  }
-
-  if (includeUntracked) {
-    for (const rel of await listUntracked(cwd, signal)) {
-      if (seen.has(rel)) continue;
-      const skip = classifyPathSkip(rel);
-      if (skip) {
-        skipped.push({ path: rel, reason: skip });
-        continue;
-      }
-      const sizeIssue = await isFileTooLarge(join(cwd, rel));
-      if (sizeIssue) {
-        skipped.push({ path: rel, reason: sizeIssue });
-        continue;
-      }
-      let additions = 0;
-      try {
-        additions = splitLines(await readFile(join(cwd, rel), "utf8")).length;
-      } catch {
-        skipped.push({ path: rel, reason: "missing" });
-        continue;
-      }
-      files.push({ path: rel, status: "added", additions, deletions: 0 });
-    }
-  }
-
-  files.sort((a, b) => a.path.localeCompare(b.path));
-  if (files.length > MAX_REVIEW_FILES) {
-    notes.push({ code: "files-capped", detail: `${files.length} -> ${MAX_REVIEW_FILES}` });
-    files.length = MAX_REVIEW_FILES;
-  }
-  const rules = await readRulesFromBase(cwd, base, signal);
+async function changeScope(
+  cwd: string,
+  range: ChangeRange,
+  signal?: AbortSignal,
+): Promise<ReviewScope> {
+  const read = await readChange(cwd, range, { signal });
+  const [intent, rules, overlap, base, head] = await Promise.all([
+    changeIntent(cwd, range, signal),
+    projectRules(cwd, range.base, signal),
+    dirtyOverlap(cwd, range, read.files, signal),
+    shortRevision(cwd, range.base, signal),
+    shortRevision(cwd, range.head, signal),
+  ]);
+  const notes = [...read.notes];
+  if (overlap > 0) notes.push({ code: "dirty-overlap", detail: String(overlap) });
   if (rules.trim().length > 0) notes.push({ code: "rules" });
   return {
     kind: "change",
-    ...(base ? { base } : {}),
-    ...(head ? { head } : {}),
-    ...(detail ? { detail } : {}),
-    files,
-    deleted,
-    skipped,
+    base,
+    head,
+    detail: range.detail,
+    files: read.files,
+    deleted: read.deleted,
+    skipped: read.skipped,
     intent,
     rules,
     notes,
   };
 }
 
-async function resolvePresetSpec(
+/**
+ * The work of one agent session. Its files that differ from HEAD are a change; the files it
+ * wrote that are already committed are reviewed as they stand. The requests are the intent.
+ */
+async function sessionScope(
   cwd: string,
-  kind: ReviewPresetKind,
+  sessionId: string,
+  reader: SessionFactsReader,
   signal?: AbortSignal,
-): Promise<{
-  issue?: ReviewPreset["issue"];
-  diffArgs?: string[];
-  base?: string;
-  head?: string;
-  detail?: string;
-  includeUntracked?: boolean;
-  commits?: number;
-}> {
-  const isGit = await gitLine(cwd, ["rev-parse", "--is-inside-work-tree"], signal);
-  if (isGit !== "true") return { issue: "no-git" };
-  const head = await gitLine(cwd, ["rev-parse", "--short", "HEAD"], signal);
-  if (!head) return { issue: "no-commits" };
-  if (kind === "uncommitted") {
-    return { diffArgs: ["HEAD"], base: head, includeUntracked: true };
-  }
-  if (kind === "last-commit") {
-    const parent = await gitLine(cwd, ["rev-parse", "--short", "HEAD~1"], signal);
-    const subject = await gitLine(cwd, ["log", "-1", "--pretty=%s"], signal);
-    if (!parent) return { issue: "no-commits" };
-    return {
-      diffArgs: [`${parent}..HEAD`],
-      base: parent,
-      head,
-      ...(subject ? { detail: subject } : {}),
-      commits: 1,
-    };
-  }
-  if (kind === "unpushed") {
-    const upstream = await gitLine(
-      cwd,
-      ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-      signal,
-    );
-    if (!upstream) return { issue: "no-upstream" };
-    const count = Number(
-      (await gitLine(cwd, ["rev-list", "--count", `${upstream}..HEAD`], signal)) ?? "0",
-    );
-    return {
-      diffArgs: [`${upstream}..HEAD`],
-      base: upstream,
-      head,
-      detail: upstream,
-      commits: count,
-    };
-  }
-  if (kind === "branch") {
-    const def = await detectDefaultBranch(cwd, signal);
-    if (!def) return { issue: "no-default-branch" };
-    const current = await gitLine(cwd, ["branch", "--show-current"], signal);
-    if (current && (def === current || def.endsWith(`/${current}`))) {
-      return { issue: "on-default-branch", detail: def };
-    }
-    const mergeBase = await gitLine(cwd, ["merge-base", def, "HEAD"], signal);
-    if (!mergeBase) return { issue: "no-default-branch" };
-    const shortBase = mergeBase.slice(0, 8);
-    const count = Number(
-      (await gitLine(cwd, ["rev-list", "--count", `${mergeBase}..HEAD`], signal)) ?? "0",
-    );
-    return {
-      diffArgs: [mergeBase],
-      base: shortBase,
-      detail: def,
-      includeUntracked: true,
-      commits: count,
-    };
-  }
-  const tag = await gitLine(cwd, ["describe", "--tags", "--abbrev=0"], signal);
-  if (!tag) return { issue: "no-release-tag" };
-  const count = Number(
-    (await gitLine(cwd, ["rev-list", "--count", `${tag}..HEAD`], signal)) ?? "0",
+): Promise<ReviewScope> {
+  const facts = await reader.facts(sessionId);
+  const written = reader.existing(facts).slice(0, SESSION_FILES);
+  if (written.length === 0) throw new Error("This session left no files to review.");
+  const head = (await isGitRepo(cwd, signal)) ? await commitOf(cwd, "HEAD", signal) : undefined;
+  const change = head
+    ? await readChange(cwd, { base: head, untracked: true }, { paths: written, signal })
+    : { files: [], deleted: [], skipped: [], notes: [] };
+  const taken = new Set([...change.files, ...change.skipped].map((item) => item.path));
+  const area = await readArea(
+    cwd,
+    written.filter((path) => !taken.has(path)),
   );
-  return { diffArgs: [tag], base: tag, detail: tag, includeUntracked: true, commits: count };
+  const rules = await projectRules(cwd, head, signal);
+  const notes = [...change.notes, ...area.notes];
+  if (rules.trim().length > 0) notes.push({ code: "rules" });
+  const changed = change.files.length > 0;
+  const files = [...change.files, ...area.files];
+  files.sort((left, right) => left.path.localeCompare(right.path));
+  return {
+    kind: changed ? "change" : "area",
+    base: changed ? await shortRevision(cwd, head, signal) : undefined,
+    files,
+    deleted: [],
+    skipped: [...change.skipped, ...area.skipped],
+    intent: clip(facts.prompts.join("\n\n"), SESSION_INTENT),
+    rules,
+    notes,
+  };
 }
 
+/** Turns a target into the files reviewers cover and what they are told about them. */
 export async function resolveReviewScope(
   cwd: string,
   target: ReviewTarget,
-  sessions: ReviewSessionLogSource,
+  reader: SessionFactsReader,
   signal?: AbortSignal,
 ): Promise<ReviewScope> {
-  if (
-    target.kind === "uncommitted" ||
-    target.kind === "last-commit" ||
-    target.kind === "unpushed" ||
-    target.kind === "branch" ||
-    target.kind === "since-release"
-  ) {
-    const spec = await resolvePresetSpec(cwd, target.kind, signal);
-    if (spec.issue || !spec.diffArgs) {
-      throw new Error(`Review target "${target.kind}" is unavailable: ${spec.issue ?? "empty"}.`);
-    }
-    const logRange = spec.head && spec.base ? `${spec.base}..${spec.head}` : undefined;
-    const intent = logRange
-      ? (await git(cwd, ["log", "--pretty=%s", "-n", "20", logRange], { signal })).stdout.trim()
-      : "";
-    return buildChangeScope(
-      cwd,
-      spec.diffArgs,
-      spec.base,
-      spec.head,
-      spec.detail,
-      spec.includeUntracked === true,
-      intent,
-      signal,
-    );
-  }
-  if (target.kind === "range") {
-    const diffArgs = target.to ? [`${target.from}..${target.to}`] : [target.from];
-    const intent = (
-      await git(cwd, ["log", "--pretty=%s", "-n", "20", ...diffArgs], { signal })
-    ).stdout.trim();
-    return buildChangeScope(
-      cwd,
-      diffArgs,
-      target.from,
-      target.to,
-      target.to ? `${target.from}..${target.to}` : target.from,
-      false,
-      intent,
-      signal,
-    );
-  }
-  const all = await listProjectFiles(cwd);
-  let chosen = all;
-  let intent = "";
+  if (target.kind === "project") return areaScope(cwd, await listProjectFiles(cwd), signal);
   if (target.kind === "paths") {
-    chosen = selectPaths(target.paths, all);
-  } else if (target.kind === "session") {
-    const events = await sessions.read(target.sessionId).catch(() => []);
-    const fact = sessionChangedFiles(events);
-    intent = fact.intent;
-    chosen = fact.files.filter((rel) => existsSync(join(cwd, rel)));
+    const chosen = selectPaths(target.paths, await listProjectFiles(cwd));
+    if (chosen.length === 0) throw new Error("No project files match these paths.");
+    return areaScope(cwd, chosen, signal);
   }
-  const files: ScopeFile[] = [];
-  const skipped: Array<{ path: string; reason: ReviewSkipReason }> = [];
-  const notes: ReviewNote[] = [];
-  for (const rel of chosen) {
-    const skip = classifyPathSkip(rel);
-    if (skip) {
-      skipped.push({ path: rel, reason: skip });
-      continue;
-    }
-    const sizeIssue = await isFileTooLarge(join(cwd, rel));
-    if (sizeIssue) {
-      skipped.push({ path: rel, reason: sizeIssue });
-      continue;
-    }
-    files.push({ path: rel, status: "present", additions: 0, deletions: 0 });
+  if (target.kind === "session") return sessionScope(cwd, target.sessionId, reader, signal);
+  if (target.kind === "range") {
+    if (!(await isGitRepo(cwd, signal))) throw new Error("This folder is not a git repository.");
+    return changeScope(cwd, await resolveRange(cwd, target.from, target.to, signal), signal);
   }
-  if (files.length > MAX_REVIEW_FILES) {
-    notes.push({ code: "files-capped", detail: `${files.length} -> ${MAX_REVIEW_FILES}` });
-    files.length = MAX_REVIEW_FILES;
-  }
-  const rules = await readRulesFromBase(cwd, undefined, signal);
-  if (rules.trim().length > 0) notes.push({ code: "rules" });
-  return { kind: "area", files, deleted: [], skipped, intent, rules, notes };
-}
-
-export async function buildReviewOverview(
-  cwd: string,
-  sessions: ReviewSessionLogSource,
-  activeRunId?: string,
-  signal?: AbortSignal,
-): Promise<ReviewOverview> {
-  const isGit = (await gitLine(cwd, ["rev-parse", "--is-inside-work-tree"], signal)) === "true";
-  const branch = isGit ? await gitLine(cwd, ["branch", "--show-current"], signal) : undefined;
-  const presetKinds: ReviewPresetKind[] = [
-    "uncommitted",
-    "last-commit",
-    "unpushed",
-    "branch",
-    "since-release",
-  ];
-  const presets: ReviewPreset[] = await Promise.all(
-    presetKinds.map(async (kind) => {
-      if (!isGit) return { kind, issue: "no-git" as const, files: 0, additions: 0, deletions: 0 };
-      const spec = await resolvePresetSpec(cwd, kind, signal);
-      if (spec.issue || !spec.diffArgs) {
-        return {
-          kind,
-          issue: spec.issue ?? ("empty" as const),
-          files: 0,
-          additions: 0,
-          deletions: 0,
-          ...(spec.detail ? { detail: spec.detail } : {}),
-        };
-      }
-      const scope = await buildChangeScope(
-        cwd,
-        spec.diffArgs,
-        spec.base,
-        spec.head,
-        spec.detail,
-        spec.includeUntracked === true,
-        "",
-        signal,
-      );
-      const additions = scope.files.reduce((sum, f) => sum + f.additions, 0);
-      const deletions =
-        scope.files.reduce((sum, f) => sum + f.deletions, 0) +
-        scope.deleted.reduce((sum, f) => sum + f.deletions, 0);
-      const totalFiles = scope.files.length + scope.deleted.length;
-      return {
-        kind,
-        ...(totalFiles === 0 ? { issue: "empty" as const } : {}),
-        files: totalFiles,
-        additions,
-        deletions,
-        ...(spec.commits === undefined ? {} : { commits: spec.commits }),
-        ...(spec.detail ? { detail: spec.detail } : {}),
-      };
-    }),
-  );
-  const recentLogs = await sessions.list({ limit: 8 }).catch(() => []);
-  const sessionRefs: ReviewSessionRef[] = [];
-  for (const item of recentLogs) {
-    const events = await sessions.read(item.id).catch(() => []);
-    const fact = sessionChangedFiles(events);
-    const existing = fact.files.filter((rel) => existsSync(join(cwd, rel))).length;
-    if (existing > 0) {
-      sessionRefs.push({
-        id: item.id,
-        title: item.title,
-        updatedAt: item.updatedAt,
-        files: existing,
-      });
-    }
-  }
-  const projectFiles = (await listProjectFiles(cwd, 2000)).length;
-  return {
-    git: isGit,
-    ...(branch ? { branch } : {}),
-    presets,
-    sessions: sessionRefs,
-    projectFiles,
-    rules: existsSync(join(cwd, "REVIEW.md")),
-    ...(activeRunId ? { activeRunId } : {}),
-  };
+  const preset = await resolvePreset(cwd, target.kind, signal);
+  if (!preset.range) throw new Error(`This review target is not available: ${preset.issue}.`);
+  return changeScope(cwd, preset.range, signal);
 }

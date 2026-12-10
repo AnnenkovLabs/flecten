@@ -30,7 +30,7 @@ function sse(payloads: unknown[]): Response {
 }
 
 describe("agent loop over a real provider adapter", () => {
-  test("writes a file, then finishes with done", async () => {
+  test("writes a file, then finishes with the completion signal", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "flecten-agent-"));
     dirs.push(cwd);
 
@@ -67,27 +67,14 @@ describe("agent loop over a real provider adapter", () => {
             { usage: { prompt_tokens: 100, completion_tokens: 20 } },
           ]);
         }
+        // Interactive runs end with a closed completion block: the done tool is not offered.
         return sse([
-          { choices: [{ delta: { content: "Done." } }] },
+          { choices: [{ delta: { content: "Done.\n\n" } }] },
           {
             choices: [
               {
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      id: "call-done",
-                      function: {
-                        name: "done",
-                        arguments: JSON.stringify({
-                          summary: "created hello.txt",
-                          evidence: ["hello.txt exists with content"],
-                        }),
-                      },
-                    },
-                  ],
-                },
-                finish_reason: "tool_calls",
+                delta: { content: "<complete>Created hello.txt.</complete>" },
+                finish_reason: "stop",
               },
             ],
           },

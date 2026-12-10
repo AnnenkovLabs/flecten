@@ -1,7 +1,7 @@
 import type { ReviewReply } from "../../../../shared/review";
 import { requestAgent } from "../desktop";
 import { fileViewer } from "../file-viewer.svelte";
-import { i18n } from "../i18n.svelte";
+import { i18n, t } from "../i18n.svelte";
 import type { RunStore } from "../run.svelte";
 import { ReviewStore } from "./store.svelte";
 
@@ -20,8 +20,10 @@ export function createReviewRuntime(
     },
     startFixChat: async (prompt: string) => {
       run.newTask();
-      const started = run.start(prompt);
-      if (started) onShowChat(run.sessionId() ?? undefined);
+      if (!run.start(prompt)) {
+        throw new Error(t("The chat could not start. Finish the current answer and try again."));
+      }
+      onShowChat(run.sessionId() ?? undefined);
     },
     language: () => i18n.locale,
   });

@@ -1,118 +1,39 @@
-import { readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
 import type { ReviewSkipReason } from "../../../shared/review-run";
+import { listWorkspaceFiles } from "../workspace";
+import { isBinaryExtension, isIgnoredPath, SEARCH_IGNORED_FILES } from "../workspace-ignore";
 
 export const MAX_REVIEW_FILE_BYTES = 256 * 1024;
 export const MAX_REVIEW_FILES = 400;
 
-const LOCK_FILES = new Set([
-  "bun.lock",
-  "bun.lockb",
-  "package-lock.json",
-  "yarn.lock",
-  "pnpm-lock.yaml",
-  "Cargo.lock",
-  "poetry.lock",
-  "Gemfile.lock",
-  "composer.lock",
-  "go.sum",
-]);
-
-const VENDORED_DIRS = new Set([
-  "node_modules",
-  ".git",
-  ".flecten",
-  "dist",
-  "build",
-  "out",
-  "coverage",
-  "vendor",
-  "target",
-  ".next",
-  ".svelte-kit",
-  "__pycache__",
-  ".venv",
-]);
-
-const BINARY_EXTS = new Set([
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".gif",
-  ".webp",
-  ".ico",
-  ".bmp",
-  ".avif",
-  ".pdf",
-  ".zip",
-  ".tar",
-  ".gz",
-  ".7z",
-  ".wasm",
-  ".exe",
-  ".dll",
-  ".so",
-  ".dylib",
-  ".ttf",
-  ".otf",
-  ".woff",
-  ".woff2",
-  ".mp3",
-  ".mp4",
-  ".wav",
-  ".ogg",
-  ".bin",
-]);
+const JUNK_FILES = new Set([".ds_store", "thumbs.db"]);
+const GENERATED_ENDINGS = [".min.js", ".min.css", ".js.map", ".css.map", ".d.ts.map"];
 
 function fileName(rel: string): string {
   const slash = rel.lastIndexOf("/");
   return slash < 0 ? rel : rel.slice(slash + 1);
 }
 
-function fileExt(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot < 0 ? "" : name.slice(dot).toLowerCase();
-}
-
+/** Why a path is left out of a review, or undefined when reviewers should read it. */
 export function classifyPathSkip(rel: string): ReviewSkipReason | undefined {
-  const parts = rel.split("/");
-  for (const part of parts) {
-    if (VENDORED_DIRS.has(part)) return "vendored";
-  }
-  const name = fileName(rel);
-  if (LOCK_FILES.has(name)) return "lock";
-  if (name.endsWith(".min.js") || name.endsWith(".min.css") || name.includes(".generated.")) {
+  if (isIgnoredPath(rel)) return "vendored";
+  const name = fileName(rel).toLowerCase();
+  if (JUNK_FILES.has(name)) return "binary";
+  if (SEARCH_IGNORED_FILES.has(name)) return "lock";
+  if (name.includes(".generated.") || GENERATED_ENDINGS.some((ending) => name.endsWith(ending))) {
     return "generated";
   }
-  if (BINARY_EXTS.has(fileExt(name))) return "binary";
+  if (isBinaryExtension(rel)) return "binary";
   return undefined;
 }
 
-export async function listProjectFiles(cwd: string, limit = 4000): Promise<string[]> {
-  const out: string[] = [];
-  const walk = async (relDir: string): Promise<void> => {
-    if (out.length >= limit) return;
-    const absDir = relDir ? join(cwd, relDir) : cwd;
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = await readdir(absDir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      if (out.length >= limit) break;
-      if (VENDORED_DIRS.has(entry.name)) continue;
-      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        await walk(rel);
-      } else if (entry.isFile()) {
-        out.push(rel);
-      }
-    }
-  };
-  await walk("");
-  return out;
+/**
+ * Files of the project, sorted: tracked ones and untracked ones git does not ignore, or a
+ * bounded walk outside a repository. Dependency and build directories are never listed.
+ */
+export async function listProjectFiles(cwd: string, limit = 5000): Promise<string[]> {
+  const index = await listWorkspaceFiles(cwd);
+  return index.files.slice(0, limit);
 }
 
 export async function isFileTooLarge(absPath: string): Promise<"large" | "missing" | undefined> {

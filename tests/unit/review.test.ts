@@ -15,6 +15,7 @@ import { judgePrompt, reviewerPrompt, verifierPrompt } from "../../src/app/revie
 import { reviewService } from "../../src/app/review/service";
 import { reviewHandlers } from "../../src/app/review-handlers";
 import { emptyUsage } from "../../src/core/types/message";
+import { finishedRun } from "../helpers/review";
 
 describe("review engine pure modules", () => {
   test("parses unified diffs, name-status, path patterns, and skip filters", () => {
@@ -96,6 +97,14 @@ describe("review engine pure modules", () => {
     const scored = scoreFindings(merged, "panel");
     expect(scored.verdict).toBe("attention");
     expect(scored.score).toBeLessThan(100);
+    // An open question never blocks, and it is never a clean result either.
+    const open = { ...first, verification: "unresolved" as const };
+    expect(findingStanding(open, "panel")).toBe("question");
+    expect(scoreFindings([open], "panel").verdict).toBe("attention");
+    expect(scoreFindings([{ ...open, severity: "critical" }], "panel").verdict).toBe("attention");
+    expect(scoreFindings([{ ...open, severity: "low" }], "panel").verdict).toBe("minor");
+    expect(scoreFindings([{ ...first, severity: "critical" }], "panel").verdict).toBe("blocking");
+    expect(scoreFindings([{ ...first, triage: "intended" }], "panel").verdict).toBe("clean");
 
     expect(reviewPlanSize("single", 3, 1, 10).total).toBe(1);
     expect(reviewPlanSize("panel", 3, 2, 10).reviewers).toBe(3);
@@ -169,12 +178,11 @@ describe("review engine pure modules", () => {
     });
     const id = started?.review?.run?.id;
     expect(id).toBeTruthy();
-    await new Promise((r) => setTimeout(r, 150));
+    const run = await finishedRun(svc, id ?? "");
     const fetched = await call({ type: "review.get", id });
-    const run = fetched?.review?.run;
-    expect(run?.status).toBe("done");
-    expect(run?.findings).toHaveLength(1);
-    if (!run || !run.findings[0]) throw new Error("expected run and finding");
+    expect(fetched?.review?.run?.status).toBe("done");
+    expect(run.findings).toHaveLength(1);
+    if (!run.findings[0]) throw new Error("expected a finding");
     expect(judgePrompt(run)).toContain("Hardcoded answer");
 
     const fid = run.findings[0].id;

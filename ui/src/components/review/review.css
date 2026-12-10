@@ -1,202 +1,354 @@
 .review-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  background: var(--surface);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
   color: var(--text);
 }
 
-.review-header {
+.review-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px;
+  gap: 10px 14px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--line);
 }
 
-.review-header h2 {
+.review-head-title,
+.review-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.review-head-title h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
+.review-error {
+  margin: 0;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--error);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .review-body {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 340px 1fr;
-  overflow: hidden;
+}
+
+.review-setup,
+.review-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px 24px;
+  overflow-y: auto;
 }
 
 .review-setup {
-  padding: 16px;
+  padding-bottom: 0;
   border-right: 1px solid var(--line);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
-.review-results {
-  padding: 18px;
-  overflow-y: auto;
+.review-section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
+}
+
+.review-section-title,
+.review-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .review-section-title {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
-  margin: 0 0 6px;
+  text-transform: uppercase;
 }
 
-.review-presets,
-.review-modes {
+.review-subtitle {
+  margin-top: 6px;
+}
+
+.review-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .review-choice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 7px 10px;
+  border: 0;
   border-radius: 8px;
-  border: 1px solid var(--line);
   background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
+  font: inherit;
   font-size: 13px;
-  cursor: pointer;
   text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
 }
 
 .review-choice.is-active {
-  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 
 .review-choice:disabled {
+  cursor: default;
   opacity: 0.5;
-  cursor: not-allowed;
 }
 
-.review-lenses {
+.review-choice-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.review-choice-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-choice-detail {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.review-choice-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.review-add {
+  color: var(--add);
+}
+
+.review-del {
+  color: var(--del);
+}
+
+.review-warn {
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.review-verdict.is-blocking {
+  color: var(--error);
+}
+
+.review-verdict.is-attention {
+  color: var(--warning);
+}
+
+.review-verdict.is-clean {
+  color: var(--success);
+}
+
+.review-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-field.is-active .st-input {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+/* The note and lens instructions are prose, not code. */
+.review-section .st-textarea {
+  font-family: inherit;
+}
+
+.review-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.review-chip {
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--text-2);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.review-chip.is-active {
-  border-color: var(--primary);
-  color: var(--text);
-}
-
-.review-note,
-.review-input {
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--text);
-  padding: 8px 10px;
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.review-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.review-btn {
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.review-btn.is-primary {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-}
-
-.review-finding {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--raised);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.review-finding-head {
-  display: flex;
+.review-own-lens {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 2px;
 }
 
-.review-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
+.review-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-.review-badge.is-critical,
-.review-badge.is-high {
-  color: var(--error);
-}
-
-.review-badge.is-medium {
-  color: var(--warning);
-}
-
-.review-evidence {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 12px;
-  overflow-x: auto;
-}
-
-.review-history {
+.review-lens-form {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-.review-meta {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.review-error {
-  color: var(--error);
+.review-suggested-lens {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13px;
+}
+
+.review-models {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-start {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding: 12px 0 16px;
+  background: var(--bg);
+}
+
+.review-start .st-btn {
+  width: 100%;
+}
+
+.review-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.review-empty p {
+  max-width: 380px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.review-history-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .review-choice:hover:not(:disabled) {
+    background: var(--raised-hover);
+  }
+
+  .review-chip-remove:hover {
+    background: var(--raised-hover);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 1040px) {
+  .review-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  /* Stacked sections keep their own height: the body scrolls, nothing overlaps. */
+  .review-setup,
+  .review-main {
+    flex: none;
+    overflow-y: visible;
+  }
+
+  .review-setup {
+    padding-bottom: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* An open run is what the user came for: it goes above the setup. */
+  .review-body:has(.review-run) .review-main {
+    order: -1;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .review-body:has(.review-run) .review-setup {
+    border-bottom: 0;
+  }
+
+  .review-start {
+    position: static;
+  }
 }

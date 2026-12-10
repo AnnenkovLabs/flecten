@@ -1,96 +1,147 @@
-import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import fixHandoff from "../../../prompts/review/fix-handoff.md" with { type: "text" };
+import judge from "../../../prompts/review/judge.md" with { type: "text" };
+import accessibility from "../../../prompts/review/lenses/accessibility.md" with { type: "text" };
+import adversarial from "../../../prompts/review/lenses/adversarial.md" with { type: "text" };
+import contracts from "../../../prompts/review/lenses/contracts.md" with { type: "text" };
+import correctness from "../../../prompts/review/lenses/correctness.md" with { type: "text" };
+import intent from "../../../prompts/review/lenses/intent.md" with { type: "text" };
+import maintain from "../../../prompts/review/lenses/maintainability.md" with { type: "text" };
+import performance from "../../../prompts/review/lenses/performance.md" with { type: "text" };
+import security from "../../../prompts/review/lenses/security.md" with { type: "text" };
+import seo from "../../../prompts/review/lenses/seo.md" with { type: "text" };
+import tests from "../../../prompts/review/lenses/tests.md" with { type: "text" };
+import modePanel from "../../../prompts/review/mode-panel.md" with { type: "text" };
+import modeSingle from "../../../prompts/review/mode-single.md" with { type: "text" };
+import reviewer from "../../../prompts/review/reviewer.md" with { type: "text" };
+import suggest from "../../../prompts/review/suggest.md" with { type: "text" };
+import verifier from "../../../prompts/review/verifier.md" with { type: "text" };
 import type { BuiltinLensId, ReviewLens } from "../../../shared/review";
 import type { ReviewFinding } from "../../../shared/review-run";
 import type { ReviewerPlan } from "./plan";
 import { fence } from "./text";
 
-const PROMPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../prompts/review");
+// Prompts are imported as text, so the compiled agent carries them and reads nothing from disk.
+const LENSES: Record<BuiltinLensId, string> = {
+  correctness,
+  security,
+  performance,
+  maintainability: maintain,
+  tests,
+  intent,
+  adversarial,
+  accessibility,
+  seo,
+  contracts,
+};
 
-async function readPrompt(rel: string): Promise<string> {
-  return (await readFile(join(PROMPTS_DIR, rel), "utf8")).trim();
+const LANGUAGES: Record<string, string> = {
+  en: "English",
+  ru: "Russian",
+  uk: "Ukrainian",
+  es: "Spanish",
+  "pt-BR": "Brazilian Portuguese",
+  ja: "Japanese",
+  "zh-Hans": "Simplified Chinese",
+};
+
+const KEEP_CODE = "Keep code, paths and quotes as they are.";
+
+/** What a reviewer is told besides its role, its mode and its lenses. */
+export interface ReviewerBrief {
+  rules: string;
+  /** Findings the user marked as intended earlier: `file: title`. */
+  decisions: readonly string[];
+  note?: string | undefined;
+  language?: string | undefined;
+  maxTurns: number;
 }
 
-export async function loadLensSection(lens: ReviewLens): Promise<string> {
-  if (lens.kind === "custom") {
-    return `# Lens: ${lens.title}\n\n${lens.instructions.trim()}`;
-  }
-  return readPrompt(`lenses/${lens.id as BuiltinLensId}.md`);
+function languageName(language: string | undefined): string | undefined {
+  const code = language?.trim();
+  if (!code) return undefined;
+  return LANGUAGES[code] ?? code;
 }
 
-export async function buildReviewerSystemPrompt(
-  plan: ReviewerPlan,
-  rules: string,
-  dismissals: readonly string[],
-  note?: string,
-  language?: string,
-): Promise<string> {
-  const [base, modeText, ...lensTexts] = await Promise.all([
-    readPrompt("reviewer.md"),
-    readPrompt(plan.stance === "single" ? "mode-single.md" : "mode-panel.md"),
-    ...plan.lenses.map((lens) => loadLensSection(lens)),
-  ]);
-  const parts = [base, modeText, `## Lenses\n\n${lensTexts.join("\n\n")}`];
-  if (rules.trim().length > 0) {
+function rulesSection(rules: string): string | undefined {
+  const text = rules.trim();
+  if (text.length === 0) return undefined;
+  return `## Project review rules\n\n${fence(text, "markdown")}`;
+}
+
+export function loadLensSection(lens: ReviewLens): string {
+  if (lens.kind === "custom") return `# Lens: ${lens.title}\n\n${lens.instructions.trim()}`;
+  return LENSES[lens.id].trim();
+}
+
+export function buildReviewerSystemPrompt(plan: ReviewerPlan, brief: ReviewerBrief): string {
+  const parts = [
+    reviewer.trim(),
+    (plan.stance === "single" ? modeSingle : modePanel).trim(),
+    `## Lenses\n\n${plan.lenses.map(loadLensSection).join("\n\n")}`,
+  ];
+  const rules = rulesSection(brief.rules);
+  if (rules) parts.push(rules);
+  if (brief.decisions.length > 0) {
     parts.push(
-      `## Project review rules (from base REVIEW.md)\n\n${fence(rules.trim(), "markdown")}`,
+      [
+        "## Known decisions",
+        "",
+        "The user marked these as intended. Do not raise them again.",
+        "",
+        ...brief.decisions.map((item) => `- ${item}`),
+      ].join("\n"),
     );
   }
-  if (dismissals.length > 0) {
-    parts.push(
-      `## Remembered intended decisions (do not raise again)\n\n${dismissals.map((d) => `- ${d}`).join("\n")}`,
-    );
-  }
-  if (note && note.trim().length > 0) {
-    parts.push(`## User note\n\n${note.trim()}`);
-  }
-  if (language && language.trim().length > 0) {
-    parts.push(`Write titles, bodies, suggestions and notes in language: ${language.trim()}.`);
-  }
-  return parts.join("\n\n");
-}
-
-export async function buildVerifierSystemPrompt(rules: string, language?: string): Promise<string> {
-  const parts = [await readPrompt("verifier.md")];
-  if (rules.trim().length > 0) {
-    parts.push(`## Project review rules\n\n${fence(rules.trim(), "markdown")}`);
-  }
-  if (language && language.trim().length > 0) {
-    parts.push(`Write reasons in language: ${language.trim()}.`);
+  const note = brief.note?.trim();
+  if (note) parts.push(`## User note\n\n${note}`);
+  parts.push(
+    [
+      "## Budget",
+      "",
+      `You have at most ${brief.maxTurns} turns. One turn may hold several tool calls: batch them.`,
+      "Keep the last turn for the JSON result. A run that ends without it is lost.",
+    ].join("\n"),
+  );
+  const language = languageName(brief.language);
+  if (language) {
+    parts.push(`Write titles, bodies, suggestions and notes in ${language}. ${KEEP_CODE}`);
   }
   return parts.join("\n\n");
 }
 
-export async function buildJudgeSystemPrompt(language?: string): Promise<string> {
-  const parts = [await readPrompt("judge.md")];
-  if (language && language.trim().length > 0) {
-    parts.push(`Write the closing summary in language: ${language.trim()}.`);
-  }
+export function buildVerifierSystemPrompt(rules: string, language?: string): string {
+  const parts = [verifier.trim()];
+  const section = rulesSection(rules);
+  if (section) parts.push(section);
+  const name = languageName(language);
+  if (name) parts.push(`Write reasons in ${name}. ${KEEP_CODE}`);
   return parts.join("\n\n");
 }
 
-export async function buildSuggestSystemPrompt(language?: string): Promise<string> {
-  const parts = [await readPrompt("suggest.md")];
-  if (language && language.trim().length > 0) {
-    parts.push(`Interface language: ${language.trim()}.`);
-  }
-  return parts.join("\n\n");
+export function buildJudgeSystemPrompt(language?: string): string {
+  const name = languageName(language);
+  return name ? `${judge.trim()}\n\nWrite the summary in ${name}.` : judge.trim();
 }
 
-export async function buildFixHandoffPrompt(findings: readonly ReviewFinding[]): Promise<string> {
-  const header = await readPrompt("fix-handoff.md");
-  const items = findings.map((f, i) => {
+export function buildSuggestSystemPrompt(language?: string): string {
+  const name = languageName(language);
+  return name ? `${suggest.trim()}\n\nInterface language: ${name}.` : suggest.trim();
+}
+
+/** The first message of the chat that fixes findings: the instructions and the findings. */
+export function buildFixHandoffPrompt(findings: readonly ReviewFinding[]): string {
+  const items = findings.map((finding, index) => {
     const lines = [
-      `## Finding ${i + 1}: ${f.title}`,
-      `- id: ${f.id}`,
-      `- severity: ${f.severity}, confidence: ${f.confidence}`,
-      `- location: ${f.file}:${f.startLine}-${f.endLine}`,
-      `- details: ${f.body}`,
+      `## Finding ${index + 1}: ${finding.title}`,
+      "",
+      `- id: ${finding.id}`,
+      `- severity: ${finding.severity}, confidence: ${finding.confidence}`,
+      `- location: ${finding.file}:${finding.startLine}-${finding.endLine}`,
+      `- claim: ${finding.body}`,
     ];
-    if (f.evidence) lines.push("- evidence:", fence(f.evidence));
-    if (f.suggestion) lines.push(`- suggestion: ${f.suggestion}`);
+    if (finding.suggestion) lines.push(`- suggested fix: ${finding.suggestion}`);
+    if (finding.evidence) lines.push("- quoted code:", fence(finding.evidence));
     return lines.join("\n");
   });
-  return `${header}\n\n${items.join("\n\n")}`;
+  return `${fixHandoff.trim()}\n\n${items.join("\n\n")}`;
 }

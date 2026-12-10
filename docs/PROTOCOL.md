@@ -99,8 +99,8 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `dictionary.save` | no | `entry`, `expectedRevision?` | `dictionary`: saves a local definition in project memory |
 | `dictionary.forget` | no | `id`, `expectedRevision` | `dictionary`: deletes a local override, uncovering any public definition |
 | `review.overview` | no | none | `review.overview`: ready-made review targets with their size, saved runs, and remembered dismissals |
-| `review.suggest` | no | `model?` | `review.suggestions`: project areas, review types, and recent agent sessions worth reviewing |
-| `review.start` | no | `target`, `lenses`, `mode`, `models?`, `note?` | `review.run`: immediate snapshot while read-only reviewers run in background |
+| `review.suggest` | no | `model?`, `language?` | `review.suggestions`: project areas, review types, and recent agent sessions worth reviewing, worded in `language` when it is given |
+| `review.start` | no | `target`, `lenses`, `mode`, `models?`, `note?`, `language?` | `review.run`: immediate snapshot while read-only reviewers run in background; findings and the summary are written in `language` when it is given |
 | `review.get` | no | `id` | `review.run`: progress, coverage, findings, score, and verdict |
 | `review.stop` | no | `id` | `review.run`: stops reviewers and keeps what was already verified |
 | `review.list` | no | none | `review.runs`: saved run summaries, newest first |
