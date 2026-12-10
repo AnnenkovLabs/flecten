@@ -7,20 +7,20 @@ const ok = (output = "") => ({ ok: true, output });
 const fail = (error = "boom") => ({ ok: false, output: "", error });
 const call = (name: string, args: Record<string, unknown> = {}) => ({ id: "c", name, args });
 
-describe("reasoning sandwich", () => {
-  test("leaves unset base effort untouched and modulates high/xhigh/max", () => {
+describe("cache-safe reasoning policy", () => {
+  test("preserves top-level effort constant across turns to avoid KV-cache invalidation", () => {
     expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: false })).toBeUndefined();
     expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: false, base: "high" })).toBe(
-      "xhigh",
+      "high",
     );
     expect(sandwichReasoning({ turn: 3, hasMutations: true, boost: false, base: "high" })).toBe(
       "high",
     );
     expect(sandwichReasoning({ turn: 4, hasMutations: true, boost: true, base: "high" })).toBe(
-      "xhigh",
+      "high",
     );
   });
-  test("keeps an explicit low effort and an explicit max peak", () => {
+  test("keeps explicit low and explicit max effort unchanged on every turn", () => {
     expect(sandwichReasoning({ turn: 1, hasMutations: false, boost: true, base: "low" })).toBe(
       "low",
     );
@@ -28,7 +28,7 @@ describe("reasoning sandwich", () => {
       "max",
     );
     expect(sandwichReasoning({ turn: 5, hasMutations: true, boost: false, base: "max" })).toBe(
-      "high",
+      "max",
     );
   });
 });

@@ -269,12 +269,12 @@ describe("Prefix-cache stability engine", () => {
 });
 
 describe("Working-set ceiling, hysteresis microcompact, warm compaction, rewind", () => {
-  test("schema accepts workingSetTokens and 1M models default to 140k working set", () => {
+  test("schema accepts workingSetTokens and 1M models scale proportionally to 650k", () => {
     const parsed = HarnessConfigSchema.parse({
       context: { window: 1_000_000, workingSetTokens: 150_000 },
     });
     expect(parsed.context.workingSetTokens).toBe(150_000);
-    expect(effectiveWorkingSetLimit(1_000_000, 16_000)).toBe(140_000);
+    expect(effectiveWorkingSetLimit(1_000_000, 16_000)).toBe(650_000);
     expect(effectiveWorkingSetLimit(1_000_000, 16_000, 300_000)).toBe(300_000);
     expect(effectiveWorkingSetLimit(200_000, 16_000)).toBe(184_000);
   });
