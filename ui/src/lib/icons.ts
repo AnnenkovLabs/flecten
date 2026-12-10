@@ -10,6 +10,7 @@ import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import Asterisk02Icon from "@hugeicons/core-free-icons/Asterisk02Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
+import Audit01Icon from "@hugeicons/core-free-icons/Audit01Icon";
 import BlurIcon from "@hugeicons/core-free-icons/BlurIcon";
 import BrushIcon from "@hugeicons/core-free-icons/BrushIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
@@ -141,6 +142,7 @@ export const ICONS = {
   eye: ViewIcon,
   "eye-off": ViewOffSlashIcon,
   kanban: KanbanIcon,
+  review: Audit01Icon,
 } satisfies Record<string, IconSvgElement>;
 
 /** Icon names come from the map itself, so a new icon needs exactly one line. */
