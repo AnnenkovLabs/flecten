@@ -45,6 +45,21 @@ function toolCtx(cwd: string, overrides: Partial<ToolContext> = {}): ToolContext
   };
 }
 
+/**
+ * The Python checker gives the interpreter 1.5 seconds. A cold interpreter on a Windows
+ * runner can take longer, and the checker then reports nothing. The test starts the
+ * interpreter once, so the runs it asserts on find it warm.
+ */
+async function warmPython(): Promise<void> {
+  const python = Bun.which("python3") ?? Bun.which("python");
+  if (!python) return;
+  const child = Bun.spawn([python, "-c", "import ast, json, sys"], {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  await child.exited;
+}
+
 afterEach(async () => {
   await Promise.all(disposables.splice(0).map((item) => item.dispose().catch(() => undefined)));
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
@@ -104,6 +119,7 @@ describe("delta diagnostics after file mutations", () => {
     const pyOriginal = "def ok():\n    return 1\n";
     await writeFile(pyFile, pyOriginal);
     reads.record(pyFile, pyOriginal);
+    await warmPython();
     const patched = await runApplyPatch(
       {
         patch: [

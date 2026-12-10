@@ -48,8 +48,9 @@ test("a suggested scope is reviewed; findings are dismissed or handed to an agen
     await page.locator(".side-action--review").click();
     const panel = page.locator("section.review-panel");
     await expect(panel).toBeVisible();
-    // The fixture project is not a git repository: commit ranges are off, paths still work.
-    await expect(panel.getByPlaceholder("HEAD~3..HEAD")).toBeDisabled();
+    // The fixture project is not a git repository: one hint replaces the change presets.
+    await expect(panel.getByText("Not a git repository", { exact: true })).toBeVisible();
+    await expect(panel.getByPlaceholder("HEAD~3..HEAD")).toHaveCount(0);
 
     await panel.getByRole("button", { name: "Suggest scope", exact: true }).click();
     const area = panel.locator("button.review-choice").filter({ hasText: "Project readme" });
