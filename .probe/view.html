@@ -8,7 +8,7 @@
 </style>
 <div id="log">loading</div>
 <img id="shot" alt="">
-<script>
+<script type="module">
   const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
   const check = params.get("check");
   const name = params.get("name") || "";

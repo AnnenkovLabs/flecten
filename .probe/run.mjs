@@ -8,7 +8,7 @@ const CHUNK = 3000;
 const KINDS = ["notice", "warning", "error"];
 const MARK = " \u23ce ";
 
-if (process.platform !== "linux" || process.argv.length > 2) {
+if (process.argv.length > 2 || (process.platform !== "linux" && process.platform !== "win32")) {
   console.log("probe: nothing to do in this job");
   process.exit(0);
 }
@@ -54,6 +54,50 @@ function pieces(text) {
 
 const sections = [];
 const add = (name, status, body) => sections.push(`## ${name} [${status}] ${body}`);
+
+function publish() {
+  const parts = [];
+  const report = pieces(sections.join(`${MARK}${MARK}`));
+  report.forEach((part, index) => parts.push(`PROBE report ${index + 1}/${report.length} ${part}`));
+  console.log("");
+  parts.slice(0, 30).forEach((part, index) => {
+    const kind = KINDS[Math.floor(index / 10)];
+    const safe = part.split("%").join("%25").split("\n").join("%0A");
+    console.log(`::${kind} title=probe-${index + 1}::${safe}`);
+  });
+  console.log(`probe: ${parts.length} annotation(s), ${Math.min(parts.length, 30)} published`);
+}
+
+if (process.platform === "win32") {
+  const suite = run(
+    ["bun", "test", "--timeout", "20000", "tests/unit", "tests/integration", "tests/smoke.test.ts"],
+    1_500_000,
+  );
+  const lines = suite.text.split("\n");
+  const failedAt = [];
+  lines.forEach((line, index) => {
+    if (line.startsWith("(fail)")) failedAt.push(index);
+  });
+  const totals = lines.filter((line) => {
+    const text = line.trim();
+    return text.endsWith(" pass") || text.endsWith(" fail") || text.startsWith("Ran ");
+  });
+  const files = [];
+  let current = "";
+  lines.forEach((line) => {
+    const text = line.trim();
+    if (text.endsWith(".test.ts:")) current = text.split("::group::").join("");
+    if (line.startsWith("(fail)") && !files.includes(current)) files.push(current);
+  });
+  add("windows", suite.status, flat([...totals, ...failedAt.map((index) => lines[index])].join("\n")));
+  add("windows-files", "", flat(files.join("\n")));
+  failedAt.slice(0, 14).forEach((index, order) => {
+    const from = Math.max(0, index - 45);
+    add(`windows-fail-${order + 1}`, "", tail(lines.slice(from, index + 1).join("\n"), 4200));
+  });
+  publish();
+  process.exit(0);
+}
 
 const PROBE_ONLY = ["zz-review-shots", "playwright.config.ts", ".probe/"];
 const real = (line) => !PROBE_ONLY.some((path) => line.includes(path));
@@ -139,14 +183,4 @@ const totals = coverageLines.filter((line) => {
 });
 add("coverage", coverage.status, head([...totals, ...failed, ...rows].join("\n"), 6000));
 
-const parts = [];
-const report = pieces(sections.join(`${MARK}${MARK}`));
-report.forEach((part, index) => parts.push(`PROBE report ${index + 1}/${report.length} ${part}`));
-
-console.log("");
-parts.slice(0, 30).forEach((part, index) => {
-  const kind = KINDS[Math.floor(index / 10)];
-  const safe = part.split("%").join("%25").split("\n").join("%0A");
-  console.log(`::${kind} title=probe-${index + 1}::${safe}`);
-});
-console.log(`probe: ${parts.length} annotation(s), ${Math.min(parts.length, 30)} published`);
+publish();
