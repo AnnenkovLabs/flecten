@@ -13,7 +13,7 @@ const { watchAgentOutput } = require("../../shell/agent-output.mjs");
 const { cleanupAttachmentTempDirs, pasteClipboardImage } = require("../../shell/attachments.mjs");
 const { restoredBounds } = require("../../shell/window-state.mjs");
 const { createUpdater } = require("../../shell/updater.mjs");
-const { MAX_GITHUB_RELEASES_BYTES } = require("../../shell/github-update-provider.mjs");
+const { MAX_SIGNED_METADATA_BYTES } = require("../../shell/update-signature.mjs");
 const {
   MAX_AUTO_RELOADS,
   registerQuitLifecycle,
@@ -277,10 +277,10 @@ describe("E10 shell hardening", () => {
     controller.dispose();
   });
 
-  test("github-update-provider rejects a release response exceeding MAX_GITHUB_RELEASES_BYTES", async () => {
+  test("github-update-provider rejects oversized release list exceeding MAX_SIGNED_METADATA_BYTES", async () => {
     const { publicKey } = generateKeyPairSync("ed25519");
     const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    const huge = "x".repeat(MAX_GITHUB_RELEASES_BYTES + 1024);
+    const huge = "x".repeat(MAX_SIGNED_METADATA_BYTES + 1024);
     const server = Bun.serve({
       port: 0,
       fetch() {
