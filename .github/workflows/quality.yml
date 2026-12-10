@@ -2,11 +2,6 @@ name: Quality
 
 on:
   workflow_call:
-    inputs:
-      build_artifact:
-        description: Optional prebuilt Linux UI and agent artifact from verify
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -33,26 +28,16 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: inputs.build_artifact == ''
         with:
           workspaces: "native -> target"
           shared-key: "native-linux"
       - run: bun install --frozen-lockfile
-      - name: Install Linux runtime libraries and test prerequisites
+      - name: Install Linux runtime libraries and fonts without downloading Chromium
+        run: bunx playwright install-deps chromium
+      - name: Install Xvfb and private desktop test prerequisites
         shell: bash
         run: |
-          sudo apt-get update
-          PACKAGES=(
-            xvfb xauth dbus-x11
-            fonts-noto-color-emoji fonts-unifont libfontconfig1 libfreetype6
-            xfonts-cyrillic xfonts-scalable fonts-liberation fonts-ipafont-gothic
-            fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf
-            libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64
-            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64
-            libgtk-3-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1
-            libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
-            libxss1 libxtst6
-          )
+          PACKAGES=(xvfb xauth dbus-x11)
           if [ "${{ matrix.shard }}" = "1" ]; then
             PACKAGES+=(xdotool imagemagick python3-gi gir1.2-gtk-3.0)
           fi
@@ -62,21 +47,8 @@ jobs:
         run: |
           bun -e 'const { computerEnvironmentProblem } = await import("./tests/helpers/computer-environment.ts"); const problem = computerEnvironmentProblem(); if (problem) throw new Error(problem);'
           bun test tests/integration/conversation-modules.test.ts
-      - name: Download prebuilt Linux UI and agent
-        if: inputs.build_artifact != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.build_artifact }}
-          path: .
-      - name: Restore executable bit on prebuilt agent
-        if: inputs.build_artifact != ''
-        run: chmod +x dist/flecten-agent
-      - name: Build UI when no prebuilt artifact was passed
-        if: inputs.build_artifact == ''
-        run: bun run build:ui
-      - name: Build agent when no prebuilt artifact was passed
-        if: inputs.build_artifact == ''
-        run: bun run build:agent
+      - run: bun run build:ui
+      - run: bun run build:agent
       - name: Require a working Electron environment
         run: bun -e 'const { environmentProblem } = await import("./tests/e2e/fixtures.ts"); const problem = environmentProblem(); if (problem) throw new Error(problem);'
       - name: Electron scenarios and committed visual baselines
