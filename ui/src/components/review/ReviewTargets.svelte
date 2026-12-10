@@ -26,32 +26,36 @@
 <section class="review-section">
   <h3 class="review-section-title">{t("Review target")}</h3>
   <div class="review-list">
-    {#each overview?.presets ?? [] as preset (preset.kind)}
-      <button
-        type="button"
-        class="review-choice"
-        class:is-active={form.choice === preset.kind}
-        aria-pressed={form.choice === preset.kind}
-        disabled={Boolean(preset.issue)}
-        onclick={() => form.choose(preset.kind)}
-      >
-        <span class="review-choice-main">
-          <span class="review-choice-title">{presetLabel(preset.kind)}</span>
-          {#if preset.detail && !preset.issue}
-            <span class="review-choice-detail">{preset.detail}</span>
-          {/if}
-        </span>
-        <span class="review-choice-meta">
-          {#if preset.issue}
-            {presetIssueLabel(preset.issue)}
-          {:else}
-            {t("Files: {0}", [preset.files])}
-            <span class="review-add">+{preset.additions}</span>
-            <span class="review-del">-{preset.deletions}</span>
-          {/if}
-        </span>
-      </button>
-    {/each}
+    {#if overview?.git === false}
+      <span class="st-hint">{presetIssueLabel("no-git")}</span>
+    {:else}
+      {#each overview?.presets ?? [] as preset (preset.kind)}
+        <button
+          type="button"
+          class="review-choice"
+          class:is-active={form.choice === preset.kind}
+          aria-pressed={form.choice === preset.kind}
+          disabled={Boolean(preset.issue)}
+          onclick={() => form.choose(preset.kind)}
+        >
+          <span class="review-choice-main">
+            <span class="review-choice-title">{presetLabel(preset.kind)}</span>
+            {#if preset.detail && !preset.issue}
+              <span class="review-choice-detail">{preset.detail}</span>
+            {/if}
+          </span>
+          <span class="review-choice-meta">
+            {#if preset.issue}
+              {presetIssueLabel(preset.issue)}
+            {:else}
+              {t("Files: {0}", [preset.files])}
+              <span class="review-add">+{preset.additions}</span>
+              <span class="review-del">-{preset.deletions}</span>
+            {/if}
+          </span>
+        </button>
+      {/each}
+    {/if}
     <button
       type="button"
       class="review-choice"
@@ -64,20 +68,21 @@
     </button>
   </div>
 
-  <label class="review-field" class:is-active={form.choice === "range"}>
-    <span class="st-label">{t("Commit or range")}</span>
-    <input
-      class="st-input st-mono"
-      type="text"
-      spellcheck="false"
-      autocomplete="off"
-      placeholder="HEAD~3..HEAD"
-      value={form.rangeText}
-      disabled={overview?.git === false}
-      onfocus={() => form.choose("range")}
-      oninput={(event) => form.typeRange(event.currentTarget.value)}
-    />
-  </label>
+  {#if overview?.git !== false}
+    <label class="review-field" class:is-active={form.choice === "range"}>
+      <span class="st-label">{t("Commit or range")}</span>
+      <input
+        class="st-input st-mono"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder="HEAD~3..HEAD"
+        value={form.rangeText}
+        onfocus={() => form.choose("range")}
+        oninput={(event) => form.typeRange(event.currentTarget.value)}
+      />
+    </label>
+  {/if}
 
   <label class="review-field" class:is-active={form.choice === "paths"}>
     <span class="st-label">{t("Folders and files")}</span>
