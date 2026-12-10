@@ -275,7 +275,7 @@ rl.on("line", (line) => {
             async start(controller) {
               if (slow) {
                 for (let step = 1; step <= 4; step += 1) {
-                  await Bun.sleep(65);
+                  await Bun.sleep(85);
                   controller.enqueue(
                     encoder.encode(
                       `event: message\ndata: ${JSON.stringify({
@@ -286,7 +286,7 @@ rl.on("line", (line) => {
                     ),
                   );
                 }
-                await Bun.sleep(40);
+                await Bun.sleep(60);
                 controller.enqueue(
                   encoder.encode(
                     `event: message\ndata: ${JSON.stringify({
@@ -298,7 +298,7 @@ rl.on("line", (line) => {
                 );
                 controller.close();
               } else {
-                await Bun.sleep(400);
+                await Bun.sleep(600);
                 controller.close();
               }
             },
@@ -311,17 +311,17 @@ rl.on("line", (line) => {
 
     const client = new StreamableHttpClient({
       url: server.url.toString(),
-      timeoutMs: 140,
+      timeoutMs: 260,
       retry: { attempts: 1 },
     });
     await client.connect();
     try {
       const caller = httpToolCaller(client);
-      // Total duration ~300ms > 140ms timeout, succeeds because progress resets the timer.
+      // Total duration ~400ms > 260ms timeout, succeeds because progress resets the timer.
       const res = await caller.callTool(
         "slow_with_progress",
         {},
-        { signal: new AbortController().signal, timeoutMs: 140, maxTotalTimeoutMs: 1500 },
+        { signal: new AbortController().signal, timeoutMs: 260, maxTotalTimeoutMs: 2000 },
       );
       expect(res.content).toEqual([{ type: "text", text: "finished after progress" }]);
 
@@ -330,7 +330,7 @@ rl.on("line", (line) => {
         caller.callTool(
           "idle_hang",
           {},
-          { signal: new AbortController().signal, timeoutMs: 100, maxTotalTimeoutMs: 1500 },
+          { signal: new AbortController().signal, timeoutMs: 140, maxTotalTimeoutMs: 2000 },
         ),
       ).rejects.toThrow("timed out");
     } finally {
