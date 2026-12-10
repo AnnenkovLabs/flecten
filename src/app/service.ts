@@ -39,6 +39,7 @@ import { providerOps } from "./provider-ops";
 import { configSecrets } from "./provider-secrets";
 import { hydrateActiveModel } from "./provider-state";
 import { autoResumable, markInterrupted } from "./recovery";
+import { reviewService } from "./review/service";
 import { RunSpend } from "./run-spend";
 import { RESUME_PROMPT, slashCommands } from "./service-commands";
 import { osSandboxFor, sandboxFor } from "./service-policy";
@@ -157,6 +158,12 @@ export async function createAppService(
     shellCheckpoints: () => shell.service,
     sandbox: () => sandbox,
     osSandbox: () => osSandbox,
+  });
+  const review = reviewService({
+    cwd,
+    config: () => config,
+    runChild,
+    sessions: { list: (options) => logs.list(options), read: (id) => logs.read(id) },
   });
   const subagentsFor = () =>
     appSubagents(
@@ -408,6 +415,7 @@ export async function createAppService(
   return {
     twin,
     dictionary,
+    review,
     modules,
     voice,
     ideTerminal,
@@ -485,6 +493,7 @@ export async function createAppService(
       };
     },
     async dispose() {
+      await review.dispose();
       await smallTasks.dispose();
       await providerRefresh.dispose();
       await retention.settled();

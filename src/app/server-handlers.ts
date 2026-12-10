@@ -22,6 +22,7 @@ import { MODULE_COMMANDS, type ModuleCommandType, moduleHandlers } from "./modul
 import { projectList } from "./project-list";
 import { parseProviderTestCommand } from "./provider-state";
 import { pullRequestContext } from "./pull-request-context";
+import { REVIEW_COMMANDS, type ReviewCommandType, reviewHandlers } from "./review-handlers";
 import { count, headers, optionalId, page, required, strings, text } from "./server-input";
 import {
   type Handler,
@@ -109,6 +110,7 @@ export const COMMAND_TYPES = [
   ...MODULE_COMMANDS,
   ...DICTIONARY_COMMANDS,
   ...TWIN_COMMANDS,
+  ...REVIEW_COMMANDS,
   ...STORAGE_COMMANDS,
 ].sort() as readonly ProtocolCommandType[];
 export type CommandType =
@@ -117,7 +119,8 @@ export type CommandType =
   | ExtensionCommandType
   | ModuleCommandType
   | DictionaryCommandType
-  | TwinCommandType;
+  | TwinCommandType
+  | ReviewCommandType;
 export type ProtocolCommandType = CommandType | StorageCommandType;
 
 /** Commands that change what the status line shows; the server sends a fresh one after them. */
@@ -153,6 +156,7 @@ export function createHandlers(
     ...moduleHandlers(app),
     ...dictionaryHandlers(app),
     ...twinHandlers(app),
+    ...reviewHandlers(app),
   };
 }
 

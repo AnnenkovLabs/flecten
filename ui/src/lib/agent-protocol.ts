@@ -208,6 +208,7 @@ type AgentLeafEvent =
       limited?: boolean;
       dictionary?: DictionarySnapshot;
       twin?: TwinSnapshot;
+      review?: import("../../../shared/review").ReviewReply;
       search?: unknown;
       replacement?: unknown;
       git?: unknown;
@@ -281,6 +282,7 @@ export type AgentCommand =
   | ModuleCommand
   | ProviderCommand
   | import("../../../shared/twin-protocol").TwinCommand
+  | import("../../../shared/review-protocol").ReviewCommand
   | import("../../../shared/question").QuestionCommand
   | import("../../../shared/summary-interaction").SummaryInteractionCommand
   | { type: "dictionary.list" | "dictionary.sync"; requestId: string }
