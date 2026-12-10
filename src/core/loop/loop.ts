@@ -57,9 +57,9 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
       ? { images: options.attachments }
       : {}),
   });
-  if (options.preflightText) {
-    messages.push({ role: "user", content: options.preflightText, synthetic: true });
-  }
+  // The preflight is context the model keeps for the whole run. It is recorded as a notice,
+  // so a reopened session replays the same history instead of dropping it.
+  if (options.preflightText) pushSyntheticNotice(messages, options.preflightText, options);
   let usage: Usage = { input: 0, output: 0, cached: 0 };
   let turns = 0;
   let lastText = "";
