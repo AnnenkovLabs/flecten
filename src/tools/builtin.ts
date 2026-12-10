@@ -67,8 +67,16 @@ export function builtinTools(imageFocus = false): Tool[] {
     defineTool({
       ...bashSpec,
       mutating: true,
-      timeoutMs: (args) => (args.timeoutMs ? args.timeoutMs + 10_000 : 600_000),
-      provenance: (args) => ({ source: "shell", ref: args.command }),
+      timeoutMs: (args) =>
+        args.op === "wait"
+          ? (args.timeoutMs ?? 600_000) + 10_000
+          : args.timeoutMs
+            ? args.timeoutMs + 10_000
+            : 600_000,
+      provenance: (args) => ({
+        source: "shell",
+        ref: args.command ?? `${args.op ?? "run"} ${args.id ?? "default"}`,
+      }),
       execute: runBashTool,
     }),
     defineTool({

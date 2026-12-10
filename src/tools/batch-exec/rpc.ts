@@ -53,7 +53,10 @@ const FALLBACK_INNER_TOOLS: Record<string, Tool> = {
     ...bashSpec,
     mutating: true,
     timeoutMs: (args) => (args.timeoutMs ? args.timeoutMs + 10_000 : 120_000),
-    provenance: (args) => ({ source: "shell", ref: args.command }),
+    provenance: (args) => ({
+      source: "shell",
+      ref: args.command ?? `${args.op ?? "run"} ${args.id ?? "default"}`,
+    }),
     execute: runBashTool,
   }),
 };

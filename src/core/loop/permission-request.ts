@@ -21,6 +21,7 @@ const FILE_ACTIONS: Record<string, PermissionAction> = {
 const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "todo"]);
 const TERMINAL_READ = new Set(["read", "list"]);
 const JOBS_READ = new Set(["list", "status", "output", "wait"]);
+const BASH_READ = new Set(["list", "read", "status", "output", "wait"]);
 
 function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction | undefined {
   if (tool.source === "mcp") return "mcp";
@@ -40,7 +41,13 @@ function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction 
       Boolean(args.remote) || (typeof args.id === "string" && args.id.startsWith("remote-"));
     return !isRemote && JOBS_READ.has(String(args.op)) ? "read" : "shell";
   }
-  if (tool.name === "bash" || tool.name === "batch_exec") return "shell";
+  if (tool.name === "bash") {
+    const op = typeof args.op === "string" ? args.op : "run";
+    const isRemote =
+      Boolean(args.remote) || (typeof args.id === "string" && args.id.startsWith("remote-"));
+    return !isRemote && BASH_READ.has(op) ? "read" : "shell";
+  }
+  if (tool.name === "batch_exec") return "shell";
   if (["web", "web_fetch", "web_search"].includes(tool.name)) return "network";
   return FILE_ACTIONS[tool.name] ?? (tool.mutating ? "write" : "read");
 }
@@ -74,7 +81,10 @@ function pathsFor(name: string, args: Record<string, unknown>): string[] {
 
 export function shellText(request: PermissionRequest): string | undefined {
   const args = request.args ?? {};
-  const field = request.tool === "terminal" && args.op === "write" ? "input" : "command";
+  const field =
+    (request.tool === "terminal" || request.tool === "bash") && args.op === "write"
+      ? "input"
+      : "command";
   return typeof args[field] === "string" ? args[field] : undefined;
 }
 
@@ -92,11 +102,14 @@ export async function permissionRequest(
       : actionFor(tool, args);
   if (!action) return undefined;
   const command = shellText({ action, tool: tool.name, cwd: context.cwd, args });
+  const usesTerminalCwd =
+    tool.name === "terminal" ||
+    (tool.name === "bash" && (args.interactive === true || args.op === "write"));
   const executionCwd =
     native && action === "shell"
       ? typeof args.cwd === "string"
         ? resolve(context.cwd, args.cwd)
-        : tool.name === "terminal"
+        : usesTerminalCwd
           ? (context.terminals?.get(typeof args.id === "string" ? args.id : "default")?.snapshot()
               .cwd ?? context.cwd)
           : context.cwd
@@ -127,7 +140,7 @@ export async function permissionRequest(
   }
   const known =
     FILE_ACTIONS[tool.name] !== undefined ||
-    ["memory", "todo", "terminal", "jobs", "worker", "context"].includes(tool.name);
+    ["memory", "todo", "bash", "terminal", "jobs", "worker", "context"].includes(tool.name);
   const bounded =
     ((native && known && (action === "read" || action === "write")) || tool.source === "skill") &&
     [...resources].every((path) => isInside(context.cwd, path, context.authorizedExternalPaths));

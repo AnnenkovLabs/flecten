@@ -9,6 +9,8 @@ import type { SessionOptions } from "./options";
 
 const UNWIRED_MEMORY = new Set(["memory"]);
 const NETWORK_TOOLS = new Set(["web_fetch", "web_search"]);
+/** Merged into unified `bash`; kept registered in ToolRegistry for replay/compat only. */
+const MERGED_EXECUTION_TOOLS = ["terminal", "jobs"] as const;
 const BENCHMARK_ALWAYS_HIDDEN = [
   "ask",
   "memory",
@@ -16,9 +18,7 @@ const BENCHMARK_ALWAYS_HIDDEN = [
   "module",
   "web_fetch",
   "web_search",
-  "jobs",
   "task",
-  "terminal",
   "lsp",
 ] as const;
 const FRONTIER_BENCHMARK_EXTRA_HIDDEN = ["todo", "grep", "glob"] as const;
@@ -105,11 +105,12 @@ export function hiddenToolSpecs(
     benchmark?: boolean | undefined;
     hasModules?: boolean | undefined;
     hasSkills?: boolean | undefined;
+    includeDone?: boolean | undefined;
     permissions?: PermissionEngine | undefined;
     sandbox?: SandboxPolicy | undefined;
   },
 ): Set<string> {
-  const hidden = new Set<string>();
+  const hidden = new Set<string>(MERGED_EXECUTION_TOOLS);
   const {
     cwd,
     model,
@@ -120,9 +121,14 @@ export function hiddenToolSpecs(
     benchmark,
     hasModules,
     hasSkills,
+    includeDone,
     permissions,
     sandbox,
   } = options;
+
+  // Completion uses closed `<summary>...</summary>` in interactive runs and normal final prose
+  // in plain/benchmark runs; `done` stays hidden unless explicitly opted in for strict goals.
+  if (includeDone !== true) hidden.add("done");
 
   const profile =
     model !== undefined || provider !== undefined || benchmark === true
@@ -184,6 +190,7 @@ export function sessionToolsForRun(
     benchmark?: boolean | undefined;
     hasModules?: boolean | undefined;
     hasSkills?: boolean | undefined;
+    includeDone?: boolean | undefined;
     limits?: ToolLimits | undefined;
     permissions?: PermissionEngine | undefined;
     sandbox?: SandboxPolicy | undefined;
@@ -231,6 +238,7 @@ export function resolveRunTools(
     benchmark?: boolean;
     hasModules?: boolean;
     hasSkills?: boolean;
+    includeDone?: boolean;
   },
 ): ToolRegistry {
   if (summaryWake) return new ToolRegistry([], { limits: options.limits });
@@ -255,6 +263,7 @@ export function resolveRunTools(
     benchmark,
     hasModules,
     hasSkills,
+    includeDone: extras?.includeDone,
     limits: options.limits,
     permissions: options.permissions,
     sandbox: options.sandbox,

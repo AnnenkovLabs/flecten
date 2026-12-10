@@ -16,6 +16,7 @@ export const NAME_ALIASES: Record<string, string> = {
   find: "glob",
   find_files: "glob",
   file_search: "glob",
+  exec: "bash",
   shell: "bash",
   shell_command: "bash",
   run_command: "bash",
@@ -120,9 +121,13 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
     maxResults: ["max_results", "limit"],
   },
   bash: {
+    op: ["operation", "action"],
     command: ["cmd", "shell", "script", "commandLine", "command_line"],
     cwd: ["workdir", "working_directory", "workingDirectory", "dir", "directory"],
     timeoutMs: ["timeout_ms", "timeoutMS", "timeout"],
+    id: ["job_id", "jobId", "session_id", "sessionId", "terminal_id", "terminalId"],
+    input: ["stdin", "text"],
+    interactive: ["pty"],
   },
   done: {
     summary: ["message", "result", "text"],
