@@ -4,9 +4,10 @@ import { z } from "zod";
 
 export const REPOSITORY = "AnnenkovLabs/flecten";
 export const REQUIRED_JOBS = [
-  ...["ubuntu-latest", "windows-latest"].map((os) => `verify (${os})`),
-  "quality / docs and coverage",
-  ...[1, 2, 3].map((shard) => `quality / Electron and visual regression (${shard}/3)`),
+  ...["ubuntu-latest", "macos-latest", "windows-latest"].map((os) => `verify (${os})`),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map(
+    (shard) => `quality / Electron and visual regression (${shard}/8)`,
+  ),
   ...["linux", "macos-arm64", "macos-x64", "windows"].map(
     (platform) => `installers / package (${platform})`,
   ),

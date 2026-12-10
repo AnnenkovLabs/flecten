@@ -12,6 +12,7 @@ bun run check
 bun run lint
 bun run build:ui
 bun run build:agent
+bun run verify
 bun run app:dev
 ```
 
@@ -21,6 +22,7 @@ A change is not done until all relevant checks pass. UI changes additionally req
 
 - Do not loop on tests. Run the relevant check once per completed change, then stop.
 - Do not re-run the full E2E suite, `bun run verify`, or already-passing tests after every minor edit.
+- Run `bun run verify` once before pushing to catch test, type, lint, docs, and build failures locally instead of iterating through CI.
 - Re-run a check only after an actual change in the tested path, or to diagnose a new failure.
 - Once a check is green on the current code, do not run it again for reassurance.
 - E2E runs stay off-screen: the fixture sets `FLECTEN_HEADLESS=1`, and the window is created hidden and immediately minimized.

@@ -11,40 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  docs-coverage:
-    name: docs and coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-      - run: bun install --frozen-lockfile
-      - run: bun scripts/docs-check.mjs
-      - run: bun scripts/coverage.mjs
-      - name: Upload coverage report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: coverage/
-          if-no-files-found: error
-          retention-days: 14
-
   electron:
-    name: Electron and visual regression (${{ matrix.shard }}/3)
+    name: Electron and visual regression (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -53,11 +27,23 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "native -> target"
+          shared-key: "native-linux"
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
-      - name: Install private desktop test prerequisites
-        run: sudo apt-get install -y xvfb xauth xdotool imagemagick dbus-x11 python3-gi gir1.2-gtk-3.0
+      - name: Install Linux runtime libraries and fonts without downloading Chromium
+        run: bunx playwright install-deps chromium
+      - name: Install Xvfb and private desktop test prerequisites
+        shell: bash
+        run: |
+          PACKAGES=(xvfb xauth dbus-x11)
+          if [ "${{ matrix.shard }}" = "1" ]; then
+            PACKAGES+=(xdotool imagemagick python3-gi gir1.2-gtk-3.0)
+          fi
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PACKAGES[@]}"
       - name: Require and test the Linux computer conversation
+        if: matrix.shard == 1
         run: |
           bun -e 'const { computerEnvironmentProblem } = await import("./tests/helpers/computer-environment.ts"); const problem = computerEnvironmentProblem(); if (problem) throw new Error(problem);'
           bun test tests/integration/conversation-modules.test.ts
@@ -66,7 +52,7 @@ jobs:
       - name: Require a working Electron environment
         run: bun -e 'const { environmentProblem } = await import("./tests/e2e/fixtures.ts"); const problem = environmentProblem(); if (problem) throw new Error(problem);'
       - name: Electron scenarios and committed visual baselines
-        run: bunx playwright test --shard=${{ matrix.shard }}/3 --reporter=list,html
+        run: bunx playwright test --shard=${{ matrix.shard }}/8 --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Upload Electron report and failure evidence
