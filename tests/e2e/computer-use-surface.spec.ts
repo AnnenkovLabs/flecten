@@ -1,44 +1,71 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, _electron as electron, expect, type Page } from "@playwright/test";
 import { HARNESS_TOKENS } from "../../ui/src/lib/markdown/tokens";
-import { launchApp } from "./fixtures";
 
-// CI installs only Electron (no standalone Playwright Chromium), so host the surface in Electron.
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+// CI installs only Electron (no standalone Playwright Chromium), so host the surface in bare Electron.
 const test = base.extend<{ page: Page }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright fixture signature
   page: async ({}, use) => {
-    const h = await launchApp({ locale: "en" });
+    const dir = mkdtempSync(join(tmpdir(), "flecten-surface-e2e-"));
+    const userData = join(dir, "profile");
+    const entry = join(dir, "host.cjs");
+    writeFileSync(
+      entry,
+      [
+        'const { app, BrowserWindow } = require("electron");',
+        `app.setPath("userData", ${JSON.stringify(userData)});`,
+        "app.whenReady().then(() => {",
+        "  const win = new BrowserWindow({",
+        "    width: 1280, height: 800, minWidth: 100, minHeight: 100,",
+        "    useContentSize: true, show: true, frame: false,",
+        "    webPreferences: { backgroundThrottling: false },",
+        "  });",
+        '  void win.loadURL("about:blank");',
+        "});",
+      ].join("\n"),
+    );
+    const executable = createRequire(import.meta.url)("electron") as string;
+    let executablePath = executable;
+    if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      const wrapper = join(dir, "xvfb-electron.sh");
+      writeFileSync(
+        wrapper,
+        `#!/bin/sh\nexec xvfb-run -a ${shellQuote(executable)} --ozone-platform=x11 "$@"\n`,
+        { mode: 0o755 },
+      );
+      executablePath = wrapper;
+    }
+    const app = await electron.launch({
+      executablePath,
+      args: [
+        entry,
+        ...(process.platform === "linux"
+          ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+          : []),
+      ],
+      timeout: 30_000,
+    });
     try {
-      const nextWindow = h.app.waitForEvent("window");
-      await h.app.evaluate(({ BrowserWindow }) => {
-        const win = new BrowserWindow({
-          width: 1280,
-          height: 800,
-          minWidth: 100,
-          minHeight: 100,
-          useContentSize: true,
-          show: false,
-          frame: false,
-          paintWhenInitiallyHidden: true,
-          webPreferences: { backgroundThrottling: false },
-        });
-        void win.loadURL("about:blank");
-      });
-      const page = await nextWindow;
+      const page = await app.firstWindow();
       const origResize = page.setViewportSize.bind(page);
       page.setViewportSize = async (size) => {
-        await h.app.evaluate(({ BrowserWindow }, dims) => {
-          const win = BrowserWindow.getAllWindows().find(
-            (w) => w.webContents.getURL() !== "flecten://app/index.html",
-          );
-          win?.setContentSize(dims.width, dims.height);
+        await app.evaluate(({ BrowserWindow }, dims) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(dims.width, dims.height);
         }, size);
         await origResize(size);
       };
       await use(page);
     } finally {
-      await h.close();
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   },
 });
@@ -195,7 +222,8 @@ async function openSurface(page: Page, locale = "en") {
 test("pending viewer status stays single-flight instead of creating repeated approval requests", async ({
   page,
 }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date("2026-11-12T19:30:00.000Z") });
+  await page.clock.pauseAt(new Date("2026-11-12T19:30:00.000Z"));
   await openSurface(page);
   await page.evaluate(() => {
     const host = window as unknown as { holdStatus: boolean; desktopCalls: unknown[] };
@@ -295,7 +323,8 @@ test("returning control wins over a late manual input response", async ({ page }
 test("human follow activity displays fresh previews and grounds input in the visible frame", async ({
   page,
 }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date("2026-11-12T19:30:00.000Z") });
+  await page.clock.pauseAt(new Date("2026-11-12T19:30:00.000Z"));
   await openSurface(page);
   await page.getByRole("button", { name: "Start desktop", exact: true }).click();
   await page.getByRole("button", { name: "Take control", exact: true }).click();
