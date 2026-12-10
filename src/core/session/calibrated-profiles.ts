@@ -67,7 +67,9 @@ function readStore(filePath: string): CalibratedStore {
     return empty;
   }
   try {
-    const raw = JSON.parse(readFileSync(filePath, "utf8")) as { profiles?: Record<string, unknown> };
+    const raw = JSON.parse(readFileSync(filePath, "utf8")) as {
+      profiles?: Record<string, unknown>;
+    };
     const profiles: Record<string, CalibratedModelProfile> = {};
     if (raw && typeof raw === "object" && raw.profiles && typeof raw.profiles === "object") {
       for (const [key, entry] of Object.entries(raw.profiles)) {

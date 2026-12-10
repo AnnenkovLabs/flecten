@@ -6,7 +6,6 @@ import { sessionDictionary } from "../dictionary/session";
 import { GoalState } from "../goal/state";
 import { ToolCalls } from "../loop/calls";
 import { resetStablePrefix } from "../loop/context";
-import { buildZeroStepPreflight } from "../preflight";
 import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
@@ -21,16 +20,23 @@ import {
   stateScratchOverride,
 } from "./available-tools";
 import { BUDGET_ABORT, RunBudget } from "./budget";
-import { dispatch, runCommandExtras, shouldWakeFromCommand } from "./commands";
+import { runCommandExtras } from "./commands";
 import { SessionCompaction } from "./compaction";
-import { drainQueue, resolveCommandWake, settleQueueAfterRun } from "./drain-queue";
+import { drainQueue, settleQueueAfterRun } from "./drain-queue";
 import { createEventBus } from "./event-bus";
 import { failureEvent, messageOf, sessionRetryPolicy } from "./failure";
 import type { SessionHandle, SessionPeek } from "./handle";
 import { notifyJobHook, sessionHookRunner } from "./hooks";
 import { JobNotices } from "./jobs";
 import { runLanguage, translatedRunInput } from "./language";
-import { sessionLoopExtras } from "./loop-extras";
+import {
+  buildSessionStartedEvent,
+  disposeSessionResources,
+  prepareSessionPreflight,
+  runNonRunCommand,
+  runPrePromptHooks,
+  sessionLoopExtras,
+} from "./loop-extras";
 import { toolMediaOptions } from "./media";
 import { sessionMemory } from "./memory";
 import type { SessionOptions } from "./options";
@@ -162,9 +168,7 @@ export function createSession(options: SessionOptions): SessionHandle {
     attachmentPaths?: string[],
     extras: RunExtras = {},
   ): Promise<RunResult> {
-    if (active || starting) {
-      throw new HarnessError("invalid_input", "a run is already active");
-    }
+    if (active || starting) throw new HarnessError("invalid_input", "a run is already active");
     if (prompt.trim().length === 0) throw new HarnessError("invalid_input", "prompt is required");
     if (requestedSessionId && !/^[\w-]+$/.test(requestedSessionId))
       throw new HarnessError("invalid_input", "sessionId is invalid");
@@ -220,27 +224,18 @@ export function createSession(options: SessionOptions): SessionHandle {
     );
     const hooks = sessionHooks.runner;
     const runHooks = sessionHooks.run;
-    emit({
-      type: "session.started",
-      sessionId,
-      provider: options.providerId,
-      model: options.model,
-      ...(options.role ? { role: options.role } : {}),
-      prompt,
-      ...(input === prompt ? {} : { input }),
-      ...(attached.media.length > 0 ? { attachments: attached.media } : {}),
-      attachmentSnapshot: attached.snapshot,
-      ...(extras.contexts?.length ? { contexts: extras.contexts } : {}),
-      ...(reasoning ? { reasoning } : {}),
-      ...(options.variant ? { variant: options.variant } : {}),
-      ...(options.promptStamp && !options.language ? { system: options.promptStamp } : {}),
-      ...(extras.queueId ? { queueId: extras.queueId } : {}),
-      ...(extras.resumed ? { resumed: true } : {}),
-      ...(extras.continuation ? { continuation: true } : {}),
-      ...(extras.internal ? { internal: true } : {}),
-      ...(extras.actor ? { actor: extras.actor } : {}),
-      ...(budget.hasLimits() ? { budget: budget.view() } : {}),
-    });
+    emit(
+      buildSessionStartedEvent(
+        sessionId,
+        options,
+        prompt,
+        input,
+        attached,
+        extras,
+        budget,
+        reasoning,
+      ),
+    );
     const budgetStop = (): string | undefined => {
       if (controller.signal.reason !== BUDGET_ABORT) return undefined;
       return budget.reason(budget.exhausted() ?? "wall_clock");
@@ -252,21 +247,7 @@ export function createSession(options: SessionOptions): SessionHandle {
       controller.signal.throwIfAborted();
       await options.modules?.prepare(sessionId, history, controller.signal);
       await persistence.flush();
-      const context: string[] = [];
-      const startHook = await runHooks("sessionStart", { prompt }, controller.signal);
-      context.push(...(startHook?.context ?? []));
-      if (startHook?.blocked)
-        throw new HarnessError(
-          "invalid_input",
-          `Session blocked by hook: ${startHook.reason ?? "sessionStart denied the operation"}`,
-        );
-      const promptHook = await runHooks("userPromptSubmit", { prompt }, controller.signal);
-      context.push(...(promptHook?.context ?? []));
-      if (promptHook?.blocked)
-        throw new HarnessError(
-          "invalid_input",
-          `Prompt blocked by hook: ${promptHook.reason ?? "userPromptSubmit denied the operation"}`,
-        );
+      const context = await runPrePromptHooks(runHooks, prompt, controller.signal);
       const hookedInput = promptWithHookContext(input, context);
       const { modelInput, system } = await translatedRunInput(
         language,
@@ -278,30 +259,21 @@ export function createSession(options: SessionOptions): SessionHandle {
         emit,
         extras.resumed || extras.continuation,
       );
-      const enablePreflight =
-        history.length === 0 &&
-        !extras.summaryWake &&
-        options.role !== "talker" &&
-        (options.preflight === true || process.env.FLECTEN_BENCHMARK === "1");
-      const preflight = enablePreflight
-        ? await buildZeroStepPreflight(options.cwd, prompt, reads).catch(() => undefined)
-        : undefined;
-      if (preflight?.preloadedFiles.length) {
-        diagnostics.warmup?.(preflight.preloadedFiles);
-      }
-      const turnInput = preflight ? `${modelInput}\n\n${preflight.text}` : modelInput;
-      const shadowCheckCommand =
-        (options.shadowVerify === true || process.env.FLECTEN_BENCHMARK === "1") &&
-        preflight?.detectedCheckCommand
-          ? preflight.detectedCheckCommand
-          : undefined;
+      const pf = await prepareSessionPreflight(
+        options,
+        history,
+        Boolean(extras.summaryWake),
+        prompt,
+        reads,
+        diagnostics,
+      );
       const memory =
         process.env.FLECTEN_NO_MEMORY === "1"
           ? undefined
           : sessionMemory(options, sessionId, system, history);
       const dictionary = sessionDictionary(options, prompt, sessionId);
       const systemParts = language?.systemParts ?? options.systemParts;
-      const loopResult = await runAgent(turnInput, {
+      const loopResult = await runAgent(modelInput, {
         ...(options.role ? { role: options.role } : {}),
         language,
         ...(memory ? { memory } : {}),
@@ -343,7 +315,7 @@ export function createSession(options: SessionOptions): SessionHandle {
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
         ...sessionLoopExtras(options, Boolean(extras.summaryWake)),
-        ...(shadowCheckCommand ? { shadowCheckCommand } : {}),
+        ...pf,
         originalPrompt: prompt,
         continuations: options.loop.continuations,
         parallelTools: options.loop.parallelTools,
@@ -466,16 +438,21 @@ export function createSession(options: SessionOptions): SessionHandle {
     flush: () => compaction.settled().then(() => persistence.flush()),
     async dispose(): Promise<void> {
       holdQueue = true;
-      (preparing ?? active?.controller)?.abort("stopped");
-      calls.abortAll(new Error("Session closed"));
-      approvals.dispose();
-      questions.dispose();
-      await queuedRun;
-      if (currentSessionId) await options.modules?.close(currentSessionId);
-      await Promise.all([subagents.dispose(), terminals.closeAll()]);
-      if (!options.diagnostics) await diagnostics.dispose();
-      jobs.dispose();
-      await persistence.flush();
+      const mods = options.modules;
+      await disposeSessionResources({
+        controller: preparing ?? active?.controller,
+        calls,
+        approvals,
+        questions,
+        jobs,
+        queuedRun,
+        currentSessionId,
+        closeModule: mods ? (id) => mods.close(id) : undefined,
+        subagents,
+        terminals,
+        disposeDiagnostics: options.diagnostics ? undefined : () => diagnostics.dispose(),
+        flushPersistence: () => persistence.flush(),
+      });
     },
     update(next: Partial<SessionOptions>): void {
       if (active || starting) deferred = { ...deferred, ...next };
@@ -490,17 +467,17 @@ export function createSession(options: SessionOptions): SessionHandle {
         if (command.mode !== "graceful") subagents.stopAll();
       }
       if (command.type !== "run") {
-        const preWake = shouldWakeFromCommand(runtime, command);
-        const result = await dispatch(runtime, command);
-        const wake = resolveCommandWake(runtime, command, preWake);
-        if (wake && result && currentSessionId) {
-          if (wake.clearHold) holdQueue = false;
-          startQueuedRun(currentSessionId, wake.mode, wake.itemId);
-        }
-        statePublisher.publish(runtime);
-        return command.type === "status" && result && typeof result === "object"
-          ? { ...(result as Record<string, unknown>), activeSubagents: subagents.running }
-          : result;
+        return runNonRunCommand(
+          runtime,
+          command,
+          currentSessionId,
+          () => {
+            holdQueue = false;
+          },
+          startQueuedRun,
+          () => statePublisher.publish(runtime),
+          subagents.running,
+        );
       }
       if (command.clientId !== undefined) {
         if (recentRuns.includes(command.clientId)) return { duplicate: true };

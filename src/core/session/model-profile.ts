@@ -84,7 +84,11 @@ function hasAnyToken(haystack: string, tokens: readonly string[]): boolean {
 
 function isSmallModel(id: string, provider: string): boolean {
   if (id.includes("minimax")) return false;
-  return hasAnyToken(id, SMALL_MODEL_TOKENS) || provider.includes("ollama") || provider.includes("lmstudio");
+  return (
+    hasAnyToken(id, SMALL_MODEL_TOKENS) ||
+    provider.includes("ollama") ||
+    provider.includes("lmstudio")
+  );
 }
 
 function envArchetypeOverride(): HarnessArchetype | undefined {
@@ -129,7 +133,11 @@ function baseProfile(modelId?: string, providerId?: string): HarnessProfile {
     };
   }
 
-  if (hasAnyToken(id, GEMINI_TOKENS) || provider.includes("gemini") || provider.includes("google")) {
+  if (
+    hasAnyToken(id, GEMINI_TOKENS) ||
+    provider.includes("gemini") ||
+    provider.includes("google")
+  ) {
     const frontier = id.includes("gemini-4") && !id.includes("flash") && !id.includes("lite");
     return {
       family: "gemini",

@@ -471,20 +471,19 @@ export async function runRead(
     context.reads.markRangeShown?.(path, offset, shownEnd, fullWithBom);
   }
 
-  let scopedNotice: string | undefined;
-  if (context.reads.markInstructionSeen) {
-    const scoped = await discoverScopedInstructionsForFile(context.cwd, path, (p) =>
-      context.reads.markInstructionSeen ? context.reads.markInstructionSeen(p) : false,
-    );
-    if (scoped.length > 0) {
-      scopedNotice = scoped
-        .map(
-          (item) =>
-            `<system-reminder>\nScoped instructions from ${item.path}:\n\n${item.text}\n</system-reminder>`,
-        )
-        .join("\n\n");
-    }
-  }
+  const markSeen = context.reads.markInstructionSeen?.bind(context.reads);
+  const scoped = markSeen
+    ? await discoverScopedInstructionsForFile(context.cwd, path, markSeen)
+    : [];
+  const scopedNotice =
+    scoped.length > 0
+      ? scoped
+          .map(
+            (i) =>
+              `<system-reminder>\nScoped instructions from ${i.path}:\n\n${i.text}\n</system-reminder>`,
+          )
+          .join("\n\n")
+      : undefined;
 
   return {
     ok: true,
