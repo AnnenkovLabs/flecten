@@ -13,6 +13,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/server.ts`, `server-handlers.ts`, `sidecar-broker.ts`, `sidecar-attach.ts` | Sidecar JSONL protocol, local IPC broker fan-out, secondary attach/promotion, command schema validation, and responses |
 | `shared/storage-migration.ts`, `src/app/storage-bootstrap.ts`, `src/store/storage-migration/` | Mandatory startup migration gate, typed progress, verified originals, resumable publication, and durable acceptance |
 | `ui/src/components/StorageMigration.svelte`, `ui/src/lib/run/storage-migration.svelte.ts` | Non-dismissible migration screen, error retry, and handoff to live runtime status |
+| `shared/review*.ts`, `src/app/review/`, `src/app/review-handlers.ts`, `prompts/review/` | Independent read-only code review tab: git/area scope resolution, single/panel/swarm orchestration, deterministic checks, verification, scoring, and fix handoff; see [REVIEW.md](REVIEW.md) |
 | `shared/twin*.ts`, `src/twin/`, `src/app/twin.ts`, `twin-handlers.ts`, `session-twin.ts` | User clone persona, filtered history sources, agentic trait learning, live Taste-style observation, background mid-work/summary barge-in, and typed dialogue; see [TWIN.md](TWIN.md) |
 | `src/app/service.ts`, `service-types.ts` | Dependency wiring and public application API |
 | `shared/access-mode.ts`, `src/app/access.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |

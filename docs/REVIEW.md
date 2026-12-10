@@ -2,12 +2,6 @@
 
 Review is a dedicated workspace tab that runs an independent code review of a chosen target and returns a short list of verified findings. This document is the design contract for the feature.
 
-## Status
-
-This change lands the design and the model-facing half of the feature: this document and the prompt set in `prompts/review/`.
-
-Not implemented yet: the engine, the `review.*` commands, the shared contract, the UI panel, locale catalogs, and tests. The section Implementation plan lists the remaining work. Remove this section when the feature ships.
-
 ## What the user chooses
 
 A review is four independent choices plus an optional note.
