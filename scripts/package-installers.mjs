@@ -11,8 +11,14 @@ for (const key of [
 ]) {
   if (env[key] === "") delete env[key];
 }
+const cliArgs = process.argv.slice(2);
+const targetArch = env.FLECTEN_TARGET_ARCH?.trim();
+const archArgs =
+  targetArch && targetArch !== process.arch && !cliArgs.includes(`--${targetArch}`)
+    ? [`--${targetArch}`]
+    : [];
 const child = Bun.spawn(
-  [process.execPath, "x", "--no-install", "electron-builder", ...process.argv.slice(2)],
+  [process.execPath, "x", "--no-install", "electron-builder", ...archArgs, ...cliArgs],
   {
     env,
     stdin: "inherit",

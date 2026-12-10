@@ -6,8 +6,10 @@ import { join } from "node:path";
 import {
   AGENT_SIZE_BUDGET_BYTES,
   agentSizeBudget,
+  bunBuildTarget,
   checkAgentSize,
 } from "../../scripts/build-agent";
+import { rustTargetTriple } from "../../scripts/build-native";
 
 const require = createRequire(import.meta.url);
 const { checkArtifactSize, INSTALLER_BUDGET_BYTES } =
@@ -52,6 +54,21 @@ afterEach(() => {
     const dir = dirs.pop();
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("cross-compilation target helpers", () => {
+  test("maps darwin x64 targets for Bun and Cargo", () => {
+    expect(bunBuildTarget("darwin", "x64")).toBe("bun-darwin-x64");
+    expect(bunBuildTarget("darwin", "arm64")).toBe("bun-darwin-arm64");
+    expect(bunBuildTarget("linux", "x64")).toBe("bun-linux-x64");
+    expect(bunBuildTarget("win32", "x64")).toBe("bun-windows-x64");
+    expect(bunBuildTarget("darwin", "ia32")).toBeUndefined();
+    expect(rustTargetTriple("darwin", "x64")).toBe("x86_64-apple-darwin");
+    expect(rustTargetTriple("darwin", "arm64")).toBe("aarch64-apple-darwin");
+    expect(rustTargetTriple("linux", "x64")).toBe("x86_64-unknown-linux-gnu");
+    expect(rustTargetTriple("win32", "x64")).toBe("x86_64-pc-windows-msvc");
+    expect(rustTargetTriple("darwin", "ia32")).toBeUndefined();
+  });
 });
 
 describe("agent size budget", () => {

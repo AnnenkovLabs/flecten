@@ -14,6 +14,12 @@ export function agentSizeBudget(platform: NodeJS.Platform, arch = process.arch):
 }
 export const AGENT_SIZE_BUDGET_BYTES = agentSizeBudget(process.platform);
 
+export function bunBuildTarget(platform: NodeJS.Platform, arch: string): string | undefined {
+  const os = platform === "win32" ? "windows" : platform === "darwin" ? "darwin" : "linux";
+  if (arch === "x64" || arch === "arm64") return `bun-${os}-${arch}`;
+  return undefined;
+}
+
 export interface AgentSizeCheck {
   ok: boolean;
   message: string;
@@ -39,6 +45,9 @@ export function checkAgentSize(
 }
 
 if (import.meta.main) {
+  const targetArch = process.env.FLECTEN_TARGET_ARCH?.trim() || process.arch;
+  const crossTarget =
+    targetArch !== process.arch ? bunBuildTarget(process.platform, targetArch) : undefined;
   const buildEnv = {
     ...process.env,
     FLECTEN_BUILD_POSTHOG_API_KEY: (
@@ -62,6 +71,7 @@ if (import.meta.main) {
       "--compile",
       "--minify",
       "--bytecode",
+      ...(crossTarget ? [`--target=${crossTarget}`] : []),
       "--env=FLECTEN_BUILD_*",
       "src/app/server.ts",
       "--outfile",
@@ -79,11 +89,11 @@ if (import.meta.main) {
   await rm("dist/prompts", { recursive: true, force: true });
   await cp("prompts", "dist/prompts", { recursive: true });
   await rm("dist/module-marketplace", { recursive: true, force: true });
-  await buildNativeAddon({ optional: true });
+  await buildNativeAddon({ optional: true, targetArch });
   console.log(`built ${AGENT_BINARY_PATH} with dist/prompts`);
 
   const size = (await stat(AGENT_BINARY_PATH)).size;
-  const check = checkAgentSize(size);
+  const check = checkAgentSize(size, agentSizeBudget(process.platform, targetArch));
   console.log(check.message);
   if (!check.ok) {
     process.exitCode = 1;

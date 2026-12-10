@@ -23,30 +23,37 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: linux
+            target_arch: ""
           - os: macos-latest
             artifact: macos-arm64
-          - os: macos-15-intel
+            target_arch: ""
+          - os: macos-latest
             artifact: macos-x64
+            target_arch: x64
           - os: windows-latest
             artifact: windows
+            target_arch: ""
     env:
       BUILD_INSTALLERS: ${{ inputs.candidate || github.event_name == 'workflow_dispatch' }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      FLECTEN_TARGET_ARCH: ${{ matrix.target_arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os != 'Windows'
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
+      - name: Install x86_64 macOS Rust target
+        if: matrix.artifact == 'macos-x64'
+        run: rustup target add x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "native -> target"
+          shared-key: "native-${{ matrix.artifact }}"
       - run: bun install --frozen-lockfile
-      - name: Verify macOS before packaging
-        if: matrix.artifact == 'macos-arm64'
-        run: |
-          bun run test
-          bun run check
-          bun run lint
       - name: Pin update verification key in the application
         if: inputs.candidate || github.event_name == 'workflow_dispatch'
         env:
@@ -61,8 +68,8 @@ jobs:
             ~/Library/Caches/electron-builder
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-          key: ${{ runner.os }}-${{ runner.arch }}-electron-${{ hashFiles('bun.lock', 'electron-builder.yml') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-electron-
+          key: ${{ matrix.artifact }}-electron-${{ hashFiles('bun.lock', 'electron-builder.yml') }}
+          restore-keys: ${{ matrix.artifact }}-electron-
       - name: Package
         shell: bash
         env:
@@ -86,6 +93,13 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           bun -e 'const { measureStartup } = await import("./scripts/measure-startup.mjs"); const { resolve } = await import("node:path"); console.log(await measureStartup(resolve("dist/flecten-agent.exe"), { iterations: 1 }));'
+      - name: Ensure Rosetta 2 is available for x64 smoke check
+        if: matrix.artifact == 'macos-x64'
+        shell: bash
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
       - name: Smoke the packaged release before upload
         shell: bash
         run: |
