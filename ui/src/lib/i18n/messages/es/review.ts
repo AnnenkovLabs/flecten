@@ -1,0 +1,20 @@
+export default {
+  Refresh: "Actualizar",
+  Thread: "Hilo",
+  "Code review": "Revisión de código",
+  "Review target": "Objetivo",
+  "Whole project": "Todo el proyecto",
+  "Review lenses": "Enfoques",
+  "Review mode": "Modo",
+  "Review note": "Nota de revisión",
+  "Focus areas or context for reviewers": "Áreas clave o contexto para los revisores",
+  "Start review": "Iniciar revisión",
+  "Stop review": "Detener revisión",
+  "Suggest scope": "Sugerir alcance",
+  "Review history": "Historial de revisiones",
+  "Fix with agent": "Corregir con agente",
+  Intended: "Intencional",
+  "Refuted findings": "Hallazgos descartados",
+  "Choose a target and start an independent code review.":
+    "Elige un objetivo e inicia una revisión de código independiente.",
+} as const;

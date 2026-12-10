@@ -1,0 +1,20 @@
+export default {
+  Refresh: "更新",
+  Thread: "スレッド",
+  "Code review": "コードレビュー",
+  "Review target": "レビュー対象",
+  "Whole project": "プロジェクト全体",
+  "Review lenses": "レビュー観点",
+  "Review mode": "レビューモード",
+  "Review note": "レビューメモ",
+  "Focus areas or context for reviewers": "レビュアー向けの重点箇所や背景",
+  "Start review": "レビュー開始",
+  "Stop review": "レビュー停止",
+  "Suggest scope": "範囲を提案",
+  "Review history": "レビュー履歴",
+  "Fix with agent": "エージェントで修正",
+  Intended: "意図的",
+  "Refuted findings": "却下された指摘",
+  "Choose a target and start an independent code review.":
+    "対象を選んで独立したコードレビューを開始してください。",
+} as const;

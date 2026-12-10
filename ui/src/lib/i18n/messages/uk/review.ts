@@ -1,0 +1,20 @@
+export default {
+  Refresh: "Оновити",
+  Thread: "Діалог",
+  "Code review": "Код-рев'ю",
+  "Review target": "Об'єкт перевірки",
+  "Whole project": "Увесь проєкт",
+  "Review lenses": "Аспекти перевірки",
+  "Review mode": "Режим рев'ю",
+  "Review note": "Нотатка для рев'юерів",
+  "Focus areas or context for reviewers": "На чому зосередитися рев'юерам",
+  "Start review": "Почати рев'ю",
+  "Stop review": "Зупинити рев'ю",
+  "Suggest scope": "Запропонувати область",
+  "Review history": "Історія рев'ю",
+  "Fix with agent": "Виправити агентом",
+  Intended: "Так задумано",
+  "Refuted findings": "Відхилені зауваження",
+  "Choose a target and start an independent code review.":
+    "Оберіть область і запустіть незалежне код-рев'ю.",
+} as const;

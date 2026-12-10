@@ -1,0 +1,20 @@
+export default {
+  Refresh: "Refresh",
+  Thread: "Thread",
+  "Code review": "Code review",
+  "Review target": "Review target",
+  "Whole project": "Whole project",
+  "Review lenses": "Review lenses",
+  "Review mode": "Review mode",
+  "Review note": "Review note",
+  "Focus areas or context for reviewers": "Focus areas or context for reviewers",
+  "Start review": "Start review",
+  "Stop review": "Stop review",
+  "Suggest scope": "Suggest scope",
+  "Review history": "Review history",
+  "Fix with agent": "Fix with agent",
+  Intended: "Intended",
+  "Refuted findings": "Refuted findings",
+  "Choose a target and start an independent code review.":
+    "Choose a target and start an independent code review.",
+} as const;
