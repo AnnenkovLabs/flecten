@@ -97,6 +97,14 @@ describe("review engine pure modules", () => {
     const scored = scoreFindings(merged, "panel");
     expect(scored.verdict).toBe("attention");
     expect(scored.score).toBeLessThan(100);
+    // An open question never blocks, and it is never a clean result either.
+    const open = { ...first, verification: "unresolved" as const };
+    expect(findingStanding(open, "panel")).toBe("question");
+    expect(scoreFindings([open], "panel").verdict).toBe("attention");
+    expect(scoreFindings([{ ...open, severity: "critical" }], "panel").verdict).toBe("attention");
+    expect(scoreFindings([{ ...open, severity: "low" }], "panel").verdict).toBe("minor");
+    expect(scoreFindings([{ ...first, severity: "critical" }], "panel").verdict).toBe("blocking");
+    expect(scoreFindings([{ ...first, triage: "intended" }], "panel").verdict).toBe("clean");
 
     expect(reviewPlanSize("single", 3, 1, 10).total).toBe(1);
     expect(reviewPlanSize("panel", 3, 2, 10).reviewers).toBe(3);

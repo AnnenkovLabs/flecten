@@ -249,6 +249,14 @@
   overflow-wrap: anywhere;
 }
 
+/* The label of a suggested fix sits on its own line above the text. */
+.review-finding-body .st-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .review-evidence {
   width: 100%;
   margin: 0;

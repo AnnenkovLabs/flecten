@@ -122,7 +122,7 @@ Shown by default: confirmed findings, and in single mode findings at confidence 
 
 Each surviving finding costs points: critical 40, high 15, medium 5, low 1, multiplied by confidence, by 1.2 when different models raised it independently, and by 0.5 when it is unresolved. The score is 100 minus the total, floored at zero. The same findings always produce the same score.
 
-The verdict comes from findings, not from prose: blocking with a confirmed critical finding, needs attention with a confirmed high finding, minor with only medium or low findings, clean with none. A run with failed reviewers or unreviewed files is flagged incomplete and can never be clean.
+The verdict comes from findings, not from prose: blocking with a confirmed critical finding, needs attention with a confirmed high finding or with an open question of critical or high severity, minor when only medium or low findings and questions remain, clean with none. An open question never blocks, and it never passes for a clean result either: someone still has to decide it. A run with failed reviewers or unreviewed files is flagged incomplete and can never be clean.
 
 ## Triage and fixing
 

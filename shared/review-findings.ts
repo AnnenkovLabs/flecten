@@ -33,7 +33,24 @@ export function crossModel(finding: ReviewFinding): boolean {
   return new Set(finding.sources.map((source) => source.model)).size > 1;
 }
 
-/** The same findings always produce the same score and verdict. Models never compute them. */
+const VERDICT_RANK: Record<ReviewVerdict, number> = {
+  clean: 0,
+  minor: 1,
+  attention: 2,
+  blocking: 3,
+};
+
+/** What one finding means for the verdict. Only a confirmed critical finding blocks. */
+function verdictOf(severity: ReviewSeverity, confirmed: boolean): ReviewVerdict {
+  if (severity === "critical") return confirmed ? "blocking" : "attention";
+  return severity === "high" ? "attention" : "minor";
+}
+
+/**
+ * The same findings always produce the same score and verdict. Models never compute them.
+ * An open question costs half and never blocks, but it is not a clean result either: someone
+ * still has to decide it.
+ */
 export function scoreFindings(
   findings: readonly ReviewFinding[],
   mode: ReviewMode,
@@ -43,12 +60,11 @@ export function scoreFindings(
   for (const finding of findings) {
     const standing = findingStanding(finding, mode);
     if (standing !== "finding" && standing !== "question") continue;
+    const confirmed = standing === "finding";
     const weight = (finding.confidence / 100) * (crossModel(finding) ? 1.2 : 1);
-    cost += SEVERITY_POINTS[finding.severity] * weight * (standing === "question" ? 0.5 : 1);
-    if (standing !== "finding") continue;
-    if (finding.severity === "critical") verdict = "blocking";
-    else if (finding.severity === "high" && verdict !== "blocking") verdict = "attention";
-    else if (verdict === "clean") verdict = "minor";
+    cost += SEVERITY_POINTS[finding.severity] * weight * (confirmed ? 1 : 0.5);
+    const next = verdictOf(finding.severity, confirmed);
+    if (VERDICT_RANK[next] > VERDICT_RANK[verdict]) verdict = next;
   }
   return { score: Math.max(0, Math.round(100 - cost)), verdict };
 }

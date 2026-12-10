@@ -204,6 +204,11 @@
   outline-offset: -1px;
 }
 
+/* The note and lens instructions are prose, not code. */
+.review-section .st-textarea {
+  font-family: inherit;
+}
+
 .review-chips {
   display: flex;
   flex-wrap: wrap;
@@ -313,15 +318,17 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1040px) {
   .review-body {
     display: flex;
     flex-direction: column;
     overflow-y: auto;
   }
 
+  /* Stacked sections keep their own height: the body scrolls, nothing overlaps. */
   .review-setup,
   .review-main {
+    flex: none;
     overflow-y: visible;
   }
 
@@ -329,6 +336,16 @@
     padding-bottom: 16px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  /* An open run is what the user came for: it goes above the setup. */
+  .review-body:has(.review-run) .review-main {
+    order: -1;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .review-body:has(.review-run) .review-setup {
+    border-bottom: 0;
   }
 
   .review-start {
