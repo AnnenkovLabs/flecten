@@ -96,6 +96,7 @@
         {now}
         prompt={parentRun?.kind === "run" ? parentRun.summary.prompt : undefined}
         {onRepeat}
+        onNavigate={onNavigateSummary}
       >
         {#snippet children()}
           {#if item.summaryHtml !== undefined}

@@ -229,6 +229,9 @@ export async function createAppService(
 
   const liveOptions = (sessionId?: string) => {
     const current = models.config(config, sessionId);
+    const benchmark = process.env.FLECTEN_BENCHMARK === "1";
+    const critic =
+      process.env.FLECTEN_NO_CRITIC !== "1" && (benchmark || process.env.FLECTEN_CRITIC === "1");
     return {
       ...sessionModelOptions(current, current === config ? provider : undefined),
       modules: modules.runtime,
@@ -239,6 +242,10 @@ export async function createAppService(
       ...promptStability.fields(promptStability.current(sessionId, prompt)),
       limits: config.tools,
       loop: config.loop,
+      preflight: projectRoot !== null,
+      shadowVerify: projectRoot !== null,
+      critic,
+      turnMeter: benchmark,
       ...(trusted && hasConfiguredHooks(config.hooks) ? { hooks: config.hooks } : {}),
       permissions,
       approvalTimeoutMs: approvalTimeout(config),

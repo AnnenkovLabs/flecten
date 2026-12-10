@@ -388,10 +388,10 @@ describe("C8: baseline permission defaults vs narrower rules and hiddenToolSpecs
     // edit/write/apply_patch stay visible because docs/ is writable.
     expect(hidden.has("edit")).toBe(false);
     expect(hidden.has("write")).toBe(false);
-    // bash is hidden because shell is denied, but jobs and terminal remain visible for read ops!
+    // bash is hidden because shell is denied; terminal and jobs are merged into bash.
     expect(hidden.has("bash")).toBe(true);
-    expect(hidden.has("jobs")).toBe(false);
-    expect(hidden.has("terminal")).toBe(false);
+    expect(hidden.has("jobs")).toBe(true);
+    expect(hidden.has("terminal")).toBe(true);
 
     // Explicit non-baseline deny rule still overrides narrower allow.
     const strict = new PermissionEngine({

@@ -34,6 +34,7 @@ export function builtinTools(imageFocus = false): Tool[] {
   const byName = new Map<string, Tool>();
   const resolveTool = (name: string): Tool | undefined => byName.get(name);
   const tools: Tool[] = [
+    batchExecTool,
     memoryTool,
     readTool(imageFocus),
     defineTool({
@@ -66,11 +67,18 @@ export function builtinTools(imageFocus = false): Tool[] {
     defineTool({
       ...bashSpec,
       mutating: true,
-      timeoutMs: (args) => (args.timeoutMs ? args.timeoutMs + 10_000 : 600_000),
-      provenance: (args) => ({ source: "shell", ref: args.command }),
+      timeoutMs: (args) =>
+        args.op === "wait"
+          ? (args.timeoutMs ?? 600_000) + 10_000
+          : args.timeoutMs
+            ? args.timeoutMs + 10_000
+            : 600_000,
+      provenance: (args) => ({
+        source: "shell",
+        ref: args.command ?? `${args.op ?? "run"} ${args.id ?? "default"}`,
+      }),
       execute: runBashTool,
     }),
-    batchExecTool,
     defineTool({
       ...jobsSpec,
       timeoutMs: (args) => (args.timeoutMs ?? 600_000) + 10_000,

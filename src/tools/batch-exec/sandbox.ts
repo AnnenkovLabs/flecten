@@ -33,6 +33,14 @@ function pickHostEnv(names: readonly string[]): Record<string, string> {
   return env;
 }
 
+function fullHostEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[name] = value;
+  }
+  return env;
+}
+
 function execDirs(): string[] {
   const dirs = [dirname(process.execPath)];
   try {
@@ -83,7 +91,9 @@ export function buildBatchExecEnv(
   const base =
     context.env !== undefined
       ? { ...context.env }
-      : pickHostEnv(context.sandbox?.envAllowlist ?? defaultTerminalEnvAllowlist());
+      : process.env.FLECTEN_BENCHMARK === "1"
+        ? fullHostEnv()
+        : pickHostEnv(context.sandbox?.envAllowlist ?? defaultTerminalEnvAllowlist());
   return {
     ...base,
     PWD: context.cwd,

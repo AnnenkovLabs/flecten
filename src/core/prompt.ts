@@ -3,6 +3,7 @@ import bundledBase from "../../prompts/base.md" with { type: "text" };
 import contextPagesPrompt from "../../prompts/context-pages.md" with { type: "text" };
 import headlessBase from "../../prompts/headless-base.md" with { type: "text" };
 import memoryPrompt from "../../prompts/memory.md" with { type: "text" };
+import minimalBase from "../../prompts/minimal-base.md" with { type: "text" };
 import projectlessPrompt from "../../prompts/projectless.md" with { type: "text" };
 import responseSummary from "../../prompts/response-summary.md" with { type: "text" };
 import talkerBase from "../../prompts/talker.md" with { type: "text" };
@@ -26,6 +27,18 @@ import {
 import { HarnessError } from "../errors";
 import { collectGitSnapshot, formatGitSnapshot } from "./git-context";
 import { startupRepoMap } from "./repo-map";
+import type { HarnessArchetype } from "./session/model-profile";
+
+const BATCH_EXEC_PROMPT = [
+  "## Batching with `batch_exec`",
+  "",
+  "For 3+ file reads, search+filter, multi-file edits, or edit+test in one turn, use `batch_exec` (also exposes `grep`/`glob` when hidden at top level):",
+  "```ts",
+  'const hits = await grep("targetSymbol", "src");',
+  "const files = await mapLimit(paths, 8, (p) => read(p));",
+  'await edit("src/a.ts", "old", "next"); return (await bash("bun test")).output;',
+  "```",
+].join("\n");
 
 export interface PromptSection {
   readonly id?: string;
@@ -49,6 +62,10 @@ export interface BuildPromptOptions {
   readonly responseFormat?: "summary" | "structured" | "plain";
   /** Headless CLI runs omit desktop UI/HTML directives and use a lean coding prompt. */
   readonly headless?: boolean;
+  /** Benchmark preset enables archetype-minimal prompting with zero UI overhead. */
+  readonly benchmark?: boolean;
+  /** Model archetype selected by the profile compiler or calibration store. */
+  readonly archetype?: HarnessArchetype;
   /** When true, includes a bounded startup workspace repo map in the cached prompt prefix. */
   readonly repoMap?: boolean;
   /** Reuses the last git snapshot of the workspace instead of running git again. */
@@ -222,14 +239,18 @@ export async function buildPrompt(
   options: BuildPromptOptions = {},
 ): Promise<BuiltPrompt> {
   const plain = options.headless === true || options.responseFormat === "plain";
+  const useMinimal =
+    options.benchmark === true && options.archetype === "frontier-minimal" && !options.role;
   const [base, instructions, git, repoMap] = await Promise.all([
     options.role === "talker"
       ? Promise.resolve(talkerBase)
       : options.role === "worker"
         ? Promise.resolve(workerBase)
-        : plain
-          ? Promise.resolve(headlessBase)
-          : readBasePrompt(),
+        : useMinimal
+          ? Promise.resolve(minimalBase)
+          : plain
+            ? Promise.resolve(headlessBase)
+            : readBasePrompt(),
     loadInstructions(options.projectRoot ?? cwd, {
       ...options.instructions,
       ...(options.projectRoot === null ? { project: [], local: [], nested: false } : {}),
@@ -258,6 +279,16 @@ export async function buildPrompt(
             workingLanguage: "en" as const,
           },
         ]),
+    ...(plain && options.archetype === "guided-small"
+      ? [
+          {
+            id: "guided-plan",
+            text: "Before your first file edit, write a concise 3-line plan: target files, root cause, and verification command.",
+            required: true,
+            workingLanguage: "en" as const,
+          },
+        ]
+      : []),
     ...(options.projectRoot === null
       ? [
           {
@@ -269,6 +300,14 @@ export async function buildPrompt(
         ]
       : []),
   ];
+  if (options.tools?.some((tool) => tool.name === "batch_exec")) {
+    parts.push({
+      id: "batch-exec",
+      text: BATCH_EXEC_PROMPT,
+      required: true,
+      workingLanguage: "en",
+    });
+  }
   if (options.tools?.some((tool) => tool.name === "memory")) {
     parts.push({ id: "memory", text: memoryPrompt.trim(), required: true, workingLanguage: "en" });
   }

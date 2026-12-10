@@ -1,4 +1,4 @@
-import { REASONING_EFFORTS, type ReasoningEffort } from "../types/reasoning";
+import type { ReasoningEffort } from "../types/reasoning";
 
 export interface SandwichTurn {
   /** 1-based model request index within the run. */
@@ -10,19 +10,14 @@ export interface SandwichTurn {
   readonly base?: ReasoningEffort | undefined;
 }
 
-const HIGH = REASONING_EFFORTS.indexOf("high");
-const XHIGH = REASONING_EFFORTS.indexOf("xhigh");
-
 /**
- * Reasoning sandwich (LangChain deep agents): think hardest while planning and while verifying or
- * recovering, spend `high` on routine implementation turns. An unset or low/medium base effort
- * stays untouched; an explicit `max` stays the peak. The provider clamps to supported levels.
+ * Preserves the configured top-level reasoning effort across every turn of a session.
+ *
+ * Switching top-level `reasoning.effort` or `thinking.budget_tokens` mid-conversation renders
+ * into the provider prompt prefix and invalidates the KV-cache on both Anthropic and OpenAI,
+ * multiplying input cost and latency. Keep top-level effort constant per session and delegate
+ * higher-effort review to an isolated fresh-context critic instead.
  */
 export function sandwichReasoning(state: SandwichTurn): ReasoningEffort | undefined {
-  if (state.base === undefined) return undefined;
-  const baseIndex = REASONING_EFFORTS.indexOf(state.base);
-  if (baseIndex < HIGH) return state.base;
-  const peak: ReasoningEffort = baseIndex > XHIGH ? state.base : "xhigh";
-  if (state.boost || (state.turn <= 1 && !state.hasMutations)) return peak;
-  return "high";
+  return state.base;
 }

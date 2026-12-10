@@ -26,10 +26,10 @@ import { withShellCheckpoint } from "../shell-checkpoint";
 import type { OsSandboxContext, ToolContext } from "../types";
 import { resolveToolPath } from "../util/paths";
 import { prepareScratch, scratchEnvironment } from "../util/scratch";
-import { startBackgroundBash } from "./background";
 import { createCollector, finalizeCollector, startCollector } from "./collector";
+import { dispatchBashTool } from "./dispatch";
 import { verifyOutputs } from "./outputs";
-import type { BashArgs } from "./schema";
+import type { BashArgs, BashCommandArgs } from "./schema";
 
 const SIGTERM_GRACE_MS = 1_500;
 const POST_EXIT_DRAIN_MS = 500;
@@ -139,7 +139,7 @@ function resultFor(data: BashData, timeoutMs: number): ToolResult {
 }
 
 async function runBashSandboxed(
-  args: BashArgs,
+  args: BashCommandArgs,
   cwd: string,
   timeoutMs: number,
   signal: AbortSignal,
@@ -234,7 +234,7 @@ async function runBashSandboxed(
 }
 
 export async function runBash(
-  args: BashArgs,
+  args: BashCommandArgs,
   context: BashContext,
   deps: BashSandboxDeps = defaultSandboxDeps,
 ): Promise<ToolResult> {
@@ -427,13 +427,13 @@ export async function runBash(
   return finish({ ...resultFor(data, timeoutMs), ...(log ? { fullOutputPath: log.path } : {}) });
 }
 
-/** The bash tool: foreground runs between two workspace snapshots, background runs as a job. */
+/** Unified bash tool: foreground commands, background jobs, SSH jobs, and interactive PTY tabs. */
 export function runBashTool(args: BashArgs, context: ToolContext): Promise<ToolResult> {
-  const cwd = resolveToolPath(context.cwd, args.cwd ?? ".");
-  if (args.background) return startBackgroundBash(args, context, cwd);
-  return withShellCheckpoint(context, { tool: "bash", command: args.command, cwd }, () =>
-    runBash(args, context).then((result) =>
-      verifyOutputs(result, args.expectedOutputs, cwd, context),
+  return dispatchBashTool(args, context, (cmdArgs, ctx, cwd) =>
+    withShellCheckpoint(ctx, { tool: "bash", command: cmdArgs.command, cwd }, () =>
+      runBash(cmdArgs, ctx).then((result) =>
+        verifyOutputs(result, cmdArgs.expectedOutputs, cwd, ctx),
+      ),
     ),
   );
 }

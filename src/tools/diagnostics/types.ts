@@ -19,6 +19,10 @@ export interface FileDiagnostics {
     before: DiagnosticSnapshot,
     signal?: AbortSignal,
   ): Promise<DiagnosticItem[]>;
+  /** Drains asynchronous background LSP diagnostics collected after recent writes. */
+  drainPendingDiagnostics?(): DiagnosticItem[];
+  /** Warms language servers in the background before the first edit. */
+  warmup?(paths?: readonly string[]): void;
   inspectFile?(
     file: string,
     options?: { includeWarnings?: boolean },
@@ -37,7 +41,7 @@ const MAX_ITEMS_PER_FILE = 8;
 const MAX_TOTAL_ITEMS = 12;
 
 export function diagnosticKey(item: DiagnosticItem): string {
-  return `${item.code ?? ""}\u0000${item.message.trim()}`;
+  return `${item.code ?? ""}${item.message.trim()}`;
 }
 
 /** Keeps only diagnostics whose count increased after the edit, ignoring line shifts. */

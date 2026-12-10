@@ -61,15 +61,18 @@ FORWARDED_ENV_VARS = (
     "FLECTEN_MODEL",
     "FLECTEN_PROVIDER",
     "FLECTEN_REASONING",
+    "FLECTEN_ARCHETYPE",
+    "FLECTEN_NO_CRITIC",
 )
 
 
 class FlectenAgent(BaseInstalledAgent):
-    """Harbor adapter invoking `flecten` in UX-free `--benchmark` mode with ATIF output."""
+    """Harbor adapter invoking `flecten` in kinetic `--benchmark` mode with ATIF output."""
 
     SUPPORTS_ATIF = True
     STATE_DIR = "/tmp/flecten-state"
     TRAJECTORY_FILENAME = "trajectory.json"
+    PATCH_FILENAME = "patch.diff"
     STDERR_FILENAME = "flecten.stderr.log"
 
     def __init__(
@@ -77,15 +80,21 @@ class FlectenAgent(BaseInstalledAgent):
         logs_dir: Path,
         model_name: str | None = None,
         max_turns: int | None = None,
+        max_cost_usd: float | None = None,
         timeout_ms: int | None = None,
         reasoning: str | None = None,
+        archetype: str | None = None,
+        no_critic: bool = False,
         base_url: str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(logs_dir=logs_dir, model_name=model_name, **kwargs)
         self._max_turns = max_turns
+        self._max_cost_usd = max_cost_usd
         self._timeout_ms = timeout_ms
         self._reasoning = reasoning or os.environ.get("FLECTEN_REASONING")
+        self._archetype = archetype or os.environ.get("FLECTEN_ARCHETYPE")
+        self._no_critic = no_critic or os.environ.get("FLECTEN_NO_CRITIC") == "1"
         self._base_url = base_url or os.environ.get("FLECTEN_BASE_URL")
 
     @staticmethod
@@ -110,7 +119,7 @@ class FlectenAgent(BaseInstalledAgent):
         await environment.exec(command=f"bash -lc {shlex.quote(install_cmd)}")
 
     def _build_env(self) -> dict[str, str]:
-        env: dict[str, str] = {}
+        env: dict[str, str] = {"FLECTEN_BENCHMARK": "1"}
         for key in FORWARDED_ENV_VARS:
             value = os.environ.get(key)
             if value:
@@ -120,6 +129,7 @@ class FlectenAgent(BaseInstalledAgent):
     def create_run_agent_commands(self, instruction: str) -> list[ExecInput]:
         agent_dir = Path(getattr(EnvironmentPaths, "agent_dir", "/logs/agent"))
         trajectory_path = agent_dir / self.TRAJECTORY_FILENAME
+        patch_path = agent_dir / self.PATCH_FILENAME
         stderr_path = agent_dir / self.STDERR_FILENAME
 
         cmd_parts: list[str] = [
@@ -139,8 +149,14 @@ class FlectenAgent(BaseInstalledAgent):
             cmd_parts.extend(["--base-url", self._base_url])
         if self._reasoning:
             cmd_parts.extend(["--reasoning", self._reasoning])
+        if self._archetype:
+            cmd_parts.extend(["--archetype", self._archetype])
+        if self._no_critic:
+            cmd_parts.append("--no-critic")
         if self._max_turns is not None:
             cmd_parts.extend(["--max-turns", str(self._max_turns)])
+        if self._max_cost_usd is not None:
+            cmd_parts.extend(["--max-cost", str(self._max_cost_usd)])
         if self._timeout_ms is not None:
             cmd_parts.extend(["--timeout", str(self._timeout_ms)])
 
@@ -148,7 +164,10 @@ class FlectenAgent(BaseInstalledAgent):
         shell_cmd = (
             'export PATH="$HOME/.bun/bin:$PATH"; '
             f"mkdir -p {shlex.quote(str(agent_dir))} {shlex.quote(self.STATE_DIR)} && "
-            f"{quoted} > {shlex.quote(str(trajectory_path))} 2> {shlex.quote(str(stderr_path))}"
+            f"set +e; {quoted} > {shlex.quote(str(trajectory_path))} 2> {shlex.quote(str(stderr_path))}; "
+            "rc=$?; "
+            f"if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git diff > {shlex.quote(str(patch_path))} || true; fi; "
+            "exit $rc"
         )
         return [ExecInput(command=f"bash -lc {shlex.quote(shell_cmd)}", env=self._build_env())]
 

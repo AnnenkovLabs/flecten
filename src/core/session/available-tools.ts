@@ -9,6 +9,19 @@ import type { SessionOptions } from "./options";
 
 const UNWIRED_MEMORY = new Set(["memory"]);
 const NETWORK_TOOLS = new Set(["web_fetch", "web_search"]);
+/** Merged into unified `bash`; kept registered in ToolRegistry for replay/compat only. */
+const MERGED_EXECUTION_TOOLS = ["terminal", "jobs"] as const;
+const BENCHMARK_ALWAYS_HIDDEN = [
+  "ask",
+  "memory",
+  "skill",
+  "module",
+  "web_fetch",
+  "web_search",
+  "task",
+  "lsp",
+] as const;
+const FRONTIER_BENCHMARK_EXTRA_HIDDEN = ["todo", "grep", "glob"] as const;
 const DEFAULT_LIMITS: ToolLimits = {
   maxOutputBytes: 50_000,
   maxOutputLines: 2_000,
@@ -37,7 +50,7 @@ function stripDoneMemory(tool: Tool): Tool {
 }
 
 const HASHLINE_HINT =
-  " In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start.";
+  " In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start. For .py files prefer standard oldString/newString edits.";
 
 /** Hash-anchored edits only exist for hashline profiles; other models never see the parameter. */
 function editForProfile(tool: Tool, hashline: boolean): Tool {
@@ -89,13 +102,15 @@ export function hiddenToolSpecs(
     hasQuestions?: boolean | undefined;
     hasDiagnostics?: boolean | undefined;
     headless?: boolean | undefined;
+    benchmark?: boolean | undefined;
     hasModules?: boolean | undefined;
     hasSkills?: boolean | undefined;
+    includeDone?: boolean | undefined;
     permissions?: PermissionEngine | undefined;
     sandbox?: SandboxPolicy | undefined;
   },
 ): Set<string> {
-  const hidden = new Set<string>();
+  const hidden = new Set<string>(MERGED_EXECUTION_TOOLS);
   const {
     cwd,
     model,
@@ -103,14 +118,24 @@ export function hiddenToolSpecs(
     hasQuestions,
     hasDiagnostics,
     headless,
+    benchmark,
     hasModules,
     hasSkills,
+    includeDone,
     permissions,
     sandbox,
   } = options;
 
-  if (model !== undefined || provider !== undefined) {
-    const profile = compileModelProfile(model, provider);
+  // Completion uses closed `<summary>...</summary>` in interactive runs and normal final prose
+  // in plain/benchmark runs; `done` stays hidden unless explicitly opted in for strict goals.
+  if (includeDone !== true) hidden.add("done");
+
+  const profile =
+    model !== undefined || provider !== undefined || benchmark === true
+      ? compileModelProfile(model, provider)
+      : undefined;
+
+  if (profile) {
     if (profile.editFormat === "apply_patch") {
       if (tools.get("apply_patch")) {
         hidden.add("edit");
@@ -125,6 +150,16 @@ export function hiddenToolSpecs(
   if (headless) {
     if (!hasModules) hidden.add("module");
     if (!hasSkills) hidden.add("skill");
+  }
+  if (benchmark === true) {
+    for (const name of BENCHMARK_ALWAYS_HIDDEN) hidden.add(name);
+    if (profile?.archetype === "frontier-minimal") {
+      for (const name of FRONTIER_BENCHMARK_EXTRA_HIDDEN) hidden.add(name);
+    } else if (profile?.archetype === "structured-open") {
+      hidden.add("todo");
+    } else if (profile?.archetype === "guided-small") {
+      hidden.add("batch_exec");
+    }
   }
 
   for (const tool of tools.list()) {
@@ -152,8 +187,10 @@ export function sessionToolsForRun(
     hasQuestions?: boolean | undefined;
     hasDiagnostics?: boolean | undefined;
     headless?: boolean | undefined;
+    benchmark?: boolean | undefined;
     hasModules?: boolean | undefined;
     hasSkills?: boolean | undefined;
+    includeDone?: boolean | undefined;
     limits?: ToolLimits | undefined;
     permissions?: PermissionEngine | undefined;
     sandbox?: SandboxPolicy | undefined;
@@ -198,8 +235,10 @@ export function resolveRunTools(
     hasQuestions?: boolean;
     hasDiagnostics?: boolean;
     headless?: boolean;
+    benchmark?: boolean;
     hasModules?: boolean;
     hasSkills?: boolean;
+    includeDone?: boolean;
   },
 ): ToolRegistry {
   if (summaryWake) return new ToolRegistry([], { limits: options.limits });
@@ -207,6 +246,7 @@ export function resolveRunTools(
     extras?.headless ??
     (options as { headless?: boolean }).headless ??
     process.env.FLECTEN_CLI_HEADLESS === "1";
+  const benchmark = extras?.benchmark ?? process.env.FLECTEN_BENCHMARK === "1";
   const modCatalog = (options.modules as { catalog?: { modules?: { size: number } } } | undefined)
     ?.catalog?.modules;
   const hasModules =
@@ -220,8 +260,10 @@ export function resolveRunTools(
     hasQuestions: extras?.hasQuestions,
     hasDiagnostics: extras?.hasDiagnostics,
     headless,
+    benchmark,
     hasModules,
     hasSkills,
+    includeDone: extras?.includeDone,
     limits: options.limits,
     permissions: options.permissions,
     sandbox: options.sandbox,

@@ -1,10 +1,16 @@
 import { Marked } from "marked";
 import { i18n, t } from "../i18n.svelte";
 import { isSafeUrl, sanitizeHtml } from "./sanitize";
+import {
+  formatSummaryDestinationLabel,
+  parseSummaryDestination,
+  type SummaryDestination,
+} from "./summary-navigation";
 
 const LANGUAGE = /^[a-z0-9_+#.-]{1,24}$/i;
 const MAX_BLOCK_CACHE = 512;
 const MAX_CACHED_BLOCK_CHARS = 32_768;
+const FLECTEN_SCHEME = "flecten://";
 const blockCache = new Map<string, string>();
 
 export function clearMarkdownBlockCache(): void {
@@ -36,6 +42,49 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function renderFlectenLink(
+  href: string,
+  destination: SummaryDestination,
+  labelHtml?: string,
+  tooltip?: string,
+): string {
+  const label = labelHtml ?? escapeHtml(formatSummaryDestinationLabel(destination));
+  const tip = tooltip ?? href;
+  return `<a href="${escapeHtml(href)}" class="flecten-nav-link" data-tooltip="${escapeHtml(tip)}">${label}</a>`;
+}
+
+function readBareFlectenUrl(src: string): string | null {
+  if (!src.startsWith(FLECTEN_SCHEME)) return null;
+  let end = FLECTEN_SCHEME.length;
+  while (end < src.length) {
+    const ch = src[end] ?? "";
+    if (
+      ch <= " " ||
+      ch === ")" ||
+      ch === "]" ||
+      ch === "}" ||
+      ch === "," ||
+      ch === ";" ||
+      ch === '"' ||
+      ch === "'" ||
+      ch === "`" ||
+      ch === "<" ||
+      ch === ">"
+    ) {
+      break;
+    }
+    end += 1;
+  }
+  while (
+    end > FLECTEN_SCHEME.length &&
+    (src[end - 1] === "." || src[end - 1] === "!" || src[end - 1] === "?")
+  ) {
+    end -= 1;
+  }
+  const candidate = src.slice(0, end);
+  return parseSummaryDestination(candidate) ? candidate : null;
+}
+
 function codeBlock(text: string, lang: string | undefined): string {
   const language = lang?.trim().split(/\s+/)[0] ?? "";
   const safeLanguage = language && LANGUAGE.test(language) ? language.toLowerCase() : "";
@@ -59,10 +108,22 @@ const parser = new Marked({
     html({ text }) {
       return escapeHtml(text);
     },
+    codespan({ text }) {
+      const candidate = text.trim().replaceAll("&amp;", "&");
+      const destination = candidate.toLowerCase().startsWith(FLECTEN_SCHEME)
+        ? parseSummaryDestination(candidate)
+        : null;
+      if (destination) return renderFlectenLink(candidate, destination);
+      return `<code>${text}</code>`;
+    },
     link({ href, title, tokens }) {
       const label = this.parser.parseInline(tokens);
       const url = isSafeUrl(href ?? "", "link");
       if (!url) return label;
+      const destination = url.toLowerCase().startsWith(FLECTEN_SCHEME)
+        ? parseSummaryDestination(url)
+        : null;
+      if (destination) return renderFlectenLink(url, destination, label, title ?? url);
       const titleAttribute = title ? ` data-tooltip="${escapeHtml(title)}"` : "";
       return `<a href="${escapeHtml(url)}"${titleAttribute} rel="noreferrer noopener" target="_blank">${label}</a>`;
     },
@@ -76,6 +137,30 @@ const parser = new Marked({
       return codeBlock(text, lang);
     },
   },
+});
+
+parser.use({
+  extensions: [
+    {
+      name: "flectenLink",
+      level: "inline",
+      start(src: string) {
+        const index = src.indexOf(FLECTEN_SCHEME);
+        return index >= 0 ? index : undefined;
+      },
+      tokenizer(src: string) {
+        const href = readBareFlectenUrl(src);
+        if (!href) return undefined;
+        const destination = parseSummaryDestination(href);
+        if (!destination) return undefined;
+        return { type: "flectenLink", raw: href, href, destination };
+      },
+      renderer(token) {
+        const entry = token as unknown as { href: string; destination: SummaryDestination };
+        return renderFlectenLink(entry.href, entry.destination);
+      },
+    },
+  ],
 });
 
 export function renderMarkdown(text: string): string {

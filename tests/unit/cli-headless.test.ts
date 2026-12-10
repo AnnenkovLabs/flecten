@@ -201,7 +201,7 @@ describe("headless prompt, tools, env, and ATIF", () => {
     expect(built.system).not.toContain("# Memory");
   });
 
-  test("hides ask, module, skill in headless mode and strips memoryCandidates from done", () => {
+  test("hides ask, module, skill, done, terminal, jobs in headless mode and strips memoryCandidates on done", () => {
     const modTool = defineTool({
       name: "module",
       source: "module",
@@ -227,6 +227,9 @@ describe("headless prompt, tools, env, and ATIF", () => {
     expect(hidden.has("ask")).toBe(true);
     expect(hidden.has("module")).toBe(true);
     expect(hidden.has("skill")).toBe(true);
+    expect(hidden.has("done")).toBe(true);
+    expect(hidden.has("terminal")).toBe(true);
+    expect(hidden.has("jobs")).toBe(true);
 
     const runTools = sessionToolsForRun(tools, {
       cwd: "/tmp",
@@ -241,8 +244,12 @@ describe("headless prompt, tools, env, and ATIF", () => {
     expect(names.has("ask")).toBe(false);
     expect(names.has("module")).toBe(false);
     expect(names.has("skill")).toBe(false);
-    const doneSpec = runTools.specs().find((spec) => spec.name === "done");
-    const doneProps = (doneSpec?.parameters as { properties?: Record<string, unknown> })
+    expect(names.has("done")).toBe(false);
+    expect(names.has("terminal")).toBe(false);
+    expect(names.has("jobs")).toBe(false);
+    expect(names.has("bash")).toBe(true);
+    const doneTool = runTools.get("done");
+    const doneProps = (doneTool?.parameters as { properties?: Record<string, unknown> })
       ?.properties;
     expect(doneProps?.summary).toBeDefined();
     expect(doneProps?.evidence).toBeDefined();
@@ -263,7 +270,8 @@ describe("headless prompt, tools, env, and ATIF", () => {
     expect(withMemNames.has("module")).toBe(true);
     expect(withMemNames.has("skill")).toBe(true);
     expect(withMemNames.has("ask")).toBe(false);
-    const doneWithMem = withMemory.specs().find((spec) => spec.name === "done");
+    expect(withMemNames.has("done")).toBe(false);
+    const doneWithMem = withMemory.get("done");
     expect(
       (doneWithMem?.parameters as { properties?: Record<string, unknown> })?.properties
         ?.memoryCandidates,

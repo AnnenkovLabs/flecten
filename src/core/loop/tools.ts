@@ -14,6 +14,7 @@ import { externalDirectories, externalRequest, withExternalAccess } from "./exte
 import { acquireToolLock, PathMutexPool } from "./path-locks";
 import { permissionRequest } from "./permission-request";
 import { type PermissionReview, withPermissionReview } from "./permission-review";
+import type { ShadowVerifier } from "./shadow-verify";
 import type { SpeculativeReadDispatcher } from "./stream-dispatch";
 import { authorizeCall, denied, recheckPermission } from "./tool-authorization";
 import type { LoopEvent, LoopOptions } from "./types";
@@ -25,6 +26,8 @@ export type ToolExecutionOptions = Pick<
   Partial<Pick<LoopOptions, "provider" | "userSource">> & {
     permissionReviewTimeoutMs?: number;
     speculative?: SpeculativeReadDispatcher | undefined;
+    shadowVerifier?: ShadowVerifier | undefined;
+    sharedPathLocks?: PathMutexPool | undefined;
   };
 
 function cancelled(result: ToolResult): ToolResult {
@@ -100,7 +103,7 @@ export async function executeCalls(
     failBatch(calls, () => fail(pageGuard), emit, results);
     return;
   }
-  const pathLocks = new PathMutexPool();
+  const pathLocks = options.sharedPathLocks ?? new PathMutexPool();
   const stopped = (): ToolResult => ({
     ok: false,
     output: "",
@@ -243,8 +246,25 @@ export async function executeCalls(
     const output = current.providerProtection
       ? new ProtectedOutputBuffer((text) => current.providerProtection?.vault.protect(text) ?? text)
       : undefined;
-    const callContext = {
+    // All nested calls spawned by this tool share one path-mutex pool so concurrent edits
+    // to the same file serialize safely without deadlocking against the outer tool lock.
+    const nestedPathLocks = new PathMutexPool();
+    const callContext: ToolContext = {
       ...current,
+      resolveTool: (name: string) => {
+        const canonical = options.tools.canonicalName(name);
+        const found = options.tools.get(canonical);
+        if (!found) return undefined;
+        if (
+          found.source === "mcp" &&
+          options.tools.deferredMcp &&
+          !options.tools.activeMcpTools().includes(found.name)
+        ) {
+          return undefined;
+        }
+        return found;
+      },
+      listTools: () => options.tools.specs().map((spec) => spec.name),
       invokeTool: async (
         tool: import("../../tools/types").Tool,
         args: unknown,
@@ -256,10 +276,14 @@ export async function executeCalls(
           [{ id: `${call.id}-${crypto.randomUUID()}`, name: tool.name, args }],
           {
             ...options,
-            tools: new ToolRegistry([tool], { limits: context.limits }),
+            tools: new ToolRegistry([tool], {
+              limits: context.limits,
+              authorize: (inner, ctx) => options.tools.authorize(inner.name, ctx),
+            }),
             toolContext: isolatedContext,
             signal: nestedContext.signal,
             parallelTools: false,
+            sharedPathLocks: nestedPathLocks,
           },
           (event) => {
             if (event.type === "hook.finished") emit(event);
@@ -359,6 +383,17 @@ export async function executeCalls(
       )
         return denied("Human authorization changed before execution. Request permission again.");
       if (blocked) return blocked;
+      if (
+        canonical === "bash" &&
+        options.shadowVerifier &&
+        typeof args.command === "string" &&
+        args.background !== true &&
+        args.cwd === undefined &&
+        args.expectedOutputs === undefined
+      ) {
+        const hit = await options.shadowVerifier.tryConsume(args.command);
+        if (hit) return hit;
+      }
       return options.speculative
         ? options.speculative.consume(prepared.call.id, latest.permissions?.revision, () =>
             run(prepared.call, latest),

@@ -55,6 +55,14 @@ export interface SessionOptions {
     stepReflection?: boolean | undefined;
     reasoningSandwich?: boolean | undefined;
   };
+  /** Run local Zero-Step Preflight before Turn 1 on fresh sessions. */
+  preflight?: boolean;
+  /** Enable background shadow verification of detected checks after edits. */
+  shadowVerify?: boolean;
+  /** Enable Stage 0 auto-check and Stage 1 independent fresh-context diff critic. */
+  critic?: boolean;
+  /** Append compact per-turn resource meter line to tool notices. */
+  turnMeter?: boolean;
   goal?: GoalBudget;
   /** Token, cost and wall-clock limits of every run. */
   budgets?: BudgetLimits;

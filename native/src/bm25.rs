@@ -317,26 +317,25 @@ fn split_identifier_into(token: &str, out: &mut Vec<String>) {
             parts.push(token[start..].to_ascii_lowercase());
         }
     } else {
-        let units: Vec<u16> = token.encode_utf16().collect();
-        let mut current: Vec<u16> = Vec::new();
-        for i in 0..units.len() {
-            let code = units[i];
-            if (65..=90).contains(&code) && !current.is_empty() {
-                let prev = units[i - 1];
-                let prev_ok = (97..=122).contains(&prev) || (48..=57).contains(&prev);
-                let next = if i + 1 < units.len() { units[i + 1] } else { 0 };
-                let next_ok = (97..=122).contains(&next);
+        let chars: Vec<char> = token.chars().collect();
+        let mut start = 0usize;
+        for i in 1..chars.len() {
+            if chars[i].is_uppercase() {
+                let prev = chars[i - 1];
+                let prev_ok = prev.is_lowercase() || prev.is_numeric();
+                let next_ok = i + 1 < chars.len() && chars[i + 1].is_lowercase();
                 if prev_ok || next_ok {
-                    if current.len() >= 2 {
-                        parts.push(String::from_utf16_lossy(&current).to_lowercase());
+                    if i - start >= 2 {
+                        let piece: String = chars[start..i].iter().collect();
+                        parts.push(piece.to_lowercase());
                     }
-                    current.clear();
+                    start = i;
                 }
             }
-            current.push(code);
         }
-        if current.len() >= 2 {
-            parts.push(String::from_utf16_lossy(&current).to_lowercase());
+        if chars.len() - start >= 2 {
+            let piece: String = chars[start..].iter().collect();
+            parts.push(piece.to_lowercase());
         }
     }
     out.push(lower);
@@ -392,14 +391,15 @@ fn tokenize_line_ascii(
             continue;
         }
         let start = i;
-        let mut has_underscore = b == b'_';
+        let mut has_sep = b == b'_';
         i += 1;
         while i < n {
             let c = bytes[i];
             if c.is_ascii_alphanumeric() {
                 i += 1;
-            } else if c == b'_' {
-                has_underscore = true;
+            } else if c == b'_' || (c == b'-' && i + 1 < n && bytes[i + 1].is_ascii_alphanumeric())
+            {
+                has_sep = true;
                 i += 1;
             } else {
                 break;
@@ -420,11 +420,11 @@ fn tokenize_line_ascii(
             }
         }
 
-        if has_underscore {
+        if has_sep {
             let mut part_count = 0usize;
             let mut p_start = 0usize;
             for j in 0..tok_len {
-                if lower_buf[j] == b'_' {
+                if lower_buf[j] == b'_' || lower_buf[j] == b'-' {
                     if j - p_start >= 2 {
                         part_count += 1;
                     }
@@ -438,7 +438,7 @@ fn tokenize_line_ascii(
                 total_tokens += part_count;
                 let mut p_start = 0usize;
                 for j in 0..tok_len {
-                    if lower_buf[j] == b'_' {
+                    if lower_buf[j] == b'_' || lower_buf[j] == b'-' {
                         if j - p_start >= 2 {
                             if let Ok(s) = std::str::from_utf8(&lower_buf[p_start..j]) {
                                 if let Some(&idx) = term_map.get(s) {
@@ -510,6 +510,50 @@ fn tokenize_line_ascii(
     total_tokens
 }
 
+fn tokenize_line_unicode(
+    line: &str,
+    term_map: &FxHashMap<&str, usize>,
+    line_tf: &mut [u32],
+    parts_buf: &mut Vec<String>,
+) -> usize {
+    let mut total_tokens = 0usize;
+    let chars: Vec<(usize, char)> = line.char_indices().collect();
+    let n = chars.len();
+    let mut i = 0usize;
+
+    while i < n {
+        let (byte_start, ch) = chars[i];
+        if !(ch.is_alphanumeric() || ch == '_') {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        while i < n {
+            let c = chars[i].1;
+            if c.is_alphanumeric()
+                || c == '_'
+                || (c == '-' && i + 1 < n && chars[i + 1].1.is_alphanumeric())
+            {
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        let byte_end = if i < n { chars[i].0 } else { line.len() };
+        let tok = &line[byte_start..byte_end];
+        parts_buf.clear();
+        split_identifier_into(tok, parts_buf);
+        for piece in parts_buf.iter() {
+            total_tokens += 1;
+            if let Some(&idx) = term_map.get(piece.as_str()) {
+                line_tf[idx] += 1;
+            }
+        }
+    }
+
+    total_tokens
+}
+
 #[napi(js_name = "findBm25LinesInFile")]
 pub fn find_bm25_lines_in_file(
     lines: Vec<String>,
@@ -519,8 +563,12 @@ pub fn find_bm25_lines_in_file(
     let mut filtered: Vec<String> = Vec::with_capacity(query_terms.len());
     let mut seen: FxHashSet<String> = FxHashSet::default();
     for term in query_terms {
-        if term.encode_utf16().count() >= 2 && !is_stopword(&term) && seen.insert(term.clone()) {
-            filtered.push(term);
+        let normalized = term.to_lowercase();
+        if normalized.encode_utf16().count() >= 2
+            && !is_stopword(&normalized)
+            && seen.insert(normalized.clone())
+        {
+            filtered.push(normalized);
         }
     }
     let m = filtered.len();
@@ -553,10 +601,15 @@ pub fn find_bm25_lines_in_file(
     let mut tf_grid: Vec<u32> = vec![0; n * m];
     let mut df: Vec<u32> = vec![0; m];
     let mut lower_buf: Vec<u8> = Vec::with_capacity(128);
+    let mut parts_buf: Vec<String> = Vec::with_capacity(16);
 
     for (i, line) in lines.iter().enumerate() {
         let row = &mut tf_grid[i * m..(i + 1) * m];
-        let count = tokenize_line_ascii(line, &term_map, row, &mut lower_buf);
+        let count = if line.is_ascii() {
+            tokenize_line_ascii(line, &term_map, row, &mut lower_buf)
+        } else {
+            tokenize_line_unicode(line, &term_map, row, &mut parts_buf)
+        };
         line_tok_counts[i] = count;
         if count > 0 {
             for t_idx in 0..m {

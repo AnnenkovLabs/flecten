@@ -25,7 +25,7 @@ const FILE_LINE_REF =
   /^(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$/i;
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]*$/i;
 const ALLOWED_URI_REGEXP =
-  /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
+  /^(?:(?:https?|mailto|tel|flecten):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
 const NAMED_ENTITIES = new Map([
   ["amp", "&"],
   ["apos", "'"],
@@ -64,6 +64,9 @@ export function isSafeUrl(raw: string, kind: "link" | "image" = "link"): string 
     return kind === "image" && DATA_IMAGE.test(compact) ? value : null;
   }
   if (kind === "link" && FILE_LINE_REF.test(compact)) return value;
+  if (kind === "link" && /^flecten:/i.test(compact)) {
+    return parseSummaryDestination(compact) !== null ? value : null;
+  }
   if (EXPLICIT_SCHEME.test(compact)) {
     const allowed = kind === "image" ? IMAGE_SCHEME : SAFE_SCHEME;
     return allowed.test(compact) ? value : null;
@@ -195,6 +198,16 @@ function browserPurifier(): DOMPurify | null {
       node.removeAttribute("title");
     }
     if (node.tagName !== "A") return;
+    const href = node.getAttribute("href")?.trim() ?? "";
+    if (href.toLowerCase().startsWith("flecten:")) {
+      if (!parseSummaryDestination(href)) {
+        node.removeAttribute("href");
+        return;
+      }
+      node.removeAttribute("target");
+      node.removeAttribute("rel");
+      return;
+    }
     node.setAttribute("target", "_blank");
     node.setAttribute("rel", "noreferrer noopener");
   });
@@ -353,14 +366,16 @@ function sanitizeWithoutDom(html: string): string {
       continue;
     }
     let attributes = "";
-    let hasHref = false;
+    let hrefValue = "";
     for (const [attribute, value] of tag.attrs) {
       const cleaned = cleanAttribute(name, attribute, value);
       if (!cleaned) continue;
-      if (cleaned[0] === "href") hasHref = true;
+      if (cleaned[0] === "href") hrefValue = cleaned[1];
       attributes += ` ${cleaned[0]}="${escapeAttribute(cleaned[1])}"`;
     }
-    if (name === "a" && hasHref) attributes += ' rel="noreferrer noopener" target="_blank"';
+    if (name === "a" && hrefValue && !hrefValue.toLowerCase().startsWith("flecten:")) {
+      attributes += ' rel="noreferrer noopener" target="_blank"';
+    }
     output += `<${name}${attributes}>`;
     if (!VOID_TAGS.has(name)) stack.push(name);
   }

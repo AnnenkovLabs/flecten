@@ -13,7 +13,8 @@ import { toContextMessages } from "./context-messages";
 import type { LoopEvent } from "./types";
 
 const LARGE_WINDOW_THRESHOLD = 250_000;
-const LARGE_WINDOW_WORKING_SET = 140_000;
+const LARGE_WINDOW_RATIO = 0.68;
+const LARGE_WINDOW_MAX_WORKING_SET = 650_000;
 
 interface PrefixState {
   pageStart: number;
@@ -22,8 +23,13 @@ interface PrefixState {
   midHash: string;
 }
 
+export interface ProviderTokenCalibration {
+  readonly atCount: number;
+  readonly tokens: number;
+}
+
 const prefixStates = new WeakMap<Message[], PrefixState>();
-const providerTokenStates = new WeakMap<Message[], { atCount: number; tokens: number }>();
+const providerTokenStates = new WeakMap<Message[], ProviderTokenCalibration>();
 
 export function recordProviderContextTokens(
   messages: Message[],
@@ -31,6 +37,20 @@ export function recordProviderContextTokens(
   atCount = messages.length,
 ): void {
   if (tokens > 0) providerTokenStates.set(messages, { atCount, tokens });
+}
+
+export function snapshotProviderContextTokens(
+  messages: Message[],
+): ProviderTokenCalibration | undefined {
+  return providerTokenStates.get(messages);
+}
+
+export function restoreProviderContextTokens(
+  messages: Message[],
+  snapshot: ProviderTokenCalibration | undefined,
+): void {
+  if (!snapshot || snapshot.tokens <= 0 || snapshot.atCount < 0) return;
+  providerTokenStates.set(messages, { atCount: snapshot.atCount, tokens: snapshot.tokens });
 }
 
 export function clearProviderContextTokens(messages: Message[]): void {
@@ -56,15 +76,21 @@ export function estimateContextTokens(
   );
 }
 
-/** Caps 1M-context models to a 140K working-set ceiling unless explicitly configured. */
+/**
+ * Scales working-set limits proportionally for large-context models (>250K) instead of
+ * capping 1M-window models to 140K, preserving KV-cache continuity on long trajectories.
+ */
 export function effectiveWorkingSetLimit(
   window: number,
   reserve: number,
   workingSet?: number,
 ): number {
   const apiLimit = window - reserve;
-  const ceiling =
-    workingSet ?? (window > LARGE_WINDOW_THRESHOLD ? LARGE_WINDOW_WORKING_SET : apiLimit);
+  const proportional = Math.min(
+    Math.floor(window * LARGE_WINDOW_RATIO),
+    LARGE_WINDOW_MAX_WORKING_SET,
+  );
+  const ceiling = workingSet ?? (window > LARGE_WINDOW_THRESHOLD ? proportional : apiLimit);
   return Math.min(apiLimit, ceiling);
 }
 

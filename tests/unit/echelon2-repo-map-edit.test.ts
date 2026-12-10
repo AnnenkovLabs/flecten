@@ -64,7 +64,7 @@ describe("hashline edits", () => {
     expect(stale.ok).toBe(false);
     expect(stale.error).toContain("stale");
   });
-  test("only hashline models see the hashEdits parameter", () => {
+  test("only empirically calibrated hashline models see the hashEdits parameter", () => {
     const registry = () =>
       new ToolRegistry([defineTool({ ...editSpec, mutating: true, execute: runEdit })], {
         limits: LIMITS,
@@ -77,7 +77,9 @@ describe("hashline edits", () => {
       (edit(model)?.parameters as { properties?: Record<string, unknown> } | undefined)
         ?.properties ?? {};
     expect("hashEdits" in props("claude-sonnet-4")).toBe(false);
-    expect("hashEdits" in props("deepseek-chat")).toBe(true);
-    expect(edit("deepseek-chat")?.description).toContain("LINE:HH");
+    expect("hashEdits" in props("deepseek-chat")).toBe(false);
+    expect("hashEdits" in props("glm-5.3")).toBe(true);
+    expect("hashEdits" in props("qwen3-coder")).toBe(true);
+    expect(edit("glm-5.3")?.description).toContain("LINE:HH");
   });
 });

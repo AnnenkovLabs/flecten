@@ -3,14 +3,14 @@ import { jobView } from "../jobs/view";
 import { deletedPaths } from "../shell-checkpoint";
 import type { ToolContext } from "../types";
 import { prepareScratch, scratchEnvironment } from "../util/scratch";
-import type { BashArgs } from "./schema";
+import type { BashCommandArgs } from "./schema";
 
 /**
  * Starts `bash` as a background job: the call returns at once with the job id. The checkpoint
  * spans the job's lifetime and is saved when it exits; the session then notifies the model.
  */
 export async function startBackgroundBash(
-  args: BashArgs,
+  args: BashCommandArgs,
   context: ToolContext,
   cwd: string,
 ): Promise<ToolResult> {
@@ -60,7 +60,7 @@ export async function startBackgroundBash(
   }
   return {
     ok: true,
-    output: `Started background job ${view.id} (pid ${view.pid ?? "?"}).\nYou will be notified when it exits. Use the jobs tool to read output, wait or stop it; do not poll with sleep.`,
+    output: `Started background job ${view.id} (pid ${view.pid ?? "?"}).\nYou will be notified when it exits. Use bash with op="read", op="wait", or op="stop" and id="${view.id}"; do not poll with sleep.`,
     data: { kind: "job", job: view },
   };
 }
