@@ -59,7 +59,9 @@ function directoryLines(files: readonly string[]): string[] {
 
 function sessionLines(sessions: readonly SessionWork[]): string[] {
   return sessions.map((session) => {
-    const request = clip(session.prompts[0] ?? "", 300).split("\n").join(" ");
+    const request = clip(session.prompts[0] ?? "", 300)
+      .split("\n")
+      .join(" ");
     const more = session.files.length - LISTED_SESSION_FILES;
     const files = session.files.slice(0, LISTED_SESSION_FILES).join(", ");
     return [

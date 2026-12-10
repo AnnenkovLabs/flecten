@@ -117,7 +117,10 @@ async function sessionScope(
     ? await readChange(cwd, { base: head, untracked: true }, { paths: written, signal })
     : { files: [], deleted: [], skipped: [], notes: [] };
   const taken = new Set([...change.files, ...change.skipped].map((item) => item.path));
-  const area = await readArea(cwd, written.filter((path) => !taken.has(path)));
+  const area = await readArea(
+    cwd,
+    written.filter((path) => !taken.has(path)),
+  );
   const rules = await projectRules(cwd, head, signal);
   const notes = [...change.notes, ...area.notes];
   if (rules.trim().length > 0) notes.push({ code: "rules" });
