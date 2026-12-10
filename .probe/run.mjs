@@ -72,8 +72,14 @@ const svelte = run([
 ]);
 add("svelte-check", svelte.status, `${head(svelte.text, 2500)} ... ${tail(svelte.text, 300)}`);
 
-const biome = run(["bunx", "biome", "check", ".", "--reporter=github", "--max-diagnostics=60"]);
-add("biome", biome.status, head(biome.text, 3500));
+const biome = run(["bunx", "biome", "check", ".", "--reporter=github", "--max-diagnostics=200"]);
+const biomeLines = biome.text.split("\n");
+const biomeErrors = biomeLines.filter((line) => line.startsWith("::error"));
+add(
+  "biome",
+  biome.status,
+  `${biomeErrors.length} error line(s) ${head(biomeErrors.join("\n"), 3000)} ... ${tail(biomeLines.slice(-12).join("\n"), 900)}`,
+);
 
 const rules = run(["bun", "scripts/check-rules.mjs"]);
 add("rules", rules.status, head(rules.text, 2000));
@@ -83,16 +89,6 @@ const stat = run(["git", "diff", "--stat"]);
 add("biome-write-stat", stat.status, head(stat.text, 1500));
 const patch = run(["git", "diff"]);
 run(["git", "checkout", "--", "."]);
-
-const failing = run([
-  "bun",
-  "test",
-  "--timeout",
-  "20000",
-  "tests/integration/agent.test.ts",
-  "tests/integration/module-platform.test.ts",
-]);
-add("failing-tests", failing.status, tail(failing.text, 4500));
 
 const coverage = run(
   [
@@ -108,17 +104,16 @@ const coverage = run(
   ],
   900_000,
 );
-const rows = coverage.text
-  .split("\n")
-  .filter(
-    (line) =>
-      line.includes("All files") ||
-      line.includes("review") ||
-      line.includes("(fail)") ||
-      line.trim().endsWith(" fail") ||
-      line.trim().endsWith(" pass"),
-  );
-add("coverage", coverage.status, head(rows.join("\n"), 3500));
+const coverageLines = coverage.text.split("\n");
+const rows = coverageLines
+  .filter((line) => line.includes("|") && (line.includes("All files") || line.includes("review")))
+  .map((line) => line.split("|").slice(0, 3).join("|"));
+const failed = coverageLines.filter((line) => line.startsWith("(fail)"));
+const totals = coverageLines.filter((line) => {
+  const text = line.trim();
+  return text.endsWith(" pass") || text.endsWith(" fail") || text.startsWith("Ran ");
+});
+add("coverage", coverage.status, head([...totals, ...failed, ...rows].join("\n"), 6000));
 
 const parts = [];
 const report = pieces(sections.join(`${MARK}${MARK}`));
