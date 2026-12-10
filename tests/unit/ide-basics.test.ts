@@ -114,7 +114,11 @@ test("user PTY accepts real interactive input, reports cursor deltas and is stop
     await terminal({ action: "write", data: "printf 'IDE_TERMINAL_OK\\n'\r" });
     let data = "";
     let cursor = 0;
-    for (let i = 0; i < 50; i += 1) {
+    // The command is typed before the shell has printed its prompt. PowerShell on a Windows
+    // runner can need several seconds to start, so the wait ends on a deadline, not after a
+    // fixed number of polls.
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       const reply = (await terminal({ action: "read", cursor }))?.terminal as {
         data: string;
@@ -129,7 +133,7 @@ test("user PTY accepts real interactive input, reports cursor deltas and is stop
     await terminal({ action: "resize", cols: 120, rows: 30 });
     expect((await terminal({ action: "stop" }))?.terminal).toMatchObject({ running: false });
   });
-});
+}, 30_000); // The wait for the shell alone may take 15 seconds.
 
 test("Git UI stages only explicit paths, shows real diffs, unstages and commits in its project", async () => {
   await project(async (cwd, handlers) => {
