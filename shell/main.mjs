@@ -304,6 +304,7 @@ function createWindow() {
 
   mainWindow = win;
   if (smoke) win.webContents.once("did-finish-load", () => {
+    console.error("[smoke] did-finish-load");
     void smokeRenderer(win).then(finishSmoke).catch((error) => {
       console.error(`[smoke] ${error instanceof Error ? error.message : String(error)}`);
       app.exit(1);
@@ -473,7 +474,8 @@ app.whenReady().then(async () => {
   });
   if (lastStatus) updateRuntime.applyStatus(lastStatus);
   if (smoke) {
-    const smokeTimeoutMs = process.platform === "darwin" && process.arch === "x64" ? 75_000 : 35_000;
+    console.error(`[smoke] ready (${process.platform}/${process.arch})`);
+    const smokeTimeoutMs = process.platform === "darwin" && process.arch === "x64" ? 210_000 : 35_000;
     setTimeout(() => {
       if (smokeDone) return;
       console.error("[smoke] timed out waiting for packaged renderer readiness");

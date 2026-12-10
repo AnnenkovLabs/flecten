@@ -16,7 +16,7 @@ const isRosettaSmoke =
   process.platform === "darwin" &&
   process.arch === "arm64" &&
   process.env.FLECTEN_TARGET_ARCH?.trim() === "x64";
-const timeoutMs = isRosettaSmoke ? 90_000 : 45_000;
+const timeoutMs = isRosettaSmoke ? 240_000 : 45_000;
 
 function findExecutable() {
   const candidates = [
@@ -82,9 +82,15 @@ const config = {
 
 writeFileSync(join(workdir, "flecten.config.json"), `${JSON.stringify(config, null, 2)}\n`);
 
-const env = smokeEnvironment(process.env, workdir, out);
+const env = {
+  ...smokeEnvironment(process.env, workdir, out),
+  ...(isRosettaSmoke ? { ELECTRON_ENABLE_LOGGING: "1" } : {}),
+};
 
-const args = process.argv.slice(2);
+const args = [
+  ...(isRosettaSmoke ? ["--disable-gpu", "--disable-gpu-compositing"] : []),
+  ...process.argv.slice(2),
+];
 const useXvfb = process.platform === "linux" && !process.env.DISPLAY;
 const command = useXvfb ? "xvfb-run" : executable;
 const commandArgs = useXvfb ? ["-a", executable, ...args] : args;
