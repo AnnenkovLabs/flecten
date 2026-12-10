@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { t } from "../lib/i18n.svelte";
+  import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import type { RunAction } from "../lib/types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
   import CopyButton from "./CopyButton.svelte";
@@ -16,6 +17,7 @@
     now?: number;
     prompt?: string | undefined;
     onRepeat?: ((prompt?: string) => void) | undefined;
+    onNavigate?: ((destination: SummaryDestination) => void) | undefined;
     children?: Snippet;
   }
 
@@ -28,6 +30,7 @@
     now = Date.now(),
     prompt,
     onRepeat,
+    onNavigate,
     children,
   }: Props = $props();
 
@@ -36,7 +39,7 @@
 </script>
 
 <div class="answer" class:is-streaming={streaming}>
-  <MirroredMarkdown {text} {tools} {streaming} />
+  <MirroredMarkdown {text} {tools} {streaming} {onNavigate} />
   {@render children?.()}
   {#if completedSummary !== undefined}
     <div class="answer-foot is-pinned">

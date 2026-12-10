@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import { toolReferences } from "../lib/markdown/tool-references";
   import type { RunAction } from "../lib/types";
   import Markdown from "./Markdown.svelte";
@@ -8,7 +9,13 @@
     text,
     tools = new Map(),
     streaming = false,
-  }: { text: string; tools?: ReadonlyMap<string, RunAction>; streaming?: boolean } = $props();
+    onNavigate,
+  }: {
+    text: string;
+    tools?: ReadonlyMap<string, RunAction>;
+    streaming?: boolean;
+    onNavigate?: ((destination: SummaryDestination) => void) | undefined;
+  } = $props();
   const parts = $derived(toolReferences(text, new Set(tools.keys())));
   let animateFrom = $state(
     untrack(() => (streaming ? (parts.length <= 1 ? 0 : parts.length) : Number.POSITIVE_INFINITY)),
@@ -22,7 +29,7 @@
 </script>
 
 {#each parts as part, index (index)}
-  {#if part.kind === "markdown"}<Markdown text={part.text} {streaming} />
+  {#if part.kind === "markdown"}<Markdown text={part.text} {streaming} {onNavigate} />
   {:else}
     {@const action = tools.get(part.id)}
     {#if action}<div class="tool-mirror" class:is-entering={index >= animateFrom} data-tool-reference={part.id}><RunActionRow {action} /></div>{/if}

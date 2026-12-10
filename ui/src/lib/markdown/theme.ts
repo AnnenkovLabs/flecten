@@ -72,6 +72,26 @@ export const themeCss = `
   text-underline-offset: 2px;
 }
 .markdown a:hover { text-decoration-color: currentColor; }
+.markdown a.flecten-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9em;
+  font-weight: 500;
+  line-height: 1.45;
+  text-decoration: none;
+  vertical-align: baseline;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.markdown a.flecten-nav-link:hover {
+  background: var(--raised);
+  border-color: var(--line-strong);
+}
 .markdown a:focus-visible,
 .markdown button:focus-visible,
 .markdown [role="tab"]:focus-visible,

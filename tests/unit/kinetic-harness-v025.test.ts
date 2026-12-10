@@ -24,6 +24,8 @@ import {
 import { compileModelProfile } from "../../src/core/session/model-profile";
 import type { Message, ToolResult } from "../../src/core/types";
 import type { ModelEvent, ModelProvider } from "../../src/providers/types";
+import { TerminalManager } from "../../src/terminal/manager";
+import { runBashTool } from "../../src/tools/bash/run";
 import { buildBatchExecEnv } from "../../src/tools/batch-exec/sandbox";
 import { builtinTools } from "../../src/tools/builtin";
 import { DiagnosticsService } from "../../src/tools/diagnostics/service";
@@ -31,6 +33,7 @@ import { runRead } from "../../src/tools/read/run";
 import { ToolRegistry } from "../../src/tools/registry";
 import { defineTool } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
+import { renderMarkdown } from "../../ui/src/lib/markdown/render";
 
 const dirs: string[] = [];
 const prevStateDir = process.env.FLECTEN_STATE_DIR;
@@ -137,8 +140,8 @@ describe("v0.2.5 three-archetype compiler and calibrated profiles", () => {
   });
 });
 
-describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () => {
-  test("benchmark contour keeps batch_exec first for frontier/open and hides it for guided-small", async () => {
+describe("v0.2.5 unified bash, hidden done, contour-aware tools, prompts, and Markdown nav links", () => {
+  test("hides merged terminal/jobs and done everywhere while keeping ask interactive and batch_exec first", async () => {
     const tools = new ToolRegistry(builtinTools(), { limits });
     expect(tools.specs()[0]?.name).toBe("batch_exec");
 
@@ -151,6 +154,9 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
       benchmark: true,
     });
     expect(frontierRunTools.specs()[0]?.name).toBe("batch_exec");
+    expect(frontierRunTools.specs().map((spec) => spec.name)).not.toContain("done");
+    expect(frontierRunTools.specs().map((spec) => spec.name)).not.toContain("terminal");
+    expect(frontierRunTools.specs().map((spec) => spec.name)).not.toContain("jobs");
 
     const interactiveHidden = hiddenToolSpecs(tools, {
       cwd: "/tmp",
@@ -160,8 +166,10 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
       benchmark: false,
     });
     expect(interactiveHidden.has("ask")).toBe(false);
-    expect(interactiveHidden.has("terminal")).toBe(false);
-    expect(interactiveHidden.has("jobs")).toBe(false);
+    expect(interactiveHidden.has("bash")).toBe(false);
+    expect(interactiveHidden.has("terminal")).toBe(true);
+    expect(interactiveHidden.has("jobs")).toBe(true);
+    expect(interactiveHidden.has("done")).toBe(true);
 
     const frontierBench = hiddenToolSpecs(tools, {
       cwd: "/tmp",
@@ -175,6 +183,7 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
     expect(frontierBench.has("task")).toBe(true);
     expect(frontierBench.has("jobs")).toBe(true);
     expect(frontierBench.has("terminal")).toBe(true);
+    expect(frontierBench.has("done")).toBe(true);
     expect(frontierBench.has("batch_exec")).toBe(false);
     expect(frontierBench.has("grep")).toBe(true);
     expect(frontierBench.has("bash")).toBe(false);
@@ -191,7 +200,60 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
     expect(guidedBench.has("todo")).toBe(false);
     expect(guidedBench.has("grep")).toBe(false);
     expect(guidedBench.has("batch_exec")).toBe(true);
+    expect(guidedBench.has("done")).toBe(true);
     expect(guidedBench.has("web_search")).toBe(true);
+  });
+
+  test("unified bash handles foreground run, background job wait/read/list, and interactive PTY", async () => {
+    const cwd = await makeTempDir("flecten-unified-bash-");
+    const terminals = new TerminalManager();
+    const ctx = {
+      sessionId: "s_unified_bash",
+      cwd,
+      signal: new AbortController().signal,
+      logDir: join(cwd, ".flecten", "logs"),
+      scratchDir: join(cwd, ".flecten-scratch", "s_unified_bash"),
+      limits,
+      reads: new ReadTracker(),
+      terminals,
+    };
+    try {
+      const bg = await runBashTool({ command: "echo bg-hello", background: true }, ctx);
+      expect(bg.ok).toBe(true);
+      const jobId = (bg.data as { job?: { id?: string } })?.job?.id;
+      expect(jobId).toBeDefined();
+
+      const waited = await runBashTool({ op: "wait", id: jobId, timeoutMs: 5_000 }, ctx);
+      expect(waited.ok).toBe(true);
+      expect(waited.output).toContain("bg-hello");
+
+      const readJob = await runBashTool({ op: "read", id: jobId }, ctx);
+      expect(readJob.ok).toBe(true);
+      expect(readJob.output).toContain("bg-hello");
+
+      const listed = await runBashTool({ op: "list" }, ctx);
+      expect(listed.ok).toBe(true);
+      expect(listed.output).toContain(String(jobId));
+    } finally {
+      await terminals.closeAll();
+    }
+  });
+
+  test("renderMarkdown turns backtick, bare, and markdown flecten:// menu links into clickable links while rejecting unsafe flecten URLs", () => {
+    const fromBackticks = renderMarkdown(
+      "Выбери модель (`flecten://settings/providers` и `flecten://settings/models`)",
+    );
+    expect(fromBackticks).toContain('href="flecten://settings/providers"');
+    expect(fromBackticks).toContain('href="flecten://settings/models"');
+    expect(fromBackticks).toContain('class="flecten-nav-link"');
+    expect(fromBackticks).not.toContain('target="_blank"');
+
+    const fromBareAndMd = renderMarkdown(
+      "Открой flecten://panel/changes или [Выбор модели](flecten://models). Блок: `flecten://run?command=rm`",
+    );
+    expect(fromBareAndMd).toContain('href="flecten://panel/changes"');
+    expect(fromBareAndMd).toContain('href="flecten://models"');
+    expect(fromBareAndMd).not.toContain('href="flecten://run?command=rm"');
   });
 
   test("buildPrompt includes 3-line batch_exec example only when batch_exec is available", async () => {

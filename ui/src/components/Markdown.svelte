@@ -7,14 +7,19 @@
   import { fileViewer } from "../lib/file-viewer.svelte";
   import { renderMarkdownBlocks } from "../lib/markdown/render";
   import { renderMermaid } from "../lib/markdown/mermaid";
+  import {
+    parseSummaryDestination,
+    type SummaryDestination,
+  } from "../lib/markdown/summary-navigation";
   import { themeCss } from "../lib/markdown/theme";
 
   interface Props {
     text: string;
     streaming?: boolean;
+    onNavigate?: ((destination: SummaryDestination) => void) | undefined;
   }
 
-  let { text, streaming = false }: Props = $props();
+  let { text, streaming = false, onNavigate }: Props = $props();
 
   const uid = $props.id();
   const blocks = $derived(renderMarkdownBlocks(text, streaming));
@@ -127,6 +132,17 @@
       const lower = href.toLowerCase();
       if (!href || href.startsWith("#") || lower.startsWith("mailto:") || lower.startsWith("tel:")) return;
       event.preventDefault();
+      if (lower.startsWith("flecten://")) {
+        const destination = parseSummaryDestination(href);
+        if (destination) {
+          if (destination.kind === "file") {
+            void fileViewer.open(destination.path, destination.line);
+          } else {
+            onNavigate?.(destination);
+          }
+        }
+        return;
+      }
       if (lower.startsWith("http://") || lower.startsWith("https://")) {
         void openExternal(href).catch(() => undefined);
         return;

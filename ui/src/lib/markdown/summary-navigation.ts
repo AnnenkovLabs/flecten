@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { t } from "../i18n.svelte";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "../settings/sections";
 import type { TabId } from "../types";
 
@@ -24,6 +25,24 @@ const fileSchema = z
     line: z.coerce.number().int().min(1).max(1_000_000).optional(),
   })
   .strict();
+
+/** Human-readable localized label for a validated `flecten://` navigation destination. */
+export function formatSummaryDestinationLabel(destination: SummaryDestination): string {
+  if (destination.kind === "settings") {
+    const section = SETTINGS_SECTIONS.find((entry) => entry.id === destination.section);
+    return section ? `${t("Settings")} \u203A ${section.label}` : t("Settings");
+  }
+  if (destination.kind === "models") return t("Models");
+  if (destination.kind === "panel") {
+    if (destination.panel === "changes") return t("Changes");
+    if (destination.panel === "history") return t("History");
+    if (destination.panel === "terminal") return t("Terminal");
+    return t("Thread");
+  }
+  return destination.line !== undefined
+    ? `${destination.path}:${destination.line}`
+    : destination.path;
+}
 
 /** Only UI destinations are accepted. File access still uses the existing bounded viewer. */
 export function parseSummaryDestination(value: string): SummaryDestination | null {
