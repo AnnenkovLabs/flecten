@@ -19,7 +19,6 @@ const BENCHMARK_ALWAYS_HIDDEN = [
   "jobs",
   "task",
   "terminal",
-  "batch_exec",
   "lsp",
 ] as const;
 const FRONTIER_BENCHMARK_EXTRA_HIDDEN = ["todo", "grep", "glob"] as const;
@@ -152,6 +151,8 @@ export function hiddenToolSpecs(
       for (const name of FRONTIER_BENCHMARK_EXTRA_HIDDEN) hidden.add(name);
     } else if (profile?.archetype === "structured-open") {
       hidden.add("todo");
+    } else if (profile?.archetype === "guided-small") {
+      hidden.add("batch_exec");
     }
   }
 

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { parseCalibrateArgs, runCalibrateCli } from "../../src/cli/calibrate";
 import { parseCliArgs } from "../../src/cli/index";
 import { parseCriticResponse, runDiffCritic } from "../../src/core/loop/diff-critic";
@@ -11,6 +12,7 @@ import {
   snapshotProviderContextTokens,
 } from "../../src/core/loop/prefix-guard";
 import { ShadowVerifier } from "../../src/core/loop/shadow-verify";
+import { executeCalls } from "../../src/core/loop/tools";
 import { buildZeroStepPreflight } from "../../src/core/preflight";
 import { buildPrompt } from "../../src/core/prompt";
 import { hiddenToolSpecs } from "../../src/core/session/available-tools";
@@ -20,13 +22,14 @@ import {
   saveCalibratedProfile,
 } from "../../src/core/session/calibrated-profiles";
 import { compileModelProfile } from "../../src/core/session/model-profile";
-import type { Message } from "../../src/core/types";
+import type { Message, ToolResult } from "../../src/core/types";
 import type { ModelEvent, ModelProvider } from "../../src/providers/types";
 import { buildBatchExecEnv } from "../../src/tools/batch-exec/sandbox";
 import { builtinTools } from "../../src/tools/builtin";
 import { DiagnosticsService } from "../../src/tools/diagnostics/service";
 import { runRead } from "../../src/tools/read/run";
 import { ToolRegistry } from "../../src/tools/registry";
+import { defineTool } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 
 const dirs: string[] = [];
@@ -135,7 +138,7 @@ describe("v0.2.5 three-archetype compiler and calibrated profiles", () => {
 });
 
 describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () => {
-  test("benchmark contour prunes UX tools by archetype while interactive keeps ask and terminal", async () => {
+  test("benchmark contour keeps batch_exec for frontier/open and hides it for guided-small", async () => {
     const tools = new ToolRegistry(builtinTools(), { limits });
 
     const interactiveHidden = hiddenToolSpecs(tools, {
@@ -161,7 +164,7 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
     expect(frontierBench.has("task")).toBe(true);
     expect(frontierBench.has("jobs")).toBe(true);
     expect(frontierBench.has("terminal")).toBe(true);
-    expect(frontierBench.has("batch_exec")).toBe(true);
+    expect(frontierBench.has("batch_exec")).toBe(false);
     expect(frontierBench.has("grep")).toBe(true);
     expect(frontierBench.has("bash")).toBe(false);
     expect(frontierBench.has("read")).toBe(false);
@@ -176,6 +179,7 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
     });
     expect(guidedBench.has("todo")).toBe(false);
     expect(guidedBench.has("grep")).toBe(false);
+    expect(guidedBench.has("batch_exec")).toBe(true);
     expect(guidedBench.has("web_search")).toBe(true);
   });
 
@@ -233,6 +237,130 @@ describe("v0.2.5 contour-aware tools, prompts, and language-aware hashline", () 
       if (prev === undefined) delete process.env[key];
       else process.env[key] = prev;
     }
+  });
+});
+
+describe("v0.2.5 batch_exec Code Mode v2", () => {
+  test("supports shorthands, write/bash/callTool/mapLimit, edited tracking, and blocks recursion", async () => {
+    const cwd = await makeTempDir("flecten-batch-v2-");
+    await writeFile(join(cwd, "a.txt"), "alpha=1\n");
+    await writeFile(join(cwd, "b.txt"), "beta=2\n");
+
+    const pingTool = defineTool({
+      name: "demo_ping",
+      description: "Echo input",
+      source: "module",
+      schema: z.object({ msg: z.string() }),
+      execute: async (args) => ({ ok: true, output: `pong:${args.msg}` }),
+    });
+    const tools = new ToolRegistry([...builtinTools(), pingTool], { limits });
+    const reads = new ReadTracker();
+    const signal = new AbortController().signal;
+    const results: ToolResult[] = [];
+
+    await executeCalls(
+      [
+        {
+          id: "call_batch_v2",
+          name: "batch_exec",
+          args: {
+            code: `
+              const files = await mapLimit(["a.txt", "b.txt"], 2, (p) => read(p));
+              await edit("a.txt", "alpha=1", "alpha=10");
+              await write("c.txt", "gamma=3\\n");
+              const shell = await bash("echo batch-ok");
+              const dyn = await callTool("demo_ping", { msg: "hi" });
+              let blocked = "";
+              try {
+                await callTool("batch_exec", { code: "return 1" });
+              } catch (err) {
+                blocked = String(err.message || err);
+              }
+              return {
+                count: files.length,
+                shell: shell.output.trim(),
+                dyn: dyn.output,
+                blocked,
+              };
+            `,
+          },
+        },
+      ],
+      {
+        tools,
+        toolContext: {
+          sessionId: "s_batch_v2",
+          cwd,
+          signal,
+          logDir: join(cwd, ".flecten", "logs"),
+          scratchDir: join(cwd, ".flecten-scratch", "s_batch_v2"),
+          limits,
+          reads,
+        },
+        signal,
+        parallelTools: true,
+      },
+      () => {},
+      results,
+    );
+
+    const res = results[0];
+    expect(res?.ok).toBe(true);
+    const data = res?.data as { edited: string[]; value: Record<string, unknown> };
+    expect(data.edited).toContain("a.txt");
+    expect(data.edited).toContain("c.txt");
+    expect(data.value.count).toBe(2);
+    expect(String(data.value.shell)).toContain("batch-ok");
+    expect(data.value.dyn).toBe("pong:hi");
+    expect(String(data.value.blocked)).toContain("cannot be called recursively");
+    expect(await readFile(join(cwd, "a.txt"), "utf8")).toBe("alpha=10\n");
+    expect(await readFile(join(cwd, "c.txt"), "utf8")).toBe("gamma=3\n");
+  });
+
+  test("maps runtime exceptions to 1-based user snippet line numbers and reports partial edits", async () => {
+    const cwd = await makeTempDir("flecten-batch-err-");
+    const tools = new ToolRegistry(builtinTools(), { limits });
+    const reads = new ReadTracker();
+    const signal = new AbortController().signal;
+    const results: ToolResult[] = [];
+
+    await executeCalls(
+      [
+        {
+          id: "call_batch_err",
+          name: "batch_exec",
+          args: {
+            code: [
+              'await write("partial.txt", "saved\\n");',
+              "const ok = 1;",
+              'throw new Error("boom-here");',
+            ].join("\n"),
+          },
+        },
+      ],
+      {
+        tools,
+        toolContext: {
+          sessionId: "s_batch_err",
+          cwd,
+          signal,
+          logDir: join(cwd, ".flecten", "logs"),
+          scratchDir: join(cwd, ".flecten-scratch", "s_batch_err"),
+          limits,
+          reads,
+        },
+        signal,
+        parallelTools: true,
+      },
+      () => {},
+      results,
+    );
+
+    const res = results[0];
+    expect(res?.ok).toBe(false);
+    expect(res?.error).toContain("snippet line 3");
+    expect(res?.error).toContain("boom-here");
+    expect(res?.error).toContain("partial.txt");
   });
 });
 

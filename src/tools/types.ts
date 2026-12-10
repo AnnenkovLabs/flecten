@@ -71,6 +71,10 @@ export interface ToolContext {
   ): Promise<import("../core/attachment-reference").AttachmentReference[]>;
   /** Nested capabilities use the same validation, permissions, hooks, cancellation and logs. */
   invokeTool?(tool: Tool, args: unknown, context?: ToolContext): Promise<ToolResult>;
+  /** Resolves an active session tool (builtin, active MCP, or module) for nested calls. */
+  resolveTool?(name: string): Tool | undefined;
+  /** Lists active session tool names visible to nested Code Mode calls. */
+  listTools?(): string[];
   callId?: string;
   subagents?: SubagentTasks;
   waitSignal?: AbortSignal;

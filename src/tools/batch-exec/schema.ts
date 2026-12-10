@@ -3,7 +3,7 @@ import { z } from "zod";
 export const batchExecSpec = {
   name: "batch_exec",
   description:
-    "Run an async JavaScript/TypeScript snippet in an isolated Bun subprocess with RPC bridges to parent tools (read, grep, glob, edit) and persistent session scratch tools (saveScratchTool, listScratchTools, runScratchTool). Use this to combine multi-file reads, searches, filtering, or edits in a single turn. All inner tool calls enforce full permissions, sandbox rules, read tracking, and hooks.",
+    "Run an async JS/TS Code Mode script in an isolated Bun subprocess to combine multi-file reads, searches, filtering, edits, and verification in a single turn. Helpers: read(path|args, offset?, limit?), grep(pattern|args, path?), glob(pattern|args, path?), edit(path|args, oldString?, newString?, replaceAll?), write(path|args, content?), apply_patch(patch|args), lsp(op|args, path?, line?, character?), bash(command|args, timeoutMs?), callTool(name, args), listTools(), mapLimit(items, concurrency, fn), saveScratchTool/listScratchTools/runScratchTool. Use for 3+ coordinated operations or filtering large outputs; prefer direct tools for a single simple call. All inner calls enforce permissions, path locks, sandbox rules, read tracking, and hooks.",
   schema: z
     .object({
       code: z
@@ -15,9 +15,9 @@ export const batchExecSpec = {
         .number()
         .int()
         .min(1_000)
-        .max(120_000)
+        .max(300_000)
         .optional()
-        .describe("Execution timeout in milliseconds (1000 to 120000; default 30000)"),
+        .describe("Execution timeout in milliseconds (1000 to 300000; default 30000)"),
       why: z.string().optional().describe("Reason for running this batch script"),
     })
     .strict(),
