@@ -38,11 +38,17 @@ import { providerAutoRefresh } from "./provider-auto-refresh";
 import { providerOps } from "./provider-ops";
 import { configSecrets } from "./provider-secrets";
 import { hydrateActiveModel } from "./provider-state";
-import { autoResumable, markInterrupted } from "./recovery";
 import { reviewService } from "./review/service";
 import { RunSpend } from "./run-spend";
-import { RESUME_PROMPT, slashCommands } from "./service-commands";
-import { osSandboxFor, sandboxFor } from "./service-policy";
+import { slashCommands } from "./service-commands";
+import {
+  createSerializer,
+  disposeAppService,
+  kineticRunFlags,
+  osSandboxFor,
+  resumeInterruptedSessions,
+  sandboxFor,
+} from "./service-policy";
 import { settingsActions } from "./service-settings";
 import type { AppInfo, AppService } from "./service-types";
 import { approvalTimeout, runBudgets, systemPrompt, terminalSettings } from "./session-config";
@@ -96,7 +102,7 @@ export async function createAppService(
     { ...deferredExtensions(skills), skillActivations },
     activeSkills(skills, trusted),
   );
-  let extensionRefresh: Promise<void> = Promise.resolve();
+  const extensionQueue = createSerializer();
   const extensionControl = extensionRuntime(cwd, () => extensions, refreshExtensions);
   let mcpConfiguration = trusted ? JSON.stringify(config.mcp) : undefined;
   const modules = moduleService(
@@ -122,12 +128,8 @@ export async function createAppService(
   ]);
   extensions = loadedExtensions;
   let tools = registryFor(() => extensions, config, modules.runtime.tool);
-  let writes: Promise<unknown> = Promise.resolve();
-  function serialized<T>(task: () => Promise<T>): Promise<T> {
-    const next = writes.then(task, task);
-    writes = next.catch(() => undefined);
-    return next;
-  }
+  const writes = createSerializer();
+  const serialized = writes.run;
   function rememberRule(rules: readonly PermissionRule[], signal: AbortSignal): Promise<void> {
     return serialized(async () => {
       signal.throwIfAborted();
@@ -191,13 +193,6 @@ export async function createAppService(
     projectRoot !== null,
   );
 
-  function refreshExtensions(explicit = false, target?: string): Promise<void> {
-    const task = () => refreshExtensionState(explicit, target);
-    const next = extensionRefresh.then(task, task);
-    extensionRefresh = next.catch(() => undefined);
-    return next;
-  }
-
   async function refreshExtensionState(explicit = false, target?: string): Promise<void> {
     repoMapReady = true;
     await modules.runtime.project.prepare(new AbortController().signal);
@@ -234,11 +229,12 @@ export async function createAppService(
     }));
   }
 
+  function refreshExtensions(explicit = false, target?: string): Promise<void> {
+    return extensionQueue.run(() => refreshExtensionState(explicit, target));
+  }
+
   const liveOptions = (sessionId?: string) => {
     const current = models.config(config, sessionId);
-    const benchmark = process.env.FLECTEN_BENCHMARK === "1";
-    const critic =
-      process.env.FLECTEN_NO_CRITIC !== "1" && (benchmark || process.env.FLECTEN_CRITIC === "1");
     return {
       ...sessionModelOptions(current, current === config ? provider : undefined),
       modules: modules.runtime,
@@ -249,10 +245,7 @@ export async function createAppService(
       ...promptStability.fields(promptStability.current(sessionId, prompt)),
       limits: config.tools,
       loop: config.loop,
-      preflight: projectRoot !== null,
-      shadowVerify: projectRoot !== null,
-      critic,
-      turnMeter: benchmark,
+      ...kineticRunFlags(projectRoot),
       ...(trusted && hasConfiguredHooks(config.hooks) ? { hooks: config.hooks } : {}),
       permissions,
       approvalTimeoutMs: approvalTimeout(config),
@@ -389,28 +382,21 @@ export async function createAppService(
 
   const providerRefresh = providerAutoRefresh({ cwd, config: () => config, commit, onRefresh });
 
-  async function acceptTrust() {
-    if (projectRoot === null || trusted) return info();
-    saveProjectTrust(cwd, projectRoot, "trusted");
-    trustState = "trusted";
-    trusted = true;
-    await refreshExtensions();
-    return info();
-  }
-
-  async function rejectTrust() {
-    if (projectRoot === null) return info();
-    if (pool.activity().some((session) => session.running))
+  const setProjectTrust = async (decision: "trusted" | "untrusted") => {
+    if (projectRoot === null || (decision === "trusted" && trusted)) return info();
+    if (decision === "untrusted" && pool.activity().some((s) => s.running))
       throw new Error("Stop running sessions before changing project trust.");
-    saveProjectTrust(cwd, projectRoot, "untrusted");
-    trustState = "untrusted";
-    trusted = false;
-    await extensions.dispose();
-    extensions = { ...deferredExtensions(extensions.skills), skillActivations };
-    mcpConfiguration = undefined;
+    saveProjectTrust(cwd, projectRoot, decision);
+    trustState = decision;
+    trusted = decision === "trusted";
+    if (!trusted) {
+      await extensions.dispose();
+      extensions = { ...deferredExtensions(extensions.skills), skillActivations };
+      mcpConfiguration = undefined;
+    }
     await refreshExtensions();
     return info();
-  }
+  };
 
   return {
     twin,
@@ -449,10 +435,14 @@ export async function createAppService(
     ),
     inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
     discover: (input) => discoverProvider(cwd, input),
-    listSessions: async (options) => (await retention.maintain(), logs.list(options)),
-    searchSessions: async (query, options) => (
-      await retention.maintain(), logs.list({ ...options, query })
-    ),
+    listSessions: async (options) => {
+      await retention.maintain();
+      return logs.list(options);
+    },
+    searchSessions: async (query, options) => {
+      await retention.maintain();
+      return logs.list({ ...options, query });
+    },
     readSession: (id) => logs.read(id),
     ...messageBranches(pool, logs, sessionOptions),
     renameSession: (id, title) => smallTasks.renameSession(id, title),
@@ -470,8 +460,8 @@ export async function createAppService(
     test: providers.test,
     modelMetadata: providers.modelMetadata,
     registerDraft: providers.registerDraft,
-    acceptTrust,
-    rejectTrust,
+    acceptTrust: () => setProjectTrust("trusted"),
+    rejectTrust: () => setProjectTrust("untrusted"),
     catalogList: providers.catalogList,
     catalogProvider: providers.catalogProvider,
     catalogStatus: () => catalogStatus(cwd),
@@ -479,37 +469,30 @@ export async function createAppService(
     probeModel: providers.probeModel,
     actualizeProvider: providers.actualizeProvider,
     testWebSearch: (input) => runWebSearchTest(input, config, cwd),
-    async resumeInterrupted() {
-      const runs = await markInterrupted(cwd, (event) => logs.persist(event), logs).catch(() => []);
-      const resumable = autoResumable(config, runs).slice(0, config.sessions?.maxConcurrent ?? 4);
-      for (const run of resumable) {
-        void pool
-          .send({ type: "run", prompt: RESUME_PROMPT, sessionId: run.sessionId, resumed: true })
-          .catch(() => undefined);
-      }
-      return {
-        interrupted: runs.map((r) => r.sessionId),
-        resumed: resumable.map((r) => r.sessionId),
-      };
-    },
-    async dispose() {
-      await review.dispose();
-      await smallTasks.dispose();
-      await providerRefresh.dispose();
-      await retention.settled();
-      voice.dispose();
-      await twin.dispose();
-      await ideTerminal.dispose();
-      extensionControl.close();
-      await pool.dispose();
-      await models.settled();
-      await writes.catch(() => undefined);
-      await Promise.all([shell.settled(), pruning]);
-      await logs.closeAll();
-      await modules.dispose();
-      providers.clearDrafts();
-      await extensions.dispose();
-    },
+    resumeInterrupted: () =>
+      resumeInterruptedSessions(cwd, config, logs, (sessionId, prompt) =>
+        pool.send({ type: "run", prompt, sessionId, resumed: true }),
+      ),
+    dispose: () =>
+      disposeAppService([
+        () =>
+          Promise.all([
+            review.dispose(),
+            smallTasks.dispose(),
+            providerRefresh.dispose(),
+            retention.settled(),
+          ]),
+        () => {
+          voice.dispose();
+          extensionControl.close();
+        },
+        () => Promise.all([twin.dispose(), ideTerminal.dispose(), pool.dispose()]),
+        () => Promise.all([models.settled(), writes.settled(), shell.settled(), pruning]),
+        () => logs.closeAll(),
+        () => modules.dispose(),
+        () => providers.clearDrafts(),
+        () => extensions.dispose(),
+      ]),
   };
 }
 

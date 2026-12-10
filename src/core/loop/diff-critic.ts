@@ -79,9 +79,7 @@ export async function runStageZeroCheck(
   const res = await execCapture(cmd, cwd, STAGE_ZERO_TIMEOUT_MS, signal);
   const combined = [res.stdout, res.stderr].filter((part) => part.length > 0).join("\n");
   const output =
-    combined.length > MAX_CHECK_OUTPUT_CHARS
-      ? combined.slice(-MAX_CHECK_OUTPUT_CHARS)
-      : combined;
+    combined.length > MAX_CHECK_OUTPUT_CHARS ? combined.slice(-MAX_CHECK_OUTPUT_CHARS) : combined;
   return { ok: res.exitCode === 0, exitCode: res.exitCode, output };
 }
 

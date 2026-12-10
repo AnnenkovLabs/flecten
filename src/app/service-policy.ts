@@ -8,6 +8,8 @@ import type { PermissionRule } from "../security/types";
 import type { OsSandboxContext } from "../tools/types";
 import { SECRET_MASK, sanitize } from "./provider-secrets";
 import { modelOf } from "./provider-state";
+import { autoResumable, markInterrupted } from "./recovery";
+import { RESUME_PROMPT } from "./service-commands";
 import type { AppInfo } from "./service-types";
 
 /** Input modalities of the active model, from the catalog or the model config. */
@@ -144,4 +146,55 @@ export function sameRule(left: RuleKey, right: RuleKey): boolean {
     left.cwd === right.cwd &&
     left.risk === right.risk
   );
+}
+
+export function kineticRunFlags(projectRoot: string | null): {
+  preflight: boolean;
+  shadowVerify: boolean;
+  critic: boolean;
+  turnMeter: boolean;
+} {
+  const benchmark = process.env.FLECTEN_BENCHMARK === "1";
+  return {
+    preflight: projectRoot !== null,
+    shadowVerify: projectRoot !== null,
+    critic:
+      process.env.FLECTEN_NO_CRITIC !== "1" && (benchmark || process.env.FLECTEN_CRITIC === "1"),
+    turnMeter: benchmark,
+  };
+}
+
+export async function resumeInterruptedSessions(
+  cwd: string,
+  config: HarnessConfig,
+  logs: Parameters<typeof markInterrupted>[2] & { persist: Parameters<typeof markInterrupted>[1] },
+  sendRun: (sessionId: string, prompt: string) => Promise<unknown>,
+): Promise<{ interrupted: string[]; resumed: string[] }> {
+  const runs = await markInterrupted(cwd, (event) => logs.persist(event), logs).catch(() => []);
+  const resumable = autoResumable(config, runs).slice(0, config.sessions?.maxConcurrent ?? 4);
+  for (const run of resumable) {
+    void sendRun(run.sessionId, RESUME_PROMPT).catch(() => undefined);
+  }
+  return { interrupted: runs.map((r) => r.sessionId), resumed: resumable.map((r) => r.sessionId) };
+}
+
+export async function disposeAppService(steps: readonly (() => unknown)[]): Promise<void> {
+  for (const step of steps) await step();
+}
+
+export function createSerializer(): {
+  run: <T>(task: () => Promise<T>) => Promise<T>;
+  settled: () => Promise<void>;
+} {
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    run<T>(task: () => Promise<T>): Promise<T> {
+      const next = queue.then(task, task);
+      queue = next.catch(() => undefined);
+      return next;
+    },
+    async settled(): Promise<void> {
+      await queue.catch(() => undefined);
+    },
+  };
 }
