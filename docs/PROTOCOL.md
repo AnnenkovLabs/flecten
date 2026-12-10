@@ -98,6 +98,14 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `dictionary.sync` | no | none | `dictionary`: verified GitHub snapshot, or prior dataset with sync error |
 | `dictionary.save` | no | `entry`, `expectedRevision?` | `dictionary`: saves a local definition in project memory |
 | `dictionary.forget` | no | `id`, `expectedRevision` | `dictionary`: deletes a local override, uncovering any public definition |
+| `review.overview` | no | none | `review.overview`: ready-made review targets with their size, saved runs, and remembered dismissals |
+| `review.suggest` | no | `model?` | `review.suggestions`: project areas, review types, and recent agent sessions worth reviewing |
+| `review.start` | no | `target`, `lenses`, `mode`, `models?`, `note?` | `review.run`: immediate snapshot while read-only reviewers run in background |
+| `review.get` | no | `id` | `review.run`: progress, coverage, findings, score, and verdict |
+| `review.stop` | no | `id` | `review.run`: stops reviewers and keeps what was already verified |
+| `review.list` | no | none | `review.runs`: saved run summaries, newest first |
+| `review.triage` | no | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (fix prompt for a new chat) when `triage` is `fixing` |
+| `review.delete` | no | `id` | `review.runs` after removing the saved run |
 | `sessions.export` | no | `id` | `exported.path`: atomic redacted JSONL + attachments bundle in `.flecten/exports/` |
 | `context.pull-request` | no | `url` | `contextReference`: public GitHub PR metadata and summary |
 | `diagnostics.export` | no | none | `diagnostics.path`, `diagnostics.report` |
@@ -201,6 +209,7 @@ Field semantics:
 - `clientId` correlates a pre-session `run_failed` error back to an unsaved UI draft.
 - `resumed` marks a run continuing an interrupted task after a crash or restart.
 - `continuation` marks a user-triggered Continue run that resumes the active work silently without adding a user message to the thread.
+- `review.start`: targets, review types (`lenses`), modes, and the finding contract are defined in [REVIEW.md](REVIEW.md). Reviewers are read-only subagents, a run never streams events (clients poll `review.get`), and results persist under `.flecten/reviews/`.
 
 ```json
 { "type": "run", "prompt": "Build a landing page", "reasoning": "medium" }
