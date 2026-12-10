@@ -20,7 +20,7 @@ A review is four independent choices plus an optional note.
 | Agent session | The files a session wrote: those that differ from `HEAD` as a change, the rest as they stand, with the session requests as intent |
 | Whole project | The repository, guided by lenses and the note |
 
-Presets show their size (files, added and removed lines) before the run starts. A preset that cannot run here is disabled with the reason (no repository, no commits, no upstream, no default branch, already on the default branch, no release tag), not hidden. The merge base and the release tag are resolved by code, never by a model.
+Presets show their size (files, added and removed lines) before the run starts. A preset that cannot run here is disabled with the reason (no commits, no upstream, no default branch, already on the default branch, no release tag), not hidden. A folder that is not a git repository is the one exception: the reason would repeat on every preset, so it is said once, and the presets and the range field are not shown there. The merge base and the release tag are resolved by code, never by a model.
 
 Release tags are names made of numbers and dots, with an optional `v` or `release-` prefix. Any suffix marks a pre-release, and pre-releases are skipped unless the project tags nothing else. When `HEAD` is the newest release and the tree is clean, the release before it is used, so the preset shows what the release brought instead of nothing.
 
@@ -179,7 +179,7 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `ui/src/lib/i18n/messages/*/review.ts` | The catalogs of the seven locales |
 | `prompts/review/` | Reviewer, mode, lens, verifier, judge, suggester, and fix handoff prompts |
 
-Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form and the store.
+Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form and the store. `tests/e2e/review.spec.ts` drives the real application through two scenarios: a suggested scope with a saved lens, a dismissal, the history and the handoff to an agent, and a swarm that ends with the judge's summary.
 
 ## Where the design comes from
 
