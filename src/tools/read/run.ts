@@ -211,6 +211,7 @@ export async function runRead(
   const reserved = windowsReservedPathError(args.path);
   if (reserved) return { ok: false, output: "", error: reserved };
   const path = resolveToolPath(context.cwd, args.path);
+  const useHashline = context.hashline === true && !path.toLowerCase().endsWith(".py");
   let info: Stats;
   try {
     info = await stat(path);
@@ -302,7 +303,7 @@ export async function runRead(
       const slice = nbLines.slice(start, start + limit);
       const numbered = slice
         .map((line, i) =>
-          context.hashline ? formatHashline(start + i + 1, line) : `${start + i + 1}: ${line}`,
+          useHashline ? formatHashline(start + i + 1, line) : `${start + i + 1}: ${line}`,
         )
         .join("\n");
       const trunc = truncateHead(numbered, limit, headBudget);
@@ -405,11 +406,11 @@ export async function runRead(
         const preview =
           line.length > MAX_DISPLAY_LINE_CHARS ? line.slice(0, MAX_DISPLAY_LINE_CHARS) : line;
         const clipped = `${preview}... [line truncated, ${fullLen} chars; use offset=${lineNo} and characterOffset=${preview.length} to inspect]`;
-        return context.hashline && !wasClipped
+        return useHashline && !wasClipped
           ? `${lineNo}:${hashLine(line)}|${clipped}`
           : `${lineNo}: ${clipped}`;
       }
-      return context.hashline ? formatHashline(lineNo, line) : `${lineNo}: ${line}`;
+      return useHashline ? formatHashline(lineNo, line) : `${lineNo}: ${line}`;
     })
     .join("\n");
   const truncation = truncateHead(numbered, limit, headBudget);
