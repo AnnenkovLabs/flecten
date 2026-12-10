@@ -44,7 +44,11 @@ async function listExecutionSessions(context: ToolContext): Promise<ToolResult> 
 export async function dispatchBashTool(
   args: BashArgs,
   context: ToolContext,
-  runForeground: (cmdArgs: BashCommandArgs, context: ToolContext, cwd: string) => Promise<ToolResult>,
+  runForeground: (
+    cmdArgs: BashCommandArgs,
+    context: ToolContext,
+    cwd: string,
+  ) => Promise<ToolResult>,
 ): Promise<ToolResult> {
   const op = args.op ?? "run";
 

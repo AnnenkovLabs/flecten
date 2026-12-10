@@ -113,6 +113,8 @@ export interface ModelChoiceInput {
 export interface AppService {
   twin: Awaited<ReturnType<typeof import("./twin").projectTwin>>;
   dictionary: Awaited<ReturnType<typeof import("./dictionary").projectDictionary>>;
+  /** Code review runs: targets, read-only reviewers, verification, saved results. */
+  review: import("./review/service").ReviewService;
   modules: ReturnType<typeof import("./modules").moduleService>;
   ideTerminal: import("./ide-terminal").IdeTerminal;
   testHook(input: unknown): ReturnType<typeof import("./hook-test").testHook>;

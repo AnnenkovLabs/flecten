@@ -26,6 +26,8 @@
     onOpenTwin?: () => void;
     kanbanActive?: boolean;
     onOpenKanban?: () => void;
+    reviewActive?: boolean;
+    onOpenReview?: () => void;
   }
 
   let {
@@ -45,6 +47,8 @@
     onOpenTwin,
     kanbanActive = false,
     onOpenKanban,
+    reviewActive = false,
+    onOpenReview,
   }: Props = $props();
 
   let query = $state("");
@@ -101,7 +105,7 @@
     </div>
   </div>
 
-  {#if onOpenKanban || onOpenTwin}
+  {#if onOpenKanban || onOpenReview || onOpenTwin}
     <nav class="side-services" aria-label={t("Project tools")}>
       {#if onOpenKanban}
         <button
@@ -113,6 +117,18 @@
         >
           <span class="side-icon" aria-hidden="true"><Icon name="kanban" size={15} /></span>
           <span>{t("Kanban")}</span>
+        </button>
+      {/if}
+      {#if onOpenReview}
+        <button
+          class="side-action side-action--review"
+          class:is-current={reviewActive}
+          aria-pressed={reviewActive}
+          type="button"
+          onclick={onOpenReview}
+        >
+          <span class="side-icon" aria-hidden="true"><Icon name="review" size={15} /></span>
+          <span>{t("Code review")}</span>
         </button>
       {/if}
       {#if onOpenTwin}

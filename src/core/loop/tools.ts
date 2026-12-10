@@ -2,11 +2,9 @@ import { permissionRequestKey } from "../../security/permission-request-key";
 import { ProtectedOutputBuffer } from "../../security/provider-secrets/output-buffer";
 import { restoreToolArguments } from "../../security/provider-secrets/tool-arguments";
 import type { PermissionRequest } from "../../security/types";
-import { ToolRegistry } from "../../tools/registry";
 import type { ToolContext } from "../../tools/types";
 import { isInside } from "../../tools/util/paths";
 import { isObject } from "../../util/json";
-import { markdownData } from "../../util/markdown";
 import type { HookOutcome } from "../hooks/types";
 import type { ToolCall, ToolResult } from "../types";
 import type { CallScope } from "./calls";
@@ -17,6 +15,13 @@ import { type PermissionReview, withPermissionReview } from "./permission-review
 import type { ShadowVerifier } from "./shadow-verify";
 import type { SpeculativeReadDispatcher } from "./stream-dispatch";
 import { authorizeCall, denied, recheckPermission } from "./tool-authorization";
+import {
+  buildCallToolContext,
+  cancelled,
+  emitHooks,
+  failBatch,
+  withHookContext,
+} from "./tool-context";
 import type { LoopEvent, LoopOptions } from "./types";
 
 export type ToolExecutionOptions = Pick<
@@ -29,47 +34,6 @@ export type ToolExecutionOptions = Pick<
     shadowVerifier?: ShadowVerifier | undefined;
     sharedPathLocks?: PathMutexPool | undefined;
   };
-
-function cancelled(result: ToolResult): ToolResult {
-  const data = {
-    ...(isObject(result.data) ? result.data : {}),
-    errorKind: "aborted",
-    cancelled: true,
-  };
-  return {
-    ...result,
-    ok: false,
-    error:
-      "User canceled this tool call; the process was stopped. Do not retry it without a new reason.",
-    data,
-  };
-}
-
-function withHookContext(result: ToolResult, outcome: HookOutcome): ToolResult {
-  if (outcome.context.length === 0) return result;
-  const ctx = outcome.context
-    .map((text) => markdownData("Hook context", [["Source", "configured hook"]], text))
-    .join("\n\n");
-  return { ...result, output: result.output ? `${result.output}\n\n${ctx}` : ctx };
-}
-
-function emitHooks(outcome: HookOutcome | undefined, emit: (event: LoopEvent) => void): void {
-  for (const hook of outcome?.runs ?? []) emit({ type: "hook.finished", hook });
-}
-
-function failBatch(
-  calls: readonly ToolCall[],
-  makeResult: () => ToolResult,
-  emit: (e: LoopEvent) => void,
-  results: ToolResult[],
-): void {
-  for (const call of calls) {
-    const result = makeResult();
-    emit({ type: "tool.started", call });
-    emit({ type: "tool.finished", call, result });
-    results.push(result);
-  }
-}
 
 interface PreparedCall {
   call: ToolCall;
@@ -246,58 +210,32 @@ export async function executeCalls(
     const output = current.providerProtection
       ? new ProtectedOutputBuffer((text) => current.providerProtection?.vault.protect(text) ?? text)
       : undefined;
-    // All nested calls spawned by this tool share one path-mutex pool so concurrent edits
-    // to the same file serialize safely without deadlocking against the outer tool lock.
-    const nestedPathLocks = new PathMutexPool();
-    const callContext: ToolContext = {
-      ...current,
-      resolveTool: (name: string) => {
-        const canonical = options.tools.canonicalName(name);
-        const found = options.tools.get(canonical);
-        if (!found) return undefined;
-        if (
-          found.source === "mcp" &&
-          options.tools.deferredMcp &&
-          !options.tools.activeMcpTools().includes(found.name)
-        ) {
-          return undefined;
-        }
-        return found;
-      },
-      listTools: () => options.tools.specs().map((spec) => spec.name),
-      invokeTool: async (
-        tool: import("../../tools/types").Tool,
-        args: unknown,
-        nestedContext: ToolContext = current,
-      ): Promise<ToolResult> => {
-        const nested: ToolResult[] = [];
-        const { contextPages: _pages, ...isolatedContext } = nestedContext;
-        await executeCalls(
-          [{ id: `${call.id}-${crypto.randomUUID()}`, name: tool.name, args }],
+    const callContext = buildCallToolContext(call, current, output, emit, {
+      tools: options.tools,
+      limits: context.limits,
+      executeNested: (
+        nestedCalls,
+        nestedTools,
+        isolatedContext,
+        signal,
+        sharedPathLocks,
+        onEvent,
+        out,
+      ) =>
+        executeCalls(
+          nestedCalls,
           {
             ...options,
-            tools: new ToolRegistry([tool], {
-              limits: context.limits,
-              authorize: (inner, ctx) => options.tools.authorize(inner.name, ctx),
-            }),
+            tools: nestedTools,
             toolContext: isolatedContext,
-            signal: nestedContext.signal,
+            signal,
             parallelTools: false,
-            sharedPathLocks: nestedPathLocks,
+            sharedPathLocks,
           },
-          (event) => {
-            if (event.type === "hook.finished") emit(event);
-            if (event.type === "tool.output") emit({ ...event, callId: call.id });
-          },
-          nested,
-        );
-        return nested[0] ?? { ok: false, output: "", error: "Nested tool did not run" };
-      },
-      reportOutput: (text: string) => {
-        if (output) output.push(text);
-        else emit({ type: "tool.output", callId: call.id, text });
-      },
-    };
+          onEvent,
+          out,
+        ),
+    });
     try {
       return await options.tools.run(call, callContext);
     } finally {

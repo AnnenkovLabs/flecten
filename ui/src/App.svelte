@@ -15,14 +15,14 @@
   import ModuleApprovals from "./components/ModuleApprovals.svelte";
   import ModuleInterfaceHost from "./components/ModuleInterfaceHost.svelte";
   import TerminalDrawer from "./components/terminal/TerminalDrawer.svelte";
+  import WorkspacePanels from "./components/WorkspacePanels.svelte";
   import type FileViewerComponent from "./components/FileViewer.svelte";
   import type SettingsModalComponent from "./components/SettingsModal.svelte";
   import type StorageMigrationComponent from "./components/StorageMigration.svelte";
   import type OnboardingModalComponent from "./components/onboarding/OnboardingModal.svelte";
   import type IdePaneComponent from "./components/ide/IdePane.svelte";
-  import type KanbanPanelComponent from "./components/kanban/KanbanPanel.svelte";
-  import type TwinPanelComponent from "./components/twin/TwinPanel.svelte";
   import { createKanbanRuntime } from "./lib/kanban/host";
+  import { createReviewRuntime } from "./lib/review/host";
   import { moduleHarness } from "./lib/modules/harness";
   import { OPEN_SUBAGENT } from "./lib/run/intents";
   import { chooseProject, pasteImage, pickAttachments } from "./lib/desktop";
@@ -85,22 +85,22 @@
   }
 
   let sidebarHidden = $state(false);
-  let twinOpen = $state(false);
-  let kanbanOpen = $state(false);
+  let sidePanel = $state<"twin" | "kanban" | "review" | null>(null);
+  const twinOpen = $derived(sidePanel === "twin");
+  const kanbanOpen = $derived(sidePanel === "kanban");
+  const reviewOpen = $derived(sidePanel === "review");
   let terminalDockOpen = $state(false);
   let mode = $state<"agent" | "ide">("agent");
   let ideExplorerHidden = $state(false);
   let ideEntered = $state(false);
   function setMode(next: "agent" | "ide"): void {
-    twinOpen = false;
-    kanbanOpen = false;
+    sidePanel = null;
     mode = next;
     if (next === "ide") ideEntered = true;
   }
-  const kanban = createKanbanRuntime(run, (id) => {
-    if (id) selectTask(id);
-    else { kanbanOpen = false; twinOpen = false; workspace.select("thread"); }
-  });
+  const showChat = (id?: string): void => { if (id) selectTask(id); else { sidePanel = null; workspace.select("thread"); } };
+  const kanban = createKanbanRuntime(run, showChat);
+  const review = createReviewRuntime(run, showChat);
   const workspace = new Workspace();
   const topModuleSurfaces = $derived(run.modules.state.surfaces.filter((s) => !s.placement));
   const dockSurfaces = $derived(
@@ -122,21 +122,17 @@
   const showPanel = $derived(splitMode ? dockOpen : (!selectedSubagent && !selectedModule && !startScreen && workspace.surface !== "thread"));
   const showThread = $derived(startScreen || (splitMode ? !dockMaximized : workspace.surface === "thread"));
   const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.panel);
-  const agentTerminalVisible = $derived(!twinOpen && !kanbanOpen && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
-  const showTerminalDrawer = $derived(mode === "agent" && !kanbanOpen && terminalDockOpen && !agentTerminalVisible);
+  const agentTerminalVisible = $derived(sidePanel === null && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
+  const showTerminalDrawer = $derived(mode === "agent" && !kanbanOpen && !reviewOpen && terminalDockOpen && !agentTerminalVisible);
   let focusToken = $state(0);
   let onboardingDone = $state(false);
   const showOnboarding = $derived(settings.onboardingOpen || (Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
   let IdePane = $state<typeof IdePaneComponent | null>(null);
-  let TwinPanel = $state<typeof TwinPanelComponent | null>(null);
-  let KanbanPanel = $state<typeof KanbanPanelComponent | null>(null);
   let SettingsModal = $state<typeof SettingsModalComponent | null>(null);
   let FileViewer = $state<typeof FileViewerComponent | null>(null);
   let StorageMigration = $state<typeof StorageMigrationComponent | null>(null);
   let OnboardingModal = $state<typeof OnboardingModalComponent | null>(null);
   $effect(() => { if (ideEntered && !IdePane) void import("./components/ide/IdePane.svelte").then((m) => (IdePane = m.default)); });
-  $effect(() => { if (twinOpen && !TwinPanel) void import("./components/twin/TwinPanel.svelte").then((m) => (TwinPanel = m.default)); });
-  $effect(() => { if (kanbanOpen && !KanbanPanel) void import("./components/kanban/KanbanPanel.svelte").then((m) => (KanbanPanel = m.default)); });
   $effect(() => { if (settings.open && !SettingsModal) void import("./components/SettingsModal.svelte").then((m) => (SettingsModal = m.default)); });
   $effect(() => { if (fileViewer.current && !FileViewer) void import("./components/FileViewer.svelte").then((m) => (FileViewer = m.default)); });
   $effect(() => { if (run.migration.snapshot && !StorageMigration) void import("./components/StorageMigration.svelte").then((m) => (StorageMigration = m.default)); });
@@ -181,8 +177,7 @@
   }
 
   function newTask(): void {
-    twinOpen = false;
-    kanbanOpen = false;
+    sidePanel = null;
     workspace.select("thread");
     run.newTask();
     focusToken += 1;
@@ -219,8 +214,7 @@
   }
 
   function selectTask(id: string): void {
-    twinOpen = false;
-    kanbanOpen = false;
+    sidePanel = null;
     workspace.select("thread");
     void run.selectTask(id);
   }
@@ -318,9 +312,11 @@
         {run} hidden={sidebarHidden || mode === "ide"}
         onSelectTask={selectTask} onNewTask={newTask}
         twinActive={twinOpen}
-        onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); twinOpen = true; }}
+        onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); sidePanel = "twin"; }}
         kanbanActive={kanbanOpen}
-        onOpenKanban={() => { setMode("agent"); kanbanOpen = true; }}
+        onOpenKanban={() => { setMode("agent"); sidePanel = "kanban"; }}
+        reviewActive={reviewOpen}
+        onOpenReview={() => { setMode("agent"); sidePanel = "review"; }}
         onOpenSettings={() => settings.openPanel()}
       />
     </div>
@@ -329,12 +325,8 @@
         <div class="task-loading" role="status">{t("Opening task…")}</div>
       {/if}
       <div class="workspace-content" hidden={mode === "ide"} inert={run.openingTask !== null || mode === "ide"}>
-        {#if twinOpen && TwinPanel}
-          <TwinPanel twin={run.twin} {run} onClose={() => (twinOpen = false)} />
-        {:else if kanbanOpen && KanbanPanel}
-          <KanbanPanel {kanban} {run} onClose={() => (kanbanOpen = false)} />
-        {/if}
-        <div class="task-workspace" hidden={twinOpen || kanbanOpen} inert={twinOpen || kanbanOpen}>
+        <WorkspacePanels panel={sidePanel} {run} {kanban} {review} onClose={() => (sidePanel = null)} />
+        <div class="task-workspace" hidden={sidePanel !== null} inert={sidePanel !== null}>
           {#if !startScreen && !splitMode}
             {@render taskHeader()}
           {/if}
@@ -408,7 +400,7 @@
                     questions={run.view.questions.items}
                     twin={run.view.twin}
                     twinEnabled={run.twin.enabled}
-                    onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); twinOpen = true; }}
+                    onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); sidePanel = "twin"; }}
                     onOpenModels={() => void settings.openPanel("models")}
                   />
                 {/if}

@@ -328,7 +328,7 @@ export async function buildZeroStepPreflight(
       const info = await stat(abs);
       if (!info.isFile() || info.size === 0 || info.size > MAX_PRELOAD_FILE_BYTES) continue;
       const content = await readFile(abs, "utf8");
-      if (content.includes("")) continue;
+      if (content.includes("\0")) continue;
       const fileLines = content.split("\n");
       const preview = fileLines
         .slice(0, MAX_PREVIEW_LINES)

@@ -184,6 +184,8 @@ export interface LoopOptions {
   critic?: boolean;
   /** Raw task requirement passed to the independent diff critic (without preflight noise). */
   originalPrompt?: string;
+  /** Optional Turn-1 zero-step preflight text appended as a synthetic notice after the verbatim user message. */
+  preflightText?: string;
   toolContext: Omit<ToolContext, "signal">;
 }
 

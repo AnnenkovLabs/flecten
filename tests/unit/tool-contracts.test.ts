@@ -68,8 +68,8 @@ describe("search tool contracts", () => {
     expect(byName.get("grep")?.description).toContain("ripgrep");
     expect(byName.get("grep")?.description).toContain("BM25");
     expect(byName.get("grep")?.description).toContain("symbol");
-    expect(byName.get("bash")?.description).toContain("sequentially");
-    expect(byName.get("bash")?.description).toContain("prefer grep");
+    expect(byName.get("bash")?.description).toContain("Unified shell execution");
+    expect(byName.get("bash")?.description).toContain("prefer read/grep/glob");
     expect(byName.get("terminal")?.description).toContain("Prefer grep, glob and read");
   });
 

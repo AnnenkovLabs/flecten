@@ -13,7 +13,7 @@ import {
   RpcSemaphore,
   scriptCommand,
 } from "./rpc";
-import { buildRunnerSource, remapRunnerStderr, RPC_PREFIX } from "./runner";
+import { buildRunnerSource, RPC_PREFIX, remapRunnerStderr } from "./runner";
 import { type BatchExecSandboxDeps, prepareBatchExecSpawn } from "./sandbox";
 import type { BatchExecArgs } from "./schema";
 
