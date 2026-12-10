@@ -1,13 +1,49 @@
 import { createRequire } from "node:module";
 import { isGithubName } from "../shared/update-settings.cjs";
 import { parseUpdateUrl } from "./update-policy.mjs";
-import { matchUpdateInfo, MAX_SIGNED_METADATA_BYTES, verifyUpdateManifest } from "./update-signature.mjs";
+import {
+  matchUpdateInfo,
+  MAX_SIGNED_METADATA_BYTES,
+  verifyUpdateManifest,
+} from "./update-signature.mjs";
 
 const require = createRequire(import.meta.url);
 const { Provider, parseUpdateInfo } = require("electron-updater/out/providers/Provider.js");
 
 const API_ROOT = "https://api.github.com";
-const RELEASES_PAGE_SIZE = 15;
+const GITHUB_API_VERSION = "2022-11-28";
+const USER_AGENT = "flecten-updater";
+export const RELEASES_PAGE_SIZE = 5;
+const MAX_RELEASE_PAGES = 5;
+export const MAX_GITHUB_RELEASES_BYTES = 2 * 1024 * 1024;
+
+class ResponseTooLargeError extends Error {
+  constructor(label) {
+    super(`${label} is too large.`);
+    this.name = "ResponseTooLargeError";
+  }
+}
+
+async function readBoundedBody(response, maxBytes, label) {
+  if (response.url && !parseUpdateUrl(response.url)) {
+    throw new Error(`${label} redirect target must be https.`);
+  }
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && contentLength.trim() !== "") {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new ResponseTooLargeError(label);
+    }
+  }
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of response.body ?? []) {
+    length += chunk.byteLength;
+    if (length > maxBytes) throw new ResponseTooLargeError(label);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 async function readBoundedText(url, headers, maxBytes, label) {
   const response = await fetch(url, {
@@ -16,64 +52,158 @@ async function readBoundedText(url, headers, maxBytes, label) {
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`${label} unavailable (${response.status}).`);
-  if (response.url) {
-    const finalUrl = new URL(response.url);
-    if (finalUrl.protocol !== "https:" && finalUrl.hostname !== "127.0.0.1" && finalUrl.hostname !== "localhost") {
-      throw new Error(`${label} redirect target must be https.`);
+  return readBoundedBody(response, maxBytes, label);
+}
+
+async function fetchGithubJson(url, etagCache, { allowNotFound = false } = {}) {
+  const key = url.toString();
+  const cached = etagCache.get(key);
+  const headers = {
+    accept: "application/vnd.github+json",
+    "x-github-api-version": GITHUB_API_VERSION,
+    "user-agent": USER_AGENT,
+    ...(cached ? { "if-none-match": cached.etag } : {}),
+  };
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  if (response.status === 304 && cached) return cached.data;
+  if (allowNotFound && response.status === 404) return null;
+  if (
+    response.status === 429 ||
+    (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0")
+  ) {
+    throw new Error("GitHub API rate limit exceeded. Try again later.");
+  }
+  if (!response.ok) throw new Error(`GitHub releases response unavailable (${response.status}).`);
+  const raw = await readBoundedBody(
+    response,
+    MAX_GITHUB_RELEASES_BYTES,
+    "GitHub releases response",
+  );
+  const data = JSON.parse(raw);
+  const etag = response.headers.get("etag");
+  if (etag) {
+    if (etagCache.size >= MAX_RELEASE_PAGES * 2) etagCache.clear();
+    etagCache.set(key, { etag, data });
+  }
+  return data;
+}
+
+function validatedRelease(release) {
+  if (
+    !release ||
+    typeof release !== "object" ||
+    typeof release.tag_name !== "string" ||
+    !release.tag_name
+  ) {
+    throw new Error("GitHub release has no tag.");
+  }
+  if (typeof release.draft !== "boolean" || typeof release.prerelease !== "boolean") {
+    throw new Error("GitHub release has no draft or prerelease flag.");
+  }
+  const publishedAt =
+    typeof release.published_at === "string" ? Date.parse(release.published_at) : NaN;
+  if (!release.draft && !Number.isFinite(publishedAt)) {
+    throw new Error("GitHub release has no publish date.");
+  }
+  if (!Array.isArray(release.assets)) throw new Error("GitHub release has no asset list.");
+  const assets = release.assets.map((asset) => {
+    if (
+      !asset ||
+      typeof asset.name !== "string" ||
+      !asset.name ||
+      typeof asset.browser_download_url !== "string"
+    ) {
+      throw new Error("GitHub release asset is invalid.");
     }
-  }
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new Error(`${label} is too large.`);
-  }
-  let length = 0;
-  const chunks = [];
-  for await (const chunk of response.body ?? []) {
-    length += chunk.length;
-    if (length > maxBytes) throw new Error(`${label} is too large.`);
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
+    const url = parseUpdateUrl(asset.browser_download_url);
+    if (!url) throw new Error("GitHub asset download URL must be https.");
+    return Object.freeze({ name: asset.name, url });
+  });
+  return Object.freeze({
+    tag: release.tag_name,
+    draft: release.draft,
+    prerelease: release.prerelease,
+    publishedAt: Number.isFinite(publishedAt) ? publishedAt : 0,
+    assets: Object.freeze(assets),
+  });
 }
 
 function validatedReleases(value) {
   if (!Array.isArray(value)) throw new Error("GitHub releases response is not a list.");
-  return value.map((release) => {
-    if (!release || typeof release !== "object" || typeof release.tag_name !== "string" || !release.tag_name)
-      throw new Error("GitHub release has no tag.");
-    if (typeof release.draft !== "boolean" || typeof release.prerelease !== "boolean")
-      throw new Error("GitHub release has no draft or prerelease flag.");
-    const publishedAt = typeof release.published_at === "string" ? Date.parse(release.published_at) : NaN;
-    if (!Number.isFinite(publishedAt)) throw new Error("GitHub release has no publish date.");
-    if (!Array.isArray(release.assets)) throw new Error("GitHub release has no asset list.");
-    const assets = release.assets.map((asset) => {
-      if (!asset || typeof asset.name !== "string" || !asset.name || typeof asset.browser_download_url !== "string")
-        throw new Error("GitHub release asset is invalid.");
-      const url = new URL(asset.browser_download_url);
-      if (url.protocol !== "https:" && url.hostname !== "127.0.0.1" && url.hostname !== "localhost")
-        throw new Error("GitHub asset download URL must be https.");
-      return Object.freeze({ name: asset.name, url: url.toString() });
-    });
-    return Object.freeze({
-      tag: release.tag_name,
-      draft: release.draft,
-      prerelease: release.prerelease,
-      publishedAt,
-      assets: Object.freeze(assets),
-    });
-  });
+  return value.map(validatedRelease);
 }
 
 /** Newest published release by date; drafts never count, stable skips prereleases. */
 export function latestRelease(releases, includePrerelease) {
-  const candidates = releases.filter((release) => !release.draft && (includePrerelease || !release.prerelease));
+  const candidates = releases.filter(
+    (release) => !release.draft && (includePrerelease || !release.prerelease),
+  );
   if (candidates.length === 0) return null;
-  return candidates.reduce((best, release) => (release.publishedAt > best.publishedAt ? release : best));
+  return candidates.reduce((best, release) =>
+    release.publishedAt > best.publishedAt ? release : best,
+  );
+}
+
+async function fetchLatestStableRelease(root, owner, repo, etagCache) {
+  const latestUrl = new URL(`${root}/repos/${owner}/${repo}/releases/latest`);
+  const data = await fetchGithubJson(latestUrl, etagCache, { allowNotFound: true });
+  if (data === null) return null;
+  const release = validatedRelease(data);
+  if (release.draft || release.prerelease) return null;
+  return release;
+}
+
+async function fetchLatestBetaRelease(root, owner, repo, etagCache) {
+  let pageSize = RELEASES_PAGE_SIZE;
+  for (let page = 1; page <= MAX_RELEASE_PAGES; page += 1) {
+    const listUrl = new URL(`${root}/repos/${owner}/${repo}/releases`);
+    listUrl.searchParams.set("per_page", String(pageSize));
+    listUrl.searchParams.set("page", String(page));
+    let raw;
+    try {
+      raw = await fetchGithubJson(listUrl, etagCache);
+    } catch (error) {
+      if (error instanceof ResponseTooLargeError && page === 1 && pageSize > 1) {
+        pageSize = 1;
+        page -= 1;
+        continue;
+      }
+      throw error;
+    }
+    const releases = validatedReleases(raw);
+    const candidate = latestRelease(releases, true);
+    if (candidate) return candidate;
+    if (releases.length < pageSize) return null;
+  }
+  return null;
+}
+
+function resolveChannelAssets(release, preferredChannel, fallbackChannel) {
+  const candidates =
+    fallbackChannel && fallbackChannel !== preferredChannel
+      ? [preferredChannel, fallbackChannel]
+      : [preferredChannel];
+  for (const channel of candidates) {
+    const metadataAsset = release.assets.find((asset) => asset.name === `${channel}.yml`);
+    const manifestAsset = release.assets.find((asset) => asset.name === `${channel}.signed.json`);
+    if (metadataAsset && manifestAsset) {
+      return { channel, metadataAsset, manifestAsset };
+    }
+  }
+  const channelFile = `${preferredChannel}.yml`;
+  const manifestFile = `${preferredChannel}.signed.json`;
+  const metadataAsset = release.assets.find((asset) => asset.name === channelFile);
+  if (!metadataAsset) throw new Error(`Cannot find ${channelFile} in release ${release.tag}.`);
+  throw new Error(`Cannot find ${manifestFile} in release ${release.tag}.`);
 }
 
 /**
- * GitHub Releases source: lists releases through the REST API, picks the newest
- * published one for the channel and verifies its signed manifest before any
+ * GitHub Releases source: fetches the latest stable release directly or scans
+ * small pages for beta releases, then verifies the signed manifest before any
  * artifact download, reusing electron-updater's checksum pipeline.
  */
 export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
@@ -83,11 +213,13 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
   return class GitHubReleasesProvider extends Provider {
     #approved = null;
     #assets = null;
+    #etagCache = new Map();
 
     constructor(options, updater, runtimeOptions) {
       super(runtimeOptions);
-      if (!isGithubName(options.owner) || !isGithubName(options.repo))
+      if (!isGithubName(options.owner) || !isGithubName(options.repo)) {
         throw new Error("GitHub update source needs a valid owner and repository.");
+      }
       this.owner = options.owner;
       this.repo = options.repo;
       this.updater = updater;
@@ -99,40 +231,39 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
     }
 
     async getLatestVersion() {
-      const listUrl = new URL(`${root}/repos/${this.owner}/${this.repo}/releases?per_page=${RELEASES_PAGE_SIZE}`);
-      const raw = await readBoundedText(
-        listUrl,
-        { accept: "application/vnd.github+json", "user-agent": "flecten-updater" },
-        MAX_SIGNED_METADATA_BYTES,
-        "GitHub releases response",
-      );
-      const releases = validatedReleases(JSON.parse(raw));
+      this.#approved = null;
+      this.#assets = null;
       const includePrerelease = this.updater.channel === "beta";
-      const release = latestRelease(releases, includePrerelease);
-      if (!release)
-        throw new Error(`No published ${includePrerelease ? "" : "stable "}releases in ${this.owner}/${this.repo}.`);
-      const channelFile = `${this.channel}.yml`;
-      const manifestFile = `${this.channel}.signed.json`;
-      const metadataAsset = release.assets.find((asset) => asset.name === channelFile);
-      const manifestAsset = release.assets.find((asset) => asset.name === manifestFile);
-      if (!metadataAsset) throw new Error(`Cannot find ${channelFile} in release ${release.tag}.`);
-      if (!manifestAsset) throw new Error(`Cannot find ${manifestFile} in release ${release.tag}.`);
+      const release = includePrerelease
+        ? await fetchLatestBetaRelease(root, this.owner, this.repo, this.#etagCache)
+        : await fetchLatestStableRelease(root, this.owner, this.repo, this.#etagCache);
+      if (!release) {
+        const qualifier = includePrerelease ? "" : "stable ";
+        throw new Error(`No published ${qualifier}releases in ${this.owner}/${this.repo}.`);
+      }
+      const fallbackChannel =
+        includePrerelease && !release.prerelease ? this.getDefaultChannelName() : null;
+      const { channel, metadataAsset, manifestAsset } = resolveChannelAssets(
+        release,
+        this.channel,
+        fallbackChannel,
+      );
       const metadataUrl = new URL(metadataAsset.url);
       const metadataRaw = await readBoundedText(
         metadataUrl,
-        { "user-agent": "flecten-updater" },
+        { "user-agent": USER_AGENT },
         MAX_SIGNED_METADATA_BYTES,
         "Update metadata",
       );
-      const unsigned = parseUpdateInfo(metadataRaw, channelFile, metadataUrl);
+      const unsigned = parseUpdateInfo(metadataRaw, `${channel}.yml`, metadataUrl);
       const manifestRaw = await readBoundedText(
         new URL(manifestAsset.url),
-        { accept: "application/json", "user-agent": "flecten-updater" },
+        { accept: "application/json", "user-agent": USER_AGENT },
         MAX_SIGNED_METADATA_BYTES,
         "Signed update metadata",
       );
       const envelope = JSON.parse(manifestRaw);
-      const signed = verifyUpdateManifest(envelope, publicKey, this.channel);
+      const signed = verifyUpdateManifest(envelope, publicKey, channel);
       const info = matchUpdateInfo(unsigned, signed);
       const result = Object.freeze({ ...info, tag: release.tag });
       this.#approved = result;
@@ -141,8 +272,9 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
     }
 
     resolveFiles(updateInfo) {
-      if (!this.#approved || updateInfo !== this.#approved)
+      if (!this.#approved || updateInfo !== this.#approved) {
         throw new Error("Update download requires verified signed metadata.");
+      }
       return this.#approved.files.map((file) => {
         const url = this.#assets?.get(file.url);
         if (!url) throw new Error(`Release asset ${file.url} is missing.`);

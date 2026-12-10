@@ -24,7 +24,7 @@ Measure cold-window startup after packaging with `bun scripts/measure-desktop-st
 
 Packaged builds check `AnnenkovLabs/flecten` GitHub Releases by default. `update.github` (`owner`, `repo`) overrides the GitHub repository, while `update.feedUrl` or `FLECTEN_UPDATE_URL` points to a generic update server and takes precedence over GitHub. Dev runs without an explicit update source disable update checks completely and hide the status chip.
 
-The GitHub updater queries `GET /repos/{owner}/{repo}/releases` and picks the newest published release by `published_at` (ignoring drafts; `stable` skips prereleases, `beta` includes them). Valid releases must attach channel metadata (`latest*.yml` or `beta*.yml`), matching `*.signed.json` manifests, and installers; missing signatures abort before downloading any installer bytes.
+The GitHub updater fetches `GET /repos/{owner}/{repo}/releases/latest` directly on `stable` and queries small pages (`per_page=5`, falling back to `per_page=1` if a page exceeds the 2 MiB API response bound) of `GET /repos/{owner}/{repo}/releases` on `beta`, picking the newest published release by `published_at` while ignoring drafts and reusing `ETag` conditional requests. Valid releases must attach channel metadata (`latest*.yml` or `beta*.yml`), matching `*.signed.json` manifests, and installers (when a newer stable release is published, `beta` can fall back to signed `latest*.yml` metadata); missing signatures abort before downloading any installer bytes.
 
 Generic `feedUrl` values (e.g., `https://updates.example.com/flecten/`) require `https://`, allowing `http://` only on loopback (`localhost`, `127.0.0.1`, `[::1]`) and rejecting embedded credentials.
 
