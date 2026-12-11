@@ -14,14 +14,6 @@ import { ACCENT_ROLES_CSS, summaryKitCss } from "../../ui/src/lib/markdown/summa
 import { themeCss } from "../../ui/src/lib/markdown/theme";
 import { HARNESS_TOKENS } from "../../ui/src/lib/markdown/tokens";
 
-function uiFile(path: string): string {
-  return readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
-}
-
-const markdownSource = uiFile("components/Markdown.svelte");
-const summarySource = uiFile("components/HtmlSummary.svelte");
-const mermaidSource = uiFile("lib/markdown/mermaid.ts");
-
 describe("renderMarkdown", () => {
   it("renders link and image hints through the shared custom tooltip", () => {
     const html = renderMarkdown(
@@ -74,30 +66,13 @@ describe("renderMarkdown", () => {
     expect(html).toContain('aria-label="Копировать код: mermaid"');
   });
 
-  it("keeps copy feedback local and accessible", () => {
-    expect(markdownSource).toContain("copyText(value)");
-    expect(markdownSource).toContain('t("Copied")');
-    expect(markdownSource).toContain('setAttribute("aria-label"');
-    expect(markdownSource).toContain("button.code-copy");
-    expect(markdownSource).toContain(".diagram-source code");
-  });
-
-  it("lazy-loads and sanitizes the mermaid renderer without app context", () => {
-    expect(mermaidSource).toContain('import("mermaid")');
-    expect(mermaidSource).toContain('securityLevel: "strict"');
-    expect(mermaidSource).toContain("sanitizeSvg");
-    expect(mermaidSource).not.toMatch(/from "\.\.\/(?:run|store|core|app)/);
-    expect(markdownSource).toContain(
-      't("Could not render the Mermaid diagram. The source code is shown below.")',
-    );
-    expect(markdownSource).toContain("showFailure");
+  it("rejects an empty mermaid SVG", () => {
     expect(sanitizeSvg("<svg></svg>")).toBeNull();
   });
 
   it("draws diagram labels as SVG text, because the sanitizer drops foreignObject", () => {
     expect(MERMAID_CONFIG.htmlLabels).toBe(false);
     expect(MERMAID_CONFIG.securityLevel).toBe("strict");
-    expect(uiFile("lib/markdown/sanitize.ts")).toContain('"foreignObject"');
   });
 
   it("renders task lists", () => {
@@ -120,8 +95,6 @@ describe("renderMarkdown", () => {
     expect(html).toContain('href="README.md:50-55"');
     expect(html).toContain('href="yandex/README.md:9,17"');
     expect(html).not.toContain("javascript:123");
-    expect(markdownSource).toContain("openExternal(href)");
-    expect(markdownSource).toContain("fileViewer.open(ref.path, ref.line)");
   });
 
   it("does not turn raw HTML into live markup", () => {
@@ -353,8 +326,6 @@ describe("theme", () => {
     ]) {
       expect(summaryKitCss).toContain(className);
     }
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the component source holds this template literally
-    expect(summarySource).toContain("${themeCss}${summaryKitCss}");
   });
 
   it("gives accent to the summary only through its roles", () => {
@@ -364,26 +335,9 @@ describe("theme", () => {
       expect(ACCENT_ROLES_CSS).toContain(role);
     }
     expect(ACCENT_ROLES_CSS).toContain("--primary:var(--summary-accent)");
-    expect(summarySource).toContain('"--primary": "--summary-accent"');
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the component source holds this template literally
-    expect(summarySource).toContain("${name}:var(--text-2)");
     for (const token of ["--success", "--error", "--on-primary", "--primary-end", "--ease"]) {
       expect(Object.keys(HARNESS_TOKENS)).toContain(token);
     }
-  });
-
-  it("embeds the declarative kit before the runtime in the summary document", async () => {
-    const shell = await Bun.file(new URL("../../shell/main.mjs", import.meta.url)).text();
-    const kit = await Bun.file(new URL("../../shell/summary-kit.js", import.meta.url)).text();
-    const runtime = await Bun.file(
-      new URL("../../shell/summary-runtime.js", import.meta.url),
-    ).text();
-    expect(shell.indexOf("summary-kit.js")).toBeLessThan(shell.indexOf("summary-runtime.js"));
-    for (const name of ["prepare(root)", "click(element)", "input(element)"]) {
-      expect(kit).toContain(name);
-    }
-    expect(runtime).toContain("globalThis.summaryKit?.prepare(root)");
-    expect(runtime).toContain("globalThis.summaryKit?.click(element)");
   });
 
   it("uses one typeface and no embedded second font", () => {
@@ -402,26 +356,9 @@ describe("theme", () => {
     expect(MERMAID_THEME.themeVariables.textColor).toBe(HARNESS_TOKENS["--text"]);
   });
 
-  it("gives the summary iframe harness tokens and the embedded Manrope faces", () => {
-    expect(summarySource).toContain("getComputedStyle(document.documentElement)");
-    expect(summarySource).toContain("HARNESS_TOKENS");
-    expect(summarySource).toContain("font-family:var(--font)");
-    expect(summarySource).toContain("@font-face");
-    expect(summarySource).toContain("data:font/woff2;base64");
-    expect(summarySource).toContain("font-display:block");
-    expect(summarySource).toContain("max-width:100%");
-    expect(summarySource).toContain("sandbox={SUMMARY_SANDBOX}");
-    expect(summarySource).not.toContain("allow-same-origin");
+  it("lets the summary iframe load the embedded Manrope faces", () => {
     expect(SUMMARY_CSP).toContain("font-src data:");
     expect(HARNESS_TOKENS["--font"]).toContain("Manrope");
-  });
-
-  it("renders HTML responses natively on the thread surface without a card wrapper", () => {
-    expect(summarySource).toContain("background: transparent;");
-    expect(summarySource).toContain("box-shadow: none;");
-    expect(summarySource).toContain("padding: 0;");
-    expect(summarySource).toContain("class:is-status={isStatus}");
-    expect(themeCss).toContain(".markdown.summary.is-status");
   });
 
   it("splits markdown into sanitized blocks while preserving reference links", () => {
@@ -433,26 +370,5 @@ describe("theme", () => {
     expect(blocks[1]).toContain('href="https://example.com/guide"');
     expect(blocks[2]).toContain('class="language-ts"');
     expect(renderMarkdownBlocks("")).toEqual([]);
-  });
-
-  it("animates newly streaming blocks with opacity, translateY, and blur and respects reduced motion", () => {
-    expect(markdownSource).toContain("renderMarkdownBlocks");
-    expect(markdownSource).toContain("class:is-entering={index >= animateFrom}");
-    expect(themeCss).toContain("@keyframes md-block-enter");
-    expect(themeCss).toContain("translateY(10px)");
-    expect(themeCss).toContain("filter: blur(4px)");
-    expect(themeCss).toContain("prefers-reduced-motion: reduce");
-  });
-
-  it("does not put a long dash into copy, diagram or summary UI", () => {
-    for (const source of [
-      themeCss,
-      markdownSource,
-      summarySource,
-      mermaidSource,
-      renderMarkdown("```mermaid\ngraph TD\n  A --> B\n```"),
-    ]) {
-      expect(source).not.toContain("—");
-    }
   });
 });

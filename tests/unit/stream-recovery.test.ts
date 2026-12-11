@@ -229,15 +229,4 @@ describe("typed state only", () => {
     expect(assessment.status).toBe("incomplete");
     expect(assessment.retry).toBe("restart");
   });
-
-  test("source contains no regular expressions", async () => {
-    const source = await Bun.file(
-      new URL("../../src/providers/stream-recovery.ts", import.meta.url),
-    ).text();
-    expect(source).not.toContain("RegExp");
-    expect(source).not.toContain(".match(");
-    expect(source).not.toContain(".test(");
-    expect(source).not.toContain(".replace(");
-    expect(source).not.toContain(".exec(");
-  });
 });

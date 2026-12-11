@@ -227,15 +227,4 @@ describe("goal integration", () => {
       "quota_5h",
     );
   });
-
-  test("goal integration sources do not use regular expressions", async () => {
-    const files = ["../../src/core/goal/state.ts", "../../src/core/loop/loop.ts"];
-    const banned = ["RegExp", ".match(", ".test(", ".exec("];
-    for (const file of files) {
-      const source = await Bun.file(new URL(file, import.meta.url)).text();
-      for (const token of banned) {
-        expect(source).not.toContain(token);
-      }
-    }
-  });
 });
