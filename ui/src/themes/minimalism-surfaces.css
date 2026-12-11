@@ -70,6 +70,7 @@ html:root[data-theme="minimalism"] {
 
   .ns-task-title {
     font-size: 13px;
+    font-weight: 450;
   }
 
   .ns-task-meta {
@@ -127,6 +128,73 @@ html:root[data-theme="minimalism"] {
     box-shadow: var(--shadow-popup);
     font-size: 12px;
     line-height: 16px;
+  }
+
+  /* Tooltips and disclosures ease in instead of snapping. */
+  @media (prefers-reduced-motion: no-preference) {
+    .tooltip-layer {
+      transition: opacity 120ms var(--ease);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    .technical,
+    .markdown details {
+      interpolate-size: allow-keywords;
+    }
+
+    .technical::details-content,
+    .markdown details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition: block-size 180ms var(--ease), opacity 180ms var(--ease), content-visibility 180ms allow-discrete;
+    }
+
+    .technical[open]::details-content,
+    .markdown details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+
+  /* Type scale: component half-steps land on the 11/12/13 grid, section titles on 17 and 19. */
+  .st-row-title,
+  .st-switch-copy > strong,
+  .side-user .user-name {
+    font-size: 13px;
+  }
+
+  .floating-menu.lh-context-pop,
+  .lh-context-pop :is(input, button, dt, dd),
+  .model-picker .search input,
+  .settings-dialog .rail-back,
+  .term-tab-label,
+  .markdown .code-copy,
+  .theme-card .card-sub {
+    font-size: 12px;
+  }
+
+  .provider-mode-count {
+    font-size: 11px;
+  }
+
+  .empty > h2 {
+    font-size: 17px;
+    letter-spacing: -0.016em;
+  }
+
+  .settings-section h2,
+  .provider-head .name-input {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+
+  .model-picker .group-head,
+  .term-tab-select {
+    transition: background 120ms var(--ease), color 120ms var(--ease);
   }
 
   /* Controls and settings. */
@@ -193,4 +261,11 @@ html:root[data-theme="minimalism"] {
     color: var(--on-primary);
     box-shadow: none;
   }
+}
+
+/* A disabled primary action must not read as the live ink button. */
+html:root[data-theme="minimalism"] .st-btn--primary:disabled {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--faint);
 }

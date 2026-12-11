@@ -1,4 +1,4 @@
-/* Minimalism theme: conversation thread, activity rows, and composer. */
+/* Minimalism theme: conversation thread, markdown, and composer. */
 
 html:root[data-theme="minimalism"] {
   .main {
@@ -138,94 +138,9 @@ html:root[data-theme="minimalism"] {
     font-size: 12px;
   }
 
-  .markdown th {
-    color: var(--text-2);
-    font-weight: 500;
-  }
-
   .markdown blockquote {
     border-left-color: var(--line-strong);
     color: var(--text-2);
-  }
-
-  /* Activity trace: text-first 26px rows, hairline rail, no decorative morphing. */
-  .run {
-    margin-top: 8px;
-  }
-
-  .run-summary,
-  .action,
-  .reasoning-head,
-  .run-thinking-preview {
-    min-height: 26px;
-    border-radius: 6px;
-    font-size: 13px;
-    line-height: 18px;
-  }
-
-  .run-summary:hover,
-  .action:hover,
-  button.reasoning-head:hover {
-    background: var(--fill-1);
-  }
-
-  .action-label,
-  .run-thinking-label {
-    font-weight: 450;
-  }
-
-  .action-subject,
-  .reasoning-inline-preview,
-  .run-thinking-text {
-    font-size: 12px;
-  }
-
-  .action-subject.is-code {
-    font-size: 11.5px;
-  }
-
-  .run-details,
-  .run-preview {
-    border-left-color: var(--line);
-  }
-
-  .run-live-dot {
-    width: 6px;
-    height: 6px;
-    animation: run-pulse 1.8s ease-in-out infinite;
-  }
-
-  .live-dot-wrap {
-    filter: none;
-  }
-
-  .live-dot {
-    width: 6px;
-    height: 6px;
-    animation-duration: 1.8s;
-  }
-
-  .live-dot-satellite {
-    display: none;
-  }
-
-  .live-label {
-    background-image: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--text) 50%, var(--muted) 62%, var(--muted) 100%);
-    background-size: 250% 100%;
-    animation-duration: 2s;
-  }
-
-  .run-files {
-    min-height: 24px;
-    border-radius: 6px;
-    background: transparent;
-    box-shadow: 0 0 0 1px var(--line);
-    transition: background 120ms var(--ease), box-shadow 120ms var(--ease);
-  }
-
-  .run-files:hover {
-    background: var(--fill-1);
-    box-shadow: 0 0 0 1px var(--line-strong);
   }
 
   /* Composer: a 12px hairline field. Focus brightens the stroke instead of adding a glow. */
