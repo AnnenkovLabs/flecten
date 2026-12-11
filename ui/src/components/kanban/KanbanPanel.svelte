@@ -2,8 +2,16 @@
   import "./kanban.css";
   import "./kanban-cards.css";
   import "./kanban-controls.css";
+  import { tick } from "svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
-  import { autoScrollBoardOnDrag, boardPan } from "../../lib/kanban/board-pan";
+  import { boardPan } from "../../lib/kanban/board-pan";
+  import {
+    animateCardLanding,
+    type CardDragEnd,
+    type CardDragStart,
+    kanbanCardDrag,
+  } from "../../lib/kanban/card-drag";
+  import type { CardDropTarget } from "../../lib/kanban/card-physics";
   import {
     defaultProjectPathForBoard,
     projectLabelForPath,
@@ -35,14 +43,19 @@
   });
   let quickAddCol = $state<string | null>(null);
   let quickTitle = $state("");
-  let dragCardId = $state<string | null>(null);
-  let dropTarget = $state<{ columnId: string; beforeCardId?: string } | null>(null);
+  let dragSession = $state<{ cardId: string; width: number } | null>(null);
+  let dragGhostStyle = $state("");
+  let dropTarget = $state<CardDropTarget | null>(null);
   let boardScrollEl = $state<HTMLDivElement | null>(null);
 
   const board = $derived(kanban.activeBoard);
   const firstColumnId = $derived(board.columns[0]?.id ?? "backlog");
   const needle = $derived(query.trim().toLocaleLowerCase(i18n.locale));
   const showProjectOnCards = $derived(board.scope.kind !== "project");
+  const dragCardId = $derived(dragSession?.cardId ?? null);
+  const draggedCard = $derived(
+    dragSession ? (board.cards.find((entry) => entry.id === dragSession.cardId) ?? null) : null,
+  );
 
   function scopeLabel(target: KanbanBoard): string {
     if (target.scope.kind === "all") return t("All projects");
@@ -85,40 +98,21 @@
     quickAddCol = null;
   }
 
-  function startDrag(event: DragEvent, cardId: string): void {
-    if (!event.dataTransfer) return;
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", cardId);
-    dragCardId = cardId;
+  function startCardDrag(session: CardDragStart): void {
+    dragSession = { cardId: session.cardId, width: session.width };
+    dragGhostStyle = session.style;
   }
 
-  function endDrag(): void {
-    dragCardId = null;
+  async function finishCardDrag(result: CardDragEnd): Promise<void> {
+    const { cardId, target, physics, cancelled } = result;
+    if (!cancelled && target) {
+      kanban.moveCard(board.id, cardId, target.columnId, target.beforeCardId);
+    }
+    dragSession = null;
+    dragGhostStyle = "";
     dropTarget = null;
-  }
-
-  function overColumn(event: DragEvent, columnId: string): void {
-    if (!dragCardId) return;
-    event.preventDefault();
-    autoScrollBoardOnDrag(boardScrollEl, event.clientX);
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    if (!dropTarget || dropTarget.columnId !== columnId) dropTarget = { columnId };
-  }
-
-  function overCard(event: DragEvent, columnId: string, beforeCardId: string): void {
-    if (!dragCardId || dragCardId === beforeCardId) return;
-    event.preventDefault();
-    event.stopPropagation();
-    autoScrollBoardOnDrag(boardScrollEl, event.clientX);
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    dropTarget = { columnId, beforeCardId };
-  }
-
-  function finishDrop(event: DragEvent, columnId: string, beforeCardId?: string): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (dragCardId) kanban.moveCard(board.id, dragCardId, columnId, beforeCardId);
-    endDrag();
+    await tick();
+    animateCardLanding(boardScrollEl, cardId, physics);
   }
 </script>
 
@@ -214,25 +208,31 @@
   </header>
 
   <div class="kb-board-scroll" bind:this={boardScrollEl} use:boardPan>
-    <div class="kb-columns">
+    <div
+      class="kb-columns"
+      use:kanbanCardDrag={{
+        getScrollContainer: () => boardScrollEl,
+        onStart: startCardDrag,
+        onStyleChange: (style) => {
+          dragGhostStyle = style;
+        },
+        onTargetChange: (target) => {
+          dropTarget = target;
+        },
+        onEnd: (result) => {
+          void finishCardDrag(result);
+        },
+      }}
+    >
       {#each board.columns as column (column.id)}
         {@const cards = cardsIn(column.id)}
+        {@const lastDropId = cards.filter((entry) => entry.id !== dragCardId).at(-1)?.id}
         <div
           class="kb-col"
           class:is-drop-target={dropTarget?.columnId === column.id && !dropTarget.beforeCardId}
+          data-col-id={column.id}
           role="region"
           aria-label={column.title}
-          ondragover={(e) => overColumn(e, column.id)}
-          ondragleave={(e) => {
-            if (
-              e.currentTarget instanceof Node &&
-              e.relatedTarget instanceof Node &&
-              e.currentTarget.contains(e.relatedTarget)
-            )
-              return;
-            if (dropTarget?.columnId === column.id) dropTarget = null;
-          }}
-          ondrop={(e) => finishDrop(e, column.id)}
         >
           <div class="kb-col-head">
             <div class="kb-col-title-wrap">
@@ -263,14 +263,17 @@
                   showProject={showProjectOnCards}
                   sessionStatus={statusForCard(card)}
                   dragging={dragCardId === card.id}
-                  dropBefore={dropTarget?.columnId === column.id && dropTarget.beforeCardId === card.id}
+                  dropBefore={
+                    dropTarget?.columnId === column.id && dropTarget.beforeCardId === card.id
+                  }
+                  dropAfter={
+                    dropTarget?.columnId === column.id &&
+                    !dropTarget.beforeCardId &&
+                    lastDropId === card.id
+                  }
                   onEdit={() => (cardModal = { open: true, columnId: column.id, card })}
                   onOpenChat={() => void kanban.openInChat(board.id, card.id)}
                   onDelete={() => kanban.deleteCard(board.id, card.id)}
-                  onDragStart={(e) => startDrag(e, card.id)}
-                  onDragEnd={endDrag}
-                  onDragOver={(e) => overCard(e, column.id, card.id)}
-                  onDrop={(e) => finishDrop(e, column.id, card.id)}
                 />
               {/each}
             {/if}
@@ -333,6 +336,24 @@
       {/each}
     </div>
   </div>
+
+  {#if dragSession && draggedCard}
+    <div
+      class="kb-drag-ghost"
+      aria-hidden="true"
+      inert
+      style={`${dragGhostStyle} width: ${dragSession.width}px;`}
+    >
+      <KanbanCardView
+        card={draggedCard}
+        projects={run.projects}
+        providers={run.info?.providers ?? []}
+        showProject={showProjectOnCards}
+        sessionStatus={statusForCard(draggedCard)}
+        lifted={true}
+      />
+    </div>
+  {/if}
 </section>
 
 {#if boardModal.open}

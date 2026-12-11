@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { themeState } from "../lib/theme.svelte";
   import type { Project } from "../lib/types";
@@ -52,6 +53,48 @@
   }: Props = $props();
 
   let query = $state("");
+  let servicesNav = $state<HTMLElement | null>(null);
+  let servicePillReady = $state(false);
+  let servicePillTop = $state(0);
+  let servicePillLeft = $state(0);
+  let servicePillWidth = $state(0);
+  let servicePillHeight = $state(30);
+  let servicePillRaf = 0;
+
+  const activeService = $derived(
+    kanbanActive ? "kanban" : reviewActive ? "review" : twinActive ? "twin" : null,
+  );
+
+  function cancelServicePillRaf(): void {
+    if (!servicePillRaf) return;
+    cancelAnimationFrame(servicePillRaf);
+    servicePillRaf = 0;
+  }
+
+  function measureServicePill(): void {
+    cancelServicePillRaf();
+    if (hidden || !servicesNav || !activeService) {
+      servicePillReady = false;
+      return;
+    }
+    const active = servicesNav.querySelector<HTMLElement>(
+      `[data-service="${activeService}"]`,
+    );
+    if (!active) {
+      servicePillReady = false;
+      return;
+    }
+    servicePillTop = active.offsetTop;
+    servicePillLeft = active.offsetLeft;
+    servicePillWidth = active.offsetWidth;
+    servicePillHeight = active.offsetHeight;
+    if (!servicePillReady) {
+      servicePillRaf = requestAnimationFrame(() => {
+        servicePillRaf = 0;
+        servicePillReady = Boolean(active.isConnected && !hidden && activeService);
+      });
+    }
+  }
 
   function clearSearch(): void {
     query = "";
@@ -71,6 +114,23 @@
     const value = query;
     const timer = setTimeout(() => onSearch(value), 200);
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    activeService;
+    hidden;
+    servicesNav;
+    themeState.current;
+    void tick().then(measureServicePill);
+    return cancelServicePillRaf;
+  });
+
+  $effect(() => {
+    const nav = servicesNav;
+    if (!nav) return;
+    const observer = new ResizeObserver(measureServicePill);
+    observer.observe(nav);
+    return () => observer.disconnect();
   });
 </script>
 
@@ -106,11 +166,21 @@
   </div>
 
   {#if onOpenKanban || onOpenReview || onOpenTwin}
-    <nav class="side-services" aria-label={t("Project tools")}>
+    <nav class="side-services" bind:this={servicesNav} aria-label={t("Project tools")}>
+      <span
+        class="service-goo"
+        class:is-ready={servicePillReady}
+        aria-hidden="true"
+        style={`--goo-top: ${servicePillTop}px; --goo-left: ${servicePillLeft}px; --goo-width: ${servicePillWidth}px; --goo-height: ${servicePillHeight}px`}
+      >
+        <span class="service-goo-trail"></span>
+        <span class="service-goo-pill"></span>
+      </span>
       {#if onOpenKanban}
         <button
           class="side-action side-action--kanban"
           class:is-current={kanbanActive}
+          data-service="kanban"
           aria-pressed={kanbanActive}
           type="button"
           onclick={onOpenKanban}
@@ -123,6 +193,7 @@
         <button
           class="side-action side-action--review"
           class:is-current={reviewActive}
+          data-service="review"
           aria-pressed={reviewActive}
           type="button"
           onclick={onOpenReview}
@@ -135,6 +206,7 @@
         <button
           class="side-action side-action--twin"
           class:is-current={twinActive}
+          data-service="twin"
           aria-pressed={twinActive}
           type="button"
           onclick={onOpenTwin}
@@ -190,12 +262,68 @@
   }
 
   .side-services {
+    position: relative;
     gap: 2px;
   }
 
-  .side-services .side-action.is-current {
+  .service-goo {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+    filter: url(#goo);
+    transition: opacity 160ms var(--ease);
+  }
+
+  .service-goo.is-ready {
+    opacity: 1;
+  }
+
+  .service-goo:not(.is-ready) .service-goo-pill,
+  .service-goo:not(.is-ready) .service-goo-trail {
+    transition: none;
+  }
+
+  .service-goo-pill,
+  .service-goo-trail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--goo-width);
+    height: var(--goo-height);
+    translate: var(--goo-left) var(--goo-top);
+    border-radius: var(--side-inner-radius);
     background: var(--raised);
+    transition:
+      translate 360ms var(--ease-jelly),
+      width 360ms var(--ease-jelly),
+      height 360ms var(--ease-jelly);
+  }
+
+  .service-goo-trail {
+    transition:
+      translate 520ms var(--ease-goo),
+      width 520ms var(--ease-goo),
+      height 520ms var(--ease-goo);
+  }
+
+  .side-services .side-action {
+    position: relative;
+    z-index: 1;
+  }
+
+  .side-services .side-action.is-current {
+    background: transparent;
     color: var(--text);
+  }
+
+  .side-services .side-action.is-current .side-icon {
+    color: var(--text-2);
+  }
+
+  .side-services .side-action.is-current:hover {
+    background: transparent;
   }
 
   .side-action {
@@ -295,5 +423,13 @@
   .search-clear:hover {
     background: rgba(240, 239, 237, 0.06);
     color: var(--text-2);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .service-goo,
+    .service-goo-pill,
+    .service-goo-trail {
+      transition: none;
+    }
   }
 </style>
