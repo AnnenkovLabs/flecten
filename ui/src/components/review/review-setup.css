@@ -650,7 +650,6 @@
     box-shadow var(--t-touch) var(--ease);
 }
 
-.review-tune-toggle :global(svg),
 .review-tune-toggle svg {
   transition: rotate 160ms var(--ease);
 }

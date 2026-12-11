@@ -221,7 +221,7 @@ export class ReviewForm {
   toggleSuggested(lens: SuggestedLens): void {
     const on = this.isSuggestedPicked(lens.title);
     if (on && this.lenses.length > 1) {
-      this.pickedSuggested = this.pickedSuggested.filter((item) => !sameTitle(item.title, lens.title));
+      this.pickedSuggested = this.#withoutSuggested(lens.title);
     } else if (!on && this.lenses.length < REVIEW_MAX_LENSES) {
       const picked = { title: lens.title, instructions: lens.instructions };
       this.pickedSuggested = [...this.pickedSuggested, picked];
@@ -230,7 +230,7 @@ export class ReviewForm {
 
   /** Keeps a suggested lens for good: it becomes one of the user's own lenses and stays on. */
   pinSuggested(lens: SuggestedLens): boolean {
-    this.pickedSuggested = this.pickedSuggested.filter((item) => !sameTitle(item.title, lens.title));
+    this.pickedSuggested = this.#withoutSuggested(lens.title);
     return this.saveCustomLens(lens.title, lens.instructions);
   }
 
@@ -265,6 +265,10 @@ export class ReviewForm {
 
   removeModel(index: number): void {
     this.models = this.models.filter((_, at) => at !== index);
+  }
+
+  #withoutSuggested(title: string): SuggestedLens[] {
+    return this.pickedSuggested.filter((item) => !sameTitle(item.title, title));
   }
 
   #hasModel(provider: string, model: string): boolean {

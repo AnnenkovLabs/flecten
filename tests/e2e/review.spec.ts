@@ -41,19 +41,19 @@ const ANSWER = JSON.stringify({
   summary: SUMMARY,
 });
 
-test("a suggested scope is reviewed; findings are dismissed or handed to an agent", async () => {
+test("suggested scopes arrive on their own; findings are dismissed or handed to an agent", async () => {
   const h = await launchApp({ reply: ANSWER, firstCalls: [], locale: "en" });
   try {
     const { page } = h;
     await page.locator(".side-action--review").click();
     const panel = page.locator("section.review-panel");
     await expect(panel).toBeVisible();
-    // The fixture project is not a git repository: one hint replaces the change presets.
-    await expect(panel.getByText("Not a git repository", { exact: true })).toBeVisible();
-    await expect(panel.getByPlaceholder("HEAD~3..HEAD")).toHaveCount(0);
+    // The fixture project is not a git repository: the change rail is not offered at all.
+    await expect(panel.getByRole("radio", { name: "Agent picks", exact: true })).toBeVisible();
+    await expect(panel.getByRole("radio", { name: "Recent changes", exact: true })).toHaveCount(0);
 
-    await panel.getByRole("button", { name: "Suggest scope", exact: true }).click();
-    const area = panel.locator("button.review-choice").filter({ hasText: "Project readme" });
+    // Opening the tab starts the suggester: no button to press.
+    const area = panel.locator("button.review-tile").filter({ hasText: "Project readme" });
     await expect(area).toBeVisible({ timeout: 60_000 });
     await area.click();
     await expect(area).toHaveAttribute("aria-pressed", "true");
@@ -92,17 +92,17 @@ test("a suggested scope is reviewed; findings are dismissed or handed to an agen
   }
 });
 
-test("a swarm runs a reviewer per lens and ends with the judge's summary", async () => {
+test("a swarm picked from the settings toggle ends with the judge's summary", async () => {
   const h = await launchApp({ reply: ANSWER, firstCalls: [], locale: "en" });
   try {
     const { page } = h;
     await page.locator(".side-action--review").click();
     const panel = page.locator("section.review-panel");
-    await panel.getByPlaceholder("src/auth, src/pages/login.tsx").fill("README.md");
-    await panel
-      .locator("button.review-choice")
-      .filter({ has: page.getByText("Swarm", { exact: true }) })
-      .click();
+    const area = panel.locator("button.review-tile").filter({ hasText: "Project readme" });
+    await area.click({ timeout: 60_000 });
+    await expect(area).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "Review settings", exact: true }).click();
+    await panel.getByRole("radio", { name: "Swarm", exact: true }).click();
     await panel.getByRole("button", { name: "Start review", exact: true }).click();
 
     await expect(panel.locator(".review-summary-text")).toHaveText(SUMMARY, { timeout: 90_000 });

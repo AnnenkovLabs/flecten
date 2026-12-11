@@ -61,7 +61,7 @@
               <span class="review-verdict is-{item.verdict}">{verdictLabel(item.verdict)}</span>
             {/if}
             {#if item.score !== undefined}
-              <span class="st-mono">{item.score}</span>
+              <span class="review-num">{item.score}</span>
             {/if}
           </span>
         </button>
