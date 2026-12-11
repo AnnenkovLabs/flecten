@@ -5,8 +5,6 @@
   import { themeState } from "../lib/theme.svelte";
   import manropeCyrillic from "../assets/fonts/manrope-cyrillic.woff2?url";
   import manropeLatin from "../assets/fonts/manrope-latin.woff2?url";
-  import interCyrillic from "@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2?url";
-  import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
   import { parseSummaryMessage, SUMMARY_SANDBOX } from "../lib/markdown/sanitize";
   import type { SummaryActionMessage } from "../lib/markdown/sanitize";
   import { SummaryHtmlStream, type SummaryToken } from "../lib/markdown/summary-tokenizer";
@@ -51,8 +49,6 @@
   const LATIN_RANGE =
     "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
 
-  // Accent tokens reach the frame under internal names; ACCENT_ROLES_CSS gives them back
-  // to var(--primary) only where accent is allowed.
   const ACCENT: Record<string, string> = {
     "--primary": "--summary-accent",
     "--primary-end": "--summary-accent-end",
@@ -90,24 +86,21 @@
     }
   }
 
-  // The summary frame cannot reach the app's font files, so the active theme's typeface is inlined.
-  const faces = new Map<"Inter Variable" | "Manrope", Promise<string>>();
+  // The summary frame cannot reach the app's font files, so inline the bundled Manrope face.
+  const faces = new Map<string, Promise<string>>();
   function fontCss(): Promise<string> {
-    const family = themeState.current === "minimalism" ? "Inter Variable" : "Manrope";
+    const family = "Manrope";
     let css = faces.get(family);
     if (!css) {
-      const parts =
-        family === "Inter Variable"
-          ? [fontFace(family, "100 900", interCyrillic, CYRILLIC_RANGE), fontFace(family, "100 900", interLatin, LATIN_RANGE)]
-          : [fontFace(family, "200 800", manropeCyrillic, CYRILLIC_RANGE), fontFace(family, "200 800", manropeLatin, LATIN_RANGE)];
-      css = Promise.all(parts).then((loaded) => loaded.join(""));
+      css = Promise.all([
+        fontFace(family, "200 800", manropeCyrillic, CYRILLIC_RANGE),
+        fontFace(family, "200 800", manropeLatin, LATIN_RANGE),
+      ]).then((loaded) => loaded.join(""));
       faces.set(family, css);
     }
     return css;
   }
 
-  // ponytail: cache the config for this artifact; hoist the cache to the module if
-  // many summaries on screen make the repeated font encoding visible.
   let config: Promise<string> | null = null;
 
   function configCss(): Promise<string> {
@@ -296,7 +289,6 @@
         });
         return;
       }
-      // Actions are accepted exclusively over the gesture-gated MessageChannel port.
     };
     window.addEventListener("message", receive);
     return () => {
