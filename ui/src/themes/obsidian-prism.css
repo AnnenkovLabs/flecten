@@ -59,7 +59,7 @@ html:root[data-theme="obsidian-prism"] body {
 /* Smoked obsidian titlebar flowing into the sculpted chassis. */
 html:root[data-theme="obsidian-prism"] .app {
   --titlebar-h: 50px;
-  --shell-frame: #0b0d13;
+  --shell-frame: var(--custom-shell-frame, #0b0d13);
 }
 
 html:root[data-theme="obsidian-prism"] .titlebar {

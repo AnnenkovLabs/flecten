@@ -80,6 +80,31 @@ const ParenIcon = [
   ],
 ] satisfies IconSvgElement;
 
+const PipetteIcon = [
+  [
+    "path",
+    {
+      d: "M14.5 5.5L18.5 9.5M12.5 4.5L19.5 11.5L18 13L16.5 11.5L8.5 19.5L4.5 20.5L5.5 16.5L13.5 8.5L12 7L13.5 5.5L12.5 4.5Z",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.7",
+      key: "0",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M16 4L20 8",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.7",
+      key: "1",
+    },
+  ],
+] satisfies IconSvgElement;
+
 export const ICONS = {
   mark: PrismMarkIcon,
   asterisk: Asterisk02Icon,
@@ -143,6 +168,7 @@ export const ICONS = {
   "eye-off": ViewOffSlashIcon,
   kanban: KanbanIcon,
   review: Audit01Icon,
+  eyedropper: PipetteIcon,
 } satisfies Record<string, IconSvgElement>;
 
 /** Icon names come from the map itself, so a new icon needs exactly one line. */

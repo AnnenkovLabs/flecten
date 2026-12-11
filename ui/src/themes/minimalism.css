@@ -62,7 +62,7 @@ html:root[data-theme="minimalism"] body {
 /* Compact IDE titlebar and flat segmented mode switcher. */
 html:root[data-theme="minimalism"] .app {
   --titlebar-h: 40px;
-  --shell-frame: #131313;
+  --shell-frame: var(--custom-shell-frame, #131313);
 }
 
 html:root[data-theme="minimalism"] .titlebar {

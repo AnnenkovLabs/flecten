@@ -111,6 +111,12 @@
   display: none !important;
 }
 
+/* Disable frameless window dragging while a modal dialog occupies the top layer. */
+body:has(dialog[open]) .titlebar {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 html,
 body {
   height: 100%;

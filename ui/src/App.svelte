@@ -450,7 +450,7 @@
 
 <style>
   @property --project-sidebar-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
-  .app { --titlebar-h: 50px; --shell-frame: #121212; display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; background: var(--shell-frame); }
+  .app { --titlebar-h: 50px; --shell-frame: var(--custom-shell-frame, #121212); display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; background: var(--shell-frame); }
   .body { display: grid; grid-template-columns: calc(var(--sidebar-w) * var(--project-sidebar-reveal)) minmax(0, 1fr); min-height: 0; background: var(--shell-frame); }
   .body.sidebar-hidden { --project-sidebar-reveal: 0; }
   .project-sidebar { display: flex; grid-column: 1; grid-row: 1; width: var(--sidebar-w); min-height: 0; translate: calc((var(--project-sidebar-reveal) - 1) * 100%) 0; }

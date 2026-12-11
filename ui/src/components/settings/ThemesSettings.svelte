@@ -2,14 +2,29 @@
   import { DEFAULT_THEME, type ThemeId } from "../../../../shared/theme";
   import { t } from "../../lib/i18n.svelte";
   import { trackUiAction } from "../../lib/telemetry";
-  import { setPrismOption, setTheme, themeState } from "../../lib/theme.svelte";
+  import {
+    hasCustomThemeColors,
+    resetThemeColors,
+    setPrismOption,
+    setTheme,
+    themeState,
+  } from "../../lib/theme.svelte";
   import Icon from "../Icon.svelte";
   import ThemePicker from "../ThemePicker.svelte";
+  import ThemeColorsCard from "./ThemeColorsCard.svelte";
 
-  const isCustom = $derived(themeState.current !== DEFAULT_THEME);
+  const isCustom = $derived(
+    themeState.current !== DEFAULT_THEME || hasCustomThemeColors(themeState.current),
+  );
 
   function selectTheme(next: ThemeId): void {
     if (setTheme(next)) trackUiAction("theme_changed");
+  }
+
+  function resetToDefault(): void {
+    resetThemeColors(themeState.current);
+    resetThemeColors(DEFAULT_THEME);
+    selectTheme(DEFAULT_THEME);
   }
 </script>
 
@@ -20,7 +35,7 @@
       class="st-btn st-btn--quiet st-btn--sm"
       type="button"
       disabled={!isCustom}
-      onclick={() => selectTheme(DEFAULT_THEME)}
+      onclick={resetToDefault}
     >
       <Icon name="refresh" size={14} />
       {t("Reset to default")}
@@ -31,6 +46,8 @@
   </p>
 
   <ThemePicker value={themeState.current} onchange={selectTheme} />
+
+  <ThemeColorsCard />
 
   {#if themeState.current === "obsidian-prism"}
     <div class="st-group">

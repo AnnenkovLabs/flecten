@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_THEME, THEME_IDS } from "../../shared/theme";
+import { DEFAULT_THEME, THEME_DEFAULT_COLORS, THEME_IDS } from "../../shared/theme";
 import { setLocale } from "../../ui/src/lib/i18n.svelte";
 import {
   FLECTEN_MINIMALISM_THEME,
@@ -10,15 +10,34 @@ import {
 import { searchSettingsSections } from "../../ui/src/lib/settings/sections";
 import {
   applyTheme,
+  hasCustomThemeColors,
   initializeTheme,
   PRISM_OPTIONS_STORAGE_KEY,
   parseTheme,
+  resetThemeColor,
+  resetThemeColors,
   setPrismOption,
   setTheme,
+  setThemeColor,
+  setThemePalette,
   subscribeTheme,
+  THEME_COLORS_STORAGE_KEY,
   THEME_STORAGE_KEY,
+  themeColorValue,
   themeState,
 } from "../../ui/src/lib/theme.svelte";
+import {
+  contrastRatio,
+  deriveThemeVariables,
+  formatColor,
+  hexToRgb,
+  hsvToRgb,
+  parseColorInput,
+  parseHexColor,
+  pickOnColor,
+  rgbToHex,
+  rgbToHsv,
+} from "../../ui/src/lib/themes/color-math";
 import { createDefaultMascots, stepMascots } from "../../ui/src/lib/themes/prism-mascots";
 
 function createMemoryStorage(): Storage {
@@ -49,6 +68,22 @@ function createFakeRoot(): HTMLElement {
   return { dataset: {} } as unknown as HTMLElement;
 }
 
+function createStyledRoot(): { root: HTMLElement; props: Map<string, string> } {
+  const props = new Map<string, string>();
+  const root = {
+    dataset: {},
+    style: {
+      setProperty(name: string, value: string) {
+        props.set(name, value);
+      },
+      removeProperty(name: string) {
+        props.delete(name);
+      },
+    },
+  } as unknown as HTMLElement;
+  return { root, props };
+}
+
 describe("themes", () => {
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
@@ -72,6 +107,9 @@ describe("themes", () => {
       configurable: true,
       writable: true,
     });
+    resetThemeColors("default");
+    resetThemeColors("minimalism");
+    resetThemeColors("obsidian-prism");
     setTheme(DEFAULT_THEME);
   });
 
@@ -155,9 +193,11 @@ describe("themes", () => {
     expect(searchSettingsSections("Themes").map((s) => s.id)).toEqual(["themes"]);
     expect(searchSettingsSections("Cursor").map((s) => s.id)).toEqual(["themes"]);
     expect(searchSettingsSections("Obsidian Prism").map((s) => s.id)).toEqual(["themes"]);
+    expect(searchSettingsSections("Accent").map((s) => s.id)).toEqual(["themes"]);
 
     setLocale("ru");
     expect(searchSettingsSections("Темы").map((s) => s.id)).toEqual(["themes"]);
+    expect(searchSettingsSections("Цвета").map((s) => s.id)).toEqual(["themes"]);
   });
 
   test("persists Obsidian Prism companion/shader options and advances mascot moods", () => {
@@ -184,5 +224,91 @@ describe("themes", () => {
     stepMascots(mascots, { running: false, idleSeconds: 30, tick: 2 });
     expect(mascots[0].mood).toBe("sleep");
     expect(mascots[1].mood).toBe("sleep");
+  });
+
+  test("parses color formats, computes contrast, and derives theme CSS variables", () => {
+    expect(parseHexColor("#38f")).toBe("#3388ff");
+    expect(parseHexColor("B7A1E8")).toBe("#b7a1e8");
+    expect(parseHexColor("not-a-color")).toBeNull();
+
+    expect(parseColorInput("#52c48c")).toBe("#52c48c");
+    expect(parseColorInput("rgb(82, 196, 140)")).toBe("#52c48c");
+    expect(parseColorInput("hsl(151, 49%, 55%)")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(parseColorInput("hsl(bad)")).toBeNull();
+
+    expect(formatColor("#52c48c", "hex")).toBe("#52C48C");
+    expect(formatColor("#52c48c", "rgb")).toBe("rgb(82, 196, 140)");
+    expect(formatColor("#52c48c", "hsl")).toStartWith("hsl(");
+
+    const roundTrip = rgbToHex(hsvToRgb(rgbToHsv(hexToRgb("#669df6"))));
+    expect(roundTrip).toBe("#669df6");
+
+    expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 1);
+    expect(pickOnColor("#f7f7f5")).toBe("#111116");
+    expect(pickOnColor("#0e0f14")).toBe("#f7f7f8");
+
+    expect(deriveThemeVariables("default", {})).toEqual({});
+    const accentOnly = deriveThemeVariables("default", { primary: "#52c48c" });
+    expect(accentOnly["--primary"]).toBe("#52c48c");
+    expect(accentOnly["--on-primary"]).toBe("#111116");
+    expect(accentOnly["--bg"]).toBeUndefined();
+
+    const daylight = deriveThemeVariables("default", {
+      primary: "#6355d9",
+      bg: "#f7f7f5",
+      surface: "#ffffff",
+      sidebar: "#efeeeb",
+      text: "#18181b",
+    });
+    expect(daylight["color-scheme"]).toBe("light");
+    expect(daylight["--bg"]).toBe("#f7f7f5");
+    expect(daylight["--custom-shell-frame"]).toBe("#efeeeb");
+  });
+
+  test("persists custom theme colors per theme and applies or clears CSS properties", () => {
+    const { root, props } = createStyledRoot();
+    applyTheme(root);
+    expect(props.size).toBe(0);
+    expect(hasCustomThemeColors()).toBe(false);
+
+    expect(setThemeColor("primary", "invalid")).toBe(false);
+    expect(setThemeColor("primary", "#52c48c")).toBe(true);
+    expect(hasCustomThemeColors("default")).toBe(true);
+    expect(themeColorValue("primary", "default")).toBe("#52c48c");
+    applyTheme(root);
+    expect(props.get("--primary")).toBe("#52c48c");
+
+    // Switching themes keeps per-theme palettes isolated.
+    setTheme("obsidian-prism");
+    applyTheme(root);
+    expect(hasCustomThemeColors("obsidian-prism")).toBe(false);
+    expect(props.size).toBe(0);
+
+    setThemePalette({ primary: "#e8b366", bg: "#171512" }, "obsidian-prism");
+    applyTheme(root);
+    expect(props.get("--primary")).toBe("#e8b366");
+    expect(props.get("--bg")).toBe("#171512");
+
+    // Reload restores saved overrides and drops malformed entries.
+    const stored = JSON.parse(localStorage.getItem(THEME_COLORS_STORAGE_KEY) ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    stored.invalid = { primary: "#ffffff" };
+    localStorage.setItem(THEME_COLORS_STORAGE_KEY, JSON.stringify(stored));
+    const release = initializeTheme(root);
+    try {
+      expect(themeColorValue("primary", "default")).toBe("#52c48c");
+      expect(themeColorValue("primary", "obsidian-prism")).toBe("#e8b366");
+    } finally {
+      release();
+    }
+
+    resetThemeColor("bg", "obsidian-prism");
+    expect(themeColorValue("bg", "obsidian-prism")).toBe(THEME_DEFAULT_COLORS["obsidian-prism"].bg);
+    resetThemeColors("obsidian-prism");
+    applyTheme(root);
+    expect(hasCustomThemeColors("obsidian-prism")).toBe(false);
+    expect(props.size).toBe(0);
   });
 });

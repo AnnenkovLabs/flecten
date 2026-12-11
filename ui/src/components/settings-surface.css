@@ -3,6 +3,8 @@
 .st-dialog, .st-dialog::backdrop {
   --overlay-exit-ms: 140;
   --overlay-exit-time: calc(var(--overlay-exit-ms) * 1ms);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .st-dialog {

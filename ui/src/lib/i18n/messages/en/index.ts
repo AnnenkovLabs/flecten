@@ -33,17 +33,18 @@ import part10 from "./settings-3";
 import part11 from "./settings-4";
 import storageMigration from "./storage-migration";
 import part12 from "./tasks";
+import themeColors from "./theme-colors";
 import toolDocks from "./tool-docks";
 import tools from "./tools";
 import twin from "./twin";
 import twinCorrection from "./twin-correction";
-
 import vision from "./vision";
 import webSearch from "./web-search";
 import workerAcceptance from "./worker-acceptance";
 
 export default {
   ...onboarding,
+  ...themeColors,
   ...providerProtection,
   ...storageMigration,
   ...workerAcceptance,

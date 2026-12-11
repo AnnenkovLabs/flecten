@@ -96,7 +96,7 @@
   const quickFavorites = $derived(resolveRefs(favorites));
 
   function refKey(ref: ModelRef): string {
-    return `${ref.provider}\u0000${ref.model}`;
+    return `${ref.provider}${ref.model}`;
   }
 
   function resolveRefs(refs: ModelRef[]): QuickModel[] {
@@ -262,10 +262,11 @@
     class="model-button"
     type="button"
     class:is-open={open}
+    class:is-placeholder={!hasSelectedModel}
     aria-label={ariaLabel}
     aria-haspopup="dialog"
     aria-expanded={open}
-    data-tooltip={`${activeProvider?.name ?? t("Provider")} · ${model}`}
+    data-tooltip={hasSelectedModel ? `${activeProvider?.name ?? t("Provider")} · ${model}` : undefined}
     {disabled}
     bind:this={triggerEl}
     onclick={toggle}
