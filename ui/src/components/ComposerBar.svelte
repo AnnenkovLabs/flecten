@@ -157,12 +157,6 @@
 
 <div class="composer-bar">
   <div class="composer-left">
-    {#if themeState.current === "minimalism"}
-      <span class="cursor-mode-pill" aria-hidden="true">
-        <span class="cursor-infinity">∞</span>
-        <span>{t("Agent")}</span>
-      </span>
-    {/if}
     <button
       class="attach"
       type="button"

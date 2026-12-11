@@ -5,6 +5,8 @@
   import { themeState } from "../lib/theme.svelte";
   import manropeCyrillic from "../assets/fonts/manrope-cyrillic.woff2?url";
   import manropeLatin from "../assets/fonts/manrope-latin.woff2?url";
+  import interCyrillic from "@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2?url";
+  import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
   import { parseSummaryMessage, SUMMARY_SANDBOX } from "../lib/markdown/sanitize";
   import type { SummaryActionMessage } from "../lib/markdown/sanitize";
   import { SummaryHtmlStream, type SummaryToken } from "../lib/markdown/summary-tokenizer";
@@ -77,23 +79,31 @@
     return btoa(binary);
   }
 
-  async function fontFace(url: string, range: string): Promise<string> {
+  async function fontFace(family: string, weight: string, url: string, range: string): Promise<string> {
     try {
       const response = await fetch(url);
       if (!response.ok) return "";
       const data = await response.arrayBuffer();
-      return `@font-face{font-family:"Manrope";src:url(data:font/woff2;base64,${base64(data)}) format("woff2");font-weight:200 800;font-style:normal;font-display:block;unicode-range:${range}}`;
+      return `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${base64(data)}) format("woff2");font-weight:${weight};font-style:normal;font-display:block;unicode-range:${range}}`;
     } catch {
       return "";
     }
   }
 
-  let faces: Promise<string> | null = null;
+  // The summary frame cannot reach the app's font files, so the active theme's typeface is inlined.
+  const faces = new Map<"Inter Variable" | "Manrope", Promise<string>>();
   function fontCss(): Promise<string> {
-    faces ??= Promise.all([fontFace(manropeCyrillic, CYRILLIC_RANGE), fontFace(manropeLatin, LATIN_RANGE)]).then(
-      (parts) => parts.join(""),
-    );
-    return faces;
+    const family = themeState.current === "minimalism" ? "Inter Variable" : "Manrope";
+    let css = faces.get(family);
+    if (!css) {
+      const parts =
+        family === "Inter Variable"
+          ? [fontFace(family, "100 900", interCyrillic, CYRILLIC_RANGE), fontFace(family, "100 900", interLatin, LATIN_RANGE)]
+          : [fontFace(family, "200 800", manropeCyrillic, CYRILLIC_RANGE), fontFace(family, "200 800", manropeLatin, LATIN_RANGE)];
+      css = Promise.all(parts).then((loaded) => loaded.join(""));
+      faces.set(family, css);
+    }
+    return css;
   }
 
   // ponytail: cache the config for this artifact; hoist the cache to the module if
