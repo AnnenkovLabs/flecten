@@ -8,7 +8,7 @@ import type {
   ReviewSuggestions,
 } from "../../../../shared/review-run";
 import { ReviewForm } from "./form.svelte";
-import type { StartIssue } from "./setup";
+import { type StartIssue, suggestionsStale } from "./setup";
 
 export interface ReviewHost {
   request(command: Record<string, unknown>): Promise<ReviewReply>;
@@ -36,6 +36,8 @@ export class ReviewStore {
   error = $state("");
   readonly form = new ReviewForm();
 
+  /** The tab is opening: suggestions are not known yet, so their places wait for them. */
+  #opening = $state(true);
   #host: ReviewHost;
   #pollMs: number;
   #runTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,6 +66,11 @@ export class ReviewStore {
     return this.runningId ? "running" : this.form.issue(this.overview);
   }
 
+  /** The agent is working on suggestions, or the tab is opening and will ask for them. */
+  get generating(): boolean {
+    return this.suggestions ? this.suggestions.status === "running" : this.#opening;
+  }
+
   /** Confirmed findings nobody has dealt with yet. */
   get fixable(): string[] {
     const run = this.activeRun;
@@ -73,6 +80,20 @@ export class ReviewStore {
       if (run && open && findingStanding(finding, run.mode) === "finding") ids.push(finding.id);
     }
     return ids;
+  }
+
+  /**
+   * Opening the tab: loads what can be reviewed, puts a running review on screen, and asks for
+   * suggestions on its own when the stored ones are missing or out of date.
+   */
+  async open(): Promise<void> {
+    this.#opening = true;
+    try {
+      await this.refresh(true);
+      if (suggestionsStale(this.suggestions, this.overview, Date.now())) await this.suggest();
+    } finally {
+      this.#opening = false;
+    }
   }
 
   /** Loads the overview and the history. `openActive` also puts a running review on screen. */
@@ -223,10 +244,12 @@ export class ReviewStore {
     const active = overview.activeRunId;
     if (active && active !== this.runningId) this.#watch(active);
     this.form.settle(overview);
+    if (this.suggestions) this.form.settleSuggestions(this.suggestions);
   }
 
   #applySuggestions(suggestions: ReviewSuggestions): void {
     this.suggestions = suggestions;
+    this.form.settleSuggestions(suggestions);
     clearTimeout(this.#suggestTimer);
     if (suggestions.status !== "running") return;
     this.#suggestTimer = setTimeout(() => {
