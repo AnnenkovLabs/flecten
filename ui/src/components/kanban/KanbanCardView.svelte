@@ -12,15 +12,13 @@
     providers: ProviderInfo[];
     showProject: boolean;
     sessionStatus: TaskStatusKind | null;
-    dragging: boolean;
-    dropBefore: boolean;
-    onEdit: () => void;
-    onOpenChat: () => void;
-    onDelete: () => void;
-    onDragStart: (event: DragEvent) => void;
-    onDragEnd: () => void;
-    onDragOver: (event: DragEvent) => void;
-    onDrop: (event: DragEvent) => void;
+    dragging?: boolean;
+    lifted?: boolean;
+    dropBefore?: boolean;
+    dropAfter?: boolean;
+    onEdit?: () => void;
+    onOpenChat?: () => void;
+    onDelete?: () => void;
   }
 
   let {
@@ -29,15 +27,13 @@
     providers,
     showProject,
     sessionStatus,
-    dragging,
-    dropBefore,
+    dragging = false,
+    lifted = false,
+    dropBefore = false,
+    dropAfter = false,
     onEdit,
     onOpenChat,
     onDelete,
-    onDragStart,
-    onDragEnd,
-    onDragOver,
-    onDrop,
   }: Props = $props();
 
   const projectName = $derived(projectLabelForPath(card.projectPath, projects));
@@ -51,16 +47,14 @@
 <article
   class="kb-card"
   class:is-dragging={dragging}
+  class:is-lifted={lifted}
   class:is-drop-before={dropBefore}
+  class:is-drop-after={dropAfter}
   class:is-working={sessionStatus === "working"}
-  draggable="true"
-  ondragstart={onDragStart}
-  ondragend={onDragEnd}
-  ondragover={onDragOver}
-  ondrop={onDrop}
+  data-card-id={lifted ? undefined : card.id}
 >
   <div class="kb-card-top">
-    <button class="kb-card-title" type="button" onclick={onEdit}>
+    <button class="kb-card-title" type="button" onclick={() => onEdit?.()}>
       {card.title}
     </button>
     <button
@@ -68,7 +62,7 @@
       type="button"
       aria-label={t("Edit task")}
       data-tooltip={t("Edit task")}
-      onclick={onEdit}
+      onclick={() => onEdit?.()}
     >
       <Icon name="edit" size={13} />
     </button>
@@ -108,7 +102,7 @@
   {/if}
 
   <div class="kb-card-foot">
-    <button class="kb-chat-pill" type="button" onclick={onOpenChat}>
+    <button class="kb-chat-pill" type="button" onclick={() => onOpenChat?.()}>
       <Icon name={card.sessionId ? "arrow-up-right" : "spark"} size={12} />
       <span>{card.sessionId ? t("Open chat") : t("Start chat")}</span>
     </button>
@@ -118,7 +112,7 @@
       type="button"
       aria-label={t("Delete")}
       data-tooltip={t("Delete")}
-      onclick={onDelete}
+      onclick={() => onDelete?.()}
     >
       <Icon name="trash" size={13} />
     </button>

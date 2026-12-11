@@ -1,3 +1,9 @@
+body.kb-is-dragging,
+body.kb-is-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
 .kb-card {
   position: relative;
   display: flex;
@@ -8,7 +14,11 @@
   background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px var(--line);
   cursor: grab;
-  transition: background var(--t-touch) var(--ease), box-shadow var(--t-touch) var(--ease), opacity var(--t-touch) var(--ease);
+  transition:
+    background var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease),
+    opacity var(--t-touch) var(--ease),
+    transform var(--t-touch) var(--ease);
 }
 
 .kb-card:hover {
@@ -16,7 +26,49 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px var(--line-strong);
 }
 
-.kb-card.is-dragging { opacity: 0.45; cursor: grabbing; }
+.kb-card.is-dragging {
+  opacity: 0.3;
+  transform: scale(0.985);
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  pointer-events: none;
+}
+
+.kb-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.kb-card.is-lifted {
+  cursor: grabbing;
+  background: color-mix(in srgb, var(--raised) 82%, var(--surface));
+  box-shadow:
+    var(--kb-shadow-x, 0px) var(--kb-shadow-y, 22px) var(--kb-shadow-blur, 38px) rgba(0, 0, 0, 0.46),
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px color-mix(in srgb, var(--primary) 42%, var(--line-strong));
+  overflow: hidden;
+  transition: none;
+}
+
+.kb-card.is-lifted::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at var(--kb-sheen-x, 50%) var(--kb-sheen-y, 24%),
+    rgba(255, 255, 255, 0.085),
+    transparent 62%
+  );
+}
 
 .kb-card.is-drop-before::before {
   content: "";
@@ -24,6 +76,17 @@
   left: 4px;
   right: 4px;
   top: -5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+.kb-card.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -5px;
   height: 2px;
   border-radius: 2px;
   background: var(--primary);

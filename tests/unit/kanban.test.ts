@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  cardPhysicsStyle,
+  createCardPhysics,
+  resolveDropSlot,
+  stepCardPhysics,
+} from "../../ui/src/lib/kanban/card-physics";
+import {
   type KanbanHost,
   KanbanStore,
   type StartChatPayload,
@@ -201,5 +207,66 @@ describe("kanban boards", () => {
     if (!other) throw new Error("Expected second card");
     fake.setIdeDirty(true);
     expect(await store.openInChat(board.id, other.id)).toBe(false);
+  });
+
+  test("simulates tactile pendulum swing and respects reduced motion while dragging cards", () => {
+    const rect = { left: 100, top: 100, width: 280, height: 110 };
+    const leftPinch = createCardPhysics(rect, { x: 130, y: 118 });
+    const rightPinch = createCardPhysics(rect, { x: 350, y: 118 });
+    const bottomPinch = createCardPhysics(rect, { x: 240, y: 196 });
+
+    expect(leftPinch.gravityAngle).toBeGreaterThan(0);
+    expect(rightPinch.gravityAngle).toBeLessThan(0);
+    expect(leftPinch.hangBias).toBeGreaterThan(bottomPinch.hangBias);
+
+    let state = createCardPhysics(rect, { x: 240, y: 120 });
+    let pointerX = 240;
+    for (let i = 0; i < 15; i += 1) {
+      pointerX += 28;
+      state = stepCardPhysics(state, { x: pointerX, y: 120 }, 1 / 60);
+    }
+    expect(state.angle).toBeGreaterThan(4);
+    expect(state.scale).toBeGreaterThan(1.01);
+
+    let minAngleAfterStop = state.angle;
+    for (let i = 0; i < 45; i += 1) {
+      state = stepCardPhysics(state, { x: pointerX, y: 120 }, 1 / 60);
+      if (state.angle < minAngleAfterStop) minAngleAfterStop = state.angle;
+    }
+    expect(minAngleAfterStop).toBeLessThan(0);
+
+    const style = cardPhysicsStyle(state);
+    expect(style).toContain("translate3d(");
+    expect(style).toContain("rotateZ(");
+    expect(style).toContain("transform-origin:");
+    expect(style).toContain("--kb-shadow-y:");
+
+    const flat = stepCardPhysics(
+      createCardPhysics(rect, { x: 130, y: 120 }, true),
+      { x: 320, y: 160 },
+      1 / 60,
+      true,
+    );
+    expect(flat.angle).toBe(0);
+    expect(flat.tiltX).toBe(0);
+    expect(flat.tiltY).toBe(0);
+    expect(flat.scale).toBe(1);
+  });
+
+  test("resolves drop slot by card midpoints while skipping the dragged card", () => {
+    const cards = [
+      { id: "c1", midY: 120 },
+      { id: "c2", midY: 220 },
+      { id: "c3", midY: 320 },
+    ];
+    expect(resolveDropSlot("backlog", cards, 90, "c2")).toEqual({
+      columnId: "backlog",
+      beforeCardId: "c1",
+    });
+    expect(resolveDropSlot("backlog", cards, 210, "c2")).toEqual({
+      columnId: "backlog",
+      beforeCardId: "c3",
+    });
+    expect(resolveDropSlot("backlog", cards, 400, "c2")).toEqual({ columnId: "backlog" });
   });
 });

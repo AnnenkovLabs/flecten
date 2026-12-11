@@ -110,7 +110,10 @@ html:root[data-theme="obsidian-prism"] .side-search {
 html:root[data-theme="obsidian-prism"] .side-action { border-radius: 8px; }
 html:root[data-theme="obsidian-prism"] .side-projects { overflow-x: hidden; }
 
-html:root[data-theme="obsidian-prism"] .side-services .side-action.is-current,
+html:root[data-theme="obsidian-prism"] .side-services .service-goo { filter: none; }
+html:root[data-theme="obsidian-prism"] .side-services .service-goo-trail { display: none; }
+
+html:root[data-theme="obsidian-prism"] .side-services .service-goo-pill,
 html:root[data-theme="obsidian-prism"] .side-projects .task-goo-pill {
   background: rgba(102, 157, 246, 0.11);
   box-shadow:
