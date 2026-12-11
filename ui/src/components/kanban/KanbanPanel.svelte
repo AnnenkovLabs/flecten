@@ -54,7 +54,7 @@
   const showProjectOnCards = $derived(board.scope.kind !== "project");
   const dragCardId = $derived(dragSession?.cardId ?? null);
   const draggedCard = $derived(
-    dragSession ? (board.cards.find((entry) => entry.id === dragSession.cardId) ?? null) : null,
+    dragCardId ? (board.cards.find((entry) => entry.id === dragCardId) ?? null) : null,
   );
 
   function scopeLabel(target: KanbanBoard): string {

@@ -55,7 +55,7 @@ test("fresh English default, seven live languages, drafts and saved preference",
       await page.screenshot({ path: test.info().outputPath(`providers-${current}.png`) });
       await dialog
         .locator(".rail")
-        .getByRole("button", { name: label(current, "Previous"), exact: true })
+        .getByRole("button", { name: label(current, "Access"), exact: true })
         .click();
       await dialog
         .locator(".rail")

@@ -218,7 +218,7 @@ test("saved command authorization refreshes through the provider settings button
         animations: "disabled",
       });
     }
-    await page.getByRole("button", { name: "Назад", exact: true }).click();
+    await page.getByRole("button", { name: "Общее", exact: true }).click();
     await page.getByRole("button", { name: "MCP", exact: true }).click();
     await expect(
       page.getByRole("checkbox", { name: "Включить MCP-сервер qa-server", exact: true }),

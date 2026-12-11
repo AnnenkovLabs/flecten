@@ -1,0 +1,359 @@
+/* Generation in progress: skeletons over the shared surface shader, clipped to the well. */
+.review-generating {
+  position: relative;
+  isolation: isolate;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-generating .review-skeleton {
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
+}
+
+.review-generating-label {
+  grid-column: 1 / -1;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 10px;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-skeleton.is-bar {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.review-skeleton-line,
+.review-key-skeleton {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 239, 237, 0.06) 0%,
+    rgba(240, 239, 237, 0.15) 50%,
+    rgba(240, 239, 237, 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: review-shimmer 1.6s linear infinite;
+}
+
+.review-skeleton-line {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+}
+
+.review-skeleton-line.is-title {
+  width: 62%;
+  height: 9px;
+}
+
+.review-skeleton-line.is-short {
+  width: 40%;
+}
+
+@keyframes review-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Own words: a prompt with the iris rule once it holds text or focus. */
+.review-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-brief-input {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: box-shadow var(--t-touch) var(--ease);
+}
+
+.review-brief-input::placeholder {
+  color: var(--muted);
+}
+
+.review-brief-input:focus {
+  outline: none;
+}
+
+.review-brief-input:focus-visible,
+.review-brief.is-filled .review-brief-input {
+  box-shadow:
+    inset 2px 0 0 var(--primary),
+    inset 0 0 0 1px var(--line-strong);
+}
+
+/* Lens switchboard: keys with a light each, in an inset well. */
+.review-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 11px;
+  background: var(--sidebar);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px var(--line);
+}
+
+.review-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0 0 1px var(--line);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--t-touch) var(--ease),
+    color var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease),
+    border-color var(--t-touch) var(--ease);
+}
+
+.review-key:focus-visible,
+.review-key-side:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-key-led {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(240, 239, 237, 0.22);
+  transition:
+    background var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.review-key.is-on {
+  background: color-mix(in srgb, var(--primary) 14%, var(--raised));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--text);
+}
+
+.review-key.is-on .review-key-led {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+/* What the agent proposed reads as a proposal until it is on. */
+.review-key.is-suggested {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.review-key.is-suggested.is-on {
+  border-style: solid;
+  background: color-mix(in srgb, var(--primary) 14%, var(--raised));
+}
+
+.review-key.is-quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.review-own-lens,
+.review-suggested-lens {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.review-key-side {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.review-key-skeleton {
+  width: 96px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.review-key-skeleton.is-short {
+  width: 68px;
+}
+
+.review-lens-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Lens instructions are prose, not code. */
+.review-lens-form .st-textarea {
+  font-family: inherit;
+}
+
+/* Start, with depth and models one toggle away. */
+.review-start {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0 16px;
+  background: var(--bg);
+}
+
+.review-start-row {
+  display: flex;
+  gap: 6px;
+}
+
+.review-start-row .st-btn {
+  flex: 1;
+}
+
+.review-tune-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    color var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.review-tune-toggle svg {
+  transition: rotate 160ms var(--ease);
+}
+
+.review-tune-toggle.is-open {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.review-tune-toggle.is-open svg {
+  rotate: 180deg;
+}
+
+.review-tune-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-tune p {
+  margin: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rv-segmented-stop:hover:not(.is-active),
+  .review-rail-stop:hover:not(.is-active) {
+    color: var(--text-2);
+  }
+
+  .review-more:hover {
+    background: var(--raised);
+    color: var(--text-2);
+  }
+
+  .review-tile:hover:not(.is-active) {
+    background: var(--raised-hover);
+  }
+
+  .review-key:hover:not(.is-on) {
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  .review-key-side:hover,
+  .review-tune-toggle:hover {
+    background: var(--raised-hover);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 1040px) {
+  .review-start {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-skeleton-line,
+  .review-key-skeleton {
+    animation: none;
+  }
+
+  .rv-segmented-thumb,
+  .review-rail-fill,
+  .review-rail-dot,
+  .review-tune-toggle svg {
+    transition: none;
+  }
+}

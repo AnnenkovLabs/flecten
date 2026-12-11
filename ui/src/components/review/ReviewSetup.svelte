@@ -6,6 +6,7 @@
   import ReviewScope from "./ReviewScope.svelte";
   import ReviewStart from "./ReviewStart.svelte";
   import "./review-setup.css";
+  import "./review-setup-controls.css";
 
   interface Props {
     review: ReviewStore;

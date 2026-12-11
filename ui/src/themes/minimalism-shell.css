@@ -4,7 +4,7 @@ html:root[data-theme="minimalism"] {
   /* Window chrome: one flat frame, a 40px titlebar, a small segmented view switch. */
   .app {
     --titlebar-h: 40px;
-    --shell-frame: #141414;
+    --shell-frame: var(--custom-shell-frame, #141414);
   }
 
   .workspace {
@@ -173,15 +173,18 @@ html:root[data-theme="minimalism"] {
     background: var(--fill-1);
   }
 
-  .side-projects .task-goo {
+  .side-projects .task-goo,
+  .side-services .service-goo {
     filter: none;
   }
 
-  .side-projects .task-goo-trail {
+  .side-projects .task-goo-trail,
+  .side-services .service-goo-trail {
     display: none;
   }
 
-  .side-projects .task-goo-pill {
+  .side-projects .task-goo-pill,
+  .side-services .service-goo-pill {
     border-radius: 6px;
     background: rgba(var(--ink), 0.08);
     box-shadow: none;

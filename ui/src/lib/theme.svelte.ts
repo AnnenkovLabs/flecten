@@ -9,11 +9,7 @@ import {
   type ThemeId,
   ThemeIdSchema,
 } from "../../../shared/theme";
-import {
-  deriveThemeVariables,
-  MANAGED_THEME_CSS_VARS,
-  parseHexColor,
-} from "./themes/color-math";
+import { deriveThemeVariables, MANAGED_THEME_CSS_VARS, parseHexColor } from "./themes/color-math";
 
 export const THEME_STORAGE_KEY = "flecten.theme";
 export const PRISM_OPTIONS_STORAGE_KEY = "flecten.theme.prism";
