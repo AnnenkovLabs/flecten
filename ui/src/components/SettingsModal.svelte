@@ -14,7 +14,11 @@
   import { settings } from "../lib/settings.svelte";
   import { trackScreen } from "../lib/telemetry";
   import { closeAction } from "../lib/settings-utils";
-  import { searchSettingsSections, type SettingsSectionId } from "../lib/settings/sections";
+  import {
+    SETTINGS_SECTIONS,
+    searchSettingsSections,
+    type SettingsSectionId,
+  } from "../lib/settings/sections";
   import AddProviderModal from "./AddProviderModal.svelte";
   import ProviderProtectionConsent from "./ProviderProtectionConsent.svelte";
   import Icon from "./Icon.svelte";
@@ -39,24 +43,51 @@
   let scrollEl = $state<HTMLDivElement | null>(null);
   let showLoading = $state(false);
   let section = $state<SettingsSectionId>("general");
+  let previousSection = $state<SettingsSectionId>("general");
   let confirmDiscard = $state(false);
   let wasOpen = false;
+  let backdropDown = false;
+  let pendingScrollRestore: number | null = null;
+  const sectionScroll = new Map<SettingsSectionId, number>();
 
   const config = $derived(settings.settings);
-  const providerCount = $derived(Object.keys(config?.providers ?? {}).length);
   const matches = $derived(searchSettingsSections(settings.search));
   const contextError = $derived(settings.validationIssue);
+  const backLabel = $derived(
+    SETTINGS_SECTIONS.find((entry) => entry.id === previousSection)?.label ?? t("Previous"),
+  );
   const saveTitle = $derived(
     contextError
-        ? contextError
-        : settings.dirty
-          ? t("Save ({0})", [shortcutLabel("s")])
-          : t("No changes"),
+      ? contextError
+      : settings.dirty
+        ? t("Save ({0})", [shortcutLabel("s")])
+        : t("No changes"),
   );
+
+  function selectSection(next: SettingsSectionId): void {
+    if (next === section) return;
+    if (next === "providers" && section !== "providers") {
+      previousSection = section;
+      sectionScroll.set(section, scrollEl?.scrollTop ?? 0);
+    }
+    pendingScrollRestore = null;
+    section = next;
+  }
+
+  function leaveProviders(): void {
+    const target: SettingsSectionId =
+      previousSection === "providers" ? "general" : previousSection;
+    pendingScrollRestore = sectionScroll.get(target) ?? 0;
+    section = target;
+  }
 
   $effect(() => {
     if (settings.open && !wasOpen) {
-      section = settings.requestedSection ?? "general";
+      const initial = settings.requestedSection ?? "general";
+      section = initial;
+      previousSection = initial === "providers" ? "general" : initial;
+      sectionScroll.clear();
+      pendingScrollRestore = null;
       settings.requestedSection = null;
       confirmDiscard = false;
     }
@@ -64,11 +95,26 @@
   });
 
   $effect(() => {
+    if (!settings.dirty && confirmDiscard) confirmDiscard = false;
+  });
+
+  $effect(() => {
     void section;
     void settings.selected;
     void settings.providerTab;
     void settings.selectedSearchProvider;
-    if (scrollEl) scrollEl.scrollTop = 0;
+    if (scrollEl) {
+      const targetScroll = pendingScrollRestore;
+      pendingScrollRestore = null;
+      if (targetScroll !== null) {
+        const container = scrollEl;
+        queueMicrotask(() => {
+          container.scrollTop = targetScroll;
+        });
+      } else {
+        scrollEl.scrollTop = 0;
+      }
+    }
     if (settings.open) trackScreen("settings", `settings:${section}`, "focus", window.innerWidth);
   });
 
@@ -80,8 +126,6 @@
     const timer = setTimeout(() => (showLoading = true), 200);
     return () => clearTimeout(timer);
   });
-
-
 
   function requestClose(): void {
     if (closeAction(settings.dirty) === "confirm") {
@@ -97,13 +141,23 @@
     confirmDiscard = false;
   }
 
+  function isOutsideDialog(event: MouseEvent): boolean {
+    if (!dialogEl || event.target !== dialogEl) return false;
+    const rect = dialogEl.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (!settings.open || settings.addOpen) return;
     if (!isModifier(event) || event.key.toLowerCase() !== "s") return;
     event.preventDefault();
     if (settings.canSave) void settings.save();
   }
-
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -117,6 +171,13 @@
     transition:overlayPresence|global
     tabindex="-1"
     aria-labelledby="settings-title"
+    onpointerdown={(event) => {
+      backdropDown = event.button === 0 && isOutsideDialog(event);
+    }}
+    onclick={(event) => {
+      if (backdropDown && isOutsideDialog(event)) requestClose();
+      backdropDown = false;
+    }}
     oncancel={(event) => {
       event.preventDefault();
       if (confirmDiscard) {
@@ -142,7 +203,7 @@
     <div class="settings-body">
       <aside class="rail" aria-label={t("Settings sections")}>
         {#if section === "providers"}
-          <ProvidersRail onBack={() => (section = "general")} />
+          <ProvidersRail {backLabel} onBack={leaveProviders} />
         {:else}
           <label class="st-search settings-search">
             <Icon name="search" size={14} />
@@ -151,14 +212,31 @@
               placeholder={t("Search settings")}
               aria-label={t("Search sections and fields")}
               onkeydown={(event) => {
-                if (event.isComposing || event.keyCode === 229 || event.key !== "Enter") return;
+                if (event.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape" && settings.search.length > 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  settings.search = "";
+                  return;
+                }
+                if (event.key !== "Enter") return;
                 const first = matches[0];
                 if (!first) return;
                 event.preventDefault();
-                section = first.id;
+                selectSection(first.id);
                 settings.search = "";
               }}
             />
+            {#if settings.search.length > 0}
+              <button
+                class="st-search-clear"
+                type="button"
+                aria-label={t("Clear search")}
+                onclick={() => (settings.search = "")}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            {/if}
           </label>
 
           <nav class="section-nav">
@@ -169,7 +247,7 @@
                   type="button"
                   aria-current={section === entry.id ? "true" : undefined}
                   onclick={() => {
-                    section = entry.id;
+                    selectSection(entry.id);
                     settings.search = "";
                   }}
                 >
@@ -224,7 +302,7 @@
             {:else if section === "models"}
               <ModelsSettings
                 onOpenSearchProvider={(id) => {
-                  section = "providers";
+                  selectSection("providers");
                   settings.providerTab = "search";
                   settings.selectedSearchProvider = id;
                 }}

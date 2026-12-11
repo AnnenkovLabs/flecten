@@ -80,6 +80,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         "Grok Build",
         "Obsidian Prism",
         t("Choose a theme"),
+        t("Colors"),
+        t("Accent"),
+        t("Background"),
+        t("Surface"),
+        t("Sidebar"),
+        t("Primary text"),
+        t("Quick palettes"),
       ];
     },
   },

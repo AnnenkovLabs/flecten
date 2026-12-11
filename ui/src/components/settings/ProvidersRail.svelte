@@ -10,7 +10,7 @@
   import WebSearchGlyph from "./WebSearchGlyph.svelte";
   import "./web-search-settings.css";
 
-  let { onBack }: { onBack: () => void } = $props();
+  let { onBack, backLabel }: { onBack: () => void; backLabel?: string } = $props();
 
   const config = $derived(settings.settings);
   const providerCount = $derived(Object.keys(config?.providers ?? {}).length);
@@ -70,7 +70,7 @@
 </script>
 
 <button class="rail-back" type="button" onclick={onBack}>
-  <Icon name="chevron-right" size={14} class="back-icon" /> {t("Previous")}
+  <Icon name="chevron-right" size={14} class="back-icon" /> {backLabel || t("Previous")}
 </button>
 
 <nav class="provider-mode-tabs" aria-label={t("Provider type")}>
@@ -122,7 +122,24 @@
       bind:value={settings.providerSearch}
       placeholder={t("Search providers")}
       aria-label={t("Search providers")}
+      onkeydown={(event) => {
+        if (event.key === "Escape" && settings.providerSearch.length > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          settings.providerSearch = "";
+        }
+      }}
     />
+    {#if settings.providerSearch.length > 0}
+      <button
+        class="st-search-clear"
+        type="button"
+        aria-label={t("Clear search")}
+        onclick={() => (settings.providerSearch = "")}
+      >
+        <Icon name="x" size={12} />
+      </button>
+    {/if}
   </label>
 
   <div class="provider-list">
@@ -177,7 +194,24 @@
       bind:value={settings.searchProviderQuery}
       placeholder={t("Search web providers")}
       aria-label={t("Search web providers")}
+      onkeydown={(event) => {
+        if (event.key === "Escape" && settings.searchProviderQuery.length > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          settings.searchProviderQuery = "";
+        }
+      }}
     />
+    {#if settings.searchProviderQuery.length > 0}
+      <button
+        class="st-search-clear"
+        type="button"
+        aria-label={t("Clear search")}
+        onclick={() => (settings.searchProviderQuery = "")}
+      >
+        <Icon name="x" size={12} />
+      </button>
+    {/if}
   </label>
 
   <div class="provider-list">

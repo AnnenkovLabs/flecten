@@ -118,6 +118,8 @@
     --overlay-exit-time: calc(var(--overlay-exit-ms) * 1ms);
     --menu-lift: 6px;
     --menu-origin-y: bottom;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
     position: fixed;
     inset: auto;
     margin: 0;

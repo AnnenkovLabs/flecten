@@ -21,6 +21,13 @@
   justify-content: space-between;
   gap: 20px;
   padding: 16px 24px 8px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.settings-head button {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 h1 {
