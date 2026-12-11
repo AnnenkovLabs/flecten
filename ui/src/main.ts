@@ -3,7 +3,6 @@ import App from "./App.svelte";
 import "./app.css";
 import "./controls.css";
 import "./custom-controls.css";
-import "@fontsource-variable/inter/wght.css";
 import "./themes/minimalism.css";
 import "./themes/minimalism-shell.css";
 import "./themes/minimalism-thread.css";
