@@ -52,7 +52,7 @@
 .review-main {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
   min-width: 0;
   min-height: 0;
   padding: 16px 20px 24px;
@@ -79,10 +79,8 @@
 }
 
 .review-section-title {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .review-subtitle {
@@ -167,6 +165,11 @@
   white-space: nowrap;
 }
 
+/* Scores and counts: the brand face with aligned digits, not the code font. */
+.review-num {
+  font-variant-numeric: tabular-nums;
+}
+
 .review-add {
   color: var(--add);
 }
@@ -193,69 +196,6 @@
   color: var(--success);
 }
 
-.review-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.review-field.is-active .st-input {
-  outline: 1px solid var(--primary);
-  outline-offset: -1px;
-}
-
-/* The note and lens instructions are prose, not code. */
-.review-section .st-textarea {
-  font-family: inherit;
-}
-
-.review-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.review-own-lens {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.review-chip-remove {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.review-lens-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.review-suggested-lens {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 13px;
-}
-
 .review-models {
   display: flex;
   flex-direction: column;
@@ -266,21 +206,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.review-start {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: auto;
-  padding: 12px 0 16px;
-  background: var(--bg);
-}
-
-.review-start .st-btn {
-  width: 100%;
 }
 
 .review-empty {
@@ -310,11 +235,6 @@
 @media (hover: hover) and (pointer: fine) {
   .review-choice:hover:not(:disabled) {
     background: var(--raised-hover);
-  }
-
-  .review-chip-remove:hover {
-    background: var(--raised-hover);
-    color: var(--text);
   }
 }
 
@@ -346,9 +266,5 @@
 
   .review-body:has(.review-run) .review-setup {
     border-bottom: 0;
-  }
-
-  .review-start {
-    position: static;
   }
 }
