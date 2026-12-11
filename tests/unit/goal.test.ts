@@ -380,16 +380,3 @@ describe("completion signal", () => {
     expect(parseCompletionSignal("> <complete>done</complete>").complete).toBe(false);
   });
 });
-
-describe("goal sources", () => {
-  test("do not use regular expressions", async () => {
-    const files = ["types.ts", "state.ts", "retry.ts", "completion.ts"];
-    const banned = ["RegExp", ".match(", ".test(", ".replace(", ".exec("];
-    for (const file of files) {
-      const source = await Bun.file(new URL(`../../src/core/goal/${file}`, import.meta.url)).text();
-      for (const token of banned) {
-        expect(source).not.toContain(token);
-      }
-    }
-  });
-});

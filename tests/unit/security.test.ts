@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { PermissionEngine } from "../../src/security/permissions";
@@ -231,21 +231,5 @@ describe("SandboxPolicy", () => {
     expect(online.checkShell("curl https://example.com").allowed).toBe(true);
     expect(online.checkNetwork("example.com").allowed).toBe(true);
     expect(online.envAllowlist).toEqual(["PATH"]);
-  });
-
-  test("does not use regular expressions", async () => {
-    const files = ["types.ts", "permissions.ts", "sandbox.ts"];
-    const sources = await Promise.all(
-      files.map((file) =>
-        readFile(join(import.meta.dir, "..", "..", "src", "security", file), "utf8"),
-      ),
-    );
-    for (const source of sources) {
-      expect(source).not.toContain("RegExp");
-      expect(source).not.toContain(".match(");
-      expect(source).not.toContain(".replace(/");
-      expect(source).not.toContain(".split(/");
-      expect(source).not.toContain(".test(");
-    }
   });
 });

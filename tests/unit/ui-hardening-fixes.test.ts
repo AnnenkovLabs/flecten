@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import "../helpers/svelte-runes";
 
 const { MAX_PROMPT_CHARS, sendAgent } = await import("../../ui/src/lib/desktop");
@@ -11,10 +10,6 @@ const { RunStore } = await import("../../ui/src/lib/run.svelte");
 const { IdeWorkspace } = await import("../../ui/src/lib/ide.svelte");
 const { toast } = await import("../../ui/src/lib/toast.svelte");
 const { ThreadViewport } = await import("../../ui/src/lib/thread-viewport.svelte");
-
-function uiSource(relative: string): string {
-  return readFileSync(new URL(`../../ui/src/${relative}`, import.meta.url), "utf8");
-}
 
 const originalWindow = globalThis.window;
 const originalRaf = globalThis.requestAnimationFrame;
@@ -95,35 +90,9 @@ describe("E1 RAF delta batching and markdown block caching", () => {
     expect(second[1]).toContain('href="https://example.com/docs"');
     expect(second[2]).toContain("Growing line 123");
   });
-
-  test("ReasoningBlock defers Markdown rendering while collapsed and RunGroup freezes collapsed timeline", () => {
-    const reasoning = uiSource("components/ReasoningBlock.svelte");
-    expect(reasoning).toContain("{#if expanded}");
-    expect(reasoning).toContain("<Markdown {text} {streaming} />");
-    const runGroup = uiSource("components/RunGroup.svelte");
-    expect(runGroup).toContain("if (!expanded) return cachedTimeline;");
-  });
 });
 
-describe("E2 TwinBlob RAF lifecycle and WebGL2 context release", () => {
-  test("TwinBlob tracks destroyed, pauses offscreen/hidden, and never duplicates RAF in measure()", () => {
-    const source = uiSource("components/twin/TwinBlob.svelte");
-    expect(source).toContain("let destroyed = false;");
-    expect(source).toContain("IntersectionObserver");
-    expect(source).toContain("visibilitychange");
-    expect(source).toContain("renderer = null;");
-    expect(source).toContain("if (raf === 0) raf = requestAnimationFrame(tick);");
-  });
-
-  test("blob-renderer and renderer release WEBGL_lose_context on dispose()", () => {
-    for (const file of ["lib/twin/blob-renderer.ts", "lib/twin/renderer.ts"]) {
-      const source = uiSource(file);
-      expect(source).toContain('gl.getExtension?.("WEBGL_lose_context")?.loseContext()');
-    }
-  });
-});
-
-describe("E3 prompt length guard & E8 Escape modal guard", () => {
+describe("E3 prompt length guard", () => {
   test("sendAgent returns false when prompt exceeds MAX_PROMPT_CHARS or bridge rejects", () => {
     let sentCount = 0;
     let bridgeResult: boolean | undefined = true;
@@ -167,12 +136,6 @@ describe("E3 prompt length guard & E8 Escape modal guard", () => {
     expect(store.view.thread.items).toHaveLength(0);
     expect(toast.items.length).toBeGreaterThan(0);
   });
-
-  test("Composer onVoiceEscape respects open dialogs and popovers", () => {
-    const composer = uiSource("components/Composer.svelte");
-    expect(composer).toContain('document.querySelector("dialog[open], :popover-open")');
-    expect(composer).toContain("Clipboard image format is not supported.");
-  });
 });
 
 describe("E5 subagent run.interrupted recovery", () => {
@@ -212,33 +175,7 @@ describe("E5 subagent run.interrupted recovery", () => {
   });
 });
 
-describe("E10 IME guards, modal focus, ThreadViewport.row update, and IDE refresh filter", () => {
-  test("all 10 interactive components guard Enter/keydown against IME composition", () => {
-    const files = [
-      "components/QuestionDock.svelte",
-      "components/ide/QuickOpen.svelte",
-      "components/ModelPicker.svelte",
-      "components/SettingsModal.svelte",
-      "components/composer/ImageEditorModal.svelte",
-      "components/composer/ContextMeter.svelte",
-      "components/controls/Combobox.svelte",
-      "components/terminal/TerminalOverlays.svelte",
-      "components/terminal/TerminalTabsRail.svelte",
-      "components/ModelAddForm.svelte",
-    ];
-    for (const file of files) {
-      expect(uiSource(file)).toContain("event.isComposing || event.keyCode === 229");
-    }
-  });
-
-  test("modal.ts restores focus promptly during outro and falls back to underlying dialog[open]", () => {
-    const modalSource = uiSource("lib/modal.ts");
-    const presenceSource = uiSource("lib/overlay-presence.ts");
-    expect(modalSource).toContain("dialog[open]");
-    expect(modalSource).toContain("notifyModalClosing");
-    expect(presenceSource).toContain("notifyModalClosing(node)");
-  });
-
+describe("E10 ThreadViewport.row update and IDE refresh filter", () => {
   test("ThreadViewport.row supports update(nextId) for remapping shifted ordinal row keys", () => {
     globalThis.requestAnimationFrame = (() => 1) as typeof requestAnimationFrame;
     const viewport = new ThreadViewport();

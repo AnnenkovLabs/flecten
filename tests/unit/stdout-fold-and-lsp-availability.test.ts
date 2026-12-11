@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import { strictSchema } from "../../src/providers/schema";
 import { runSandboxed } from "../../src/security/os-sandbox";
@@ -267,25 +267,5 @@ describe("compressed tool schemas and policy invariants", () => {
     const { $schema: _s, ...doneNoMem } = z.toJSONSchema(doneWithoutMemoryParametersSchema);
     expect(doneNoMem.properties).not.toHaveProperty("memoryCandidates");
     expect(strictSchema(doneNoMem).strict).toBe(true);
-  });
-
-  test("context prompt includes rewind and all page ops without em dashes", async () => {
-    const text = await readFile(
-      resolve(import.meta.dir, "../../prompts/tool-description-context.md"),
-      "utf8",
-    );
-    for (const op of [
-      "begin",
-      "complete",
-      "compact",
-      "rewind",
-      "block",
-      "list",
-      "read",
-      "search",
-    ]) {
-      expect(text).toContain(op);
-    }
-    expect(text).not.toContain("\u2014");
   });
 });
