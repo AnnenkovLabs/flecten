@@ -7,7 +7,7 @@
 </picture>
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.4%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.4 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.6%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.6 Beta"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-7c65b8?style=flat-square" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platform-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="Platforms: Windows, Linux, macOS">
   <a href="docs/i18n/README.ru.md"><img src="https://img.shields.io/badge/lang-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-a6c19f?style=flat-square" alt="Читать на русском"></a>
