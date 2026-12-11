@@ -2,6 +2,7 @@
   import { formatDuration } from "../lib/agent";
   import { retryStatus } from "../lib/retry-status.svelte";
   import { retryMeta } from "../lib/run-errors";
+  import { themeState } from "../lib/theme.svelte";
   import LiveGlow from "./LiveGlow.svelte";
 
   interface Props {
@@ -11,6 +12,8 @@
   }
 
   let { label, glow = true, retryUntil }: Props = $props();
+  // The flat Minimalism theme shows the live row without the shader glow.
+  const showGlow = $derived(glow && themeState.current !== "minimalism");
   const until = $derived(retryUntil ?? retryStatus.until);
   let stepStartedAt = $state(Date.now());
   let now = $state(Date.now());
@@ -39,7 +42,7 @@
 </script>
 
 <div class="live-run" role="status">
-  {#if glow}
+  {#if showGlow}
     <LiveGlow />
   {/if}
   <span class="live-dot-wrap" aria-hidden="true">

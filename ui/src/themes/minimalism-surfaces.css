@@ -1,0 +1,271 @@
+/* Minimalism theme: new-session screen, floating layers, controls, settings, onboarding. */
+
+html:root[data-theme="minimalism"] {
+  /* New session: a compact launchpad with a quiet recent-task list. */
+  .ns-frame {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: clamp(28px, 9vh, 96px) 24px 36px;
+  }
+
+  .ns-project-context {
+    margin-bottom: 8px;
+  }
+
+  .ns-intro {
+    margin-bottom: 14px;
+  }
+
+  .ns-greeting {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: -0.02em;
+  }
+
+  .ns-recent {
+    margin-top: 28px;
+  }
+
+  .ns-recent-head {
+    min-height: 28px;
+    margin-bottom: 2px;
+  }
+
+  .ns-recent-head h2 {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .ns-attention-filter {
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+  }
+
+  .ns-task-list {
+    gap: 1px;
+    margin-inline: -8px;
+  }
+
+  .ns-task {
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 120ms var(--ease);
+  }
+
+  .ns-task:hover {
+    background: var(--fill-1);
+  }
+
+  .ns-task-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .ns-task-title {
+    font-size: 13px;
+    font-weight: 450;
+  }
+
+  .ns-task-meta {
+    flex: none;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Floating layers share one recipe: raised tone, 12% stroke, layered neutral shadow. */
+  .floating-menu,
+  .lh-menu,
+  .project-menu {
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-popup);
+  }
+
+  .floating-menu:popover-open {
+    transition-duration: 160ms;
+  }
+
+  .floating-menu.lh-context-pop {
+    background: var(--surface);
+  }
+
+  .lh-menu {
+    padding: 4px;
+  }
+
+  .lh-menu-group,
+  .model-picker .group-head {
+    background: var(--surface);
+    font-weight: 500;
+  }
+
+  .lh-menu-row,
+  .task-menu-row {
+    border-radius: 5px;
+    transition: background 100ms var(--ease), color 100ms var(--ease);
+  }
+
+  .lh-menu-row:hover,
+  .lh-menu-row.is-active,
+  .task-menu-row:hover:not(:disabled) {
+    background: var(--fill-2);
+  }
+
+  .tooltip-layer {
+    padding: 4px 8px;
+    border-color: var(--line-strong);
+    border-radius: 6px;
+    background: #262626;
+    box-shadow: var(--shadow-popup);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  /* Tooltips and disclosures ease in instead of snapping. */
+  @media (prefers-reduced-motion: no-preference) {
+    .tooltip-layer {
+      transition: opacity 120ms var(--ease);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    .technical,
+    .markdown details {
+      interpolate-size: allow-keywords;
+    }
+
+    .technical::details-content,
+    .markdown details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition: block-size 180ms var(--ease), opacity 180ms var(--ease), content-visibility 180ms allow-discrete;
+    }
+
+    .technical[open]::details-content,
+    .markdown details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+
+  /* Type scale: component half-steps land on the 11/12/13 grid, section titles on 17 and 19. */
+  .st-row-title,
+  .st-switch-copy > strong,
+  .side-user .user-name {
+    font-size: 13px;
+  }
+
+  .floating-menu.lh-context-pop,
+  .lh-context-pop :is(input, button, dt, dd),
+  .model-picker .search input,
+  .settings-dialog .rail-back,
+  .term-tab-label,
+  .markdown .code-copy,
+  .theme-card .card-sub {
+    font-size: 12px;
+  }
+
+  .provider-mode-count {
+    font-size: 11px;
+  }
+
+  .empty > h2 {
+    font-size: 17px;
+    letter-spacing: -0.016em;
+  }
+
+  .settings-section h2,
+  .provider-head .name-input {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+
+  .model-picker .group-head,
+  .term-tab-select {
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+
+  /* Controls and settings. */
+  .st-btn,
+  .st-icon-btn,
+  .st-input,
+  .st-select,
+  .st-textarea,
+  .st-search {
+    border-radius: 6px;
+    font-size: 13px;
+  }
+
+  .st-btn--primary {
+    background: var(--primary);
+    box-shadow: none;
+    font-weight: 500;
+  }
+
+  .st-btn--primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+
+  .settings-dialog {
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--line-strong), 0 24px 64px rgba(0, 0, 0, 0.6);
+  }
+
+  .settings-head {
+    height: 40px;
+    padding: 0 14px;
+  }
+
+  .settings-body {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+
+  .settings-dialog .section-row,
+  .settings-dialog .section-main {
+    border-radius: 6px;
+    font-size: 13px;
+  }
+
+  .settings-dialog .main-scroll {
+    padding: 0 20px 20px;
+  }
+
+  .settings-dialog .settings-foot {
+    min-height: 52px;
+    padding: 8px 16px;
+  }
+
+  dialog.onboarding {
+    background: #141414;
+  }
+
+  dialog.onboarding .ob-horizon {
+    background: linear-gradient(90deg, transparent, rgba(var(--ink), 0.2) 50%, transparent);
+  }
+
+  dialog.onboarding .ob-primary {
+    border-radius: 8px;
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: none;
+  }
+}
+
+/* A disabled primary action must not read as the live ink button. */
+html:root[data-theme="minimalism"] .st-btn--primary:disabled {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--faint);
+}
