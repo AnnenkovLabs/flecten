@@ -1,9 +1,10 @@
 <script lang="ts">
-  import Select from "../controls/Select.svelte";
   import type { ModelChoice } from "../../../../shared/model-choice";
   import { t } from "../../lib/i18n.svelte";
   import { REASONING_LABELS } from "../../lib/settings-utils";
   import type { ProviderInfo, ReasoningEffort } from "../../lib/types";
+  import Select from "../controls/Select.svelte";
+  import Icon from "../Icon.svelte";
   import ModelPicker from "../ModelPicker.svelte";
   import SettingsRow from "./SettingsRow.svelte";
 
@@ -18,12 +19,34 @@
     disabled?: boolean;
     onChange: (choice: ModelChoice | undefined) => void;
   }
-  let { title, description = "", providers, choice, fallback, reasoningDefault = "model", inherit, disabled = false, onChange }: Props = $props();
+  let {
+    title,
+    description = "",
+    providers,
+    choice,
+    fallback,
+    reasoningDefault = "model",
+    inherit,
+    disabled = false,
+    onChange,
+  }: Props = $props();
   const effective = $derived(choice ?? fallback);
-  const model = $derived(providers.find((provider) => provider.id === effective?.provider)?.models[effective?.model ?? ""]);
-  const hasReasoning = $derived(!!model && model.reasoning !== false && model.reasoningMode !== "none");
+  const model = $derived(
+    providers.find((provider) => provider.id === effective?.provider)?.models[
+      effective?.model ?? ""
+    ],
+  );
+  const hasReasoning = $derived(
+    !!model && model.reasoning !== false && model.reasoningMode !== "none",
+  );
   const toggle = $derived(model?.reasoningMode === "toggle");
-  const levels = $derived<ReasoningEffort[]>(toggle ? ["none", "medium"] : model?.reasoningLevels?.length ? model.reasoningLevels : ["low", "medium", "high"]);
+  const levels = $derived<ReasoningEffort[]>(
+    toggle
+      ? ["none", "medium"]
+      : model?.reasoningLevels?.length
+        ? model.reasoningLevels
+        : ["low", "medium", "high"],
+  );
   const variants = $derived(Object.entries(model?.variants ?? {}));
   const fixedReasoning = $derived(model?.variants?.[effective?.variant ?? ""]?.reasoning);
 
@@ -45,35 +68,88 @@
 </script>
 
 <SettingsRow {title} {description} stacked>
-  <div class="model-default-stack">
-    <div class="model-default-controls">
+  <div class="model-default-stack" class:is-disabled={disabled}>
+    <div class="model-default-controls" class:has-variant={Boolean(choice && variants.length)}>
       <div class="model-default-field model-default-field--model">
-        <span class="model-default-label">{t("Model")}</span>
-        <div class="model-default-picker">
-          <ModelPicker {providers} provider={choice?.provider ?? ""} model={choice?.model ?? ""}
-            placeholder={inherit ?? t("Select a model")} ariaLabel={title} {disabled}
-            onSelect={(provider, model) => onChange({ provider, model })} />
+        <div class="model-default-field-head">
+          <span class="model-default-label">{t("Model")}</span>
           {#if choice && inherit}
-            <button class="st-btn st-btn--quiet model-default-reset" type="button" {disabled} onclick={() => onChange(undefined)}>{inherit}</button>
+            <button
+              class="model-default-reset"
+              type="button"
+              {disabled}
+              onclick={() => onChange(undefined)}
+            >
+              <Icon name="refresh" size={11} />
+              <span>{inherit}</span>
+            </button>
           {/if}
         </div>
+        <ModelPicker
+          {providers}
+          provider={choice?.provider ?? ""}
+          model={choice?.model ?? ""}
+          placeholder={inherit ?? t("Select a model")}
+          ariaLabel={title}
+          disabled={disabled || providers.length === 0}
+          onSelect={(provider, model) => onChange({ provider, model })}
+        />
       </div>
       <div class="model-default-field">
-        <span class="model-default-label">{t("Reasoning level")}</span>
-        <Select class="st-input" aria-label={`${title}: ${t("Model reasoning level")}`} disabled={disabled || !hasReasoning || !!fixedReasoning}
-          value={hasReasoning ? fixedReasoning ?? effective?.reasoning ?? "" : ""} onchange={setReasoning}
-          options={hasReasoning ? [
-            { value: "", label: reasoningDefault === "none" ? t("Default: no reasoning") : t("Model default") },
-            ...(fixedReasoning && !levels.includes(fixedReasoning) ? [{ value: fixedReasoning, label: REASONING_LABELS[fixedReasoning] ?? fixedReasoning }] : []),
-            ...levels.map((level) => ({ value: level, label: toggle ? (level === "none" ? t("Off") : t("Enabled")) : REASONING_LABELS[level] ?? level })),
-          ] : [{ value: "", label: model ? t("Reasoning is not supported") : t("Select a model first") }]} />
+        <div class="model-default-field-head">
+          <span class="model-default-label">{t("Reasoning level")}</span>
+        </div>
+        <Select
+          class="st-input"
+          aria-label={`${title}: ${t("Model reasoning level")}`}
+          disabled={disabled || !hasReasoning || !!fixedReasoning}
+          value={hasReasoning ? (fixedReasoning ?? effective?.reasoning ?? "") : ""}
+          onchange={setReasoning}
+          options={hasReasoning
+            ? [
+                {
+                  value: "",
+                  label:
+                    reasoningDefault === "none"
+                      ? t("Default: no reasoning")
+                      : t("Model default"),
+                },
+                ...(fixedReasoning && !levels.includes(fixedReasoning)
+                  ? [{ value: fixedReasoning, label: REASONING_LABELS[fixedReasoning] ?? fixedReasoning }]
+                  : []),
+                ...levels.map((level) => ({
+                  value: level,
+                  label: toggle
+                    ? level === "none"
+                      ? t("Off")
+                      : t("Enabled")
+                    : (REASONING_LABELS[level] ?? level),
+                })),
+              ]
+            : [
+                {
+                  value: "",
+                  label: model ? t("Reasoning is not supported") : t("Select a model first"),
+                },
+              ]}
+        />
       </div>
       {#if choice && variants.length}
         <div class="model-default-field">
-          <span class="model-default-label">{t("Model variant")}</span>
-          <Select class="st-input" aria-label={`${title}: ${t("Model variant")}`} {disabled}
-            value={choice.variant ?? ""} onchange={setVariant}
-            options={[{ value: "", label: t("Default variant") }, ...variants.map(([id, variant]) => ({ value: id, label: variant.name ?? id }))]} />
+          <div class="model-default-field-head">
+            <span class="model-default-label">{t("Model variant")}</span>
+          </div>
+          <Select
+            class="st-input"
+            aria-label={`${title}: ${t("Model variant")}`}
+            {disabled}
+            value={choice.variant ?? ""}
+            onchange={setVariant}
+            options={[
+              { value: "", label: t("Default variant") },
+              ...variants.map(([id, variant]) => ({ value: id, label: variant.name ?? id })),
+            ]}
+          />
         </div>
       {/if}
     </div>
@@ -81,7 +157,9 @@
       <p class="model-default-hint">{t("Reasoning is set by the model variant.")}</p>
     {/if}
     {#if !choice && fallback && hasReasoning}
-      <p class="model-default-hint">{t("Changing reasoning selects the inherited model for this role.")}</p>
+      <p class="model-default-hint">
+        {t("Changing reasoning selects the inherited model for this role.")}
+      </p>
     {/if}
   </div>
 </SettingsRow>
@@ -93,24 +171,32 @@
     width: 100%;
     min-width: 0;
   }
+  .model-default-stack.is-disabled {
+    opacity: 0.62;
+  }
   .model-default-controls {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: minmax(220px, 1.35fr) minmax(180px, 1fr);
     align-items: start;
     gap: 12px;
     width: 100%;
     min-width: 0;
     margin-top: 2px;
   }
+  .model-default-controls.has-variant {
+    grid-template-columns: minmax(220px, 1.35fr) minmax(160px, 1fr) minmax(150px, 0.95fr);
+  }
   .model-default-field {
     display: grid;
     gap: 6px;
     min-width: 0;
   }
-  .model-default-picker {
+  .model-default-field-head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
+    min-height: 20px;
     min-width: 0;
   }
   .model-default-label {
@@ -118,6 +204,7 @@
     font-size: 12px;
     font-weight: 500;
     line-height: 1.3;
+    white-space: nowrap;
   }
   .model-default-hint {
     margin: 0;
@@ -127,7 +214,7 @@
     text-wrap: pretty;
   }
   .model-default-controls :global(.model-picker) {
-    flex: 1;
+    width: 100%;
     min-width: 0;
   }
   .model-default-controls :global(.model-picker .model-button) {
@@ -141,6 +228,9 @@
     color: var(--text);
     font-size: 13px;
     box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .model-default-controls :global(.model-picker .model-button.is-placeholder) {
+    color: var(--text-2);
   }
   .model-default-controls :global(.model-picker .model-button:hover:not(:disabled)) {
     background: var(--raised);
@@ -156,8 +246,38 @@
     min-height: var(--control-h);
   }
   .model-default-reset {
-    height: var(--control-h);
-    border-radius: 8px;
-    box-shadow: inset 0 0 0 1px var(--line);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    height: 20px;
+    padding: 0 6px;
+    margin-right: -6px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
+  }
+  .model-default-reset span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .model-default-reset:hover:not(:disabled) {
+    background: rgba(240, 239, 237, 0.06);
+    color: var(--text);
+  }
+  .model-default-reset:disabled {
+    opacity: 0.45;
+  }
+  @media (max-width: 720px) {
+    .model-default-controls,
+    .model-default-controls.has-variant {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

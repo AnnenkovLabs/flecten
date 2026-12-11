@@ -123,6 +123,7 @@
 <style>
   .ws-default-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     width: 100%;
@@ -135,9 +136,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    flex: 1;
+    flex: 1 1 240px;
     min-width: 0;
-    max-width: 360px;
+    max-width: 380px;
     height: var(--control-h);
     padding: 0 11px;
     border-radius: 8px;
