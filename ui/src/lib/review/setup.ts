@@ -1,5 +1,9 @@
 import type { BuiltinLensId, ReviewPresetKind } from "../../../../shared/review";
-import type { ReviewOverview, ReviewPreset, ReviewSuggestions } from "../../../../shared/review-run";
+import type {
+  ReviewOverview,
+  ReviewPreset,
+  ReviewSuggestions,
+} from "../../../../shared/review-run";
 
 /** What the setup form points at. `range` and `brief` read the text the user typed. */
 export type ReviewChoice = ReviewPresetKind | "project" | "range" | "paths" | "session" | "brief";
@@ -97,7 +101,7 @@ export function parseRange(text: string): { from: string; to?: string } | null {
   return to ? { from, to } : { from };
 }
 
-/** The paths of a suggested area as the engine accepts them. */
+/** The paths of a suggested area as the engine accepts them: trimmed, unique, capped. */
 export function areaPaths(paths: readonly string[]): string[] {
   const kept: string[] = [];
   for (const path of paths) {

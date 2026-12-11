@@ -1,0 +1,21 @@
+export default {
+  "What to review": "O que revisar",
+  "What to look for": "No que prestar atenção",
+  "Recent changes": "Alterações",
+  "Agent picks": "Sugestões do agente",
+  "In my words": "Com minhas palavras",
+  "Not committed": "Sem commit",
+  "Not pushed": "Sem push",
+  "This branch": "Este branch",
+  "Last release": "Versão",
+  "Suggest again": "Sugerir de novo",
+  "Parts of the project": "Partes do projeto",
+  "After agent work": "Depois do trabalho dos agentes",
+  "Describe what to review": "Descreva o que revisar",
+  "For example: the sign-in form and password reset":
+    "Por exemplo: o formulário de login e a recuperação de senha",
+  "The agent finds the files itself.": "O agente encontra os arquivos sozinho.",
+  "Choose what to review": "Escolha o que revisar",
+  "Review settings": "Configurações da revisão",
+  "More checks": "Mais verificações",
+} as const;

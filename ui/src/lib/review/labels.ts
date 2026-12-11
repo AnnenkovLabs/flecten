@@ -28,6 +28,15 @@ const PRESETS: Record<ReviewPresetKind, Key> = {
   "since-release": "Since the last release",
 };
 
+/** Short names of the presets as stops on the change rail. */
+const STATIONS: Record<ReviewPresetKind, Key> = {
+  uncommitted: "Not committed",
+  "last-commit": "Last commit",
+  unpushed: "Not pushed",
+  branch: "This branch",
+  "since-release": "Last release",
+};
+
 const PRESET_ISSUES: Record<ReviewPresetIssue, Key> = {
   "no-git": "Not a git repository",
   "no-commits": "No commits yet",
@@ -148,7 +157,8 @@ const NOTES: Record<ReviewNote["code"], Key> = {
 
 const START_ISSUES: Record<StartIssue, Key> = {
   range: "Enter a commit or a range",
-  paths: "Enter at least one folder or file",
+  brief: "Describe what to review",
+  scope: "Choose what to review",
   session: "Choose an agent session",
   preset: "This target is not available",
   running: "A review is already running",
@@ -158,6 +168,11 @@ const TIME: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "shor
 
 export function presetLabel(kind: ReviewPresetKind): string {
   return t(PRESETS[kind]);
+}
+
+/** A preset as a stop on the change rail. The release stop names the tag it starts from. */
+export function stationLabel(kind: ReviewPresetKind, detail?: string): string {
+  return kind === "since-release" && detail ? detail : t(STATIONS[kind]);
 }
 
 export function presetIssueLabel(issue: ReviewPresetIssue): string {
@@ -236,6 +251,7 @@ export function targetLabel(target: ReviewTarget): string {
   if (target.kind === "range") return target.to ? `${target.from} ${target.to}` : target.from;
   if (target.kind === "paths") return target.title || target.paths.join(", ");
   if (target.kind === "session") return target.title || t("Agent session");
+  if (target.kind === "brief") return target.text;
   return t(PRESETS[target.kind]);
 }
 
