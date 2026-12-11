@@ -1,0 +1,21 @@
+export default {
+  "What to review": "What to review",
+  "What to look for": "What to look for",
+  "Recent changes": "Recent changes",
+  "Agent picks": "Agent picks",
+  "In my words": "In my words",
+  "Not committed": "Not committed",
+  "Not pushed": "Not pushed",
+  "This branch": "This branch",
+  "Last release": "Last release",
+  "Suggest again": "Suggest again",
+  "Parts of the project": "Parts of the project",
+  "After agent work": "After agent work",
+  "Describe what to review": "Describe what to review",
+  "For example: the sign-in form and password reset":
+    "For example: the sign-in form and password reset",
+  "The agent finds the files itself.": "The agent finds the files itself.",
+  "Choose what to review": "Choose what to review",
+  "Review settings": "Review settings",
+  "More checks": "More checks",
+} as const;

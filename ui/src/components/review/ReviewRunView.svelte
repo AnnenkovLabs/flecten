@@ -91,7 +91,7 @@
         <span class="st-badge">{statusLabel("stopped")}</span>
       {/if}
       {#if !running && run.score !== undefined}
-        <span class="review-score st-mono" data-tooltip={t("Review score")}>{run.score}/100</span>
+        <span class="review-score review-num" data-tooltip={t("Review score")}>{run.score}/100</span>
       {/if}
     </div>
     {#if run.error}
@@ -119,7 +119,7 @@
           {jobLabel(job)}
           <span class="review-job-model">{modelName(job.model)}</span>
           {#if job.findings !== undefined}
-            <span class="st-mono">{job.findings}</span>
+            <span class="review-num">{job.findings}</span>
           {/if}
         </span>
       {/each}

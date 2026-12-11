@@ -68,6 +68,8 @@ export const ReviewTargetSchema = z.discriminatedUnion("kind", [
     sessionId: z.string().min(1).max(200),
     title: z.string().max(160).optional(),
   }),
+  /** A scope the user described in words. A read-only agent finds its files before review. */
+  z.object({ kind: z.literal("brief"), text: z.string().min(1).max(2000) }),
   z.object({ kind: z.literal("project") }),
 ]);
 export type ReviewTarget = z.infer<typeof ReviewTargetSchema>;

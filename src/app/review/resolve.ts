@@ -19,6 +19,9 @@ import { clip } from "./text";
 const SESSION_FILES = 200;
 const SESSION_INTENT = 6000;
 
+/** Finds the path patterns that hold a scope the user described in words. */
+export type BriefFinder = (text: string) => Promise<readonly string[]>;
+
 interface AreaRead {
   files: ScopeFile[];
   skipped: Array<{ path: string; reason: ReviewSkipReason }>;
@@ -139,17 +142,27 @@ async function sessionScope(
   };
 }
 
-/** Turns a target into the files reviewers cover and what they are told about them. */
+/**
+ * Turns a target into the files reviewers cover and what they are told about them. A described
+ * scope needs `findBrief`: an agent turns the words into path patterns, code keeps real files.
+ */
 export async function resolveReviewScope(
   cwd: string,
   target: ReviewTarget,
   reader: SessionFactsReader,
   signal?: AbortSignal,
+  findBrief?: BriefFinder,
 ): Promise<ReviewScope> {
   if (target.kind === "project") return areaScope(cwd, await listProjectFiles(cwd), signal);
   if (target.kind === "paths") {
     const chosen = selectPaths(target.paths, await listProjectFiles(cwd));
     if (chosen.length === 0) throw new Error("No project files match these paths.");
+    return areaScope(cwd, chosen, signal);
+  }
+  if (target.kind === "brief") {
+    if (!findBrief) throw new Error("A described scope needs an agent to find its files.");
+    const chosen = selectPaths(await findBrief(target.text), await listProjectFiles(cwd));
+    if (chosen.length === 0) throw new Error("No project files match this description.");
     return areaScope(cwd, chosen, signal);
   }
   if (target.kind === "session") return sessionScope(cwd, target.sessionId, reader, signal);

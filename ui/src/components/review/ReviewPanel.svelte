@@ -18,7 +18,7 @@
   let { review, run, onClose }: Props = $props();
 
   onMount(() => {
-    void review.refresh(true);
+    void review.open();
   });
 </script>
 
@@ -28,7 +28,7 @@
       <Icon name="review" size={16} />
       <h2>{t("Code review")}</h2>
       {#if review.overview?.branch}
-        <span class="st-badge st-mono">
+        <span class="st-badge">
           <Icon name="branch" size={12} />
           {review.overview.branch}
         </span>

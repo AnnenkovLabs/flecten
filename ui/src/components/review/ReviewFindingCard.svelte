@@ -24,7 +24,7 @@
   <header class="review-finding-head">
     <span class="review-severity is-{finding.severity}">{severityLabel(finding.severity)}</span>
     <strong class="review-finding-title">{finding.title}</strong>
-    <span class="st-hint st-mono">{finding.confidence}%</span>
+    <span class="st-hint review-num">{finding.confidence}%</span>
   </header>
   <button
     type="button"

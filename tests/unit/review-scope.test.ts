@@ -207,6 +207,15 @@ describe("review scope", () => {
     expect(overview.rules).toBe(true);
     expect(overview.presets.every((preset) => preset.issue === "no-git")).toBe(true);
 
+    const signIn = { kind: "brief", text: "The sign-in flow" } as const;
+    const finder = async () => ["src/auth", "src/missing"];
+    const described = await resolveReviewScope(cwd, signIn, reader, undefined, finder);
+    expect(described.kind).toBe("area");
+    expect(described.files.map((file) => file.path)).toEqual(["src/auth/login.ts"]);
+    await expect(resolveReviewScope(cwd, signIn, reader)).rejects.toThrow("needs an agent");
+    const nowhere = resolveReviewScope(cwd, signIn, reader, undefined, async () => ["bill/**"]);
+    await expect(nowhere).rejects.toThrow("No project files match this description");
+
     const none = resolveReviewScope(cwd, { kind: "paths", paths: ["nope/**"] }, reader);
     await expect(none).rejects.toThrow("No project files match");
     const range = resolveReviewScope(cwd, { kind: "range", from: "HEAD" }, reader);

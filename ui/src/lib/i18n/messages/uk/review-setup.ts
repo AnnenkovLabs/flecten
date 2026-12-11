@@ -1,0 +1,21 @@
+export default {
+  "What to review": "Що перевірити",
+  "What to look for": "На що дивитися",
+  "Recent changes": "Зміни",
+  "Agent picks": "Добірка агента",
+  "In my words": "Своїми словами",
+  "Not committed": "Не закомічено",
+  "Not pushed": "Не надіслано",
+  "This branch": "Ця гілка",
+  "Last release": "Реліз",
+  "Suggest again": "Підібрати знову",
+  "Parts of the project": "Частини проєкту",
+  "After agent work": "Після роботи агентів",
+  "Describe what to review": "Опишіть, що перевірити",
+  "For example: the sign-in form and password reset":
+    "Наприклад, форма входу та відновлення пароля",
+  "The agent finds the files itself.": "Потрібні файли агент знайде сам.",
+  "Choose what to review": "Виберіть, що перевірити",
+  "Review settings": "Налаштування перевірки",
+  "More checks": "Інші перевірки",
+} as const;

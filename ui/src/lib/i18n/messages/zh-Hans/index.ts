@@ -27,6 +27,7 @@ import part14 from "./providers-2";
 import part15 from "./providers-3";
 import part16 from "./providers-4";
 import review from "./review";
+import reviewSetup from "./review-setup";
 import part8 from "./settings";
 import part9 from "./settings-2";
 import part10 from "./settings-3";
@@ -57,6 +58,7 @@ export default {
   ...imageEditor,
   ...kanban,
   ...review,
+  ...reviewSetup,
   ...vision,
   ...webSearch,
   ...modelDefaults,

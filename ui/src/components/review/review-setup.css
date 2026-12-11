@@ -1,0 +1,730 @@
+/* The setup column: two questions, then Start. Tokens come from app.css. */
+
+.review-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-step-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Tumbler: one raised thumb slides over its stops. */
+.rv-segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 1), minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sidebar);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px var(--line);
+  user-select: none;
+}
+
+.rv-segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--count, 1));
+  border-radius: 7px;
+  background: linear-gradient(180deg, var(--raised-hover), var(--raised));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+  transform: translateX(calc(var(--idx, 0) * 100%));
+  transition: transform 200ms var(--ease-soft);
+  pointer-events: none;
+}
+
+.rv-segmented-stop {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--t-touch) var(--ease);
+}
+
+.rv-segmented-stop.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rv-segmented-stop:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.rv-segmented-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Signal bars: how much a depth costs, readable without words. */
+.rv-bars {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.rv-bars i {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(240, 239, 237, 0.18);
+  transition: background var(--t-touch) var(--ease);
+}
+
+.rv-bars i:nth-child(1) {
+  height: 5px;
+}
+
+.rv-bars i:nth-child(2) {
+  height: 8px;
+}
+
+.rv-bars i:nth-child(3) {
+  height: 12px;
+}
+
+.rv-bars i.is-lit {
+  background: currentColor;
+}
+
+/* Change rail: a git timeline from the last release on the left to uncommitted work. */
+.review-rail-well {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 8px 10px;
+  border-radius: 11px;
+  background: var(--sidebar);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px var(--line);
+}
+
+.review-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--stops, 1), minmax(0, 1fr));
+  align-items: start;
+  user-select: none;
+}
+
+.review-rail-line,
+.review-rail-fill {
+  position: absolute;
+  top: 9px;
+  height: 3px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.review-rail-line {
+  left: calc(50% / var(--stops, 1));
+  right: calc(50% / var(--stops, 1));
+  background: rgba(240, 239, 237, 0.12);
+}
+
+/* The stretch the chosen preset covers: from where it starts to where the change ends. */
+.review-rail-fill {
+  left: calc((var(--from, 0) + 0.5) * 100% / var(--stops, 1));
+  width: calc((var(--to, 0) - var(--from, 0)) * 100% / var(--stops, 1));
+  background: var(--primary);
+  transition:
+    left 210ms var(--ease-soft),
+    width 210ms var(--ease-soft);
+}
+
+.review-rail-stop {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--t-touch) var(--ease);
+}
+
+.review-rail-stop:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-rail-node {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.review-rail-dot {
+  width: 11px;
+  height: 11px;
+  border: 2px solid rgba(240, 239, 237, 0.28);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    width 180ms var(--ease-soft),
+    height 180ms var(--ease-soft),
+    border-color 180ms var(--ease),
+    background 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+
+.review-rail-stop.is-covered .review-rail-dot {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 40%, var(--surface));
+}
+
+.review-rail-stop.is-active .review-rail-dot {
+  width: 14px;
+  height: 14px;
+  border-width: 3px;
+  border-color: var(--primary);
+  background: var(--text);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.review-rail-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.review-rail-stop.is-active .review-rail-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.review-rail-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.review-rail-what {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.review-rail-size {
+  display: inline-flex;
+  gap: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-rail-detail {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A quiet action that reveals something on request. */
+.review-more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    color var(--t-touch) var(--ease),
+    background var(--t-touch) var(--ease);
+}
+
+/* Agent picks: tiles, one of them chosen. */
+.review-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-tiles,
+.review-generating {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 6px;
+}
+
+.review-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.review-tile.is-wide {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.review-tile.is-active {
+  background: color-mix(in srgb, var(--primary) 10%, var(--raised));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 68%, transparent);
+}
+
+.review-tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-tile-title {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-tile-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.review-tile-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Generation in progress: skeletons over the shared surface shader, clipped to the well. */
+.review-generating {
+  position: relative;
+  isolation: isolate;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-generating .review-skeleton {
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
+}
+
+.review-generating-label {
+  grid-column: 1 / -1;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 10px;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-skeleton.is-bar {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.review-skeleton-line,
+.review-key-skeleton {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 239, 237, 0.06) 0%,
+    rgba(240, 239, 237, 0.15) 50%,
+    rgba(240, 239, 237, 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: review-shimmer 1.6s linear infinite;
+}
+
+.review-skeleton-line {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+}
+
+.review-skeleton-line.is-title {
+  width: 62%;
+  height: 9px;
+}
+
+.review-skeleton-line.is-short {
+  width: 40%;
+}
+
+@keyframes review-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Own words: a prompt with the iris rule once it holds text or focus. */
+.review-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-brief-input {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: box-shadow var(--t-touch) var(--ease);
+}
+
+.review-brief-input::placeholder {
+  color: var(--muted);
+}
+
+.review-brief-input:focus {
+  outline: none;
+}
+
+.review-brief-input:focus-visible,
+.review-brief.is-filled .review-brief-input {
+  box-shadow:
+    inset 2px 0 0 var(--primary),
+    inset 0 0 0 1px var(--line-strong);
+}
+
+/* Lens switchboard: keys with a light each, in an inset well. */
+.review-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 11px;
+  background: var(--sidebar);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px var(--line);
+}
+
+.review-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0 0 1px var(--line);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--t-touch) var(--ease),
+    color var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease),
+    border-color var(--t-touch) var(--ease);
+}
+
+.review-key:focus-visible,
+.review-key-side:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-key-led {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(240, 239, 237, 0.22);
+  transition:
+    background var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.review-key.is-on {
+  background: color-mix(in srgb, var(--primary) 14%, var(--raised));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--text);
+}
+
+.review-key.is-on .review-key-led {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+/* What the agent proposed reads as a proposal until it is on. */
+.review-key.is-suggested {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.review-key.is-suggested.is-on {
+  border-style: solid;
+  background: color-mix(in srgb, var(--primary) 14%, var(--raised));
+}
+
+.review-key.is-quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.review-own-lens,
+.review-suggested-lens {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.review-key-side {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.review-key-skeleton {
+  width: 96px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.review-key-skeleton.is-short {
+  width: 68px;
+}
+
+.review-lens-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Lens instructions are prose, not code. */
+.review-lens-form .st-textarea {
+  font-family: inherit;
+}
+
+/* Start, with depth and models one toggle away. */
+.review-start {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0 16px;
+  background: var(--bg);
+}
+
+.review-start-row {
+  display: flex;
+  gap: 6px;
+}
+
+.review-start-row .st-btn {
+  flex: 1;
+}
+
+.review-tune-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    color var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.review-tune-toggle svg {
+  transition: rotate 160ms var(--ease);
+}
+
+.review-tune-toggle.is-open {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.review-tune-toggle.is-open svg {
+  rotate: 180deg;
+}
+
+.review-tune-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.review-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.review-tune p {
+  margin: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rv-segmented-stop:hover:not(.is-active),
+  .review-rail-stop:hover:not(.is-active) {
+    color: var(--text-2);
+  }
+
+  .review-more:hover {
+    background: var(--raised);
+    color: var(--text-2);
+  }
+
+  .review-tile:hover:not(.is-active) {
+    background: var(--raised-hover);
+  }
+
+  .review-key:hover:not(.is-on) {
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  .review-key-side:hover,
+  .review-tune-toggle:hover {
+    background: var(--raised-hover);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 1040px) {
+  .review-start {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-skeleton-line,
+  .review-key-skeleton {
+    animation: none;
+  }
+
+  .rv-segmented-thumb,
+  .review-rail-fill,
+  .review-rail-dot,
+  .review-tune-toggle svg {
+    transition: none;
+  }
+}

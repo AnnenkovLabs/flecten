@@ -80,6 +80,11 @@ export const SuggestOutputSchema = z.object({
 });
 export type SuggestOutput = z.infer<typeof SuggestOutputSchema>;
 
+/** The paths that hold a scope the user described in words. */
+export const BriefOutputSchema = z.object({
+  paths: z.array(z.string()).default([]).describe("paths or globs that exist in the project"),
+});
+
 const SEVERITY_WORDS: Record<string, ReviewSeverity> = {
   blocker: "critical",
   severe: "critical",
