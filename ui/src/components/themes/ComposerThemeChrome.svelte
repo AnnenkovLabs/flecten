@@ -37,9 +37,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 2px 6px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0 0 8px;
   }
 
   .cursor-context-btn {
@@ -47,24 +45,26 @@
     align-items: center;
     gap: 4px;
     height: 22px;
-    padding: 0 7px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.04);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    padding: 0 7px 0 6px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 500;
-    transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+    font-size: 12px;
+    line-height: 16px;
+    transition:
+      background var(--t-touch) var(--ease),
+      box-shadow var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
   }
 
   .cursor-context-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(245, 245, 245, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(245, 245, 245, 0.18);
     color: var(--text);
   }
 
   .cursor-at {
-    font-family: var(--mono);
-    font-size: 11px;
-    opacity: 0.8;
+    color: var(--text-2);
+    font-weight: 500;
   }
 </style>
