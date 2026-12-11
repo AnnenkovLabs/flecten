@@ -58,7 +58,9 @@ function uniqueModels(
 }
 
 function newRun(input: ReviewStartInput, models: ReviewModel[], round: number): ReviewRun {
-  const note = input.note?.trim();
+  // A described scope is the user's own instruction, so reviewers read it as the note.
+  const described = input.target.kind === "brief" ? input.target.text : "";
+  const note = input.note?.trim() || described.trim();
   return {
     id: newId("rv"),
     createdAt: new Date().toISOString(),

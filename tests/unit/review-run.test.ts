@@ -35,7 +35,7 @@ function covered(findings: unknown[] = [finding()]) {
   return { findings, reviewed: ["src/pay.ts", "./src/util.ts"], skipped: [] };
 }
 
-/** `r`, `v`, `j` or `s`: the job letter of the agent a request starts. */
+/** `r`, `v`, `j`, `s` or `b`: the job letter of the agent a request starts. */
 function role(request: SubagentChildRequest): string {
   return request.spec.id.slice("review-".length, "review-".length + 1);
 }
@@ -157,6 +157,43 @@ describe("review runs", () => {
       { path: "src/util.ts", reason: "declared", detail: "out of budget" },
     ]);
     expect(run.notes).toContainEqual({ code: "reviewer-note", detail: "r1: Ran out of budget." });
+  });
+
+  test("a described scope is mapped to files by an agent and becomes the note", async () => {
+    const cwd = await tempProject({ "src/pay.ts": PAY, "src/util.ts": UTIL });
+    const child = fakeChild((request) =>
+      role(request) === "b" ? { paths: ["./src/pay.ts", "src/nowhere/**"] } : covered(),
+    );
+    const service = reviewService(reviewDeps(cwd, child.runChild));
+    const run = await runOf(service, {
+      target: { kind: "brief", text: "  The charge math  " },
+      lenses: [CORRECTNESS],
+      mode: "single",
+    });
+
+    expect(run.status).toBe("done");
+    expect(run.note).toBe("The charge math");
+    expect(run.scope).toMatchObject({ kind: "area", files: 1 });
+    expect(run.coverage).toMatchObject({ total: 1, reviewed: 1, unreviewedCount: 0 });
+    expect(run.usage.input).toBe(child.calls.length * 10);
+    const [finder, reviewer] = child.calls;
+    expect(finder?.spec.id).toBe("review-brief");
+    expect([...(finder?.allowedTools ?? [])]).toEqual(["read", "grep", "glob", "lsp"]);
+    expect(finder?.systemPrompt).toContain("# Scope from a description");
+    expect(promptOf(finder)).toContain("## Description from the user\n\nThe charge math");
+    expect(promptOf(finder)).toContain("src/util.ts");
+    expect(reviewer?.systemPrompt).toContain("## User note\n\nThe charge math");
+    expect(promptOf(reviewer)).toContain("src/pay.ts (as it stands)");
+
+    const lost = fakeChild(() => ({ paths: ["src/nowhere/**"] }));
+    const failed = await runOf(reviewService(reviewDeps(cwd, lost.runChild)), {
+      target: { kind: "brief", text: "Billing" },
+      lenses: [CORRECTNESS],
+      mode: "single",
+    });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toBe("No project files match this description.");
+    expect(lost.calls).toHaveLength(1);
   });
 
   test("a swarm adds a challenger and a judge and stays inside the session limit", async () => {
