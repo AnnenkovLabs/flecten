@@ -4,9 +4,11 @@ Review is a dedicated workspace tab that runs an independent code review of a ch
 
 ## What the user chooses
 
-A review is four independent choices plus an optional note.
+A review is two choices: what to review and what to look for. Depth and models sit behind the settings toggle next to Start and keep their defaults otherwise. Nothing else is asked before a run.
 
 ### Target: what to review
+
+The scope is picked in one of three ways, switched by a tumbler: recent changes on a rail, the agent's picks, or the user's own words. A folder that is not a git repository has no change history, so the first way is not offered there.
 
 | Target | Resolves to |
 |---|---|
@@ -16,11 +18,12 @@ A review is four independent choices plus an optional note.
 | Branch | Everything since the merge base with the default branch, uncommitted work included |
 | Since last release | Everything since the newest full release tag reachable from `HEAD`, uncommitted work included |
 | Commit or range | One revision is that commit alone. Two revisions, or `a..b`, are what the second has on top of their merge base |
-| Paths | Files, folders, or globs with `*` and `**`, reviewed as they stand. A suggested area is a named set of paths |
+| Paths | Files, folders, or globs with `*` and `**`, reviewed as they stand. Every area the agent picks is such a named set of paths |
 | Agent session | The files a session wrote: those that differ from `HEAD` as a change, the rest as they stand, with the session requests as intent |
+| Description | The user's own words. Before the review, a read-only agent (`prompts/review/brief.md`) maps them to project paths, code keeps only the patterns that match real files, and the words become the note |
 | Whole project | The repository, guided by lenses and the note |
 
-Presets show their size (files, added and removed lines) before the run starts. A preset that cannot run here is disabled with the reason (no commits, no upstream, no default branch, already on the default branch, no release tag), not hidden. A folder that is not a git repository is the one exception: the reason would repeat on every preset, so it is said once, and the presets and the range field are not shown there. The merge base and the release tag are resolved by code, never by a model.
+The change rail is a timeline of the presets that can run here, from the oldest starting point on the left (the last release) to uncommitted work on the right. Presets that cannot run are left off the rail instead of being shown disabled. The highlighted stretch runs from the chosen start to where the change ends: the working tree for uncommitted work, the branch, and the release, the last commit for the last commit and unpushed commits. Under the rail the chosen preset shows its size (files, added and removed lines) and its detail: the commit subject, the upstream, the default branch, or the release tag, which also names the release stop. A commit or range is typed in a field the rail reveals on request. The merge base and the release tag are resolved by code, never by a model.
 
 Release tags are names made of numbers and dots, with an optional `v` or `release-` prefix. Any suffix marks a pre-release, and pre-releases are skipped unless the project tags nothing else. When `HEAD` is the newest release and the tree is clean, the release before it is used, so the preset shows what the release brought instead of nothing.
 
@@ -28,15 +31,17 @@ Git is called with bounded output, a timeout, and cancellation. `core.quotePath=
 
 ### Suggested scopes
 
-A read-only agent (`prompts/review/suggest.md`) proposes three kinds of scopes: areas a person would name (authentication, dashboard, billing), lenses that fit the project (SEO only when public pages exist), and session scopes built from recent agent sessions in the project folder. Every suggested path is checked for existence before it is shown.
+A read-only agent (`prompts/review/suggest.md`) proposes three kinds of scopes: areas a person would name (authentication, dashboard, billing), lenses that fit the project (SEO only when public pages exist), and session scopes built from recent agent sessions in the project folder. Every suggested path is checked for existence before it is shown. When the agent proposes no sessions, the most recent sessions that wrote files are offered as they are.
 
-Suggestions run in the background and never block the tab. `review.suggest` starts them, `review.overview` returns them once they are ready, and the last set is stored with the project, so the tab opens with it.
+Suggestions start on their own when the tab opens and the stored set is missing, failed, older than six hours, or older than the newest agent session. They run in the background and never block the tab: `review.suggest` starts them, `review.overview` returns them once they are ready, and the last set is stored with the project, so the tab opens with it. While the agent works, skeleton tiles hold the places of the picks over the shared surface shader (`LiveGlow`), the only WebGL scene on the tab, and skeleton keys stand in for the suggested lenses. A failed request says so in one line and keeps the raw reason in a tooltip. Until the user chooses, the agent's first area becomes the choice on the picks tab.
 
 ### Lenses: what to look for
 
 Built-in lenses: correctness, security, performance, maintainability, tests, intent, adversarial, accessibility, SEO, contracts. Each is one file in `prompts/review/lenses/`.
 
-Custom lenses are written by the user (a title and instructions). They belong to the user, not to one project: the application keeps them in its own storage, offers them in every project, and sends them inline with the run. A suggested lens becomes permanent with one click.
+The lenses form a switchboard: every key has its own light. The everyday lenses (correctness, security, performance, maintainability, tests) are always on the board, every other lens shows while it is on, and the rest of the built-in ones appear behind one key.
+
+Custom lenses are written by the user (a title and instructions). They belong to the user, not to one project: the application keeps them in its own storage, offers them in every project, and sends them inline with the run. A lens the agent suggests can be turned on for the coming runs without being saved, or saved for good with one click.
 
 ### Mode: how to review
 
@@ -46,17 +51,17 @@ Custom lenses are written by the user (a title and instructions). They belong to
 | Multi | One specialist per lens, in parallel | A fresh verifier checks every candidate | Larger or riskier changes |
 | Swarm | Lenses by models by file shards, plus an adversarial reviewer | A verifier on a different model than the finder, then a judge that only summarizes | Releases, migrations, security-sensitive work |
 
-The interface states the relative cost of each mode before the run. Swarm is never the default: a bigger panel costs several times more and mostly adds recall, while a stronger model or a second vendor is usually the cheaper win.
+The mode is a three-step depth tumbler behind the settings toggle next to Start, and the toggle shows the current depth as signal bars. The panel states the relative cost of each mode and the number of agents it starts. Swarm is never the default: a bigger panel costs several times more and mostly adds recall, while a stronger model or a second vendor is usually the cheaper win.
 
 ### Models and note
 
-One to three models. With more than one, reviewers are spread across them and a finding is verified by a model that did not raise it. If a selected model is unavailable the run says so and never substitutes another model silently.
+One to three models, set in the same panel as the depth. With more than one, reviewers are spread across them and a finding is verified by a model that did not raise it. If a selected model is unavailable the run says so and never substitutes another model silently.
 
-The note is free text from the user and the only trusted instruction besides the prompts.
+The note is not typed in the setup. It carries the user's words of a described scope, or what the agent proposed to verify in a suggested session, and it is the only trusted instruction besides the prompts.
 
 ## Pipeline
 
-1. Scope. Resolve the target with bounded git calls: file list, stats, unified diff, changed line ranges, base and head revisions. Skip binary, generated, lock, and vendored files and record each skip. Read the project's root `REVIEW.md` from the base revision when it exists, so a change cannot relax the rules it is reviewed under. Collect intent: the note, commit messages, the session request.
+1. Scope. Resolve the target with bounded git calls: file list, stats, unified diff, changed line ranges, base and head revisions. A described scope first asks the scope finder for path patterns and keeps the files they match. Skip binary, generated, lock, and vendored files and record each skip. Read the project's root `REVIEW.md` from the base revision when it exists, so a change cannot relax the rules it is reviewed under. Collect intent: the note, commit messages, the session request.
 2. Plan. Turn mode, lenses, models, and scope size into assignments. Every file in scope is registered in the coverage ledger before any agent starts.
 3. Review. Run reviewers in parallel as read-only subagents (read, grep, glob, lsp) in fresh sessions with a strict result schema.
 4. Check. For every candidate: the file must exist, the line range is clamped, the evidence quote is re-anchored in the file, and overlap with changed lines is computed. A quote that cannot be found caps confidence at 50.
@@ -71,6 +76,7 @@ Invariants:
 - A reviewer that failed, timed out, or returned malformed output makes the run incomplete. It never counts as no findings.
 - An unread file is listed as unreviewed. Bounded context is not coverage.
 - Reviewed content is untrusted data in every prompt.
+- A description that matches no project files ends the run as failed with that reason. The run never falls back to the whole project.
 - Stopping a run keeps what was verified so far and marks the run stopped.
 - One run per project at a time. A second `review.start` is refused until the first run ends or is stopped.
 - A stored run that still says running while nothing runs was cut off by a restart. It is settled as stopped the next time it is read.
@@ -85,9 +91,9 @@ Review agents are read-only subagents: `read`, `grep`, `glob`, and `lsp` are all
 | Reviewer | 48 | 2,000,000 |
 | Verifier | 30 | 1,000,000 |
 | Judge | 4 | 200,000 |
-| Suggester | 18 | 500,000 |
+| Suggester and scope finder | 18 | 500,000 |
 
-At most `sessions.maxConcurrent` agents run at once (4 by default, never more than 8). Prompts are imported as text at build time, so the compiled agent carries them and reads nothing from disk.
+At most `sessions.maxConcurrent` agents run at once (4 by default, never more than 8). Prompts are imported as text at build time, so the compiled agent carries them and reads nothing from disk. The scope finder of a described scope is paid by its run.
 
 ## Finding contract
 
@@ -144,7 +150,7 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `review.triage` | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (the fix prompt for a new chat) when `triage` is `fixing` |
 | `review.delete` | `id` | `review.runs` after the saved run is removed |
 
-`language` is the interface language, so that titles, explanations, and suggestions come back in it. A run never streams events. The interface polls `review.get` every 1.5 seconds while a run is active and gives up with an error when the run stops answering. The wire format is in [PROTOCOL.md](PROTOCOL.md).
+`language` is the interface language, so that titles, explanations, and suggestions come back in it. A described scope is the target `{ kind: "brief", text }`. A run never streams events. The interface polls `review.get` every 1.5 seconds while a run is active and gives up with an error when the run stops answering. The wire format is in [PROTOCOL.md](PROTOCOL.md).
 
 ## Prompt map
 
@@ -157,6 +163,7 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `prompts/review/verifier.md` | Verifier sessions in multi and swarm |
 | `prompts/review/judge.md` | The closing summary in swarm |
 | `prompts/review/suggest.md` | Scope suggestions |
+| `prompts/review/brief.md` | The scope finder of a described scope |
 | `prompts/review/fix-handoff.md` | The chat that fixes selected findings |
 
 ## Where the code lives
@@ -172,14 +179,14 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `src/app/review/plan.ts`, `prompt.ts`, `prompts.ts`, `schemas.ts` | Jobs per mode, prompt assembly within a patch budget, and the report schemas agents must return |
 | `src/app/review/runner.ts`, `agents.ts`, `reviewers.ts`, `verifiers.ts` | The pipeline, budgets and the agent pool, reviewer and verifier stages |
 | `src/app/review/checks.ts`, `merge.ts`, `text.ts` | Deterministic checks of candidates, deduplication, and string helpers |
-| `src/app/review/suggest.ts` | Background scope suggestions |
-| `ui/src/lib/review/form.svelte.ts`, `setup.ts`, `lenses.ts` | The setup form: target, lenses, custom lenses, mode, models, and note |
-| `ui/src/lib/review/store.svelte.ts`, `host.ts`, `labels.ts` | Overview, suggestions, the active run with polling, history, triage, and every label shown |
-| `ui/src/components/review/` | `ReviewPanel` (two columns), `ReviewSetup`, `ReviewTargets`, `ReviewLenses`, `ReviewRunView`, `ReviewFindingCard`, `ReviewHistory`, and their styles |
-| `ui/src/lib/i18n/messages/*/review.ts` | The catalogs of the seven locales |
-| `prompts/review/` | Reviewer, mode, lens, verifier, judge, suggester, and fix handoff prompts |
+| `src/app/review/suggest.ts`, `brief.ts` | Background scope suggestions, and the scope finder of a described scope |
+| `ui/src/lib/review/form.svelte.ts`, `setup.ts`, `lenses.ts` | The setup form: scope tab and its memory, target, lenses, suggested and custom lenses, mode, models; the rail order and suggestion freshness |
+| `ui/src/lib/review/store.svelte.ts`, `host.ts`, `labels.ts` | Opening the tab, overview, suggestions, the active run with polling, history, triage, and every label shown |
+| `ui/src/components/review/` | `ReviewPanel` (two columns), `ReviewSetup` with `ReviewScope` (`ReviewChangeRail`, `ReviewPicks`, `ReviewBrief`), `ReviewLenses` and `ReviewStart`, the shared `ReviewSegmented` tumbler, `ReviewRunView`, `ReviewFindingCard`, `ReviewHistory`, and their styles |
+| `ui/src/lib/i18n/messages/*/review.ts`, `review-setup.ts` | The catalogs of the seven locales |
+| `prompts/review/` | Reviewer, mode, lens, verifier, judge, suggester, scope finder, and fix handoff prompts |
 
-Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form and the store. `tests/e2e/review.spec.ts` drives the real application through two scenarios: a suggested scope with a saved lens, a dismissal, the history and the handoff to an agent, and a swarm that ends with the judge's summary.
+Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form, the store, the rail, and suggestion freshness. `tests/e2e/review.spec.ts` drives the real application through two scenarios: suggestions that arrive on their own with a saved lens, a dismissal, the history and the handoff to an agent, and a swarm picked from the settings toggle that ends with the judge's summary.
 
 ## Where the design comes from
 
