@@ -1,3 +1,4 @@
+import brief from "../../../prompts/review/brief.md" with { type: "text" };
 import fixHandoff from "../../../prompts/review/fix-handoff.md" with { type: "text" };
 import judge from "../../../prompts/review/judge.md" with { type: "text" };
 import accessibility from "../../../prompts/review/lenses/accessibility.md" with { type: "text" };
@@ -126,6 +127,11 @@ export function buildJudgeSystemPrompt(language?: string): string {
 export function buildSuggestSystemPrompt(language?: string): string {
   const name = languageName(language);
   return name ? `${suggest.trim()}\n\nInterface language: ${name}.` : suggest.trim();
+}
+
+/** The scope finder returns paths only, so it needs no interface language. */
+export function buildBriefSystemPrompt(): string {
+  return brief.trim();
 }
 
 /** The first message of the chat that fixes findings: the instructions and the findings. */

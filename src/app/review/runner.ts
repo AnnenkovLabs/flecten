@@ -4,6 +4,7 @@ import { scoreFindings } from "../../../shared/review-findings";
 import type { ReviewFinding, ReviewJob, ReviewRun } from "../../../shared/review-run";
 import { redact } from "../../util/redact";
 import { addUsage, type ReviewRunnerDeps, type RunContext, runAgent } from "./agents";
+import { findBriefPaths } from "./brief";
 import { type Candidate, checkCandidate } from "./checks";
 import { mergeFindings } from "./merge";
 import { modelKey, planReviewers } from "./plan";
@@ -212,7 +213,8 @@ export async function executeReviewRun(
 ): Promise<void> {
   const save = (): Promise<void> => saveReviewRun(deps.cwd, run).catch(() => undefined);
   try {
-    const scope = await resolveReviewScope(deps.cwd, run.target, reader, signal);
+    const findBrief = (text: string) => findBriefPaths(deps, run, text, signal);
+    const scope = await resolveReviewScope(deps.cwd, run.target, reader, signal, findBrief);
     describeScope(run, scope);
     if (scope.files.length === 0 && scope.deleted.length === 0) {
       throw new Error("There is nothing to review in this target.");

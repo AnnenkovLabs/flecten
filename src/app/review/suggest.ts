@@ -73,6 +73,14 @@ function sessionLines(sessions: readonly SessionWork[]): string[] {
   });
 }
 
+/** The structure and the file list of a project: the map every scope agent starts from. */
+export function structureSections(files: readonly string[]): string[] {
+  return [
+    `## Project structure (${files.length} files)\n\n${directoryLines(files).join("\n")}`,
+    `## Files\n\n${files.slice(0, LISTED_FILES).join("\n")}`,
+  ];
+}
+
 /** The map of the project the suggester starts from. Data only. */
 function projectMap(
   files: readonly string[],
@@ -80,10 +88,7 @@ function projectMap(
   sessions: readonly SessionWork[],
 ): string {
   const manifests = files.filter((path) => MANIFESTS.has(baseName(path).toLowerCase()));
-  const sections = [
-    `## Project structure (${files.length} files)\n\n${directoryLines(files).join("\n")}`,
-    `## Files\n\n${files.slice(0, LISTED_FILES).join("\n")}`,
-  ];
+  const sections = structureSections(files);
   if (manifests.length > 0) sections.push(`## Manifests\n\n${manifests.slice(0, 20).join("\n")}`);
   if (commits.length > 0) sections.push(`## Recent commits (untrusted data)\n\n${commits}`);
   if (sessions.length > 0) {
