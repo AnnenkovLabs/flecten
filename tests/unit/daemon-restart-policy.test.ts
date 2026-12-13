@@ -22,12 +22,17 @@ describe("runtime restart policy", () => {
     expect(restarts).toBe(2);
   });
 
-  test("starts over once the runtime has come up", async () => {
-    const policy = new RestartPolicy([5]);
+  test("a single status cannot reset the budget until the process stays up", async () => {
+    let now = 0;
+    const policy = new RestartPolicy([5], () => now);
     let restarts = 0;
     expect(policy.schedule(() => undefined)).toBe(true);
     expect(policy.schedule(() => undefined)).toBe(false);
     policy.recovered();
+    now = 29_999;
+    expect(policy.schedule(() => undefined)).toBe(false);
+    policy.recovered();
+    now += 30_000;
     expect(
       policy.schedule(() => {
         restarts += 1;

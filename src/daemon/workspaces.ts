@@ -5,7 +5,12 @@ import { canonicalPath } from "../util/canonical-path";
 import type { RingLimits } from "./event-ring";
 import { DaemonError } from "./problem";
 import type { RuntimeSpawner } from "./runtime-process";
-import { OpenWorkspaceSchema, type Retention, type WorkspaceInfo } from "./schema";
+import {
+  type OpenWorkspace,
+  OpenWorkspaceSchema,
+  type Retention,
+  type WorkspaceInfo,
+} from "./schema";
 import { Workspace } from "./workspace";
 
 export interface RegistryOptions {
@@ -41,6 +46,7 @@ export class WorkspaceRegistry {
   readonly #workspaces = new Map<string, Workspace>();
   readonly #options: RegistryOptions;
   #cursor = 0;
+  #draining = false;
 
   constructor(options: RegistryOptions) {
     this.#options = options;
@@ -48,6 +54,7 @@ export class WorkspaceRegistry {
 
   /** Opens a folder, or returns the workspace that already serves it. */
   open(input: unknown): Workspace {
+    if (this.#draining) throw new DaemonError(503, "shutting_down", "the daemon is restarting");
     const parsed = OpenWorkspaceSchema.safeParse(input);
     if (!parsed.success) {
       throw new DaemonError(
@@ -103,6 +110,7 @@ export class WorkspaceRegistry {
   }
 
   async close(id: string): Promise<boolean> {
+    if (this.#draining) throw new DaemonError(503, "shutting_down", "the daemon is restarting");
     const workspace = this.#workspaces.get(id);
     if (workspace === undefined) return false;
     this.#workspaces.delete(id);
@@ -110,9 +118,31 @@ export class WorkspaceRegistry {
     return true;
   }
 
-  async closeAll(): Promise<void> {
+  /** All workspaces agree to stop, or every workspace is released again. */
+  async prepareRestart(): Promise<OpenWorkspace[]> {
+    if (this.#draining) throw new DaemonError(409, "command_refused", "restart in progress");
+    this.#draining = true;
+    const all = [...this.#workspaces.values()];
+    const initial = all.map((workspace) => workspace.info().pid);
+    const checks = await Promise.allSettled(all.map((workspace) => workspace.prepareRestart()));
+    if (
+      checks.some(
+        (check, index) =>
+          check.status !== "fulfilled" || !check.value || all[index]?.info().pid !== initial[index],
+      )
+    ) {
+      this.#draining = false;
+      for (const workspace of all) workspace.cancelRestart();
+      throw new DaemonError(409, "command_refused", "wait for active workspaces to become idle");
+    }
+    return all
+      .filter((workspace) => workspace.info().state === "running")
+      .map(({ cwd, projectless }) => ({ cwd, projectless }));
+  }
+
+  async closeAll(restarting = false): Promise<void> {
     const all = [...this.#workspaces.values()];
     this.#workspaces.clear();
-    await Promise.all(all.map((workspace) => workspace.close()));
+    await Promise.all(all.map((workspace) => workspace.close(restarting)));
   }
 }

@@ -109,6 +109,33 @@ describe("flecten host start, status and stop", () => {
     expect(readDaemonRecord(profile)).toBeNull();
   });
 
+  test("restarts into fresh processes without changing the lifetime of the original starter", async () => {
+    const profile = await tempDirectory("flecten-restart-profile-");
+    const cwd = await tempDirectory("flecten-restart-cwd-");
+    const host = terminal(profile, cwd);
+    const running = runHostCli(["start", "--owned", "--retain", "always"], host.io);
+    try {
+      await waitFor(() => host.out.length > 0);
+      for (let pass = 0; pass < 2; pass++) {
+        const before = readDaemonRecord(profile);
+        const result = await run(profile, cwd, "restart");
+        expect([result.code, result.err]).toEqual([0, ""]);
+        const after = readDaemonRecord(profile);
+        expect(after?.owned).toBe(true);
+        expect(after?.pid).not.toBe(before?.pid);
+        expect(after?.epoch).not.toBe(before?.epoch);
+        expect(after?.token).not.toBe(before?.token);
+        expect(result.out).toBe(`flectend restarted (pid ${after?.pid})\n`);
+        const status = await run(profile, cwd, "status", "--json");
+        expect(JSON.parse(status.out)).toMatchObject({ owned: true, retain: "always" });
+      }
+    } finally {
+      host.stop();
+      await running;
+    }
+    expect(readDaemonRecord(profile)).toBeNull();
+  });
+
   test("an owned host lives while its starter does, and --profile overrides the environment", async () => {
     const profile = await tempDirectory("flecten-host-owned-");
     const cwd = await tempDirectory("flecten-host-cwd-");
@@ -197,7 +224,7 @@ describe("flecten host usage", () => {
     expect((await run(profile, cwd, "--help")).code).toBe(0);
 
     const cases: Array<[string[], string]> = [
-      [["restart"], "Unknown host command: restart"],
+      [["unknown"], "Unknown host command: unknown"],
       [["status", "--verbose"], "Unknown option: --verbose"],
       [["status", "--profile"], "Missing value for --profile"],
       [["start", "--port", "70000"], "Invalid --port"],

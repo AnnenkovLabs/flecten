@@ -30,6 +30,7 @@ export const OpenWorkspaceSchema = z
     projectless: z.boolean().optional(),
   })
   .strict();
+export type OpenWorkspace = z.infer<typeof OpenWorkspaceSchema>;
 
 export const DaemonHelloSchema = z.object({
   name: z.literal(DAEMON_NAME),
@@ -43,6 +44,7 @@ export const DaemonHelloSchema = z.object({
   capabilities: z.object({
     transports: z.array(z.string()),
     resume: z.boolean(),
+    restart: z.boolean().optional(),
   }),
   limits: z.object({
     maxCommandBytes: z.number().int().positive(),

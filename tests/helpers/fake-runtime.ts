@@ -36,6 +36,7 @@ if (existsSync(join(cwd, "locked.flag"))) {
 if (existsSync(join(cwd, "crash.flag"))) process.exit(4);
 
 write(status());
+if (existsSync(join(cwd, "flap.flag"))) process.exit(5);
 
 for await (const line of createInterface({ input: process.stdin })) {
   const command = JSON.parse(line) as Record<string, unknown>;
@@ -43,6 +44,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   const respond = (extra: Record<string, unknown> = {}): void => {
     if (requestId !== undefined) write({ type: "response", requestId, ok: true, ...extra });
   };
+  if (command.type === "status" && command.forRestart === true) {
+    respond({ restartable: !existsSync(join(cwd, "busy.flag")) });
+    continue;
+  }
   if (command.fake === "crash") process.exit(3);
   if (command.fake === "silent") continue;
   if (command.fake === "garbage") {

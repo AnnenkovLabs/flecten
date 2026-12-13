@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
 import { startupRepoMap } from "../core/repo-map";
@@ -272,8 +273,28 @@ async function main(): Promise<void> {
     diagnostics,
     telemetry,
   );
+  let recovering = true;
+  let inFlight = 0;
   dispatch = async (input, sink) => {
     const requestId = requestIdOf(input);
+    if (input.type === "status" && input.forRestart === true) {
+      // Fire-and-forget reads can still be resolving after the gateway has drained its requests.
+      const deadline = performance.now() + 1_250;
+      while ((recovering || inFlight) && performance.now() < deadline) await sleep(25);
+      const restartable =
+        !recovering &&
+        inFlight === 0 &&
+        !app.review.busy() &&
+        !app.session.isBusy() &&
+        !app.session
+          .activity()
+          .some(
+            (task) => task.running || task.approvals || task.jobs || task.state?.questions?.length,
+          ) &&
+        !app.ideTerminal.tabs().some((tab) => tab.running);
+      respond(sink, requestId, { ok: true, restartable });
+      return;
+    }
     if ((STORAGE_COMMANDS as readonly string[]).includes(input.type)) {
       respond(sink, requestId, { ok: true, ...(await migration.command(input.type)) });
       return;
@@ -286,6 +307,7 @@ async function main(): Promise<void> {
       });
       return;
     }
+    inFlight += 1;
     const startedAt = performance.now();
     const track = input.type !== "telemetry.track";
     const handler = handlers[input.type as keyof typeof handlers];
@@ -319,6 +341,9 @@ async function main(): Promise<void> {
           });
         }
         fail(sink, requestId)(error);
+      })
+      .finally(() => {
+        inFlight -= 1;
       });
   };
 
@@ -346,6 +371,7 @@ async function main(): Promise<void> {
   };
   activeCleanup = () => void shutdown();
 
+  const recovery = app.resumeInterrupted();
   buffering = false;
   releaseRuntime();
   writeLocal(await status());
@@ -354,10 +380,10 @@ async function main(): Promise<void> {
   if (!projectless && process.env.FLECTEN_NO_REPO_MAP !== "1")
     void startupRepoMap(cwd).catch(() => undefined);
 
-  void app
-    .resumeInterrupted()
+  void recovery
     .catch(() => ({ interrupted: [] as string[], resumed: [] as string[] }))
     .then((result) => {
+      recovering = false;
       const startupMs = performance.now() - bootStartedAt;
       const launchTsRaw = Number(productEnv("LAUNCH_TS"));
       const electronStartupMs =

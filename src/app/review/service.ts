@@ -31,6 +31,7 @@ import {
 import { runScopeSuggestions } from "./suggest";
 
 export interface ReviewService {
+  busy(): boolean;
   overview(): Promise<ReviewReply>;
   suggest(input: ReviewSuggestInput): Promise<ReviewReply>;
   start(input: ReviewStartInput): Promise<ReviewReply>;
@@ -141,6 +142,7 @@ export function reviewService(deps: ReviewRunnerDeps): ReviewService {
   };
 
   return {
+    busy: () => starting || Boolean(active || suggesting),
     async overview(): Promise<ReviewReply> {
       const [overview, current] = await Promise.all([
         buildReviewOverview(deps.cwd, reader, active?.run.id),

@@ -1,5 +1,6 @@
-/** Waits between automatic restarts of a runtime that keeps dying. */
-export const RESTART_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000];
+import { RestartWindow } from "../../shared/restart-window";
+
+export { RESTART_DELAYS_MS } from "../../shared/restart-window";
 
 /**
  * Brings back a runtime nobody asked to stop. Each failure in a row waits longer; once the
@@ -7,28 +8,33 @@ export const RESTART_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000,
  * cannot start does not spin forever.
  */
 export class RestartPolicy {
-  readonly #delays: readonly number[];
-  #failures = 0;
+  readonly #window: RestartWindow;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(delays: readonly number[] = RESTART_DELAYS_MS) {
-    this.#delays = delays;
+  constructor(delays?: readonly number[], now?: () => number) {
+    this.#window = new RestartWindow(delays, now);
+  }
+
+  get pending(): boolean {
+    return this.#timer !== undefined;
   }
 
   /** Plans `restart` after the next delay. False when the attempts are used up. */
   schedule(restart: () => void): boolean {
-    const delay = this.#delays[this.#failures];
+    const delay = this.#window.next();
     if (delay === undefined) return false;
-    this.#failures += 1;
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(restart, delay);
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      restart();
+    }, delay);
     this.#timer.unref?.();
     return true;
   }
 
-  /** The runtime came up: the next failure starts from the shortest delay again. */
+  /** Starts measuring healthy uptime on the first status. */
   recovered(): void {
-    this.#failures = 0;
+    this.#window.ready();
   }
 
   /** Drops a planned restart, because the runtime starts or stops for another reason. */
