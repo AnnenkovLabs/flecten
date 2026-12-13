@@ -59,7 +59,9 @@ test("replaces the service, keeps this renderer and draft, and resumes an interr
     await expect(overlay).toContainText("Restarting service");
     await hiddenScreenshot(h, test.info().outputPath("restart-1480.png"));
     await page.keyboard.press("Escape");
-    await expect(settings).not.toBeVisible();
+    // The closed dialog is kept mounted for its outro. Wait for the handoff to the conversation.
+    await expect(settings).toHaveCount(0);
+    await expect(overlay).toHaveCount(1);
     await expect(overlay).toContainText("Back online");
     await expect
       .poll(() => identity(h))
