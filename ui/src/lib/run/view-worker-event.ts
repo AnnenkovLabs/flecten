@@ -176,6 +176,7 @@ export function applySessionFinished(
 }
 
 export interface ResetHost {
+  progress: { reset(): void };
   generation: number;
   thread: ThreadView;
   questions: { reset(): void };
@@ -203,6 +204,7 @@ export function resetTaskView(host: ResetHost, title: string): void {
   host.generation += 1;
   host.thread.clear();
   host.questions.reset();
+  host.progress.reset();
   host.hookRuns = [];
   host.worker.reset();
   host.twin.reset();

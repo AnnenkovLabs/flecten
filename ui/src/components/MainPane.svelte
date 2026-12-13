@@ -90,6 +90,7 @@
     onQueueRemove: (id: string) => void;
     onSendModeChange: (mode: SendMode) => void;
     onStop: () => void;
+    progress: import("../lib/run/progress.svelte").ProgressView;
     jobs: AgentJob[];
     budget: AgentBudget | null;
     questions?: PendingQuestionItem[];
@@ -150,6 +151,7 @@
     onQueueRemove,
     onSendModeChange,
     onStop,
+    progress,
     jobs,
     budget,
     questions = [],
@@ -252,9 +254,7 @@
     />
     <div class="dock">
       <Toast />
-      {#if !hasBlockingDock && todos.length > 0}
-        <TodoDock items={todos} {busy} />
-      {/if}
+      <TodoDock items={hasBlockingDock ? [] : todos} {busy} {progress} />
       <RunStrip {jobs} {budget} />
       <QuestionDock items={questions} />
       <ApprovalDock {items} />

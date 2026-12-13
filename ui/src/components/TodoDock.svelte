@@ -1,15 +1,19 @@
 <script lang="ts">
+  import { slide } from "svelte/transition";
+  import { reducedMotion } from "../lib/media.svelte";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { type TodoEntry, todoProgress } from "../lib/run/todos";
+  import TaskProgressBar from "./TaskProgressBar.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
     items: TodoEntry[];
     busy: boolean;
+    progress: import("../lib/run/progress.svelte").ProgressView;
   }
 
-  let { items, busy }: Props = $props();
+  let { items, busy, progress: task }: Props = $props();
   let expanded = $state(false);
   let wasAllDone = false;
 
@@ -30,56 +34,73 @@
   });
 </script>
 
-{#if items.length > 0}
-  <aside class="todo-dock" aria-label={t("Task checklist")}>
-    <div class="todo-shell" class:is-open={expanded}>
-      <button
-        class="todo-bar"
-        type="button"
-        aria-expanded={expanded}
-        onclick={() => (expanded = !expanded)}
-      >
-        <span class="todo-ring" aria-hidden="true">
-          <svg viewBox="0 0 16 16" width="15" height="15">
-            <circle class="ring-track" cx="8" cy="8" r="6" />
-            <circle
-              class="ring-fill"
-              class:is-done={progress.allDone}
-              cx="8"
-              cy="8"
-              r="6"
-              stroke-dasharray={ringCircumference}
-              stroke-dashoffset={ringOffset}
-            />
-          </svg>
-        </span>
-        <span class="todo-count">{progress.completed}/{progress.total}</span>
-        <span class="todo-headline" class:is-done={progress.allDone}>{headline}</span>
-        <span class="todo-chevron" class:is-open={expanded} aria-hidden="true">
-          <Icon name="chevron-right" size={12} />
-        </span>
-      </button>
-
-      <div class="todo-body" use:expandable={expanded}>
-        <ul class="todo-list">
-          {#each items as entry, idx (`${idx}:${entry.content}`)}
-            <li class="todo-row" class:is-active={entry.status === "in_progress"} class:is-done={entry.status === "completed" || entry.status === "cancelled"}>
-              <span class="todo-glyph" aria-hidden="true">
-                {#if entry.status === "completed"}
-                  <span class="glyph-check"><Icon name="check" size={12} stroke={2.2} /></span>
-                {:else if entry.status === "in_progress"}
-                  <span class="glyph-live"></span>
-                {:else if entry.status === "cancelled"}
-                  <span class="glyph-cancel">-</span>
-                {:else}
-                  <span class="glyph-pending"></span>
-                {/if}
-              </span>
-              <span class="todo-text">{entry.content}</span>
-            </li>
-          {/each}
-        </ul>
-      </div>
+{#if task.current || items.length > 0}
+  <aside
+    class="todo-dock"
+    class:tracking={task.current}
+    aria-label={task.current ? t("Task progress") : t("Task checklist")}
+    out:slide={{ duration: reducedMotion.current ? 0 : 180 }}
+  >
+    <div class:todo-shell={!task.current} class:is-open={expanded}>
+      {#if task.current}
+        {#key task.current.taskId}
+          <TaskProgressBar
+            snapshot={task.current}
+            view={task}
+            {expanded}
+            toggle={items.length ? () => (expanded = !expanded) : undefined}
+          />
+        {/key}
+      {:else}
+        <button
+          class="todo-bar"
+          type="button"
+          aria-expanded={expanded}
+          onclick={() => (expanded = !expanded)}
+        >
+          <span class="todo-ring" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="15" height="15">
+              <circle class="ring-track" cx="8" cy="8" r="6" />
+              <circle
+                class="ring-fill"
+                class:is-done={progress.allDone}
+                cx="8"
+                cy="8"
+                r="6"
+                stroke-dasharray={ringCircumference}
+                stroke-dashoffset={ringOffset}
+              />
+            </svg>
+          </span>
+          <span class="todo-count">{progress.completed}/{progress.total}</span>
+          <span class="todo-headline" class:is-done={progress.allDone}>{headline}</span>
+          <span class="todo-chevron" class:is-open={expanded} aria-hidden="true">
+            <Icon name="chevron-right" size={12} />
+          </span>
+        </button>
+      {/if}
+      {#if items.length}
+        <div class="todo-body" use:expandable={expanded}>
+          <ul class="todo-list">
+            {#each items as entry, idx (`${idx}:${entry.content}`)}
+              <li class="todo-row" class:is-active={entry.status === "in_progress"} class:is-done={entry.status === "completed" || entry.status === "cancelled"}>
+                <span class="todo-glyph" aria-hidden="true">
+                  {#if entry.status === "completed"}
+                    <span class="glyph-check"><Icon name="check" size={12} stroke={2.2} /></span>
+                  {:else if entry.status === "in_progress"}
+                    <span class="glyph-live"></span>
+                  {:else if entry.status === "cancelled"}
+                    <span class="glyph-cancel">-</span>
+                  {:else}
+                    <span class="glyph-pending"></span>
+                  {/if}
+                </span>
+                <span class="todo-text">{entry.content}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </div>
   </aside>
 {/if}
@@ -92,6 +113,18 @@
     max-width: calc(var(--content-w) + 56px);
     margin-inline: auto;
     padding: 8px 28px 2px;
+  }
+
+  .tracking {
+    container-type: inline-size;
+    padding-block: 4px 0;
+  }
+
+  @media (max-width: 1220px) {
+    .tracking {
+      padding-inline: 22px;
+      max-width: calc(var(--content-w) + 44px);
+    }
   }
 
   .todo-shell {

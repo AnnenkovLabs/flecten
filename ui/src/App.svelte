@@ -396,6 +396,7 @@
                     onSendModeChange={(mode) => run.setSendMode(mode)}
                     onStop={() => run.stop()}
                     jobs={run.view.jobs}
+                    progress={run.view.progress}
                     budget={run.view.taskBudget ?? run.view.budget}
                     questions={run.view.questions.items}
                     twin={run.view.twin}

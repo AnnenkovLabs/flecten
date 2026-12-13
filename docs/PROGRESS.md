@@ -2,6 +2,12 @@
 
 A progress snapshot answers three different questions. What has been reported complete? How far along does the work appear? Has the result been accepted? Only the last question can release 100%. Progress is advisory and never controls the loop, retries, billing limits or acceptance.
 
+## In the desktop app
+
+Agent chat and the IDE sidebar share one progress row above the composer. The label follows the active item, review or attention state. If a checklist exists, its disclosure stays on the left. The percentage opens details on hover, keyboard focus or click. Escape closes them. On narrow panes the counts move into the details. Work cycles stay there even in wide panes.
+
+The row uses the session snapshot and a local clock. Time estimates cover remaining items up to review and disappear when the interval expires. Waiting and recovery use the warning color and a specific reason. Only a verified result gets a green check. The outcome stays briefly after the run, longer while inspected, and is suppressed when reopening settled history. Reduced motion skips sliding digits, animated fill and the exit slide.
+
 ## Client contract
 
 Listen for parent `task.progress` events in the same stream as `task.budget`. Import `TaskProgressSchema` and `projectTaskProgress` from `shared/task-progress.ts`. Use journal sequence for live ordering and keep the highest `progress.revision` per `(sessionId, taskId)` when reconciling history. A new ID resets the bar. A new Talker message does not imply a new task.

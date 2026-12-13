@@ -96,6 +96,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `ui/src/app.css` | Single source of design tokens, font declarations, and base styles |
 | `ui/src/lib/interface-scale.svelte.ts`, `ui/src/lib/appearance.svelte.ts`, `components/settings/AppearanceSettings.svelte`, `ScaleSlider.svelte` | Window-persisted interface zoom (75-125% via `webFrame`), reading text scale, HTML summary scale, chat width, and code/terminal font sizes |
 | `ui/src/controls.css` | Shared button, input, and toggle primitives across surfaces |
+| `ui/src/components/TaskProgressBar.svelte`, `ProgressDetails.svelte`, `ui/src/lib/run/progress.svelte.ts` | Chat and IDE progress row, evidence, timing and replay state in the shared checklist dock |
 | `ui/src/custom-controls.css`, `ui/src/components/controls/`, `ui/src/lib/tooltip.ts` | Custom checkbox, slider, progress, keyboard-accessible select/combobox, and `data-tooltip` floating layer |
 | `ui/src/lib/modal.ts`, `clipboard.svelte.ts` | Unified modal focus/escape lifecycle and confirmed clipboard copy |
 | `ui/src/lib/run.svelte.ts`, `run/` | Renderer state projection from canonical sidecar events and IPC responses |
