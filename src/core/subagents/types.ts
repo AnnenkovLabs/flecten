@@ -25,6 +25,8 @@ export interface SubagentSpec {
   permissions: SubagentPermissions;
   budget: SubagentBudget;
   resultSchema: ZodType;
+  /** `worktree` runs the subagent in its own git worktree of the project. */
+  isolation?: "worktree";
   source?: "builtin" | "definition";
   sourcePath?: string;
 }
@@ -40,6 +42,14 @@ export interface SubagentChildRequest {
   parentReads?: import("../../tools/util/read-tracker").ReadTracker;
   permissionIntent?: import("../../tools/types").ToolContext["permissionIntent"];
   parentAuthorize?: (toolName: string) => string | undefined;
+  /** Folder the invoking session works in, with what is bound to it. A child works there too. */
+  parentFolder?: {
+    cwd: string;
+    checkpoints?: import("../../tools/types").ToolContext["checkpoints"];
+    shellCheckpoints?: import("../../tools/types").ToolContext["shellCheckpoints"];
+    security?: import("../../tools/types").ToolContext["security"];
+    env?: Record<string, string> | undefined;
+  };
   spec: SubagentSpec;
   systemPrompt: string;
   messages: Message[];

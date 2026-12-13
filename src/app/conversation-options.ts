@@ -3,13 +3,15 @@ import type { HarnessConfig } from "../config/schema";
 import type { PromptSection } from "../core/prompt";
 import type { SessionOptions } from "../core/session/options";
 import type { Event } from "../core/types";
+import { reasoningLevels, reasoningMode } from "../providers/thinking";
 import { contextTool } from "../tools/context/run";
 import { ToolRegistry } from "../tools/registry";
 import type { ToolContext } from "../tools/types";
 import { ReadTracker } from "../tools/util/read-tracker";
 import { moduleInspection } from "./module-inspection";
 import type { PromptStability } from "./prompt-stability";
-import { modelContext } from "./provider-state";
+import { modelContext, modelOf } from "./provider-state";
+import { chatSandboxScope } from "./sandbox-session";
 import { systemPrompt } from "./session-config";
 import { sessionModelOptions, sessionModelTools } from "./session-model-options";
 import { withModelChoice } from "./session-models";
@@ -34,6 +36,7 @@ export interface ConversationOptions {
   twin?: import("./session-twin").TwinRuntime;
   /** Minimum delay between automatic Worker progress wake-ups to Talker (defaults to 2.5 min). */
   progressIntervalMs?: number;
+  terminalSilenceMs?: number;
   configure(
     options: SessionOptions,
     execute: (request: WorkerRequest, context: ToolContext) => Promise<unknown>,
@@ -53,6 +56,9 @@ export async function conversationOptions(
   promptStability?: PromptStability,
   includeRepoMap?: boolean,
 ) {
+  // A chat bound to a sandbox reads, writes and runs commands in its worktree.
+  const scope = await chatSandboxScope(options, config);
+  const cwd = scope?.cwd ?? options.cwd;
   const existingReads = roleReads.get(options);
   const talkerReads = existingReads?.talker ?? options.reads ?? new ReadTracker();
   const workerReads = existingReads?.worker ?? new ReadTracker();
@@ -119,11 +125,11 @@ export async function conversationOptions(
   );
   const [rawTalker, rawWorker] = await Promise.all([
     // Both role prompts reuse the git snapshot the pre-run refresh has just taken.
-    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
+    systemPrompt(cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
       git: false,
     }),
     systemPrompt(
-      options.cwd,
+      cwd,
       workerConfig,
       sections.filter((section) => section.id !== "skills"),
       workerTools,
@@ -139,10 +145,12 @@ export async function conversationOptions(
     ? promptStability.stabilizeRole(options.sessionId, "worker", rawWorker, workerTools)
     : rawWorker;
   const { reasoning: _talkerDefaultReasoning, ...talkerBase } = options;
+  const workerModel = modelOf(workerConfig);
   const talkerReasoning = config.conversation?.talker?.reasoning;
   return {
     talker: {
       ...talkerBase,
+      ...scope,
       reads: talkerReads,
       ...modelOptions(talkerConfig, Boolean(config.conversation?.talker || workerChoice)),
       ...(options.subagentRunnerFactory
@@ -165,7 +173,9 @@ export async function conversationOptions(
     },
     worker: {
       ...options,
+      ...scope,
       reads: workerReads,
+      reasoningLevels: reasoningMode(workerModel) === "effort" ? reasoningLevels(workerModel) : [],
       ...modelOptions(workerConfig, Boolean(workerChoice)),
       ...(options.subagentRunnerFactory
         ? {

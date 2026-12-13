@@ -71,6 +71,13 @@ export function createSubagentRuntime(options: CreateSubagentRuntimeOptions): Su
             }
           : {}),
         parentReads: context.reads,
+        parentFolder: {
+          cwd: context.cwd,
+          ...(context.checkpoints ? { checkpoints: context.checkpoints } : {}),
+          ...(context.shellCheckpoints ? { shellCheckpoints: context.shellCheckpoints } : {}),
+          ...(context.security ? { security: context.security } : {}),
+          env: context.env,
+        },
         parentAuthorize: (name) => options.toolRegistry?.authorize?.(name, context),
       }),
     signal: context.signal,

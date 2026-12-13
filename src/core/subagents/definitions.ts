@@ -37,6 +37,7 @@ const bodySchema = z
     allowedTools: z.array(z.string().trim().min(1)).min(1),
     permissions: z.array(permissionSchema),
     budget: budgetSchema,
+    isolation: z.literal("worktree").optional(),
   })
   .strict();
 
@@ -49,6 +50,7 @@ const markdownSchema = z
     "allowed-tools": z.array(z.string().trim().min(1)).min(1),
     permissions: z.array(permissionSchema),
     budget: budgetSchema,
+    isolation: z.literal("worktree").optional(),
   })
   .strict();
 
@@ -150,6 +152,7 @@ function toSpec(
     permissions: data.permissions.map(permissionOf),
     budget: budgetOf(data.budget),
     resultSchema: genericSubagentResultSchema,
+    ...(data.isolation === undefined ? {} : { isolation: data.isolation }),
     source: "definition",
     sourcePath: path,
   };

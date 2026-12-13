@@ -18,7 +18,7 @@ import type { LimitKind } from "./limit-windows";
 import { type ProviderResponse, ProviderResponseError } from "./response";
 import { StreamError } from "./sse";
 import { TransportError } from "./transport";
-import type { ModelEvent, ModelProvider, ModelRequest } from "./types";
+import type { ModelEvent, ModelProvider, ModelRequest, OnRateLimit } from "./types";
 
 export type ProviderFailureKind =
   | "rate_limit"
@@ -301,6 +301,7 @@ export interface FailoverStreamOptions {
   config?: FailoverConfig;
   breaker?: CircuitBreaker;
   budget?: FailoverBudget;
+  onRateLimit?: OnRateLimit | undefined;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
   onAttempt?: (attempt: FailoverAttempt) => void;
@@ -365,6 +366,7 @@ export async function* streamWithFailover(
         if (!retry) break;
         budget.remaining -= 1;
         const delay = retryDelayMs(attempt, failure.retryAfterMs, random);
+        if (failure.kind === "rate_limit") options.onRateLimit?.(attempt + 1, delay);
         await sleep(delay, options.signal);
         attempt += 1;
       }
@@ -415,7 +417,11 @@ export function createFailoverProvider(
     get lastUsed(): FailoverTarget | undefined {
       return lastUsed;
     },
-    async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+    async *stream(
+      request: ModelRequest,
+      signal: AbortSignal,
+      onRateLimit?: OnRateLimit,
+    ): AsyncGenerator<ModelEvent> {
       const primary: FailoverTarget = { provider: options.primary.provider, model: request.model };
       // A cache probe cannot fail over or change the main stream's route, breaker or retry budget.
       if (request.purpose === "progress") {
@@ -447,7 +453,7 @@ export function createFailoverProvider(
         let announced = isPrimary;
         const current = options.resolve(target);
         selected = current;
-        for await (const event of current.stream(adapted, signal)) {
+        for await (const event of current.stream(adapted, signal, onRateLimit)) {
           if (!announced && event.type !== "response") {
             // Announced with the first real output, so a fallback that fails silently stays retryable.
             announced = true;
@@ -470,6 +476,7 @@ export function createFailoverProvider(
         budget,
         stopOn: (failure) => STOP_FAILURE_KINDS.has(failure.kind),
         onAttempt,
+        onRateLimit,
       });
     },
   };

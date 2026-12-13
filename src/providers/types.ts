@@ -61,12 +61,19 @@ export type ModelEvent =
   | { type: "route"; provider: string; model: string; reason: string }
   | { type: "done"; reason: StopReason; response?: ProviderResponse };
 
+/** Live transport telemetry stays outside the serializable, cacheable request. */
+export type OnRateLimit = (attempt: number, delayMs: number) => void;
+
 export interface ModelProvider {
   readonly id: string;
   readonly model: string;
   /** Selected by the trusted provider registry, never by provider response fields. */
   readonly protection?: import("../security/provider-protection").ProviderProtection | undefined;
-  stream(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent>;
+  stream(
+    request: ModelRequest,
+    signal: AbortSignal,
+    onRateLimit?: OnRateLimit,
+  ): AsyncIterable<ModelEvent>;
 }
 
 export interface ProviderRuntime {

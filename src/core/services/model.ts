@@ -1,4 +1,4 @@
-import type { ModelProvider, ModelRequest } from "../../providers/types";
+import type { ModelProvider, ModelRequest, OnRateLimit } from "../../providers/types";
 import { abortable } from "../../util/abort";
 import { harnessServices } from "./contracts";
 import type { Services } from "./registry";
@@ -10,9 +10,10 @@ export async function* serviceModelStream(
   request: ModelRequest,
   signal: AbortSignal,
   services?: Services,
+  onRateLimit?: OnRateLimit,
 ) {
   if (!services?.has(harnessServices.model)) {
-    yield* provider.stream(request, signal);
+    yield* provider.stream(request, signal, onRateLimit);
     return;
   }
   const original = freezeValue(structuredClone(request));
@@ -24,7 +25,7 @@ export async function* serviceModelStream(
       JSON.stringify(next.messages) !== prefix
     )
       throw new Error("Model services must preserve the cacheable system, tool and history prefix");
-    return target.stream(next, abort);
+    return target.stream(next, abort, onRateLimit);
   };
   const pending = services.invoke(harnessServices.model, fallback, original, signal, provider);
   let streaming = false;

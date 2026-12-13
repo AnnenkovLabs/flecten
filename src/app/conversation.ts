@@ -1,8 +1,8 @@
-import workerNotice from "../../prompts/worker-notice.md" with { type: "text" };
 import { createEventBus } from "../core/session/event-bus";
 import { isPersistentEvent, SessionPersistence } from "../core/session/persistence";
 import { createSession, type SessionHandle, type SessionOptions } from "../core/session/session";
-import type { Command, Event, ReasoningEffort, RunResult, SessionEvent } from "../core/types";
+import type { Command, Event, RunResult, SessionEvent } from "../core/types";
+import { rateLimitDelayMs } from "../providers/rate-limit";
 import { restoredQueue } from "../store/queue";
 import type { ToolContext } from "../tools/types";
 import { ConversationAcceptance } from "./conversation-acceptance";
@@ -21,23 +21,21 @@ import { RESUME_PROMPT } from "./service-commands";
 import { SessionTwinDriver } from "./session-twin";
 import { answerWorkerQuestion } from "./talker-question";
 import { TaskProgressTracker } from "./task-progress-tracker";
-import {
-  appendAttachmentsNote,
-  type ResolvedWorkerAttachments,
-  WorkerAttachmentRelay,
-} from "./worker-attachments";
+import { appendAttachmentsNote, WorkerAttachmentRelay } from "./worker-attachments";
 import {
   buildTalkerSessionOptions,
   buildWorkerSessionOptions,
   formatWorkerResultNotice,
   recordWorkerHaltFallback,
-  runWorkerExecution,
   steerWorker,
 } from "./worker-execution";
-import { WorkerProgressScheduler } from "./worker-progress";
+import { WorkerNotices } from "./worker-notices";
 import { WorkerRecovery } from "./worker-recovery";
 import { WorkerReferences } from "./worker-references";
+import { WorkerRollback } from "./worker-rollback";
+import { WorkerRun } from "./worker-run";
 import type { WorkerRequest } from "./worker-tool";
+import { WorkerWatchdog } from "./worker-watchdog";
 
 /** Two independently cancellable loops behind the existing session interface. */
 export async function createConversation(
@@ -59,19 +57,11 @@ export async function createConversation(
   const references = new WorkerReferences();
   const attachmentsRelay = new WorkerAttachmentRelay(options.cwd, parentId);
   attachmentsRelay.restore(setup.events);
-  const progress = new WorkerProgressScheduler(workerId, setup.progressIntervalMs);
-  const notices = new Map<string, string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const rollback = new WorkerRollback();
   let disposed = false;
   let muted = false;
   let configuring = Promise.resolve();
-  let workerRun: Promise<unknown> | undefined;
   let talkerRun: Promise<unknown> | undefined;
-  let lastResult: RunResult | undefined;
-  let lastWorkerTurnReason: string | undefined;
-  let executing = false;
-  let executionEpoch = 0;
-  let pendingReasoning: ReasoningEffort | undefined;
   let workerIntent: () => string | undefined = () => undefined;
   let revokeWorkerIntent = () => {};
   let talker: SessionHandle;
@@ -102,51 +92,40 @@ export async function createConversation(
     if (conversationBudgetChanged(event))
       publishEvent({ type: "task.budget", sessionId: parentId, budget: ledger.view() });
   }
-  const takeNotices = () => {
-    if (!notices.has("result")) {
-      const update = progress.takeNotice();
-      if (update) notices.set("progress", update);
-    }
-    const text = [...notices.values()].join("\n\n");
-    notices.clear();
-    return text ? [{ text: `${workerNotice.trim()}\n\n${text}`, kind: "notice" as const }] : [];
-  };
-  function wakeTalker(prompt: string, restoreResult?: string): void {
-    talkerRun = talker.send({ type: "run", sessionId: parentId, prompt, internal: true });
-    void talkerRun
-      .catch((error: unknown) => {
-        if (restoreResult && !notices.has("result")) notices.set("result", restoreResult);
-        report(error);
-      })
-      .finally(schedule);
-  }
-  function schedule(): void {
-    if (disposed || muted || timer) return;
-    if (notices.has("result") && lastResult && ["done", "end"].includes(lastResult.stopReason)) {
-      progress.clear();
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (talker.isBusy() || disposed || muted || !notices.size) return;
-        const storedResult = notices.get("result");
-        const notice = takeNotices()[0];
-        if (notice) wakeTalker(notice.text, storedResult);
-      }, 0);
-      timer.unref?.();
+  const notices = new WorkerNotices(
+    {
+      workerId,
+      parentId,
+      report,
+      talker: () => talker,
+      active: () => run.executing && worker.peek().approvals === 0,
+      allowed: () => !disposed && !muted,
+      canWake: () =>
+        !rateLimitDelayMs(questionOptions.providerId, Date.now(), questionOptions.model),
+    },
+    setup.progressIntervalMs,
+  );
+  const watchdog = new WorkerWatchdog(notices.alert, setup.terminalSilenceMs);
+  const run = new WorkerRun({
+    worker: () => worker,
+    options: () => workerOptions,
+    twin: () => twinDriver,
+    workerId,
+    acceptance,
+    recovery,
+    notices,
+    watchdog,
+    publish,
+    report,
+  });
+  function note(event: SessionEvent): void {
+    if (muted || disposed) {
+      if (event.type === "session.finished") run.result = event.result;
       return;
     }
-    const ready = () =>
-      !disposed &&
-      !muted &&
-      executing &&
-      !talker.isBusy() &&
-      !notices.has("result") &&
-      worker.peek().approvals === 0;
-    progress.arm(ready, (update) => wakeTalker(`${workerNotice.trim()}\n\n${update}`));
-  }
-  function note(event: SessionEvent): void {
-    if (!muted && !disposed) {
-      if (progress.observe(event)) schedule();
-    } else if (event.type === "session.finished") lastResult = event.result;
+    rollback.observe(event);
+    watchdog.observe(event);
+    notices.observe(event);
   }
   function publish(result: RunResult): void {
     if (acceptance.hasOpenCriteria()) result = { ...result, pass: false };
@@ -158,63 +137,25 @@ export async function createConversation(
           ? "stopped"
           : "unconfirmed";
     acceptance.phase(result.stopReason === "error" ? "error" : nextPhase);
-    lastResult = result;
-    clearTimeout(timer);
-    timer = undefined;
-    progress.clear();
-    notices.delete("progress");
+    run.result = result;
+    watchdog.clear();
+    notices.clear();
     const resultNotice = formatWorkerResultNotice(result, acceptance, recovery.partial, workerId);
-    notices.set("result", resultNotice);
-    if (isDone) schedule();
+    if (isDone) notices.result(resultNotice);
     else {
-      notices.delete("result");
       recordWorkerHaltFallback(talker, parentId, result, recovery.partial, resultNotice, emit);
     }
-  }
-  function startWorkerRun(
-    task: string,
-    resume?: "resumed" | "continuation",
-    attached?: ResolvedWorkerAttachments,
-  ): Promise<unknown> {
-    lastResult = undefined;
-    notices.clear();
-    progress.start();
-    const reasoning = pendingReasoning;
-    pendingReasoning = undefined;
-    executing = true;
-    const epoch = ++executionEpoch;
-    workerRun = runWorkerExecution(
-      {
-        worker,
-        workerId,
-        acceptance,
-        ...(twinDriver ? { twinDriver } : {}),
-        isActive: () => !disposed && !muted && epoch === executionEpoch,
-        resetTurnReason: () => {
-          lastWorkerTurnReason = undefined;
-        },
-        lastTurnReason: () => lastWorkerTurnReason,
-        publish,
-        report,
-      },
-      {
-        task,
-        ...(reasoning ? { reasoning } : {}),
-        ...(resume ? { resume } : {}),
-        ...(attached ? { attached } : {}),
-      },
-    ).finally(() => {
-      if (epoch === executionEpoch) executing = false;
-    });
-    return workerRun;
   }
   function workerStatus() {
     return {
       ...worker.peek(),
-      running: executing || worker.isBusy(),
-      result: lastResult,
+      running: run.executing || worker.isBusy(),
+      result: run.result,
       acceptance: acceptance.state,
       recovery: recovery.view(),
+      watchdog: watchdog.view(),
+      checkpointId: rollback.checkpointId,
+      time: run.executing ? run.clock?.view() : undefined,
       taskBudget: ledger.view(),
     };
   }
@@ -241,17 +182,41 @@ export async function createConversation(
         return acceptance.state ?? { state: "no_assignment" };
       return acceptance.report(request.report);
     }
+    if (context.sessionId !== parentId) throw new Error("Only Talker controls Worker");
     if (request.operation === "status") return workerStatus();
+    context.signal.throwIfAborted();
+    if (rollback.busy) throw new Error("Worker rollback in progress");
+    if (request.operation === "kill") return watchdog.kill(request.incidentId);
+    if (request.operation === "rollback") {
+      if (
+        run.executing ||
+        worker.isBusy() ||
+        worker.peek().jobs ||
+        !acceptance.state ||
+        acceptance.state.phase === "accepted"
+      )
+        throw new Error("Stop unfinished work before rollback");
+      const result = await rollback.restore(request.checkpointId, workerId, workerOptions, context);
+      acceptance.reopen("Checkpoint rollback attempted. Recheck the workspace before continuing.");
+      acceptance.phase("stopped");
+      return result;
+    }
+    if (request.operation === "restart") {
+      const signal = context.waitSignal
+        ? AbortSignal.any([context.waitSignal, context.signal])
+        : context.signal;
+      return run.restart(request.incidentId, request.message, signal);
+    }
     if (request.operation === "stop") {
-      executing = false;
-      progress.clear();
+      if (!run.executing && !worker.isBusy()) return { stopped: false };
+      run.stop();
       acceptance.phase("stopped");
       const stopped = await worker.send({ type: "stop", mode: "force" });
-      await workerRun?.catch(() => undefined);
+      await run.settled?.catch(() => undefined);
       return stopped;
     }
     if (request.operation === "steer") {
-      if (!executing && !worker.isBusy())
+      if (!run.executing && !worker.isBusy())
         throw new Error("Worker is idle; start a task explicitly");
       revokeWorkerIntent();
       return steerWorker({
@@ -264,7 +229,7 @@ export async function createConversation(
         ...(request.attachments ? { attachments: request.attachments } : {}),
       });
     }
-    if (executing || worker.isBusy()) throw new Error("Worker is already running; use steer");
+    if (run.executing || worker.isBusy()) throw new Error("Worker is already running; use steer");
     if (context.signal.aborted || context.waitSignal?.aborted)
       return { workerId, state: "stopped" };
     muted = false;
@@ -277,14 +242,19 @@ export async function createConversation(
       request.operation === "start"
         ? await attachmentsRelay.resolveForWorker(request.attachments, workerId, workerOptions)
         : undefined;
+    context.signal.throwIfAborted();
+    if (run.executing || worker.isBusy() || rollback.busy || disposed || muted)
+      throw new Error("Worker state changed while preparing the task");
+    if (request.operation === "start") rollback.checkpointId = undefined;
     const baseTask =
       request.operation === "resume"
         ? `${acceptance.resume()}\n\n${recovery.markdown()}`
         : acceptance.begin(request.task, request.assignment);
-    startWorkerRun(
+    run.start(
       appendAttachmentsNote(baseTask, attached?.noteSection),
       request.operation === "resume" ? "resumed" : undefined,
       attached,
+      request,
     );
     return { workerId, state: "running", acceptance: acceptance.state };
   }
@@ -296,15 +266,15 @@ export async function createConversation(
     event.type === "worker.event" ? [{ seq: index + 1, event: event.event }] : [],
   );
   const isAccepted = !acceptance.state || acceptance.state.phase === "accepted";
-  lastResult = restoreWorkerResult(setup.events, childEvents, notices, isAccepted);
+  run.result = restoreWorkerResult(setup.events, childEvents, notices.pending, isAccepted);
   const mapped = (event: Event): Event => ({
     type: "worker.event",
     sessionId: parentId,
     event: references.event(event),
   });
   const queue = await restoredQueue(options.cwd, workerId);
-  const executionOptions = (role: SessionOptions): SessionOptions =>
-    buildWorkerSessionOptions({
+  const executionOptions = (role: SessionOptions): SessionOptions => ({
+    ...buildWorkerSessionOptions({
       role: { ...role, progressProbe: tracker.probe },
       ledger,
       acceptance,
@@ -314,21 +284,25 @@ export async function createConversation(
       ...(queue ? { queue } : {}),
       childEvents,
       onEvent: () => persistence.flush(),
-    });
+    }),
+    workerClock: () => run.clock,
+    onWorkerStuck: watchdog.stuck,
+    watchTerminal: watchdog.watchTerminal,
+  });
   const talkerSessionOptions = (role: SessionOptions, withNotices = false): SessionOptions =>
     buildTalkerSessionOptions({
       role,
       ledger,
       parentId,
       onEvent: () => persistence.flush(),
-      completionGuard: () => acceptance.guard(executing || worker.isBusy()),
-      ...(withNotices ? { takeNotices } : {}),
+      completionGuard: () => acceptance.guard(run.executing || worker.isBusy()),
+      ...(withNotices ? { takeNotices: notices.take } : {}),
     });
   worker = createSession(executionOptions(initial.worker));
   talker = createSession(talkerSessionOptions(initial.talker, true));
   worker.subscribe((event) => {
-    if (event.type === "session.started") lastWorkerTurnReason = undefined;
-    else if (event.type === "turn.finished") lastWorkerTurnReason = event.reason;
+    if (event.type === "session.started") run.lastTurnReason = undefined;
+    else if (event.type === "turn.finished") run.lastTurnReason = event.reason;
     if (event.type !== "worker.event") recovery.note(event);
     const forwarded = mapped(event);
     if (forwarded.type === "worker.event" && event.type !== "worker.event")
@@ -342,8 +316,7 @@ export async function createConversation(
     if (event.type !== "worker.event") attachmentsRelay.noteEvent(event);
     emit(event);
     if (event.type === "session.finished") {
-      progress.markTalkerActivity();
-      schedule();
+      notices.onTalkerEnd();
     }
   });
   let handle: SessionHandle;
@@ -359,7 +332,7 @@ export async function createConversation(
           if (c.type === "queue.add" && c.mode === "steer") acceptance.reopen(c.text);
           return worker.send(c);
         },
-        isWorkerRunning: () => executing || worker.isBusy(),
+        isWorkerRunning: () => run.executing || worker.isBusy(),
         managedWorkerFinal: true,
         ...(options.loadMedia ? { loadMedia: options.loadMedia } : {}),
       },
@@ -370,10 +343,11 @@ export async function createConversation(
     getHistory: () => talker.getHistory(),
     appendHistory: (...messages) => talker.appendHistory?.(...messages),
     isBusy: () =>
-      executing ||
+      run.executing ||
       talker.isBusy() ||
       worker.isBusy() ||
-      timer !== undefined ||
+      notices.busy ||
+      rollback.busy ||
       talker.peek().jobs + worker.peek().jobs > 0,
     peek: () => peekConversation(talker, worker),
     waitsFor: (id) => talker.waitsFor(id) || worker.waitsFor(id),
@@ -404,22 +378,17 @@ export async function createConversation(
           twin: { running: twinDriver?.isBusy() ?? false },
         };
       if (command.type === "stop") {
-        executing = false;
-        progress.clear();
-        acceptance.phase("stopped");
+        run.stop();
+        if (acceptance.state?.phase !== "accepted") acceptance.phase("stopped");
         if (command.target === "worker")
           return worker.send({ type: "stop", ...(command.mode ? { mode: command.mode } : {}) });
-        executionEpoch++;
         muted = true;
-        clearTimeout(timer);
-        timer = undefined;
-        notices.clear();
         twinDriver?.stop();
         return Promise.all([talker.send(command), worker.send(command)]);
       }
       if (isWaiterCommand(command)) {
         const onIdleWorkerAnswer =
-          !executing && !worker.isBusy()
+          !run.executing && !worker.isBusy()
             ? (prompt: string) =>
                 void handle.send({ type: "run", sessionId: parentId, prompt }).catch(report)
             : undefined;
@@ -446,20 +415,21 @@ export async function createConversation(
       if (command.type === "run") {
         muted = false;
         if (command.attachments?.length) attachmentsRelay.noteCommandPaths(command.attachments);
-        if (command.reasoning) pendingReasoning = command.reasoning;
+        if (command.reasoning) run.pendingReasoning = command.reasoning;
         const canResume =
           !command.internal &&
           (command.resumed || command.continuation || command.prompt.trim() === RESUME_PROMPT) &&
-          !executing &&
+          !run.executing &&
+          !rollback.busy &&
           !worker.isBusy() &&
           acceptance.state &&
           acceptance.state.phase !== "accepted";
         if (canResume) {
-          await startWorkerRun(
+          await run.start(
             `${acceptance.resume()}\n\n${recovery.markdown()}`,
             command.resumed ? "resumed" : "continuation",
           );
-          return lastResult;
+          return run.result;
         }
         acceptance.humanStart(command);
         const { reasoning: _r, ...talkerCmd } = command;
@@ -486,11 +456,9 @@ export async function createConversation(
     async dispose() {
       disposed = true;
       twinDriver?.dispose();
-      executionEpoch++;
-      clearTimeout(timer);
-      progress.clear();
+      run.stop();
       await Promise.all([talker.send({ type: "stop" }), worker.send({ type: "stop" })]);
-      await Promise.allSettled([talkerRun, workerRun, configuring]);
+      await Promise.allSettled([talkerRun, notices.run, run.settled, configuring]);
       await Promise.all([talker.dispose(), worker.dispose()]);
       await persistence.flush();
     },

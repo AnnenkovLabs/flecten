@@ -24,6 +24,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `shared/access-mode.ts`, `src/app/access.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |
 | `src/app/conversation.ts`, `conversation-options.ts`, `worker-tool.ts`, `worker-references.ts` | Independent Talker/Worker sessions, routing, role models, scoped references, and Worker events |
 | `src/app/conversation-budget.ts`, `single-session.ts`, `twin-accounting.ts`, `src/core/session/run-accounting.ts` | Shared durable chat budget, primary and auxiliary call accounting, and missing-receipt tracking |
+| `src/app/worker-run.ts`, `worker-notices.ts`, `worker-watchdog.ts`, `worker-rollback.ts` | Worker execution lifecycle, Talker wake-ups, local incident handles, and checkpoint recovery |
+| `src/core/session/worker-clock.ts` | Monotonic assignment deadline, sprint effort and trailing Worker time updates |
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
@@ -68,6 +70,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/tools/jobs/remote.ts`, `remote-runner.py`, `ssh-capability.ts` | Durable remote Linux jobs, process identity verification, reconnect, and scoped SSH agent access |
 | `src/tools/util/scratch.ts`, `src/security/session-grant.ts` | Session-scoped scratch directories and owner/policy-versioned grants |
 | `src/tools/grep/line-matcher.ts`, `glob/gitignore.ts`, `read/run.ts` | Interruptible regex worker, nested `.gitignore` scopes, and mid-line/byte-bounded file reads |
+| `src/sandbox/` | Sandboxes: git worktree lifecycle, port leases, include-list copy, project setup, records, and the manager; see [SANDBOXES.md](SANDBOXES.md) |
+| `src/app/sandbox-session.ts`, `subagent-sandbox.ts`, `sandbox-handlers.ts` | Session options bound to a sandbox, subagent worktree isolation and folder inheritance, and the `sandboxes.*` commands |
 | `src/terminal/` | Persistent PTY, background jobs, process-tree termination, and resource monitors |
 | `src/terminal/command-completion.ts` | Explicit shell command framing with nonce, exit code, and intact line endings across ConPTY/POSIX |
 | `src/terminal/process-scope.ts`, `native-processes.ts`, `windows-processes.ts` | Inherited Linux process markers, POSIX process/socket metrics, and schema-validated Windows CIM snapshots |

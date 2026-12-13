@@ -197,12 +197,9 @@ export function createSession(options: SessionOptions): SessionHandle {
     });
     goalState = goal;
     preparing = undefined;
-    const budget = new RunBudget(
-      options.budgets ?? {},
-      options.price,
-      Date.now,
-      options.taskBudget,
-    );
+    const clock = options.workerClock?.();
+    const limits = clock?.limits(options.budgets) ?? options.budgets ?? {};
+    const budget = new RunBudget(limits, options.price, Date.now, options.taskBudget);
     const state: ActiveRun = {
       sessionId,
       ...(extras.summaryWake ? { summaryWake: true } : {}),
@@ -315,6 +312,7 @@ export function createSession(options: SessionOptions): SessionHandle {
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
         ...sessionLoopExtras(options, Boolean(extras.summaryWake)),
+        ...(clock ? { workerClock: clock } : {}),
         ...pf,
         originalPrompt: prompt,
         continuations: options.loop.continuations,

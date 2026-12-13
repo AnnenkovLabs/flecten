@@ -26,9 +26,16 @@ export type WorkerAttachment = z.infer<typeof WorkerAttachmentSchema>;
 
 const WorkerAttachmentsField = z.array(WorkerAttachmentSchema).max(MAX_ATTACHMENT_FILES).optional();
 
+const PaceFields = {
+  mode: z.enum(["standard", "sprint"]).optional(),
+  seconds: z.number().int().min(1).max(86400).optional(),
+};
+const IncidentId = z.string().uuid();
+
 const WorkerRequestSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("start"),
+    ...PaceFields,
     task: z.string().min(1).max(60_000).optional(),
     assignment: WorkerAssignmentSchema.optional(),
     attachments: WorkerAttachmentsField,
@@ -38,13 +45,32 @@ const WorkerRequestSchema = z.discriminatedUnion("operation", [
     message: z.string().min(1).max(30_000),
     attachments: WorkerAttachmentsField,
   }),
-  z.object({ operation: z.literal("resume") }),
+  z.object({ operation: z.literal("resume"), ...PaceFields }),
+  z.object({ operation: z.literal("kill"), incidentId: IncidentId }),
+  z.object({ operation: z.literal("rollback"), checkpointId: z.string().min(1).max(128) }),
+  z.object({
+    operation: z.literal("restart"),
+    incidentId: IncidentId,
+    message: z.string().trim().min(1).max(8000),
+  }),
   z.object({ operation: z.literal("status") }),
   z.object({ operation: z.literal("stop") }),
 ]);
 const WorkerParametersSchema = z
   .object({
-    operation: z.enum(["start", "steer", "resume", "status", "stop"]),
+    operation: z.enum([
+      "start",
+      "steer",
+      "resume",
+      "status",
+      "stop",
+      "kill",
+      "rollback",
+      "restart",
+    ]),
+    ...PaceFields,
+    incidentId: IncidentId.optional(),
+    checkpointId: z.string().min(1).max(128).optional(),
     task: z
       .string()
       .min(1)
@@ -98,7 +124,7 @@ export function workerTool(
   return defineTool({
     name: "worker",
     description:
-      "Start an independent persistent Worker with a dense compiled brief (`task`, focused on taste, user intent, and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists. Start returns immediately; live updates arrive automatically. Only one task can run at a time.",
+      "Start an independent persistent Worker with a dense compiled brief (`task`, focused on taste, user intent, and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists. Start returns immediately; live updates arrive automatically. Only one task can run at a time. Use mode and seconds for pacing. Use current status IDs to kill a stalled terminal, roll back an idle checkpoint or restart a stuck assignment with a new message.",
     schema: WorkerRequestSchema,
     parametersSchema: WorkerParametersSchema,
     mutating: true,

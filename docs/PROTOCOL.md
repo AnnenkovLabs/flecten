@@ -172,6 +172,10 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `trust.accept` | no | none | `info`; persists workspace trust, followed by `status` |
 | `trust.reject` | no | none | `info`; persists workspace rejection, followed by `status` |
 | `projects.list` | no | none | `projects`: registered folders, trust state, sessions, plus the `projectRoot: null` group |
+| `sandboxes.create` | no | `label?`, `base?` | `sandbox`, `sessionId`: cuts a git worktree for a new chat; the first `run` with this `sessionId` starts the chat inside it. See [SANDBOXES.md](SANDBOXES.md) |
+| `sandboxes.list` | no | none | `sandboxes`: each with `id`, `path`, `branch`, `base`, `port`, `owner`, `state` (`active`, `finished`) and `status` (`dirty`, `commits`, `files`, `insertions`, `deletions`) |
+| `sandboxes.apply` | no | `id` | `apply`: `applied: true` with `files`, or `applied: false` with `reason` (`no_changes`, `conflict`) and `detail`; a conflict changes nothing |
+| `sandboxes.remove` | no | `id`, `force?` | `removed`; work that exists nowhere else is refused without `force` |
 | `model.set` | optional | `sessionId?`, `provider`, `model`, `reasoning?`, `variant?` | `info` for target chat or global defaults; followed by global `status` |
 | `model.probe` | no | `provider`, `model` | model connectivity probe result |
 | `provider.discover` | no | `protocol`, `baseUrl`, `apiKey?`, `headers?` | `result` |
@@ -351,6 +355,8 @@ Breaking protocol changes bump both sidecar and app versions; mismatched clients
 Installed builds handle `flecten://session/<id>?project=<absolute-path>` via the OS protocol handler. The shell validates URL scheme, session `id`, existing absolute project directory, and absence of extra query parameters, then emits `session.open` once the window connects. Opening a deep link selects the saved session without invoking the model or altering workspace trust; dev and test runs never mutate OS protocol registrations.
 
 ## Talker and Worker Events
+
+In dual-role chats, the Worker status includes optional `time` (`mode`, `elapsedMs`, optional `leftMs`), `watchdog` (active incidents with `incidentId` and `kind`, optionally `cause`, `attempt` or `until`) and optional `checkpointId`. Recovery operations belong to the [Talker tool](TALKER-WORKER.md) and reuse the existing command and event channels.
 
 `session.started` may carry `role: "talker" | "worker"`, plus `internal: true` when Talker wakes on an internal harness notification (preserving the user's last raw prompt untouched); external `run` commands cannot spoof either field.
 

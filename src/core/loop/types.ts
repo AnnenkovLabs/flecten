@@ -178,6 +178,7 @@ export interface LoopOptions {
   hooks?: HookRunner;
   goal?: GoalState;
   /** Proof gate, stuck escalation, step reflection and cache-safe guards for this run. */
+  workerClock?: import("../session/worker-clock").WorkerClock;
   guards?: import("./run-guards").RunGuardOptions;
   /** Append compact per-turn resource meter (context/cache/elapsed/step) to tool notices. */
   turnMeter?: boolean;
