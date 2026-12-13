@@ -91,7 +91,9 @@ export class SessionStatePublisher {
       revision: this.#revision,
       phase: this.#phase,
       running: runtime.busy(),
-      stopRequested: runtime.active()?.stop.signal.aborted ?? false,
+      stopRequested:
+        runtime.active()?.stop.signal.aborted ||
+        runtime.active()?.controller.signal.reason === "stopped",
       interrupted: this.#interrupted,
       turns: runtime.active()?.turns ?? 0,
       queue: runtime.queue

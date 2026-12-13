@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { EventJournal } from "../../src/app/event-journal";
 import { autoResumable, markInterrupted } from "../../src/app/recovery";
+import { safeToResume } from "../../src/app/recovery-safety";
 import type { HarnessConfig } from "../../src/config/schema";
 import type { QueueItem } from "../../src/core/queue/types";
 import type { Event, SessionEvent } from "../../src/core/types";
@@ -70,6 +71,140 @@ describe("crash recovery", () => {
     const crashed = sessions.find((session) => session.id === "s_crashed");
     expect(crashed).toMatchObject({ running: false, interrupted: true });
     expect(await markInterrupted(cwd, persist)).toEqual([]);
+  });
+
+  test("never treats an unreadable journal or another chat's Worker as a fresh request", async () => {
+    const cwd = await workspace();
+    await log(cwd, started("s_torn"));
+    await appendFile(sessionPaths(cwd, "s_torn").events, '{"type":"tool.started"\n');
+    await log(cwd, started("s_copy"));
+    await log(cwd, {
+      type: "worker.event",
+      sessionId: "s_copy",
+      event: started("s_original_worker"),
+    });
+    await log(cwd, finished("s_copy"));
+    const runs = await markInterrupted(cwd, (event) => log(cwd, event));
+    expect(runs.map((run) => run.sessionId).sort()).toEqual(["s_copy", "s_torn"]);
+    expect(autoResumable({} as HarnessConfig, runs)).toEqual([]);
+  });
+
+  test("respects a stopped assignment even when a later unrelated Talker turn crashed", async () => {
+    const cwd = await workspace();
+    const sessionId = "s_stopped";
+    await log(cwd, started(sessionId));
+    await log(cwd, {
+      type: "worker.acceptance",
+      sessionId,
+      acceptance: {
+        taskId: "t",
+        revision: 1,
+        phase: "stopped",
+        legacy: false,
+        directions: [],
+        criteria: [{ id: "c", status: "open" }],
+        assignment: {
+          objective: "Check",
+          userConstraints: [],
+          expectedOutputs: ["Review"],
+          acceptanceCriteria: [
+            { id: "c", description: "Review", evidenceRequirement: "model_assertion" },
+          ],
+        },
+      },
+    });
+    await log(cwd, finished(sessionId));
+    await log(cwd, started(sessionId));
+    const runs = await markInterrupted(cwd, (event) => log(cwd, event));
+    expect(runs[0]?.needsReview).toBe(true);
+  });
+
+  test("requires a durable tool result and a nonterminal turn before continuing", () => {
+    const sessionId = "s_tool";
+    const call = { id: "a", name: "write", args: {} };
+    const run: SessionEvent[] = [started(sessionId)];
+    run.push({ type: "message.finished", sessionId, text: "", reasoning: "", toolCalls: [call] });
+    expect(safeToResume(run)).toBe(false);
+    run.push({ type: "tool.started", sessionId, call });
+    expect(safeToResume(run)).toBe(false);
+    run.push({ type: "tool.finished", sessionId, call, result: { ok: true, output: "written" } });
+    expect(safeToResume(run)).toBe(true);
+    for (const reason of ["end", "stopped", "page_blocked"]) {
+      expect(safeToResume([...run, { type: "turn.finished", sessionId, turn: 1, reason }])).toBe(
+        false,
+      );
+    }
+    run.push({ type: "turn.finished", sessionId, turn: 1, reason: "tool_use" });
+    expect(safeToResume(run)).toBe(true);
+  });
+
+  test("requires manual review on a stopped writer, pending approval, denial or provider failure", () => {
+    const sessionId = "s_guard";
+    const start = started(sessionId);
+    const blocked: SessionEvent[] = [
+      {
+        type: "session.state",
+        sessionId,
+        state: {
+          sessionId,
+          epoch: "1",
+          revision: 1,
+          running: true,
+          interrupted: false,
+          turns: 1,
+          phase: "writing",
+          stopRequested: true,
+          queue: [],
+          approvals: [],
+          jobs: [],
+        },
+      },
+      {
+        type: "approval.requested",
+        sessionId,
+        approval: {
+          id: "a",
+          action: "shell",
+          tool: "bash",
+          target: "test",
+          reason: "review",
+          createdAt: 1,
+          expiresAt: 2,
+        },
+      },
+      { type: "approval.resolved", sessionId, id: "a", choice: "deny", by: "user" },
+      {
+        type: "error",
+        sessionId,
+        code: "provider",
+        message: "Authorization required",
+        status: 401,
+      },
+    ];
+    for (const event of blocked) expect(safeToResume([start, event])).toBe(false);
+    expect(safeToResume([...blocked, start])).toBe(true);
+  });
+
+  test("uncertain remote work remains blocked until the job is known to have exited", () => {
+    const sessionId = "s_remote";
+    const id = "remote-12345678-1234-1234-1234-123456789abc";
+    const log: SessionEvent[] = [started(sessionId)];
+    for (const status of ["starting", "running", "uncertain", "exited"]) {
+      const job = {
+        id,
+        target: { host: "example.com", cwd: "/tmp" },
+        directory: "/tmp",
+        argv: ["test"],
+        state: { id, argv: ["test"], cwd: "/tmp", status },
+      };
+      log.push({
+        type: "tool.finished",
+        sessionId,
+        call: { id: status, name: "status", args: {} },
+        result: { ok: true, output: "", data: { kind: "remote_job", job } },
+      });
+      expect(safeToResume(log)).toBe(status === "exited");
+    }
   });
 
   test("auto resume takes each crash once and can be turned off", () => {

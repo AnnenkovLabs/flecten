@@ -11,7 +11,12 @@ const TRANSIENT: ReadonlySet<Event["type"]> = new Set([
 export function isPersistentEvent(event: Event): boolean {
   if (event.type === "worker.event" || event.type === "subagent.event")
     return isPersistentEvent(event.event);
-  if (event.type === "session.state" && event.state.phase === "writing") return false;
+  if (
+    event.type === "session.state" &&
+    event.state.phase === "writing" &&
+    !event.state.stopRequested
+  )
+    return false;
   return !TRANSIENT.has(event.type);
 }
 

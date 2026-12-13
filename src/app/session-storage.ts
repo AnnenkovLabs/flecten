@@ -34,13 +34,16 @@ export class SessionStorage {
   ) {
     this.logs = new SessionLogs(cwd, secrets);
   }
-  readonly #local = async (request: StorageRequest): Promise<unknown> => {
+  readonly #local = async (request: StorageRequest, damaged?: () => void): Promise<unknown> => {
     switch (request.operation) {
       case "append":
         await this.logs.persist(request.event);
         return null;
-      case "read":
-        return (await readTolerant(sessionPaths(this.cwd, request.sessionId).events)).envelopes;
+      case "read": {
+        const result = await readTolerant(sessionPaths(this.cwd, request.sessionId).events);
+        if (result.corrupt.length) damaged?.();
+        return result.envelopes;
+      }
       case "list":
         return listSessions(this.cwd, request.options);
       case "rename":
@@ -51,19 +54,20 @@ export class SessionStorage {
         return forkSession(this.cwd, request.sessionId, request.options);
     }
   };
-  async #call<T>(request: StorageRequest, schema: z.ZodType<T>): Promise<T> {
+  async #call<T>(request: StorageRequest, schema: z.ZodType<T>, damaged?: () => void): Promise<T> {
     await this.prepare();
     if ("sessionId" in request) assertSessionId(request.sessionId);
     const services = this.services();
-    if (!services.has(harnessServices.storage)) return (await this.#local(request)) as T;
-    const result = await services.invoke(harnessServices.storage, this.#local, request);
+    const local = (input: StorageRequest) => this.#local(input, damaged);
+    if (!services.has(harnessServices.storage)) return (await local(request)) as T;
+    const result = await services.invoke(harnessServices.storage, local, request);
     return schema.parse(result);
   }
   async persist(event: Event): Promise<void> {
     const safe = JSON.parse(redactSecrets(JSON.stringify(event), this.secrets())) as Event;
     await this.#call({ operation: "append", event: safe }, z.null());
   }
-  async envelopes(sessionId: string): Promise<EventEnvelope[]> {
+  async envelopes(sessionId: string, damaged?: () => void): Promise<EventEnvelope[]> {
     const value = await this.#call(
       { operation: "read", sessionId },
       z.array(
@@ -72,6 +76,7 @@ export class SessionStorage {
           event: eventSchema,
         }),
       ),
+      damaged,
     );
     let sequence = -1;
     for (const item of value) {

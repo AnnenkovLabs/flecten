@@ -90,6 +90,35 @@ function toolOutput(provider: ScriptedProvider | undefined): string {
 }
 
 describe("session pool", () => {
+  test("a pending run is busy before catalog preparation even creates its handle", async () => {
+    const ready = Promise.withResolvers<void>();
+    const sessions = new SessionPool({
+      maxActive: () => 1,
+      beforeRun: () => ready.promise,
+      create: async () => {
+        throw new Error("not configured");
+      },
+    });
+    const run = sessions.send({ type: "run", sessionId: "s_pending", prompt: "test" });
+    expect(sessions.isBusy()).toBe(true);
+    ready.resolve();
+    await expect(run).rejects.toThrow("not configured");
+    expect(sessions.isBusy()).toBe(false);
+    await sessions.dispose();
+  });
+
+  test("user interaction invalidates the pending recovery decision for that task", async () => {
+    const { sessions } = await pool([]);
+    const guard = sessions.beginRecovery();
+    await sessions.close("s_deleted");
+    await sessions.withIdleHistory("s_branch", async () => undefined);
+    await sessions.send({ type: "stop", sessionId: "s_stopped" });
+    for (const id of ["s_deleted", "s_branch", "s_stopped"]) expect(guard.current(id)).toBe(false);
+    expect(guard.current("s_pending")).toBe(true);
+    guard.dispose();
+    expect(guard.current("s_pending")).toBe(false);
+  });
+
   test("redacts split secrets before general event listeners and replay receive them", async () => {
     const { sessions, events } = await pool(
       [

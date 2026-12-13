@@ -156,6 +156,8 @@ export interface LoopOptions {
   takeSteering?: () => Promise<SteeringMessage[]>;
   /** Running calls, so the user can cancel one of them from its card. */
   calls?: ToolCalls;
+  /** A tool must not take effect before its start is recoverable from the journal. */
+  persistToolStart?(): Promise<void>;
   /** Text of the limit that is used up; the loop stops before the next model request. */
   budgetExhausted?: () => string | undefined;
   compactionState?: CompactionState;

@@ -30,7 +30,7 @@ function durableStateKey(event: Event): { key: string; fingerprint: string; skip
   } else {
     return null;
   }
-  if (state.phase === "writing") {
+  if (state.phase === "writing" && !state.stopRequested) {
     return { key: `${sessionId}:${scope}`, fingerprint: "", skip: true };
   }
   const fingerprint = JSON.stringify({

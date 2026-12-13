@@ -11,6 +11,7 @@ import { modelOf } from "./provider-state";
 import { autoResumable, markInterrupted } from "./recovery";
 import { RESUME_PROMPT } from "./service-commands";
 import type { AppInfo } from "./service-types";
+import type { SessionPool } from "./session-pool";
 
 /** Input modalities of the active model, from the catalog or the model config. */
 export function inputModalities(config: HarnessConfig): string[] | undefined {
@@ -168,14 +169,24 @@ export async function resumeInterruptedSessions(
   cwd: string,
   config: HarnessConfig,
   logs: Parameters<typeof markInterrupted>[2] & { persist: Parameters<typeof markInterrupted>[1] },
-  sendRun: (sessionId: string, prompt: string) => Promise<unknown>,
+  pool: Pick<SessionPool, "beginRecovery" | "resume">,
+  allowed: () => boolean,
 ): Promise<{ interrupted: string[]; resumed: string[] }> {
-  const runs = await markInterrupted(cwd, (event) => logs.persist(event), logs).catch(() => []);
-  const resumable = autoResumable(config, runs).slice(0, config.sessions?.maxConcurrent ?? 4);
-  for (const run of resumable) {
-    void sendRun(run.sessionId, RESUME_PROMPT).catch(() => undefined);
+  const guard = pool.beginRecovery();
+  try {
+    const runs = await markInterrupted(cwd, (event) => logs.persist(event), logs, guard.current);
+    const resumed: string[] = [];
+    for (const { sessionId } of autoResumable(config, runs)) {
+      if (!allowed() || resumed.length >= (config.sessions?.maxConcurrent ?? 4)) break;
+      const started = await pool
+        .resume(sessionId, RESUME_PROMPT, () => allowed() && guard.current(sessionId))
+        .catch(() => false);
+      if (started) resumed.push(sessionId);
+    }
+    return { interrupted: runs.map((r) => r.sessionId), resumed };
+  } finally {
+    guard.dispose();
   }
-  return { interrupted: runs.map((r) => r.sessionId), resumed: resumable.map((r) => r.sessionId) };
 }
 
 export async function disposeAppService(steps: readonly (() => unknown)[]): Promise<void> {
