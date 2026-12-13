@@ -1,6 +1,7 @@
 import { productEnv } from "../../shared/environment.cjs";
 import { loadConfig } from "../config/load";
 import { SandboxManager } from "../sandbox/manager";
+import { settleChatSandbox } from "./sandbox-session";
 import { flag, required } from "./server-input";
 import type { Handler } from "./server-session-handlers";
 import type { AppService } from "./service";
@@ -48,7 +49,10 @@ export function sandboxHandlers(app: AppService): Record<SandboxCommandType, Han
       apply: await sandboxes().apply(required(input, "id")),
     }),
     "sandboxes.remove": async (input) => {
-      await sandboxes().remove(required(input, "id"), { force: flag(input, "force") });
+      const id = required(input, "id");
+      const project = app.info().cwd;
+      await settleChatSandbox(project, id);
+      await new SandboxManager({ project }).remove(id, { force: flag(input, "force") });
       return { removed: true };
     },
   };

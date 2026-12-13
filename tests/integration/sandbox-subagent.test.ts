@@ -20,7 +20,8 @@ import { CheckpointStore } from "../../src/store/checkpoints";
 import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
-import { git, tempProject, tempRepo } from "../helpers/review";
+import { git, tempProject } from "../helpers/review";
+import { sandboxRepo } from "../helpers/sandbox";
 
 const dirs: string[] = [];
 let home = "";
@@ -84,7 +85,7 @@ const report = (summary: string): ModelEvent[] => [
 ];
 
 test("an isolated subagent works in its own worktree and reports where its work is", async () => {
-  const repo = await tempRepo({ "README.md": "hello\n" });
+  const repo = await sandboxRepo({ "README.md": "hello\n" });
   dirs.push(repo);
   const { provider, run } = runner(repo, [
     [
@@ -144,7 +145,7 @@ test("an isolated subagent works in its own worktree and reports where its work 
 });
 
 test("an isolated subagent that changes nothing leaves no sandbox", async () => {
-  const repo = await tempRepo({ "README.md": "hello\n" });
+  const repo = await sandboxRepo({ "README.md": "hello\n" });
   dirs.push(repo);
   const { run } = runner(repo, [report("Nothing to change.")]);
 

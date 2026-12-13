@@ -82,7 +82,23 @@ test("a client creates a sandbox for a new chat, and the chat is bound to its wo
   // Other chats, and a chat whose worktree is gone, work in the checkout.
   expect(await chatSandboxScope({ cwd: repo, sessionId: "s_other" }, config)).toBeUndefined();
   expect(await chatSandboxScope({ cwd: repo }, config)).toBeUndefined();
+  await scope?.shellCheckpoints?.ready();
   await rm(made.sandbox.path, { recursive: true, force: true });
+  expect(await chatSandboxScope({ cwd: repo, sessionId: made.sessionId }, config)).toBeUndefined();
+});
+
+test("removing a newly bound chat waits for snapshot indexing to release its worktree", async () => {
+  const repo = await repository();
+  const config = defaultConfig();
+  const control = handlers(repo);
+  const made = (await control["sandboxes.create"]({ type: "sandboxes.create" })) as {
+    sessionId: string;
+    sandbox: { id: string; path: string };
+  };
+  const scope = await chatSandboxScope({ cwd: repo, sessionId: made.sessionId }, config);
+  expect(scope?.shellCheckpoints).toBeDefined();
+  await control["sandboxes.remove"]({ type: "sandboxes.remove", id: made.sandbox.id });
+  expect(existsSync(made.sandbox.path)).toBe(false);
   expect(await chatSandboxScope({ cwd: repo, sessionId: made.sessionId }, config)).toBeUndefined();
 });
 

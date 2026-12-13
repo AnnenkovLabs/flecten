@@ -32,7 +32,10 @@ function sessionEnvironment(options: SessionOptions): { env?: Record<string, str
   if (!options.env) return {};
   const inherited: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) {
-    if (value !== undefined) inherited[name] = value;
+    if (value === undefined) continue;
+    // Windows may enumerate Path even when process.env.PATH is defined.
+    const key = process.platform === "win32" && name.toUpperCase() === "PATH" ? "PATH" : name;
+    inherited[key] = value;
   }
   return { env: { ...inherited, ...options.env } };
 }

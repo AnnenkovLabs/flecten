@@ -51,13 +51,18 @@ export function sandboxSection(record: SandboxRecord): string {
   ].join("\n");
 }
 
-type ChatScope = Pick<
-  SessionOptions,
-  "cwd" | "checkpoints" | "shellCheckpoints" | "sandbox" | "osSandbox" | "security" | "env"
->;
+type ChatScope = SandboxSession & Pick<SessionOptions, "security">;
 
 /** Bound sessions of open chats; a settings change that matters builds a new one. */
-const scopes = new Map<string, { key: string; scope: ChatScope }>();
+const scopes = new Map<string, { project: string; key: string; scope: ChatScope }>();
+
+/** On Windows an indexing Git process holds the worktree open until it exits. */
+export async function settleChatSandbox(project: string, id: string): Promise<void> {
+  for (const entry of scopes.values()) {
+    if (entry.project === project && entry.scope.env.FLECTEN_SANDBOX === id)
+      await entry.scope.shellCheckpoints?.ready();
+  }
+}
 
 /**
  * Options of a chat that works in a sandbox: both of its roles read, write and run commands
@@ -69,22 +74,17 @@ export async function chatSandboxScope(
 ): Promise<ChatScope | undefined> {
   if (!options.sessionId) return undefined;
   const record = await new SandboxManager({ project: options.cwd }).forSession(options.sessionId);
-  if (!record) return undefined;
+  if (!record) {
+    scopes.delete(options.sessionId);
+    return undefined;
+  }
   const key = JSON.stringify([record.id, config.sandbox, config.checkpoints, config.permissions]);
   const known = scopes.get(options.sessionId);
   if (known?.key === key) return known.scope;
   const session = sandboxSession(record, config);
   await session.checkpoints.init().catch(() => undefined);
   const { sandbox, osSandbox } = session;
-  const scope: ChatScope = {
-    cwd: session.cwd,
-    checkpoints: session.checkpoints,
-    shellCheckpoints: session.shellCheckpoints,
-    sandbox,
-    osSandbox,
-    security: () => ({ sandbox, osSandbox }),
-    env: session.env,
-  };
-  scopes.set(options.sessionId, { key, scope });
+  const scope: ChatScope = { ...session, security: () => ({ sandbox, osSandbox }) };
+  scopes.set(options.sessionId, { project: options.cwd, key, scope });
   return scope;
 }

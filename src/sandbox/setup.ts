@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { killProcessTree } from "../terminal/process-tree";
+import { shellCommand } from "../terminal/shell";
 import { SandboxError } from "./error";
 
 const OUTPUT_TAIL = 4000;
@@ -54,10 +55,6 @@ async function tailOf(stream: ReadableStream<Uint8Array>): Promise<string> {
   return text;
 }
 
-function shellCommand(command: string, platform: NodeJS.Platform): string[] {
-  return platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", command] : ["sh", "-c", command];
-}
-
 /**
  * Runs the setup commands of a project inside a new sandbox. The first failure stops the
  * rest; a command that outlives the time limit is killed with everything it started.
@@ -72,7 +69,9 @@ export async function runSetup(input: {
   let last: SetupResult = { ok: true, command: "", output: "" };
   for (const command of input.commands) {
     const proc = Bun.spawn({
-      cmd: shellCommand(command, process.platform),
+      ...(process.platform === "win32"
+        ? shellCommand("cmd.exe", command)
+        : { cmd: ["sh", "-c", command] }),
       cwd: input.cwd,
       env: { ...process.env, ...input.env },
       stdin: "ignore",
