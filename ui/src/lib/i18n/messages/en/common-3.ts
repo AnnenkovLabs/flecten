@@ -37,6 +37,19 @@ export default {
   "Update {0}": ["Update ", 0],
   "Update available": "Update available",
   "Downloading {0}%": ["Downloading ", 0, "%"],
+  "Background service": "Background service",
+  "Restart service": "Restart service",
+  "Finish active tasks and close running terminals before restarting.":
+    "Finish active tasks and close running terminals before restarting.",
+  "Back online": "Back online",
+  "Restarting service…": "Restarting service…",
+  "Reconnecting…": "Reconnecting…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "This window stays open. Interrupted tasks resume when it’s safe.",
+  "Could not restart the service. Try again in Settings > About.":
+    "Could not restart the service. Try again in Settings > About.",
+  "Could not reconnect. Your draft is still here.":
+    "Could not reconnect. Your draft is still here.",
   Restart: "Restart",
   "Update error": "Update error",
   "Download update": "Download update",

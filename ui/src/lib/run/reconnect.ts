@@ -1,12 +1,23 @@
-/** Pauses before each restart of a stopped core, in ms. */
-const DELAYS = [1000, 2000, 4000, 8000, 15_000];
+import { RestartWindow } from "../../../../shared/restart-window";
+
+export interface AgentExit {
+  type: "agent.exit";
+  restarting?: boolean;
+  code: number | null;
+  signal?: string;
+  message?: string;
+}
 
 /**
  * Restarts a core that stopped: the shell starts a new process on the next command, so a
  * restart is a `hello` after a pause that grows with every failure in a row.
  */
 export class Reconnect {
-  #attempt = 0;
+  readonly #window: RestartWindow;
+
+  constructor(now?: () => number) {
+    this.#window = new RestartWindow(undefined, now);
+  }
   #pending = false;
   #held = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,15 +40,15 @@ export class Reconnect {
   }
 
   /** Schedules a restart; returns false when every attempt is spent. */
-  schedule(restart: () => void): boolean {
-    const delay = DELAYS[this.#attempt];
+  schedule(restart: () => void, planned = false): boolean {
+    clearTimeout(this.#timer);
+    // A confirmed service replacement already has a launcher. Wait for it, not the crash budget.
+    const delay = planned ? 0 : this.#window.next();
     if (delay === undefined) {
       this.#pending = false;
       return false;
     }
-    this.#attempt += 1;
     this.#pending = true;
-    clearTimeout(this.#timer);
     this.#timer = setTimeout(restart, delay);
     return true;
   }
@@ -47,7 +58,8 @@ export class Reconnect {
     const restarted = this.#pending;
     this.#pending = false;
     this.#held = false;
-    this.#attempt = 0;
+    clearTimeout(this.#timer);
+    this.#window.ready();
     return restarted;
   }
 

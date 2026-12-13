@@ -37,6 +37,18 @@ export default {
   "Update {0}": ["Оновлення ", 0],
   "Update available": "Доступне оновлення",
   "Downloading {0}%": ["Завантаження ", 0, "%"],
+  "Background service": "Фонова служба",
+  "Restart service": "Перезапустити службу",
+  "Finish active tasks and close running terminals before restarting.":
+    "Перед перезапуском завершіть активні завдання й закрийте запущені термінали.",
+  "Back online": "Зв’язок відновлено",
+  "Restarting service…": "Перезапускаємо службу…",
+  "Reconnecting…": "Відновлюємо зв’язок…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "Вікно залишиться відкритим. Перервані завдання продовжаться, якщо це безпечно.",
+  "Could not restart the service. Try again in Settings > About.":
+    "Не вдалося перезапустити службу. Спробуйте ще раз у розділі «Про програму» в налаштуваннях.",
+  "Could not reconnect. Your draft is still here.": "Немає зв’язку зі службою. Чернетка на місці.",
   Restart: "Перезапустити",
   "Update error": "Помилка оновлення",
   "Download update": "Завантажити оновлення",

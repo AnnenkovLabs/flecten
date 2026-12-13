@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serviceRecovery } from "../lib/run/service-recovery.svelte";
   import { t } from "../lib/i18n.svelte";
   import { onMount, tick } from "svelte";
   import { isModifier } from "../lib/platform";
@@ -123,7 +124,7 @@
     },
   }));
 
-  const canSend = $derived(providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
+  const canSend = $derived(!serviceRecovery.blocked && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
   const showTwinPerch = $derived(Boolean(twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen && !dropActive));
   const mentionItems = $derived([...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
   const knownPaths = $derived(new Set(files));
@@ -472,7 +473,7 @@
     {/key}
     <ComposerBar
       editing={Boolean(editing)} editPending={savingEdit} {running} {isTalker} {stopping}
-      {canContinue} {controlCooldown} {onContinue}
+      {canContinue} controlCooldown={controlCooldown || (serviceRecovery.blocked && !running)} {onContinue}
       hasDraft={text.trim().length > 0 || attachments.length > 0}
       canSend={canSend && !voice.active && !savingEdit && (!editing || !editBlocked)}
       voiceSupported={voice.supported} voiceListening={voice.state === "listening"}

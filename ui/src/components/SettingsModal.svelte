@@ -24,6 +24,7 @@
   import Icon from "./Icon.svelte";
   import ProviderEditor from "./ProviderEditor.svelte";
   import ModulesSettings from "./settings/ModulesSettings.svelte";
+  import ServiceRecovery from "./ServiceRecovery.svelte";
   import AboutSettings from "./settings/AboutSettings.svelte";
   import AppearanceSettings from "./settings/AppearanceSettings.svelte";
   import ThemesSettings from "./settings/ThemesSettings.svelte";
@@ -187,6 +188,7 @@
       requestClose();
     }}
   >
+    {#if settings.open}<ServiceRecovery />{/if}
     <header class="settings-head">
       <h1 id="settings-title">{t("Settings")}</h1>
       <button

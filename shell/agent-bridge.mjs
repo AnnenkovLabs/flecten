@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { stopChildProcessGracefully } from "./agent-process.mjs";
-import { daemonArguments, locateDaemon, openWorkspace, spawnDaemon } from "./daemon-client.mjs";
+import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon } from "./daemon-client.mjs";
 import { connectWorkspace } from "./daemon-link.mjs";
 
 /**
@@ -28,10 +28,11 @@ export function createAgentBridge({
   let generation = 0;
   let connecting = false;
   let ensuring = null;
+  let restarting = null;
 
   /** One lookup or start at a time, however fast the selected project changes. */
   function ensureDaemon(target) {
-    if (daemon) return Promise.resolve(daemon);
+    if (daemon?.record) return Promise.resolve(daemon);
     ensuring ??= findOrStartDaemon(target).finally(() => {
       ensuring = null;
     });
@@ -39,11 +40,16 @@ export function createAgentBridge({
   }
 
   async function findOrStartDaemon(target) {
+    // A restart can temporarily remove the record of a separately launched host.
+    if (restarting) await restarting;
     const found = await locateDaemon(profile, deps);
     if (found) {
-      daemon = { record: found.record, child: null };
+      // The starter still owns stdin across process generations; only discovery rotates.
+      if (daemon?.child) daemon.record = found.record;
+      else daemon = { record: found.record, child: null };
       return daemon;
     }
+    if (daemon?.child) throw new Error("the service is restarting");
     const spawned = await spawnDaemon({
       profile,
       launch: launch(daemonArguments(profile, target)),
@@ -62,6 +68,12 @@ export function createAgentBridge({
   function forgetDeadDaemon() {
     const child = daemon?.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) daemon = null;
+    else daemon.record = null;
+  }
+
+  function trackRestart(operation) {
+    restarting = operation.catch(() => "failed").finally(() => { restarting = null; });
+    return restarting;
   }
 
   async function connect(current) {
@@ -78,11 +90,12 @@ export function createAgentBridge({
       onMessage: message,
       onInvalid: invalid,
       onGap: () => lost("the connection to the core was interrupted"),
-      onLost: (reason) => {
+      onLost: (reason, replacing) => {
         if (current !== generation) return;
+        if (replacing && !restarting) trackRestart(observeRestart(profile, record, deps));
         link = null;
         forgetDeadDaemon();
-        lost(reason);
+        lost(reason, replacing);
       },
       log,
       ...(deps.WebSocketImpl ? { WebSocketImpl: deps.WebSocketImpl } : {}),
@@ -125,6 +138,12 @@ export function createAgentBridge({
       }
       queued.push(command);
       start();
+    },
+    /** One authenticated request for this profile only. Do not delegate service control to a runtime. */
+    restart() {
+      if (restarting) return restarting;
+      if (!daemon?.record) return Promise.resolve("failed");
+      return trackRestart(restartDaemon(profile, daemon.record, deps));
     },
     /** Leaves the current workspace, for example before another project opens. */
     detach,

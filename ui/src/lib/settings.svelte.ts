@@ -173,8 +173,6 @@ export class SettingsStore {
     this.providerSearch = "";
     sendAgent({ type: "status" });
     await this.load();
-    void this.loadCatalogStatus();
-    if (this.catalog.length === 0) void this.loadCatalog();
   }
 
   close(): void {

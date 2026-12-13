@@ -37,6 +37,19 @@ export default {
   "Update {0}": ["Обновление ", 0],
   "Update available": "Доступно обновление",
   "Downloading {0}%": ["Загрузка ", 0, "%"],
+  "Background service": "Фоновая служба",
+  "Restart service": "Перезапустить службу",
+  "Finish active tasks and close running terminals before restarting.":
+    "Перед перезапуском завершите активные задачи и закройте работающие терминалы.",
+  "Back online": "Связь восстановлена",
+  "Restarting service…": "Перезапускаю службу…",
+  "Reconnecting…": "Восстанавливаю связь…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "Окно останется открытым. Прерванные задачи продолжатся, если это безопасно.",
+  "Could not restart the service. Try again in Settings > About.":
+    "Не удалось перезапустить службу. Попробуйте ещё раз в настройках, в разделе «О программе».",
+  "Could not reconnect. Your draft is still here.":
+    "Нет связи со службой. Черновик остался на месте.",
   Restart: "Перезапустить",
   "Update error": "Ошибка обновления",
   "Download update": "Скачать обновление",

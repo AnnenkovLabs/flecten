@@ -159,11 +159,14 @@ describe("shell link to a daemon workspace", () => {
   });
 
   test("says so when the daemon cannot continue the stream", () => {
-    const { socket, seen } = link();
+    const { connection, socket, seen } = link();
     socket(0).hello({ epoch: "e1", cursor: 7, resumed: false });
     socket(0).drop();
+    connection.send({ type: "run", prompt: "cannot replay" });
+    connection.send({ type: "approval.respond", decision: "allow_once" });
     socket(1).hello({ epoch: "e2", cursor: 3, resumed: false, reason: "epoch_changed" });
     expect(seen.gaps).toBe(1);
+    expect(socket(1).sent).toEqual([]);
 
     socket(1).drop();
     expect(after(socket(2))).toBe("e2-3");

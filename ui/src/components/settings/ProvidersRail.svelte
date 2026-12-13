@@ -108,6 +108,7 @@
       disabled={settings.loading || !config || settings.discovering}
       onclick={() => {
         settings.addOpen = true;
+        if (settings.catalog.length === 0) void settings.loadCatalog();
         settings.addMode = "ready";
         settings.error = "";
       }}

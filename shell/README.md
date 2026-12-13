@@ -30,7 +30,7 @@ preload.cjs        sole window.desktop bridge for window controls and agent comm
 ## Security
 
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
-- `preload.cjs` exposes only `control(action)`, `agent.send(command)`, and `agent.onEvent(listener)`.
+- `preload.cjs` exposes narrow operations including `control(action)`, `agent.send(command)`, `agent.onEvent(listener)` and `restartHost()`. Only the trusted window can request a restart; it cannot supply a command, token or target address.
 - The main process validates every window action and command type against an explicit allowlist.
 - Core runs in separate processes (the `flectend` daemon and one Bun runtime per workspace) with no access to Electron APIs.
 - The daemon token is read from the `0600` discovery record and sent as a WebSocket subprotocol or an `Authorization` header, never in a URL; it is not exposed to the renderer.
@@ -41,7 +41,7 @@ preload.cjs        sole window.desktop bridge for window controls and agent comm
 
 The shell manages the OS window, static UI assets, and its connection to the core. It knows nothing about Twin, tools, context budgets, or pages. Any harness logic inside `main.mjs` is a boundary violation.
 
-The shell is a client of the daemon ([docs/DAEMON.md](../docs/DAEMON.md)). With a live daemon in its profile it attaches to it; otherwise it starts one with `host start --owned`, which stops when the app closes its stdin. It carries no restart policy: a lost core is reported to the window as `agent.exit`, and the next command connects again.
+The shell is a client of the daemon ([docs/DAEMON.md](../docs/DAEMON.md)). With a live daemon in its profile it attaches to it; otherwise it starts one with `host start --owned`, which stops when the app closes its stdin. A lost core is reported to the window as `agent.exit`. On a planned restart (socket close `1012`), the bridge waits for the original starter to publish its replacement rather than racing it with a second service. The window reconnects with `hello`, not by resending pending commands.
 
 In dev, the daemon starts via `bun run src/app/server.ts host start`. Packaged builds execute `resources/flecten-agent host start` with prompts loaded from `resources/prompts`.
 

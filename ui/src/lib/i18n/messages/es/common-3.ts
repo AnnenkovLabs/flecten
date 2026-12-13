@@ -37,6 +37,19 @@ export default {
   "Update {0}": ["Actualización ", 0],
   "Update available": "Actualización disponible",
   "Downloading {0}%": ["Descargando ", 0, "%"],
+  "Background service": "Servicio en segundo plano",
+  "Restart service": "Reiniciar servicio",
+  "Finish active tasks and close running terminals before restarting.":
+    "Antes de reiniciar, finaliza las tareas activas y cierra los terminales en ejecución.",
+  "Back online": "Conexión restablecida",
+  "Restarting service…": "Reiniciando el servicio…",
+  "Reconnecting…": "Reconectando…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "Esta ventana seguirá abierta. Las tareas interrumpidas se reanudarán si es seguro hacerlo.",
+  "Could not restart the service. Try again in Settings > About.":
+    "No se pudo reiniciar el servicio. Inténtalo de nuevo en Ajustes > Acerca de.",
+  "Could not reconnect. Your draft is still here.":
+    "No se pudo restablecer la conexión. Tu borrador sigue aquí.",
   Restart: "Reiniciar",
   "Update error": "Error de actualización",
   "Download update": "Descargar actualización",

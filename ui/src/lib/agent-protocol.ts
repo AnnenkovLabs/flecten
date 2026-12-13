@@ -272,7 +272,7 @@ type AgentLeafEvent =
     })
   | ({ type: "status" } & AgentInfo)
   | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
-  | { type: "agent.exit"; code: number | null; signal?: string; message?: string }
+  | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string }
   | { type: "projects.changed" }
   | { type: "session.open"; id: string };

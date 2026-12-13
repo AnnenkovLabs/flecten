@@ -36,6 +36,18 @@ export default {
   "Update {0}": ["更新 ", 0],
   "Update available": "有可用更新",
   "Downloading {0}%": ["正在下载 ", 0, "%"],
+  "Background service": "后台服务",
+  "Restart service": "重启服务",
+  "Finish active tasks and close running terminals before restarting.":
+    "请先完成当前任务并关闭正在运行的终端，然后再重启。",
+  "Back online": "已恢复连接",
+  "Restarting service…": "正在重启服务…",
+  "Reconnecting…": "正在重新连接…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "此窗口将保持打开。中断的任务会在确保安全的情况下继续。",
+  "Could not restart the service. Try again in Settings > About.":
+    "无法重启服务。请在“设置 > 关于”中重试。",
+  "Could not reconnect. Your draft is still here.": "无法重新连接。草稿仍保留在这里。",
   Restart: "重启",
   "Update error": "更新出错",
   "Download update": "下载更新",

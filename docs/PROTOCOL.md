@@ -130,7 +130,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.oauth.cancel` | no | `id` | cancels pending OAuth flow |
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
-| `status` | optional | `sessionId?` | with `sessionId`: session `state` and `info`; followed by global `status` |
+| `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
 | `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `contexts?`, `resumed?`, `continuation?` | no `response`; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
@@ -293,7 +293,7 @@ Every event (except non-session `error` events) carries `sessionId` plus wire `s
 - `steer.applied` fires when a steered user message enters model context (`queueId` links back to a dequeued item).
 - `notice.applied` fires when the model receives a runtime notice (such as background job completion).
 - `budget` fires on every spend update; `budget.exceeded` names the limit (`tokens`, `cost`, or `time`) that halted the run.
-- `run.interrupted` is appended to sessions cut short by a sidecar crash or restart.
+- `run.interrupted` is appended to sessions cut short by a sidecar crash or restart. It does not authorize repeating a tool call. See [interrupted tasks](DAEMON.md#interrupted-tasks) for the one-attempt recovery policy.
 - `approval.requested` includes `approval.expiresAt`. `approval.resolved.by` is `user`, `timeout`, `aborted`, `policy`, or `persistence`: `policy` re-evaluates pending prompts when rules or grants change (`allow_once` if newly permitted, `deny` if newly blocked, without fabricating a user grant, while keeping `ask` and human checkpoints pending); `persistence` marks a grant-save failure.
 - `error.limit` (`rate`, `five_hour`, `weekly`, `billing`) and `resetAt` arrive when an upstream rate or billing quota halts the run.
 
@@ -307,7 +307,7 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `response` | sidecar, daemon and shell | `requestId`, `ok`, response payload fields or `error` |
 | `sessions.interrupted` | sidecar | `interrupted`, `resumed` |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
-| `agent.exit` | daemon and shell | `code`, `signal?`, `message?` |
+| `agent.exit` | daemon and shell | `code`, `signal?`, `message?`, `restarting?` (shell only, planned host replacement) |
 | `stream.hello` | daemon | `protocolVersion`, `epoch`, `cursor`, `resumed`, `reason?`: first message of every event stream |
 | `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
 | `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
@@ -323,7 +323,7 @@ Global `status` broadcasts the default `provider` and `model` without `sessionId
 
 `sessions.interrupted` emits on boot when prior sessions were cut short, listing all `interrupted` IDs alongside any auto-`resumed` IDs (`sessions.autoResume`, capped at `sessions.maxConcurrent` and never re-resuming an already resumed run).
 
-`agent.exit` notifies clients that a runtime exited without being asked to, or tells the window that the shell lost its connection to the daemon, so the user can retry; a `response` from the daemon fails the commands that were waiting on that runtime. `project.changed` announces that the shell switched workspaces and attached to the runtime of the new one. `stream.hello`, `stream.error` and `daemon.ready` never reach the renderer: the shell consumes them.
+`agent.exit` notifies clients that a runtime exited without being asked to, or tells the window that the shell lost its connection to the daemon, so the window can reconnect using bounded backoff. A planned service restart reconnects without spending a crash retry. A `response` from the daemon fails the commands that were waiting on that runtime. `project.changed` announces that the shell switched workspaces and attached to the runtime of the new one. `stream.hello`, `stream.error` and `daemon.ready` never reach the renderer: the shell consumes them.
 
 ## Errors
 
