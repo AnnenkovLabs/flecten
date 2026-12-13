@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import type { TaskProgress } from "../../shared/task-progress";
+import { EventJournal } from "../../src/app/event-journal";
+import { attachedEvents } from "../../ui/src/lib/run/attach";
 import {
   progressCount,
   progressLabel,
@@ -94,4 +96,31 @@ test("optional counts, ETA and watchdog labels use the active locale and preserv
     "Действия повторяются",
   );
   expect(progressLabel({ ...base, status: "unverified" })).toBe("Завершение не подтверждено");
+});
+
+test("a carried progress snapshot does not duplicate the final Talker answer on reload", () => {
+  const journal = new EventJournal();
+  const sessionId = "chat";
+  const start = {
+    type: "session.started",
+    sessionId,
+    provider: "test",
+    model: "test",
+    role: "talker",
+  } as const;
+  const prompt = journal.stamp({ ...start, prompt: "Compare sources" });
+  const progress = journal.stamp({ type: "task.progress", sessionId, progress: running });
+  const wake = journal.stamp({ ...start, prompt: "", internal: true });
+  const answer = journal.stamp({
+    type: "message.finished",
+    sessionId,
+    text: "Comparison prepared",
+    reasoning: "",
+    toolCalls: [],
+  });
+  const replay = journal.replay(sessionId);
+  expect(replay.events).toEqual([progress, wake, answer]);
+  expect(attachedEvents([prompt, wake, answer], replay)).toEqual([prompt, progress, wake, answer]);
+  // If persistence is still catching up, the previous user run must survive.
+  expect(attachedEvents([prompt], replay)).toEqual([prompt, progress, wake, answer]);
 });

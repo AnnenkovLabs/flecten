@@ -7,7 +7,7 @@ export type StampedEvent = Event & { seq: number; timestamp: number; reasoningSt
 
 export interface JournalReplay {
   sessionId: SessionId;
-  /** Events of the current (or last) run of the session, from its session.started. */
+  /** Current or last run, optionally prefixed by the task progress carried into it. */
   events: StampedEvent[];
   /** Highest sequence number sent so far; live events at or below it are already in `events`. */
   seq: number;
