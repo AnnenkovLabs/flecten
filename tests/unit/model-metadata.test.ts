@@ -172,3 +172,34 @@ test("exact catalog metadata fills an unlisted manual model and incomplete activ
     output: 65_536,
   });
 });
+
+test("manual reordered aliases read refreshed catalog and fallback snapshots without renaming the user model", async () => {
+  const id = "relay/gemini-flash-3.8";
+  const { config, cwd, ops } = await setup([], {
+    "gemini-3.8-flash": { limit: { context: 1_048_576, output: 65_536 } },
+  });
+  const before = structuredClone(config);
+  const lookup = () => ops.modelMetadata({ providerId: "relay", model: id });
+  expect((await lookup()).model).toMatchObject({ context: 1_048_576, source: "models.dev" });
+
+  const cache = join(cwd, ".flecten", "cache");
+  await writeFile(join(cache, "models-dev.json"), "{}");
+  await writeFile(
+    join(cache, "agent-one.json"),
+    JSON.stringify({
+      "google/gemini-3.8-flash": { context: 128_000, source: "agent-one" },
+    }),
+  );
+  resetCatalogCache();
+  expect((await lookup()).model).toMatchObject({ context: 128_000, source: "agent-one" });
+
+  await writeFile(
+    join(cache, "agent-one.json"),
+    JSON.stringify({
+      "google/gemini-3.8-flash": { context: 64_000, source: "agent-one" },
+    }),
+  );
+  resetCatalogCache();
+  expect((await lookup()).model).toMatchObject({ context: 64_000, source: "agent-one" });
+  expect(config).toEqual(before);
+});

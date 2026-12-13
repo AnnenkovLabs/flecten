@@ -24,6 +24,77 @@ async function tempDir(): Promise<string> {
 }
 
 describe("provider discovery", () => {
+  test("reordered catalog names fill only missing API fields and preserve the provider route", async () => {
+    const id = "google/gemini-flash-3.8";
+    const unknown = "gemini-flash-3.8-preview";
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        if (new URL(req.url).pathname !== "/relay/v1/models")
+          return new Response(null, { status: 404 });
+        return Response.json({
+          data: [
+            {
+              id,
+              display_name: "Relay Flash",
+              context_length: 128_000,
+              supports_tools: false,
+              cost: { input: 0.5, output: 2 },
+            },
+            { id: unknown, context_length: 32_000 },
+          ],
+        });
+      },
+    });
+    servers.push(server);
+    const cwd = await tempDir();
+    const cache = join(cwd, ".flecten", "cache");
+    await mkdir(cache, { recursive: true });
+    await writeFile(
+      join(cache, "models-dev.json"),
+      JSON.stringify({
+        google: {
+          models: {
+            "gemini-3.8-flash": {
+              canonical_model_id: "google/gemini-3.8-flash",
+              name: "Gemini 3.8 Flash",
+              limit: { context: 1_048_576, output: 65_536 },
+              tool_call: true,
+              reasoning: true,
+              cost: { input: 1, output: 4 },
+            },
+          },
+        },
+      }),
+    );
+    await writeFile(join(cache, "agent-one.json"), "{}");
+    for (const protocol of ["openai-chat", "auto"] as const) {
+      const result = await discoverProvider(cwd, {
+        protocol,
+        baseUrl: `http://127.0.0.1:${server.port}/relay/v1`,
+      });
+      expect(Object.keys(result.models)).toEqual([id, unknown]);
+      expect(result.models[id]).toMatchObject({
+        name: "Relay Flash",
+        context: 128_000,
+        tools: false,
+        output: 65_536,
+        reasoning: true,
+        cost: { input: 0.5, output: 2 },
+        source: "api",
+        canonicalId: "google/gemini-3.8-flash",
+      });
+      expect(result.models[unknown]).toEqual({
+        name: "Gemini Flash 3.8 Preview",
+        context: 32_000,
+        source: "api",
+      });
+      expect(result.warnings).toEqual([
+        "Gemini Flash 3.8 Preview: no catalog metadata, using API fields only",
+      ]);
+    }
+  });
+
   test("reads API models and fills missing metadata from the catalog", async () => {
     const server = Bun.serve({
       port: 0,

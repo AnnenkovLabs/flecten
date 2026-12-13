@@ -188,6 +188,123 @@ describe("catalog model identity", () => {
     ).toBe(hosted);
   });
 
+  test("moves only a declared tier across a complete version in either direction", () => {
+    const original = { context: 1_048_576, output: 65_536 };
+    for (const [id, alias] of [
+      ["gemini-3.8-flash", "Gemini Flash 3.8"],
+      ["gemini-3.8-flash", "~google/Gemini_Flash_3_8"],
+      ["gemini-3.1-flash-lite-preview", "gemini-flash-lite-3.1-preview"],
+      ["gemini-3.1-flash-lite", "gemini-flash-3.1-lite"],
+      ["claude-sonnet-4-5-20250929", "claude-4.5-sonnet-20250929"],
+      ["gpt-5.4-mini", "GPT Mini 5.4"],
+      ["qwen3.8-flash", "qwen-flash-3.8"],
+      ["deepseek-v4.1-flash-1017", "relay/deepseek-flash-v4.1-1017-uncensored"],
+      ["glm-5.3-flash", "glm-flash-5.3"],
+      ["kimi-k3.1-pro", "kimi-pro-k3.1"],
+    ] as const) {
+      expect(findModel({ relay: provider("relay", { [id]: original }) }, alias)).toBe(original);
+      expect(findModel({ relay: provider("relay", { [alias]: original }) }, id)).toBe(original);
+    }
+  });
+
+  test("does not reorder arbitrary words, change tiers, merge versions or skip release qualifiers", () => {
+    const catalog = {
+      google: provider("google", { "gemini-3.8-flash": { context: 1_048_576 } }),
+      relay: provider("relay", {
+        "custom-3.8-flash": { context: 512_000 },
+        "claude-sonnet-4-5-20250929": { context: 200_000 },
+        "gemini-3.1-pro-preview": { context: 1_000_000 },
+        "deepseek-v4.1-flash-1017": { context: 1_000_000 },
+        "qwen3-coder-480b-a35b-2507": { context: 262_144 },
+      }),
+    };
+    for (const id of [
+      "gemini-flash-38",
+      "gemini-flash-3.08",
+      "gemini-flash-3.7",
+      "gemini-flash-8.3",
+      "gemini-flash-3.8-preview",
+      "gemini-flash-3.8-latest",
+      "gemini-flash-3.8-001",
+      "gemini-pro-3.8",
+      "gemini-flash-lite-3.8",
+      "gemini-flash-3.8-lite",
+      "gemini-pro-3.1",
+      "flash-gemini-3.8",
+      "gemini-3-flash-8",
+      "gemini-flash-3.8:free",
+      "custom-flash-3.8",
+      "claude-4.5-sonnet",
+      "claude-4.5-sonnet-20250928",
+      "deepseek-flash-v4.1-1018",
+      "qwen-coder-3-480b-a3b-2507",
+      "qwen-coder-3-a35b-480b-2507",
+      "anthropic/gemini-flash-3.8",
+    ])
+      expect(findModel(catalog, id)).toBeUndefined();
+  });
+
+  test("keeps scoped, exact and canonical ids ahead of reordered matches", () => {
+    const original = { canonicalId: "google/gemini-3.8-flash", context: 1_048_576 };
+    const hosted = { context: 128_000 };
+    const exact = { context: 64_000 };
+    const catalog = {
+      google: provider("google", { alias: original }),
+      a: provider("a", { "google/gemini-3.8-flash": hosted }, "https://relay.example/a/v1"),
+      b: provider("b", { "gemini-flash-3.8": exact }, "https://relay.example/b/v1"),
+    };
+    const id = "gemini-flash-3.8";
+    const endpoint = "https://relay.example/a/v1/";
+    expect(findModel(catalog, id, endpoint)).toBe(exact);
+    expect(findModel({ google: catalog.google, a: catalog.a }, id, endpoint)).toBe(hosted);
+    expect(findModel(catalog, id, "https://relay.example/b/v1")).toBe(exact);
+    expect(findModel(catalog, id)).toBe(exact);
+    expect(
+      findModel({ google: catalog.google, a: catalog.a }, "relay/google/gemini-flash-3.8"),
+    ).toBe(original);
+    const canonical = { context: 65_000, canonicalId: "google/gemini-flash-3.8" };
+    expect(
+      findModel(
+        { google: catalog.google, c: provider("c", { c: canonical }) },
+        canonical.canonicalId,
+        catalog.google.baseUrl,
+      ),
+    ).toBe(canonical);
+  });
+
+  test("retains global exact fallback on conflicting direct matches at one endpoint", () => {
+    const url = "https://relay.example/v1";
+    const id = "gemini-flash-3.8";
+    const original = { context: 1_048_576 };
+    const catalog = {
+      a: provider("a", { [id]: { context: 32_000 } }, url),
+      b: provider("b", { [id]: { context: 64_000 } }, url),
+      google: provider("google", { [id]: original }),
+    };
+    expect(findModel(catalog, id, url)).toBe(original);
+    const weak = provider("google", { "gemini-3.8-flash": original });
+    expect(findModel({ ...catalog, google: weak }, id, url)).toBeUndefined();
+  });
+
+  test("rejects conflicting reordered aliases rather than taking the first or an unrelated host", () => {
+    const one = { context: 1_000_000, tools: true, cost: { input: 1, output: 2 } };
+    for (const change of [
+      { context: 512_000 },
+      { tools: false },
+      { cost: { input: 1, output: 3 } },
+    ]) {
+      const catalog = {
+        a: provider("a", { "gemini-3.8-flash": one }),
+        b: provider("b", { "google/gemini-3.8-flash": { ...one, ...change } }),
+      };
+      expect(findModel(catalog, "gemini-flash-3.8")).toBeUndefined();
+      const url = catalog.a.baseUrl;
+      catalog.b.baseUrl = url;
+      const google = provider("google", { "gemini-3.8-flash": one });
+      expect(findModel({ ...catalog, google }, "gemini-flash-3.8", url)).toBeUndefined();
+    }
+  });
+
   test("tries the exact fallback catalog when models.dev only has an older similar ID", async () => {
     const directory = await mkdtemp(join(tmpdir(), "flecten-catalog-matching-"));
     directories.push(directory);
