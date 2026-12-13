@@ -70,7 +70,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 
 - Every wire event carries a process-wide monotonically increasing `seq`.
 - Per-session events arrive in causal order; `tool.finished` emits as calls complete while tool results enter model history in invocation order.
-- `events.replay` returns events for the active (or latest) run starting from its `session.started`: `{ "replay": { "sessionId", "events", "seq", "running" } }`. Streaming deltas for already completed messages are omitted because `message.finished` carries the full text.
+- `events.replay` returns events for the active (or latest) run starting from its `session.started` (a continuing task may also carry its preceding progress snapshot): `{ "replay": { "sessionId", "events", "seq", "running" } }`. Streaming deltas for already completed messages are omitted because `message.finished` carries the full text.
 - Reconnecting or secondary windows apply `replay.events` and ignore live events with `seq <= replay.seq`, preventing dropped or duplicate deltas.
 - Up to 32 recent sessions (up to 20,000 events per run) stay buffered in memory; full histories live on disk and `sessions.get` loads the active conversation branch.
 
@@ -256,13 +256,16 @@ Field semantics:
 | `job.started` | `job` |
 | `job.finished` | `job`, `notify`, `checkpoint?` |
 | `budget` | `budget` |
+| `task.progress` | `sessionId`, `progress` per [PROGRESS.md](PROGRESS.md). Parent task snapshot, ordered by task ID and revision |
+| `guard.stuck` | `sessionId` when the run guard detects repetition or oscillation |
+| `verification.finished` | `sessionId`, `exitCode` (integer or null) from the harness Stage 0 check |
 | `task.budget` | `budget`: combined chat ledger across Talker, Worker, and auxiliary calls |
 | `run.interrupted` | `at`, `reason` |
 | `context.compacted` | `summary`, `displaySummary?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
 | `context.rewound` | `summary`, `next`, `focus?` |
 | `context.usage` | `used`, `window`, `reserve`, `source` |
 | `memory.context` | `text`, `references`: array of `{ id, revision, level }` (`index`, `full`, `invalidated`) |
-| `usage` | `usage`, `purpose?`, `provider?`, `model?`, `durationMs?` |
+| `usage` | `usage`, `purpose?`, `provider?`, `model?`, `durationMs?`. Progress samples use `purpose: "progress"` |
 | `usage.unavailable` | `purpose?`, `provider?`, `model?` when upstream omitted usage receipts |
 | `input.translated` | `input`, `language`, `system?` |
 | `translation.failed` | `message` |

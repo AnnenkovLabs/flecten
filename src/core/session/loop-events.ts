@@ -45,6 +45,8 @@ export function mapLoopEvent(event: LoopEvent, sessionId: SessionId): Event {
         call: event.call,
         result: event.result,
       };
+    case "guard.stuck":
+    case "verification.finished":
     case "memory.context":
     case "steer.applied":
     case "translation.failed":

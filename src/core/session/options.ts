@@ -23,6 +23,7 @@ import type { SessionMemory } from "./run-input";
 export interface SessionOptions {
   modules?: import("../modules/types").ModuleSessionPort;
   cwd: string;
+  progressProbe?(input: import("../progress/probe").ProbeInput): void;
   role?: "talker" | "worker";
   /** Bounded notices from an independent execution session, consumed at a safe boundary. */
   takeNotices?():

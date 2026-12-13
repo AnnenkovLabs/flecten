@@ -3,7 +3,7 @@ import { z } from "zod";
 /** Progress holds here until the harness has proof; only a verified finish reaches 1. */
 export const TASK_PROGRESS_CAP = 0.95;
 
-export const TaskPhaseSchema = z.enum(["explore", "work", "verify"]);
+export const TaskPhaseSchema = z.enum(["working", "reviewing"]);
 export type TaskPhase = z.infer<typeof TaskPhaseSchema>;
 
 export const TaskProgressStatusSchema = z.enum([
@@ -32,38 +32,73 @@ const fraction = z.number().min(0).max(1);
 const duration = z.number().nonnegative();
 
 /** One authoritative snapshot of how far the current task is, ordered by `revision` within a task. */
-export const TaskProgressSchema = z.object({
-  taskId: z.string().min(1).max(200),
-  revision: z.number().int().nonnegative(),
-  status: TaskProgressStatusSchema,
-  phase: TaskPhaseSchema,
-  /** What the bar shows at `at`. It never decreases within a task. */
-  value: fraction,
-  /** The part of `value` that finished steps, checks and gates account for. */
-  confirmed: fraction,
-  at: z.number(),
-  startedAt: z.number(),
-  /** Working time up to `at`; waits for the user are left out. */
-  activeMs: duration,
-  /** While running, the bar may approach `ceiling` with time constant `tauMs` and never pass it. */
-  drift: z.object({ ceiling: fraction, tauMs: z.number().positive() }).optional(),
-  detail: z
-    .object({
-      unit: z.enum(["steps", "files", "gates"]),
-      done: z.number().int().nonnegative(),
-      total: z.number().int().positive().optional(),
-    })
-    .optional(),
-  /** The plan item in progress, in the model's words. */
-  step: z.string().max(240).optional(),
-  /** Why the task is not advancing normally; absent when it is. */
-  attention: z
-    .object({ kind: TaskAttentionKindSchema, since: z.number(), until: z.number().optional() })
-    .optional(),
-  /** Working time left at `at`, as a range. Absent when there is no basis for one. */
-  eta: z.object({ lowMs: duration, highMs: duration }).optional(),
-});
+export const TaskProgressSchema = z
+  .object({
+    taskId: z.string().min(1).max(200),
+    revision: z.number().int().nonnegative(),
+    status: TaskProgressStatusSchema,
+    phase: TaskPhaseSchema,
+    /** Activity has no denominator. Steps and criteria are counts, not estimates of effort. */
+    basis: z.enum(["activity", "criteria", "steps", "model", "review"]),
+    rounds: z.number().int().nonnegative(),
+    check: z.enum(["absent", "required", "passed", "failed"]),
+    reviewed: z.boolean(),
+    estimate: z
+      .object({
+        percent: z.number().int().min(0).max(95),
+        confidence: z.enum(["medium", "high"]),
+        at: z.number(),
+      })
+      .optional(),
+    /** What the bar shows at `at`. It never decreases within a task. */
+    value: fraction,
+    /** The part of `value` that finished steps, checks and gates account for. */
+    confirmed: fraction,
+    at: z.number(),
+    startedAt: z.number(),
+    /** Working time up to `at`; waits for the user are left out. */
+    activeMs: duration,
+    /** While running, the bar may approach `ceiling` with time constant `tauMs` and never pass it. */
+    drift: z.object({ ceiling: fraction, tauMs: z.number().positive() }).optional(),
+    detail: z
+      .object({
+        unit: z.enum(["steps", "criteria", "files", "rounds", "gates"]),
+        done: z.number().int().nonnegative(),
+        total: z.number().int().positive().optional(),
+      })
+      .optional(),
+    /** Optional plan item, never required for progress. */
+    step: z.string().max(240).optional(),
+    /** Why the task is not advancing normally; absent when it is. */
+    attention: z
+      .object({ kind: TaskAttentionKindSchema, since: z.number(), until: z.number().optional() })
+      .optional(),
+    /** Working time left at `at`, as a range. Absent when there is no basis for one. */
+    eta: z.object({ lowMs: duration, highMs: duration }).optional(),
+  })
+  .refine(
+    (p) =>
+      p.confirmed <= p.value &&
+      (p.status === "complete"
+        ? p.value === 1 &&
+          p.confirmed === 1 &&
+          p.reviewed &&
+          (p.check === "passed" || p.check === "absent")
+        : p.value <= TASK_PROGRESS_CAP) &&
+      (!p.drift ||
+        (p.status === "running" &&
+          !p.attention &&
+          p.value <= p.drift.ceiling &&
+          p.drift.ceiling <= TASK_PROGRESS_CAP)) &&
+      (!p.detail?.total || p.detail.done <= p.detail.total) &&
+      (!p.eta || p.eta.lowMs <= p.eta.highMs),
+  );
 export type TaskProgress = z.infer<typeof TaskProgressSchema>;
+
+export type TaskProgressEvent =
+  | { type: "task.progress"; sessionId: string; progress: TaskProgress }
+  | { type: "guard.stuck"; sessionId: string }
+  | { type: "verification.finished"; sessionId: string; exitCode: number | null };
 
 export interface TaskProgressView {
   /** Position of the bar at `now`, from 0 to 1. */

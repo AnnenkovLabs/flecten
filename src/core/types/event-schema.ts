@@ -6,6 +6,7 @@ import { ModuleReferencesSchema } from "../../../shared/modules";
 import { PendingQuestionSchema, QuestionResolutionSchema } from "../../../shared/question";
 import { SessionStateSchema } from "../../../shared/session-state";
 import { SubagentInfoSchema, SubagentResultSchema } from "../../../shared/subagents";
+import { TaskProgressSchema } from "../../../shared/task-progress";
 import { TwinActivitySchema } from "../../../shared/twin-activity";
 import { WorkerAcceptanceSchema } from "../../../shared/worker-assignment";
 import { ProviderResponseSchema } from "../../providers/response";
@@ -295,11 +296,22 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     model: z.string(),
     reason: z.string(),
   }),
+  z.object({
+    type: z.literal("task.progress"),
+    sessionId: z.string(),
+    progress: TaskProgressSchema,
+  }),
+  z.object({ type: z.literal("guard.stuck"), sessionId: z.string() }),
+  z.object({
+    type: z.literal("verification.finished"),
+    sessionId: z.string(),
+    exitCode: z.number().int().nullable(),
+  }),
   z.object({ type: z.literal("task.budget"), sessionId: z.string(), budget: z.unknown() }),
   z.object({
     type: z.literal("usage.unavailable"),
     sessionId: z.string(),
-    purpose: z.enum(["translation", "vision", "compaction", "small_tasks"]).optional(),
+    purpose: z.enum(["translation", "vision", "compaction", "small_tasks", "progress"]).optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
   }),
@@ -307,7 +319,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     type: z.literal("usage"),
     sessionId: z.string(),
     usage: usageSchema,
-    purpose: z.enum(["translation", "vision", "compaction", "small_tasks"]).optional(),
+    purpose: z.enum(["translation", "vision", "compaction", "small_tasks", "progress"]).optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
     durationMs: z.number().optional(),

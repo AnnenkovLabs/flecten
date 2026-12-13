@@ -78,7 +78,9 @@ describe("run guards", () => {
     const { RunGuards } = await import("../../src/core/loop/run-guards");
     const dir = await mkdtemp(join(tmpdir(), "flecten-guards-"));
     const path = join(dir, "a.ts");
+    const events: unknown[] = [];
     const guards = new RunGuards({
+      emit: (event: unknown) => events.push(event),
       toolContext: { cwd: dir },
       tools: { specs: () => [] },
       guards: {},
@@ -92,5 +94,6 @@ describe("run guards", () => {
     expect(notices[0]).toBeUndefined();
     expect(notices[1]).toBeUndefined();
     expect(notices[2]).toContain("ping-pong");
+    expect(events).toEqual([{ type: "guard.stuck" }]);
   });
 });

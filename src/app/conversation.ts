@@ -20,6 +20,7 @@ import { restoreWorkerResult } from "./conversation-restore";
 import { RESUME_PROMPT } from "./service-commands";
 import { SessionTwinDriver } from "./session-twin";
 import { answerWorkerQuestion } from "./talker-question";
+import { TaskProgressTracker } from "./task-progress-tracker";
 import {
   appendAttachmentsNote,
   type ResolvedWorkerAttachments,
@@ -83,22 +84,23 @@ export async function createConversation(
       code: "conversation_failed",
       message: String(error),
     });
-  const persistence = new SessionPersistence({ onEvent: (e) => options.onEvent?.(e) }, report);
-  const persisted = () => persistence.flush();
+  const persistence = new SessionPersistence(options, report);
   const acceptance = new ConversationAcceptance((state) =>
     emit({ type: "worker.acceptance", sessionId: parentId, acceptance: state }),
   );
   acceptance.restore(setup.events);
-  function emit(event: Event): void {
-    if (event.type === "worker.acceptance") recovery.note(event);
+  function publishEvent(event: Event): void {
     if (isPersistentEvent(event)) persistence.event(event);
     bus.emit(event);
+  }
+  const tracker = new TaskProgressTracker("worker", setup.events, publishEvent);
+  function emit(event: Event): void {
+    if (event.type === "worker.acceptance") recovery.note(event);
+    publishEvent(event);
+    tracker.note(event);
     twinDriver?.note(event);
-    if (conversationBudgetChanged(event)) {
-      const snapshot = { type: "task.budget" as const, sessionId: parentId, budget: ledger.view() };
-      persistence.event(snapshot);
-      bus.emit(snapshot);
-    }
+    if (conversationBudgetChanged(event))
+      publishEvent({ type: "task.budget", sessionId: parentId, budget: ledger.view() });
   }
   const takeNotices = () => {
     if (!notices.has("result")) {
@@ -142,11 +144,9 @@ export async function createConversation(
     progress.arm(ready, (update) => wakeTalker(`${workerNotice.trim()}\n\n${update}`));
   }
   function note(event: SessionEvent): void {
-    if (muted || disposed) {
-      if (event.type === "session.finished") lastResult = event.result;
-      return;
-    }
-    if (progress.observe(event)) schedule();
+    if (!muted && !disposed) {
+      if (progress.observe(event)) schedule();
+    } else if (event.type === "session.finished") lastResult = event.result;
   }
   function publish(result: RunResult): void {
     if (acceptance.hasOpenCriteria()) result = { ...result, pass: false };
@@ -305,7 +305,7 @@ export async function createConversation(
   const queue = await restoredQueue(options.cwd, workerId);
   const executionOptions = (role: SessionOptions): SessionOptions =>
     buildWorkerSessionOptions({
-      role,
+      role: { ...role, progressProbe: tracker.probe },
       ledger,
       acceptance,
       permissionIntent: workerIntent,
@@ -313,14 +313,14 @@ export async function createConversation(
       workerId,
       ...(queue ? { queue } : {}),
       childEvents,
-      onEvent: persisted,
+      onEvent: () => persistence.flush(),
     });
   const talkerSessionOptions = (role: SessionOptions, withNotices = false): SessionOptions =>
     buildTalkerSessionOptions({
       role,
       ledger,
       parentId,
-      onEvent: persisted,
+      onEvent: () => persistence.flush(),
       completionGuard: () => acceptance.guard(executing || worker.isBusy()),
       ...(withNotices ? { takeNotices } : {}),
     });
@@ -492,6 +492,7 @@ export async function createConversation(
       await Promise.all([talker.send({ type: "stop" }), worker.send({ type: "stop" })]);
       await Promise.allSettled([talkerRun, workerRun, configuring]);
       await Promise.all([talker.dispose(), worker.dispose()]);
+      await persistence.flush();
     },
   };
   return handle;

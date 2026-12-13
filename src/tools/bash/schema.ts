@@ -24,6 +24,10 @@ export const bashParametersSchema = z
       .describe(
         "Operation (default 'run'): run a command, list jobs/terminals, read output, write PTY stdin, wait for a job, or stop a job/terminal",
       ),
+    verification: z
+      .boolean()
+      .optional()
+      .describe("Set true for a foreground run that verifies the task (tests, build or checks)."),
     command: z
       .string()
       .optional()
@@ -83,6 +87,7 @@ export const bashSpec = {
   schema: z
     .object({
       op: z.enum(BASH_ALL_OPS).optional(),
+      verification: z.boolean().optional(),
       command: z.string().optional(),
       cwd: z.string().optional(),
       timeoutMs: z.number().int().positive().max(1_800_000).optional(),

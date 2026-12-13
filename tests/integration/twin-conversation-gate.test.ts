@@ -174,6 +174,22 @@ test("2.8: Talker+Worker Twin gates acceptance synchronously without Talker stat
   expect(passIndex).toBeGreaterThan(-1);
   expect(acceptedIndex).toBeGreaterThan(passIndex);
 
+  const snapshots = events.filter((e) => e.type === "task.progress").map((e) => e.progress);
+  expect(new Set(snapshots.map((p) => p.taskId)).size).toBe(1);
+  expect(snapshots.some((p) => p.attention?.kind === "revising")).toBe(true);
+  expect(snapshots.at(-1)).toMatchObject({
+    status: "complete",
+    value: 1,
+    reviewed: true,
+    check: "absent",
+  });
+  expect(
+    events.findIndex((e) => e.type === "task.progress" && e.progress.value === 1),
+  ).toBeGreaterThan(acceptedIndex);
+  for (const [index, snapshot] of snapshots.entries()) {
+    expect(snapshot.value).toBeGreaterThanOrEqual(snapshots[index - 1]?.value ?? 0);
+  }
+
   // restoreWorkerResult detects unreviewed Twin run via checkpoint/final without prepare.
   const notices = new Map<string, string>();
   const interruptedEvents: Event[] = [

@@ -46,6 +46,7 @@ export interface SessionTwinDriverOptions {
   sendToChat: (command: Command) => Promise<unknown>;
   sendToWorker?: (command: Command) => Promise<unknown>;
   isWorkerRunning?: () => boolean;
+  onMainFinal?(result: RunResult, review: TwinFinalReviewOutcome): void;
   managedWorkerFinal?: boolean;
   loadMedia?: (sessionId: string, refs: readonly AttachmentReference[]) => Promise<ImagePart[]>;
 }
@@ -457,13 +458,14 @@ export class SessionTwinDriver {
     this.#abortReview();
     const summaryText = finalSummaryText(result.summary, runAssistant);
     const evidence = evidenceForFinalReview(this.#evidence, summaryText);
-    await this.#runDelegation(
+    const review = await this.#runDelegation(
       "final",
       target,
       "Inspect the agents' final output against my request and taste.",
       summaryText,
       evidence,
     );
+    if (target === "main") this.#options.onMainFinal?.(result, review);
   }
 
   #emitActivity(sessionId: string, activity: TwinActivity): void {

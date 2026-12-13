@@ -27,6 +27,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
+| `shared/task-progress.ts`, `src/core/progress/`, `src/app/task-progress-tracker.ts` | [Task progress](PROGRESS.md) snapshots, evidence, bounded model estimates and per-session lifecycle |
 | `src/app/event-journal.ts`, `session-logs.ts` | Cursor-based live event replay and durable JSONL persistence |
 | `src/app/session-history.ts`, `session-export.ts` | Retention policy, trash, and portable session export |
 | `shared/message-branches.ts`, `src/store/events/branches.ts`, `src/app/message-branches.ts`, `message-attachments.ts`, `session-pages.ts` | Typed message revisions, reused stored attachments, append-only branch selection, branched continuations, and branch-scoped page archives |

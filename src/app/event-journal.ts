@@ -153,16 +153,30 @@ export class EventJournal {
     if (sessionId === undefined) return stamped;
     if (event.type === "session.started") {
       const previous = this.#runs.get(sessionId);
+      const progress = previous?.events.findLast((entry) => entry.type === "task.progress");
+      const carry =
+        progress?.type === "task.progress" &&
+        (event.internal ||
+          event.actor === "twin" ||
+          previous?.workerRunning ||
+          progress.progress.status === "running" ||
+          progress.progress.status === "waiting");
       this.#runs.delete(sessionId);
       this.#runs.set(sessionId, {
-        events: [stamped],
+        events: carry ? [progress, stamped] : [stamped],
         running: true,
         ...(previous?.workerRunning ? { workerRunning: true } : {}),
       });
       this.#evict();
       return stamped;
     }
-    const run = this.#runs.get(sessionId);
+    let run = this.#runs.get(sessionId);
+    if (!run && event.type === "task.progress") {
+      // Resuming a Worker can start without a new parent session.started.
+      run = { events: [], running: false };
+      this.#runs.set(sessionId, run);
+      this.#evict();
+    }
     if (!run) return stamped;
     if (event.type === "worker.event") {
       if (event.event.type === "session.started") run.workerRunning = true;

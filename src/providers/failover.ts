@@ -417,6 +417,11 @@ export function createFailoverProvider(
     },
     async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
       const primary: FailoverTarget = { provider: options.primary.provider, model: request.model };
+      // A cache probe cannot fail over or change the main stream's route, breaker or retry budget.
+      if (request.purpose === "progress") {
+        yield* options.resolve(primary).stream(request, signal);
+        return;
+      }
       /** Why the request left the targets before the current one: a failure kind or an open circuit. */
       let routeReason: string | undefined;
       const onAttempt = (attempt: FailoverAttempt): void => {

@@ -42,6 +42,7 @@ export function sessionLoopExtras(
   options: SessionOptions,
   summaryWake: boolean,
 ): {
+  progressProbe?: NonNullable<SessionOptions["progressProbe"]>;
   workingSetTokens?: number;
   guards?: RunGuardOptions;
   critic?: boolean;
@@ -54,6 +55,12 @@ export function sessionLoopExtras(
     return workingSet;
   }
   return {
+    ...(options.progressProbe &&
+    !options.taskBudget?.hasLimits() &&
+    options.budgets?.maxTokens === undefined &&
+    options.budgets?.maxCostUsd === undefined
+      ? { progressProbe: options.progressProbe }
+      : {}),
     ...workingSet,
     ...(options.critic ? { critic: true } : {}),
     ...(options.turnMeter ? { turnMeter: true } : {}),

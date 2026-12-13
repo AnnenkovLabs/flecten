@@ -4,6 +4,7 @@ import { projectBranches } from "../store/events/branches";
 import { readTolerant } from "../store/events/envelope";
 import { listSessions } from "../store/events/read";
 import { sessionPaths } from "../store/paths";
+import { interruptedProgress } from "./task-progress-tracker";
 
 export interface InterruptedRun {
   sessionId: string;
@@ -75,6 +76,8 @@ export async function markInterrupted(
       }
       const envelopes = selected.envelopes;
       const events = envelopes.map(({ event }) => event);
+      const progress = interruptedProgress(events);
+      if (progress) await persist(progress);
       for (const orphan of orphanedSubagents(events)) {
         const finished = {
           type: "subagent.finished" as const,

@@ -53,6 +53,7 @@ function joinNotices(parts: ReadonlyArray<string | undefined>): string | undefin
  * so earlier messages and the prompt cache stay intact.
  */
 export class RunGuards {
+  readonly #emit: LoopOptions["emit"];
   readonly #cwd: string;
   readonly #stuck = new StuckDetector();
   readonly #reflection: StepReflectionTracker | undefined;
@@ -60,6 +61,7 @@ export class RunGuards {
   #boost = false;
 
   constructor(options: LoopOptions) {
+    this.#emit = (event) => options.emit(event);
     this.#cwd = options.toolContext.cwd;
     const visible = new Set(options.tools.specs().map((spec) => spec.name));
     this.#reflection = options.guards?.stepReflection
@@ -93,7 +95,10 @@ export class RunGuards {
     const stuck =
       this.#stuck.observe(call, result) ??
       (mutation ? await this.#fileState(call, result) : undefined);
-    if (stuck) this.#boost = true;
+    if (stuck) {
+      this.#boost = true;
+      this.#emit({ type: "guard.stuck" });
+    }
     const reflection = this.#reflection?.observe(call, result);
     const notice = joinNotices([result.notice, stuck?.notice, reflection]);
     return notice === undefined || notice === result.notice ? result : { ...result, notice };

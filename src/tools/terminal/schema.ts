@@ -5,6 +5,10 @@ export const terminalParametersSchema = z
     op: z.enum(["run", "write", "read", "kill", "list"]).describe("Operation"),
     id: z.string().min(1).optional().describe("Terminal tab id, default 'default'"),
     title: z.string().min(1).max(80).optional().describe("Optional tab label"),
+    verification: z
+      .boolean()
+      .optional()
+      .describe("Set true for a foreground run that verifies the task (tests, build or checks)."),
     command: z.string().optional().describe("run: shell command to execute"),
     input: z.string().optional().describe("write: raw stdin; include newline to submit"),
     cwd: z.string().optional().describe("Working directory when creating a terminal"),
@@ -33,6 +37,7 @@ export const terminalSpec = {
         .max(80)
         .optional()
         .describe("Optional human-readable label for the terminal tab"),
+      verification: z.boolean().optional(),
       command: z.string().optional().describe("Required for run: shell command to execute"),
       input: z
         .string()

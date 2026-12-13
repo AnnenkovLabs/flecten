@@ -3,6 +3,7 @@ import type { ModelSelected } from "../../../shared/model-choice";
 import type { PendingQuestion, QuestionResolution } from "../../../shared/question";
 import type { SessionState } from "../../../shared/session-state";
 import type { SubagentEnvelope } from "../../../shared/subagents";
+import type { TaskProgress } from "../../../shared/task-progress";
 import type { TwinActivity } from "../../../shared/twin-activity";
 import type { WorkerAcceptance } from "../../../shared/worker-assignment";
 import type { ContextSummary } from "../../context";
@@ -25,11 +26,14 @@ export type Event =
   | { type: "worker.event"; sessionId: SessionId; event: SessionEvent };
 export type SessionEvent = LeafSessionEvent | SubagentEnvelope<LeafSessionEvent>;
 export type LeafSessionEvent =
+  | { type: "task.progress"; sessionId: SessionId; progress: TaskProgress }
+  | { type: "guard.stuck"; sessionId: SessionId }
+  | { type: "verification.finished"; sessionId: SessionId; exitCode: number | null }
   | { type: "task.budget"; sessionId: SessionId; budget: BudgetView }
   | {
       type: "usage.unavailable";
       sessionId: SessionId;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
       provider?: string;
       model?: string;
     }
@@ -221,7 +225,7 @@ export type LeafSessionEvent =
       type: "usage";
       sessionId: SessionId;
       usage: Usage;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
       provider?: string;
       model?: string;
       durationMs?: number;
