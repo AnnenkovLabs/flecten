@@ -1,5 +1,6 @@
 <script lang="ts">
   import { slide } from "svelte/transition";
+  import { appearance } from "../lib/appearance.svelte";
   import { reducedMotion } from "../lib/media.svelte";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
@@ -17,6 +18,7 @@
   let expanded = $state(false);
   let wasAllDone = false;
 
+  const snapshot = $derived(appearance.showTaskProgress ? task.current : undefined);
   const progress = $derived(todoProgress(items));
   const ratio = $derived(progress.total > 0 ? progress.completed / progress.total : 0);
   const ringCircumference = 2 * Math.PI * 6;
@@ -28,24 +30,30 @@
   );
 
   $effect(() => {
+    // The hidden bar has no exit timer. Discard outcomes that would otherwise
+    // flash when the user enables the bar again, while retaining live snapshots.
+    if (!appearance.showTaskProgress) task.dismiss();
+  });
+
+  $effect(() => {
     const settled = progress.allDone && !busy;
     if (settled && !wasAllDone) expanded = false;
     wasAllDone = settled;
   });
 </script>
 
-{#if task.current || items.length > 0}
+{#if snapshot || items.length > 0}
   <aside
     class="todo-dock"
-    class:tracking={task.current}
-    aria-label={task.current ? t("Task progress") : t("Task checklist")}
+    class:tracking={snapshot}
+    aria-label={snapshot ? t("Task progress") : t("Task checklist")}
     out:slide={{ duration: reducedMotion.current ? 0 : 180 }}
   >
-    <div class:todo-shell={!task.current} class:is-open={expanded}>
-      {#if task.current}
-        {#key task.current.taskId}
+    <div class:todo-shell={!snapshot} class:is-open={expanded}>
+      {#if snapshot}
+        {#key snapshot.taskId}
           <TaskProgressBar
-            snapshot={task.current}
+            {snapshot}
             view={task}
             {expanded}
             toggle={items.length ? () => (expanded = !expanded) : undefined}

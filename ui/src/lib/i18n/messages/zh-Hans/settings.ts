@@ -8,6 +8,9 @@ export default {
   "Interface scale": "界面缩放",
   "Resize the entire window, including controls, menus, and layout.":
     "缩放整个窗口，包括控件、菜单和布局。",
+  "Task progress bar": "任务进度条",
+  "Show progress above the message box in chat and the IDE.":
+    "在聊天和 IDE 的消息输入框上方显示任务进度。",
   "Chat and summaries": "聊天与摘要",
   "Text scale": "文本缩放",
   "Scale messages, Markdown replies, reasoning, and the composer input.":

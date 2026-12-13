@@ -8,6 +8,9 @@ export default {
   "Interface scale": "インターフェースの倍率",
   "Resize the entire window, including controls, menus, and layout.":
     "操作ボタン、メニュー、レイアウトを含むウィンドウ全体を拡大・縮小します。",
+  "Task progress bar": "タスクの進捗バー",
+  "Show progress above the message box in chat and the IDE.":
+    "チャットと IDE の入力欄の上に進捗を表示します。",
   "Chat and summaries": "チャットとサマリー",
   "Text scale": "テキストの倍率",
   "Scale messages, Markdown replies, reasoning, and the composer input.":

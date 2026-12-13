@@ -8,6 +8,9 @@ export default {
   "Interface scale": "Масштаб интерфейса",
   "Resize the entire window, including controls, menus, and layout.":
     "Масштабирует всё окно: элементы управления, меню и разметку.",
+  "Task progress bar": "Индикатор прогресса",
+  "Show progress above the message box in chat and the IDE.":
+    "Показывать ход задачи над полем ввода в чате и IDE.",
   "Chat and summaries": "Чат и саммари",
   "Text scale": "Масштаб текста",
   "Scale messages, Markdown replies, reasoning, and the composer input.":

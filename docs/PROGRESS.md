@@ -4,7 +4,7 @@ A progress snapshot answers three different questions. What has been reported co
 
 ## In the desktop app
 
-Agent chat and the IDE sidebar share one progress row above the composer. The label follows the active item, review or attention state. If a checklist exists, its disclosure stays on the left. The percentage opens details on hover, keyboard focus or click. Escape closes them. On narrow panes the counts move into the details. Work cycles stay there even in wide panes.
+Agent chat and the IDE sidebar share one progress row above the composer. Turn off **Task progress bar** in **Settings > Appearance** to hide it in both views. The checklist and the underlying estimate remain available. The label follows the active item, review or attention state. If a checklist exists, its disclosure stays on the left. The percentage opens details on hover, keyboard focus or click. Escape closes them. On narrow panes the counts move into the details. Work cycles stay there even in wide panes.
 
 The row uses the session snapshot and a local clock. Time estimates cover remaining items up to review and disappear when the interval expires. Waiting and recovery use the warning color and a specific reason. Only a verified result gets a green check. The outcome stays briefly after the run, longer while inspected, and is suppressed when reopening settled history. Reduced motion skips sliding digits, animated fill and the exit slide.
 

@@ -8,6 +8,9 @@ export default {
   "Interface scale": "Escala da interface",
   "Resize the entire window, including controls, menus, and layout.":
     "Redimensiona toda a janela, incluindo controles, menus e layout.",
+  "Task progress bar": "Barra de progresso da tarefa",
+  "Show progress above the message box in chat and the IDE.":
+    "Mostrar o progresso acima do campo de mensagem no chat e na IDE.",
   "Chat and summaries": "Chat e resumos",
   "Text scale": "Escala do texto",
   "Scale messages, Markdown replies, reasoning, and the composer input.":

@@ -79,6 +79,7 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     const textSlider = dialog.getByRole("slider", { name: "Text scale", exact: true });
     const summarySlider = dialog.getByRole("slider", { name: "HTML summary scale", exact: true });
     const chatWidthSlider = dialog.getByRole("slider", { name: "Chat width", exact: true });
+    const progress = dialog.getByRole("checkbox", { name: "Task progress bar" });
     const resetAll = dialog.getByRole("button", { name: "Reset all", exact: true });
 
     // Confirm Interface scale moved out of General into Appearance.
@@ -150,6 +151,9 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     await setSize(h, SIZES[0]);
     const defaultLayout = await physicalLayout(h);
     await openAppearance(page);
+    await expect(progress).toBeChecked();
+    await progress.press("Space");
+    await expect(progress).not.toBeChecked();
     await textSlider.focus();
     for (let step = 0; step < 5; step += 1) await textSlider.press("ArrowRight");
     await expect(textSlider).toHaveValue("125");
@@ -178,12 +182,19 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     const persisted = JSON.parse(
       (await page.evaluate((key) => localStorage.getItem(key), APPEARANCE_STORAGE_KEY)) ?? "{}",
     );
-    expect(persisted).toEqual({ textScale: 125, summaryScale: 130, chatWidth: 940 });
+    expect(persisted).toEqual({
+      textScale: 125,
+      summaryScale: 130,
+      chatWidth: 940,
+      showTaskProgress: false,
+    });
     await openAppearance(page);
     await expect(textSlider).toHaveValue("125");
     await expect(summarySlider).toHaveValue("130");
     await expect(chatWidthSlider).toHaveValue("940");
+    await expect(progress).not.toBeChecked();
     await resetAll.click();
+    await expect(progress).toBeChecked();
     await expect(textSlider).toHaveValue("100");
     await expect(summarySlider).toHaveValue("100");
     await expect(chatWidthSlider).toHaveValue("780");
