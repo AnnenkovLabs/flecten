@@ -12,7 +12,7 @@ import {
 } from "./composer/drafts.svelte";
 import type { SendMode } from "./composer/types";
 import type { ContextView } from "./context-meter.svelte";
-import { onAgentEvent, requestAgent, sendAgent } from "./desktop";
+import { bindAgentGate, onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { DictionaryStore } from "./dictionary.svelte";
 import { t } from "./i18n.svelte";
 import { IdeWorkspace } from "./ide.svelte";
@@ -148,9 +148,10 @@ export class RunStore implements TaskHost, ModelHost {
     return this.activity.of(id).running || (id === this.#sessionId && this.view.busy);
   }
   connect(): () => void {
-    const unsubscribe = onAgentEvent((event) => this.handle(event));
-    const stopTasks = listenTaskEvents(this);
-    const stopIntents = listenIntents({
+    const unbind = bindAgentGate(serviceRecovery);
+    const offAgent = onAgentEvent((event) => this.handle(event));
+    const offTasks = listenTaskEvents(this);
+    const offIntents = listenIntents({
       approval: (sessionId, id, choice, feedback) =>
         void this.task.respondApproval(sessionId, id, choice, feedback),
       questionAnswer: (sessionId, id, answers, note) =>
@@ -161,11 +162,11 @@ export class RunStore implements TaskHost, ModelHost {
       compactContext: () => void this.task.compact(),
       stopJob: (id) => void this.task.stopJob(id),
     });
-    const stopModules = this.modules.watch(() => this.connection === "ready");
-    const stopDrafts = listenComposerDrafts();
+    const offModules = this.modules.watch(() => this.connection === "ready");
+    const offDrafts = listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
     return () => {
-      for (const stop of [stopTasks, stopIntents, unsubscribe, stopModules, stopDrafts]) stop();
+      for (const stop of [offTasks, offIntents, offAgent, offModules, offDrafts, unbind]) stop();
       this.controls.dispose();
       this.#reconnect.dispose();
       serviceRecovery.reset();

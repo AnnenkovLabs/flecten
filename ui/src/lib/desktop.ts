@@ -1,5 +1,4 @@
 import { t } from "./i18n.svelte";
-import { serviceRecovery } from "./run/service-recovery.svelte";
 import type { AgentCommand, AgentEvent } from "./types";
 
 export const MAX_PROMPT_CHARS = 200_000;
@@ -147,12 +146,23 @@ export async function describeDroppedFiles(files: readonly File[]): Promise<{
   return { accepted, missing: files.length - accepted.length };
 }
 
+interface AgentGate {
+  readonly blocked: boolean;
+  readonly disconnected: boolean;
+}
+
+let gate: AgentGate | undefined;
+
+/** The renderer supplies its live state. Importing the transport must not initialize any stores. */
+export function bindAgentGate(state: AgentGate): () => void {
+  gate = state;
+  return () => {
+    if (gate === state) gate = undefined;
+  };
+}
+
 export function sendAgent(command: AgentCommand): boolean {
-  if (
-    serviceRecovery.blocked &&
-    command.type !== "hello" &&
-    (command.type !== "stop" || serviceRecovery.disconnected)
-  )
+  if (gate?.blocked && command.type !== "hello" && (command.type !== "stop" || gate.disconnected))
     return false;
   const bridge = window.desktop?.agent;
   if (!bridge) return false;
