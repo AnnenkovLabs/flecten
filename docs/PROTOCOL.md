@@ -11,16 +11,16 @@ interface HarnessService {
 }
 ```
 
-Everything else is an adapter: the sidecar process for Electron and direct in-process calls in tests. All sidecar commands are listed in `shell/agent-commands.json`, and core events are defined by `Event` in `src/core/types/event.ts`. `bun scripts/docs-check.mjs` cross-checks this document against both sources in both directions: any undocumented command/event or stale table row fails CI.
+Everything else is an adapter: the runtime process behind the `flectend` daemon and direct in-process calls in tests. All sidecar commands are listed in `shell/agent-commands.json`, and core events are defined by `Event` in `src/core/types/event.ts`. `bun scripts/docs-check.mjs` cross-checks this document against both sources in both directions: any undocumented command/event or stale table row fails CI.
 
 ## Transport
 
-Electron spawns `dist/flecten-agent` (or `src/app/server.ts` in dev) and communicates via newline-delimited JSON (one JSON object per line):
+A workspace runtime, the sidecar (`dist/flecten-agent`, or `src/app/server.ts` in dev), speaks newline-delimited JSON on its pipes (one JSON object per line). The `flectend` daemon starts one runtime per open folder and relays the same JSON documents to its clients over HTTP, server-sent events and WebSocket; the Electron shell is one of those clients. Addresses, authentication, cursors, reconnects and daemon refusals are described in [DAEMON.md](DAEMON.md); this document describes the messages themselves.
 
 - Commands arrive on `stdin`, events and responses write to `stdout`, and diagnostics write to `stderr`.
 - Any command may carry a string `requestId`. When present, the sidecar replies with a `response` carrying the same `requestId`: `ok: true` plus the fields listed under **Response**, or `ok: false` and `error`.
 - Without `requestId`, no `response` envelope is sent; validation failures emit an `error` event with code `invalid_input`.
-- `run` and `hello` stream their results as events (`session.started` onward, or `status`). `stop` with `requestId` also acknowledges the command and returns canonical session `state`.
+- `run` and `hello` stream their results as events (`session.started` onward, or `status`). With a `requestId` they are acknowledged with a bare `ok: true` as soon as the command is accepted, so a correlated command always gets exactly one `response`. `stop` with `requestId` also acknowledges the command and returns canonical session `state`.
 - Error messages pass through `redact` so API keys and tokens never reach the window or logs.
 
 ```json
@@ -37,7 +37,7 @@ Electron spawns `dist/flecten-agent` (or `src/app/server.ts` in dev) and communi
 
 Each project is served by a single live core process. On startup, the sidecar acquires `.flecten/sidecar.lock` (PID, token, start timestamp; created atomically via hard link), opens a private local IPC broker (owner-only Unix domain socket or Windows named pipe authenticated by a 32-byte secret and `protocolVersion`), and publishes the endpoint into `sidecar.lock`. A second sidecar on the same workspace attaches to the running broker over that local socket instead of spawning a competing runtime: command responses route strictly to the calling client by `requestId`, while live session events and mutating status updates fan out to all attached clients. If the primary exits while secondary clients remain open, an attached client seamlessly promotes itself to primary (or re-attaches to the new primary). Locks held by dead PIDs are reclaimed immediately; only a live unattachable lock held past 5 seconds emits `error` with code `project_locked` and exits without Electron restart-looping it. On read-only filesystems, the core runs lock-free.
 
-The Electron shell validates every command before forwarding it to the sidecar: JSON object, `type` in `shell/agent-commands.json`, string `requestId`, `prompt` <= 200,000 characters, and raw line <= 4 MiB. The sidecar re-validates every field at its own boundary (`src/app/server-input.ts`): `text` and `prompt` <= 200,000 characters, plus typed IDs, numbers, and arrays.
+The Electron shell validates every command before forwarding it: JSON object, `type` in `shell/agent-commands.json`, string `requestId`, `prompt` <= 200,000 characters, and raw line <= 4 MiB. The daemon repeats the envelope check (object, known `type`, string `requestId`, body <= 4 MiB) for every client. The sidecar re-validates every field at its own boundary (`src/app/server-input.ts`): `text` and `prompt` <= 200,000 characters, plus typed IDs, numbers, and arrays.
 
 ## Pre-Launch Migration
 
@@ -292,15 +292,18 @@ Every event (except non-session `error` events) carries `sessionId` plus wire `s
 
 ## Service messages
 
-These messages originate from the sidecar wrapper (`src/app/server.ts`) or Electron shell (`shell/main.mjs`) rather than `core`:
+These messages originate from the sidecar wrapper (`src/app/server.ts`), the daemon (`src/daemon/wire.ts`) or the Electron shell (`shell/main.mjs`) rather than `core`:
 
 | Message | Source | Payload |
 |---|---|---|
 | `status` | sidecar | workspace, Git branch, user, default provider/model, context window, providers list, skills, MCP, sandbox, `accessMode`, prompt info, shell snapshots, `telemetry`, `configError?`, `sessions` |
-| `response` | sidecar and shell | `requestId`, `ok`, response payload fields or `error` |
+| `response` | sidecar, daemon and shell | `requestId`, `ok`, response payload fields or `error` |
 | `sessions.interrupted` | sidecar | `interrupted`, `resumed` |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
-| `agent.exit` | shell | `code`, `signal?`, `message?` |
+| `agent.exit` | daemon and shell | `code`, `signal?`, `message?` |
+| `stream.hello` | daemon | `protocolVersion`, `epoch`, `cursor`, `resumed`, `reason?`: first message of every event stream |
+| `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
+| `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
 | `project.changed` | shell | `cwd` |
 | `projects.changed` | shell | workspace list changed; refresh via `projects.list` |
 | `session.open` | shell | `id`; open target session once workspace is ready |
@@ -313,7 +316,7 @@ Global `status` broadcasts the default `provider` and `model` without `sessionId
 
 `sessions.interrupted` emits on boot when prior sessions were cut short, listing all `interrupted` IDs alongside any auto-`resumed` IDs (`sessions.autoResume`, capped at `sessions.maxConcurrent` and never re-resuming an already resumed run).
 
-`agent.exit` notifies the UI that the sidecar process exited so the user can retry; `project.changed` announces that the shell switched workspaces and restarted the sidecar.
+`agent.exit` notifies clients that a runtime exited without being asked to, or tells the window that the shell lost its connection to the daemon, so the user can retry; a `response` from the daemon fails the commands that were waiting on that runtime. `project.changed` announces that the shell switched workspaces and attached to the runtime of the new one. `stream.hello`, `stream.error` and `daemon.ready` never reach the renderer: the shell consumes them.
 
 ## Errors
 
@@ -333,11 +336,12 @@ Uncorrelated command failures (without `requestId`) and fatal task errors emit a
 | `run_failed` | `run` failed to start (includes `sessionId` or `clientId`) |
 | `startup_failed` | Sidecar failed during initialization |
 | `project_locked` | Another Flecten sidecar holds `.flecten/sidecar.lock` (message includes PID and lock path) |
-| `protocol` | Shell received a non-JSON line from the sidecar |
+| `protocol` | The daemon received a non-JSON or oversized line from a runtime, or the shell a frame it cannot read |
+| `invalid_frame` | `stream.error` only: a WebSocket frame was not a JSON text frame with a `command` |
 
 ## Versioning
 
-Breaking protocol changes bump both sidecar and app versions; mismatched clients must surface an explicit error rather than hanging silently.
+Breaking protocol changes bump both sidecar and app versions; mismatched clients must surface an explicit error rather than hanging silently. The daemon API carries its own `protocolVersion` in `GET /v1/hello`, in the discovery record and in `stream.hello`: a client that finds a daemon with another version reports it instead of talking to it or replacing it.
 
 ## Deep Links
 

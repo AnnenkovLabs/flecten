@@ -1,0 +1,209 @@
+# Daemon (`flectend`)
+
+`flectend` is the headless core of Flecten: one background process per settings profile that serves project folders over a local HTTP API. The desktop app is one of its clients. It finds the daemon of its profile or starts one, and talks to it the same way the `flecten host` commands and any other local client do.
+
+The daemon carries no harness logic. It supervises one runtime process per open folder and moves the JSON documents of [PROTOCOL.md](PROTOCOL.md) between that runtime and its clients, so the command and event tables there apply unchanged to every transport.
+
+```text
+desktop app ──┐
+flecten host ─┼─ HTTP, SSE, WebSocket ─ flectend ─┬─ runtime (folder A) ─ JSONL pipe
+other client ─┘      127.0.0.1 + token            └─ runtime (folder B) ─ JSONL pipe
+```
+
+## Model
+
+- **Daemon.** One per settings profile, guarded by `<profile>/flectend.lock`. It is a mode of the agent binary (`flecten-agent host start`), not a second executable.
+- **Workspace.** A folder the daemon serves. Its id is `ws_` plus the first 16 hex digits of the SHA-256 of the canonical path, so the same folder always has the same address.
+- **Runtime.** The harness of one workspace: a child process that speaks the sidecar JSONL protocol on its pipes. A crash or a runaway run stays inside that child, and the daemon and the other workspaces keep answering.
+- **Client.** Anything that holds the token: the desktop shell, the CLI, a script. Clients of one workspace share its events; a reply goes only to the client that asked.
+
+## Running it
+
+```bash
+flecten host start                    # serve the profile until stopped
+flecten host start --port 4317       # fixed loopback port instead of a free one
+flecten host status [--json]          # daemon, retention, open workspaces
+flecten host send '{"type":"status"}' # one command to the workspace of the current folder
+flecten host tail                     # live events of that workspace as JSON lines
+flecten host close                    # stop the workspace of the current folder
+flecten host stop                     # stop the daemon and every runtime
+```
+
+`--profile <dir>` selects the profile (default: `FLECTEN_PROFILE`, then `~/.flecten`), `--cwd <dir>` selects the folder for `send`, `tail` and `close`, and `--projectless` treats the folder as a chat without a project. The same commands work as `flecten-agent host ...` on the packaged binary. Exit codes: `0` success, `1` failure, `2` a command line that cannot be read.
+
+On start the daemon prints one line on stdout and nothing else:
+
+```json
+{ "type": "daemon.ready", "name": "flectend", "pid": 4242, "url": "http://127.0.0.1:4317", "profile": "/home/dev/.flecten" }
+```
+
+The line carries no secret. Diagnostics and runtime stderr go to stderr with secrets redacted.
+
+## Discovery
+
+A client finds the daemon through `<profile>/flectend.json`, written atomically with mode `0600` after the listener is up and removed on a graceful stop:
+
+```json
+{
+  "name": "flectend",
+  "pid": 4242,
+  "url": "http://127.0.0.1:4317",
+  "token": "<64 hex characters>",
+  "protocolVersion": 1,
+  "version": "0.2.6",
+  "epoch": "3f97b041a4c7cea5",
+  "startedAt": "2026-12-13T15:36:37.000Z",
+  "owned": false
+}
+```
+
+A record is trusted only if it parses, names `flectend`, and points at `http://127.0.0.1:<port>` with no path, query or credentials: a client sends its token to that address. A record without an answering daemon is stale, and the next start replaces it. A daemon that answers with another `protocolVersion` is reported to the user and never silently replaced, because it may be doing someone's work.
+
+## Security
+
+Binding to loopback is not an identity boundary: any local process and, through DNS rebinding or a cross-site request, any web page can reach a loopback port. Every request therefore passes three checks before it is routed, so a caller without the token learns nothing about routes or state:
+
+1. **Host.** The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`. A rebound DNS name fails with `421`.
+2. **Origin.** A request with an `Origin` header is refused with `403`. The API has no browser clients, so no page is a legitimate caller and no CORS header is ever sent.
+3. **Token.** `Authorization: Bearer <token>` must match, compared in constant time. A WebSocket client that cannot set headers offers the subprotocol `flecten.bearer.<token>` next to `flecten.v1`; the daemon answers only `flecten.v1` and never echoes the token.
+
+The token is 256 random bits, new on every start, stored only in the `0600` record and registered with the redactor. It never appears in a URL, a log line or the `daemon.ready` line. Request bodies must be `application/json`, which keeps HTML form posts out, and are capped at 4 MiB. The listener binds `127.0.0.1` explicitly, never a wildcard address.
+
+What the token grants is everything the profile can do, including running commands in the served folders. Treat `flectend.json` like an SSH key. On Windows the record relies on the profile directory ACL; the `0600` mode is a POSIX guarantee.
+
+## API
+
+All paths are under `/v1`. Successful answers are JSON; refusals are problem details (see [Problems](#problems)).
+
+| Method and path | Purpose | Answer |
+|---|---|---|
+| `GET /v1/hello` | Handshake: versions, capabilities, limits | `name`, `version`, `protocolVersion`, `epoch`, `pid`, `startedAt`, `owned`, `retain`, `capabilities`, `limits` |
+| `POST /v1/shutdown` | Stop the daemon and every runtime | `202` and `ok` |
+| `GET /v1/workspaces` | Open workspaces | `workspaces` |
+| `POST /v1/workspaces` | Open a folder, or return the workspace that serves it. Body: `cwd` (absolute path), `projectless?` | `workspace` |
+| `DELETE /v1/workspaces/:id` | Stop the runtime and end every stream of the workspace | `ok` |
+| `POST /v1/workspaces/:id/commands` | Send one command and wait for its `response` | the `response` document of the runtime |
+| `GET /v1/workspaces/:id/events` | Event stream as server-sent events | `text/event-stream` |
+| `GET /v1/workspaces/:id/socket` | Bidirectional stream as a WebSocket. Query: `client?`, `after?` | `101` |
+
+A `workspace` object:
+
+```json
+{
+  "id": "ws_04b874e025cd4e69",
+  "cwd": "/home/dev/project",
+  "projectless": false,
+  "state": "running",
+  "clients": 1,
+  "cursor": 128,
+  "bootCursor": 96,
+  "pid": 4310
+}
+```
+
+`state` is `starting` until the runtime reports its first `status`, then `running`; `stopped` when no runtime is alive; `locked` when another Flecten process holds the project. `cursor` is the newest message of the workspace, and `bootCursor` is the position just before the first message of the current runtime start.
+
+`GET /v1/hello` names what the daemon can do, so a client checks capabilities instead of guessing from the version:
+
+```json
+{
+  "name": "flectend",
+  "version": "0.2.6",
+  "protocolVersion": 1,
+  "epoch": "3f97b041a4c7cea5",
+  "pid": 4242,
+  "startedAt": "2026-12-13T15:36:37.000Z",
+  "owned": false,
+  "retain": "always",
+  "capabilities": { "transports": ["http", "sse", "websocket"], "resume": true },
+  "limits": { "maxCommandBytes": 4194304, "replayEntries": 5000, "replayChars": 16777216 }
+}
+```
+
+## Commands
+
+A command is the JSON object of [PROTOCOL.md](PROTOCOL.md). Before it reaches a runtime the daemon checks only the envelope: an object, a `type` listed in `shell/agent-commands.json`, a string `requestId` when one is present. The runtime validates every field again at its own boundary.
+
+Over HTTP, `POST .../commands` returns the `response` of the runtime as its body. The daemon adds a `requestId` when the caller gave none, and the runtime answers every correlated command exactly once, including `run` and `hello`, whose results arrive as events. The request fails with `504` after 120 seconds without a response and with `502` when the runtime exits first.
+
+Over a WebSocket the client sends `{"command":{...}}` frames and receives the `response` on the same connection, in order with the events.
+
+## Streams
+
+Both stream transports carry the same messages in the same order and open with a `stream.hello`:
+
+```json
+{ "type": "stream.hello", "protocolVersion": 1, "epoch": "3f97b041a4c7cea5", "cursor": 128, "resumed": false }
+```
+
+- **Server-sent events.** Each event is `id: <epoch>-<n>`, `event: message` and one JSON document as `data`. A comment line every 15 seconds keeps idle timers and proxies from closing a quiet stream.
+- **WebSocket.** Frames from the daemon are `{"cursor":N,"message":{...}}`; stream control (`stream.hello`, `stream.error`) has no cursor. A frame the daemon cannot read is answered with `stream.error` and the connection stays open.
+
+**Cursors.** Every relayed message has a cursor from one sequence shared by the whole daemon, written as `<epoch>-<n>`. The epoch names the daemon instance, so a position from an earlier daemon can never be mistaken for a current one.
+
+**Resume.** A client continues after a drop by sending its last cursor: `Last-Event-ID` (or `?after=`) for SSE, `?after=` for a WebSocket. The daemon keeps the most recent 5,000 messages or 16 million characters of each workspace. It either replays everything after the cursor and says `resumed: true`, or says `resumed: false` with a `reason` and the client reloads state with `hello`, `sessions.get` and `events.replay`. A replay with a hole in it is never sent.
+
+| `reason` | Meaning |
+|---|---|
+| `invalid_cursor` | The cursor is not `<epoch>-<n>` |
+| `epoch_changed` | The cursor belongs to an earlier daemon instance |
+| `cursor_expired` | The retained messages no longer reach back to the cursor |
+
+**Replies.** A `response` is stored with the id of the client that asked (`?client=`, letters, digits, `_` and `-`). It is delivered, and replayed after a reconnect under the same id, only to that client.
+
+**Slow readers.** The daemon never waits for a reader. A client that falls too far behind is disconnected and resumes from its cursor.
+
+**Joining.** A client that wants what a starting runtime has already said attaches with `after=<epoch>-<bootCursor>`; a client that joins a working runtime attaches without a cursor and asks for state. The desktop shell does the first for `state: "starting"` and the second otherwise, so a window never replays stale events of a long-lived runtime.
+
+## Workspace lifetime
+
+Retention decides how long a runtime lives, per daemon (`--retain`):
+
+- `always` (default for `flecten host start`): a runtime works until its workspace is closed or the daemon stops, with or without clients. A runtime that exits on its own is started again after 1, 2, 4, 8 and 15 seconds; a successful start resets the sequence, and after the last attempt the runtime stays down until a command asks for it.
+- `clients` (default for a daemon owned by the desktop app): a runtime stops when its last client lets go. A client that closes its WebSocket with code `1000` lets go on purpose and the runtime stops at once; a connection that just drops has 10 seconds to come back.
+
+In both modes a stopped runtime starts again on the next command, and its clients learn about an unexpected exit from `agent.exit`. A project locked by another Flecten process (`project_locked`) is not retried in a loop: it starts again only on `hello`, `run` or a new `POST /v1/workspaces`, and other commands are refused with the lock message.
+
+A daemon started with `--owned` belongs to the process that started it: it stops when that process closes the daemon's stdin, so a crash of the owner never leaves a core behind. The desktop app starts its daemon this way.
+
+A close code of `1001` from the daemon means the workspace was closed or the daemon is stopping.
+
+## Problems
+
+Refusals are RFC 9457 problem details with `content-type: application/problem+json`. Clients branch on `code`, never on the text:
+
+```json
+{ "type": "about:blank", "title": "Unauthorized", "status": 401, "code": "unauthenticated", "detail": "a valid bearer token is required" }
+```
+
+| Code | Status | Condition |
+|---|---|---|
+| `misdirected_request` | 421 | `Host` does not name this listener |
+| `origin_forbidden` | 403 | The request carries an `Origin` header |
+| `unauthenticated` | 401 | The bearer token is missing or wrong |
+| `not_found` | 404 | No such route |
+| `method_not_allowed` | 405 | The route exists for another method |
+| `unsupported_media_type` | 415 | The body is not `application/json` |
+| `invalid_json` | 400 | The body does not parse |
+| `invalid_workspace` | 422 | `cwd` is not an absolute path of an existing directory |
+| `workspace_conflict` | 409 | The folder is already open in the other project mode |
+| `workspace_not_found` | 404 | No workspace has this id |
+| `invalid_command` | 422 | The command envelope is malformed or its `type` is unknown |
+| `command_refused` | 409 | The workspace is closed or locked, or the `requestId` is already in flight |
+| `command_timeout` | 504 | The runtime sent no `response` in time |
+| `runtime_exited` | 502 | The runtime exited before it answered |
+| `invalid_client` | 422 | `client` is not a valid id |
+| `upgrade_required` | 426 | The socket path was requested without a WebSocket upgrade |
+| `upgrade_failed` | 400 | The WebSocket upgrade could not complete |
+| `shutting_down` | 503 | The daemon is stopping and accepts no new work |
+| `internal` | 500 | An unexpected failure |
+
+`bun scripts/docs-check.mjs` compares this table with `PROBLEM_CODES` in `src/daemon/problem.ts` in both directions.
+
+## Desktop app
+
+The Electron shell (`shell/agent-bridge.mjs`) reads the discovery record of its profile. With a live daemon it attaches to it; without one it starts `flecten-agent host start --owned --profile <userData> --open <folder>` and waits for `daemon.ready`. It then opens the selected folder, connects one WebSocket with the token as a subprotocol, and passes commands and messages between the window and the daemon. If the socket drops while the daemon lives, the shell reconnects once from its last cursor; when the stream cannot continue it reports `agent.exit` and the window reconnects as it does after a core restart. The renderer and preload contracts are the same as before the daemon existed.
+
+## Scope
+
+This is the local foundation. The following are deliberately absent and belong to the remote host work that builds on it: listening on anything but loopback, TLS, per-client scopes and device pairing, browser clients, webhook ingress, and a daemon that outlives the desktop app that started it.

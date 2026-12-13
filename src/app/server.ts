@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { productEnv } from "../../shared/environment.cjs";
 import { startupRepoMap } from "../core/repo-map";
+import { runHostCli } from "../daemon/cli";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
 import { DiagnosticsRuntime } from "../observability/runtime";
@@ -302,6 +303,8 @@ async function main(): Promise<void> {
           });
         }
         if (reply !== undefined) respond(sink, requestId, { ok: true, ...reply });
+        // A correlated command always gets exactly one response, even when its result streams.
+        else if (requestId) respond(sink, requestId, { ok: true });
         if (REFRESH_AFTER.has(input.type)) {
           if (LOCAL_REFRESH_ONLY.has(input.type)) sink.send(await status());
           else await ready();
@@ -375,13 +378,17 @@ async function main(): Promise<void> {
 const moduleEntry = process.argv[2] === "--module-host" ? process.argv[3] : undefined;
 // batch_exec scripts run through the compiled agent binary, which has no separate bun CLI.
 const scriptEntry = process.argv[2] === "--script-host" ? process.argv[3] : undefined;
-(scriptEntry
-  ? import(pathToFileURL(scriptEntry).href).then(() => undefined)
-  : moduleEntry
-    ? runModuleHost(moduleEntry)
-    : main()
+// `flecten-agent host ...` is the flectend daemon and its command-line clients.
+const hostArgs = process.argv[2] === "host" ? process.argv.slice(3) : undefined;
+(hostArgs
+  ? runHostCli(hostArgs).then((code) => process.exit(code))
+  : scriptEntry
+    ? import(pathToFileURL(scriptEntry).href).then(() => undefined)
+    : moduleEntry
+      ? runModuleHost(moduleEntry)
+      : main()
 ).catch((error: unknown) => {
-  if (moduleEntry || scriptEntry) {
+  if (moduleEntry || scriptEntry || hostArgs) {
     process.stderr.write(`${redact(error instanceof Error ? error.message : String(error))}\n`);
     process.exitCode = 1;
     return;

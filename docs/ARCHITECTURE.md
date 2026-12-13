@@ -38,9 +38,10 @@ Implemented subsystems:
 - **Concurrent Sessions.** `SessionPool` (`src/app/session-pool.ts`) runs up to `sessions.maxConcurrent` tasks in parallel (default `4`), each with isolated queues, approvals, background jobs, and budgets. Commands omitting `sessionId` target the focused chat; approval replies route by request `id`. `src/app/event-journal.ts` assigns monotonic `seq` cursors and buffers active-run events in memory so a reloaded renderer stitches `events.jsonl`, `events.replay`, and live deltas without gaps.
 
   Model selection belongs to each chat: `session-models.ts` persists `model.selected` (provider, model, reasoning, variant) and reconstructs matching transport, context window, and modality capabilities (falling back to the last primary run's model on legacy chats, or global config defaults on brand-new chats). `ui/src/lib/run/model.ts` serializes per-chat changes so late responses from background chats never overwrite the active view.
-- **Crash Recovery and Draft Persistence.** Queued messages persist atomically in per-session `queue.json` with idempotent message IDs. On sidecar restart, `recovery.ts` detects unfinished runs from `events.jsonl`, resumes them from durable history, and notifies the renderer via `sessions.interrupted`; Electron supervises sidecar restarts with `1`, `2`, `4`, `8`, and `15 s` backoff.
+- **Crash Recovery and Draft Persistence.** Queued messages persist atomically in per-session `queue.json` with idempotent message IDs. On sidecar restart, `recovery.ts` detects unfinished runs from `events.jsonl`, resumes them from durable history, and notifies the renderer via `sessions.interrupted`; the window reconnects to a lost core with `1`, `2`, `4`, `8`, and `15 s` backoff, and the daemon restarts an unattended `always` runtime on the same schedule.
 
   Unsent composer drafts persist in the Chromium profile keyed by canonical `cwd` and chat ID (including new chats and `projectless` mode), storing raw text, structured `@` mentions, and attachment metadata without heavy preview blobs. Modified drafts flush `200 ms` after the first edit in a burst (without sliding the timer on continuous typing) and flush immediately on chat/project switch, blur, hide, or window close; sending or clearing deletes the draft immediately. Startup reopens the last active chat (prioritizing chats with active runs). Chromium profile storage validates schemas on read and surfaces write errors while retaining in-memory edits, though it cannot guarantee OS-level `fsync` across sudden power loss within the `200 ms` window.
+- **Headless Core (`flectend`).** One daemon per settings profile (`src/daemon/`, started as `flecten-agent host start`) owns the core. It takes `<profile>/flectend.lock`, listens on `127.0.0.1`, and publishes its address and a per-start bearer token in the `0600` record `<profile>/flectend.json`. Each open folder is a workspace with its own runtime process (the sidecar below), so a crash stays inside one workspace. The daemon holds no harness logic: it relays the sidecar's JSON documents over HTTP commands, server-sent events and WebSocket with one cursor sequence, a bounded replay ring for gap-free reconnects, and per-client reply routing. The Electron shell is a client: it attaches to the running daemon of its profile or starts one that stops with the app. `flecten host status|send|tail|close|stop` are clients too. See [DAEMON.md](DAEMON.md).
 - **Single Shared Sidecar per Workspace, Single Window per Profile.** The primary sidecar acquires `.flecten/sidecar.lock` (`src/app/project-lock.ts`) atomically via hard link, opens a private local IPC broker (`src/app/sidecar-broker.ts`, `0600` Unix domain socket or Windows named pipe with 32-byte random secret), and publishes the endpoint into the lock file. Any secondary process on the same workspace attaches over that local socket (`src/app/sidecar-attach.ts`), sharing one canonical `SessionPool`, live event fan-out, and per-client response routing with zero file conflicts; if the primary exits cleanly or crashes, an attached secondary promotes itself seamlessly. Only an unattachable live lock after `5 s` reports `project_locked` without restart loops. Electron holds a single-instance profile lock so subsequent launches focus the existing window, restoring monitor-validated window bounds via `shell/window-state.mjs`.
 - **Chat and Run Budgets.** `RunBudget` (`src/core/session/budget.ts`) accumulates primary and auxiliary model usage in a durable per-chat ledger across continuations and restarts while tracking wall-clock limits per run. Missing provider usage receipts mark total cost as incomplete; crossing a configured ceiling halts the next request with an explicit budget error.
 - **Destination-Bound Credentials.** OS keychain entries partition by canonical workspace path and bind each credential envelope to `protocol`, `baseUrl`, and `proxy`. Keys never cross workspaces or endpoints silently, legacy unbound keys prompt for re-entry, and the renderer receives redacted metadata only.
@@ -119,9 +120,9 @@ Opening a broad parent directory never recursively preloads sibling project inst
 Stack summary:
 
 - **Bun:** `Bun.serve`, `Bun.spawn`, `Bun.Terminal`, `bun test`, and `bun build --compile`.
-- **Core sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Separate Bun process speaking newline-delimited JSON over `stdin`/`stdout` with zero open network ports, auth tokens, or Electron/Svelte imports.
+- **Core (`dist/flecten-agent` / `src/app/server.ts`):** One binary in two roles, neither importing Electron or Svelte. As a workspace runtime (the sidecar) it is a Bun process speaking newline-delimited JSON over `stdin`/`stdout` with zero open network ports. As the `flectend` daemon (`host start`) it supervises those runtimes and serves them on a token-authenticated loopback HTTP API.
 - **UI (`ui/`):** Svelte 5 + Vite with zero direct filesystem or model access; state enters via props and `window.desktop.agent`.
-- **Shell (`shell/`):** Electron serving `flecten://app/index.html` and `preload.cjs`, packaged via `electron-builder` with `flecten-agent` and `prompts/` in `resources/`.
+- **Shell (`shell/`):** Electron serving `flecten://app/index.html` and `preload.cjs`, packaged via `electron-builder` with `flecten-agent` and `prompts/` in `resources/`; it reaches the core only as a daemon client.
 
 ## 7. Modules and Layer Boundaries
 
@@ -140,6 +141,7 @@ Layer rules (one responsibility per file; `300` lines soft limit, `500` hard lim
 - `mcp` encapsulates the MCP SDK, config, and tool registry away from the core loop.
 - `core/hooks` runs lifecycle hooks without depending on `app`.
 - `app` wires dependencies together without embedding harness business logic.
+- `daemon` supervises runtime processes and relays their JSON lines without interpreting sessions, tools, or models.
 
 ## 8. Invariants
 
@@ -152,7 +154,7 @@ Layer rules (one responsibility per file; `300` lines soft limit, `500` hard lim
 
 ## 9. Security and State Guarantees
 
-- Sidecar IPC runs exclusively over `stdin`/`stdout`; loopback HTTP listeners open solely during explicit interactive OAuth callbacks.
+- Runtime IPC runs exclusively over `stdin`/`stdout`. The daemon listens on `127.0.0.1` only and checks every request before routing it (exact `Host`, no browser `Origin`, per-start bearer token kept in a `0600` record); other loopback HTTP listeners open solely during explicit interactive OAuth callbacks.
 - Inline tool outputs are size-capped with full logs on disk; renderer `files.read` previews resolve symlinks prior to workspace bounds checks, cap payloads at `512 KB`, and redact secrets.
 - Secrets redact before hitting `events.jsonl`, tool logs, live IPC streams, or replay.
 - File writes outside declared task scope require an explicit `why` justification.

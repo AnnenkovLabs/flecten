@@ -1,6 +1,5 @@
 import { registerCloseConfirmation, registerLocaleIpc } from "./dialog-copy.mjs";
 import { productEnv } from "../shared/environment.cjs";
-import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -9,9 +8,8 @@ import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
-import { watchAgentOutput } from "./agent-output.mjs";
-import { resolveAgentLaunch, stopChildProcessGracefully, terminateChildProcess } from "./agent-process.mjs";
-import { AgentStartup } from "./agent-startup.mjs";
+import { createAgentBridge } from "./agent-bridge.mjs";
+import { resolveAgentLaunch } from "./agent-process.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
 import { MODULE_FRAME_DOCUMENT } from "./module-frame.mjs";
 import { captureWhenLoaded } from "./screenshot.mjs";
@@ -152,14 +150,10 @@ async function handleProtocol(request) {
 }
 
 let interfaceLocale = "en";
-let agent = null;
-const agentStartup = new AgentStartup();
-let closeAgentOutput = null;
 let smokeAgent = null;
 let updateRuntime = null;
 let lastStatus = null;
 let smokeDone = false;
-const queued = [];
 let pendingSession = null;
 const shellTelemetry = createShellTelemetry({ sendToAgent: (command) => sendToAgent(command), packaged: app.isPackaged });
 const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
@@ -167,12 +161,12 @@ const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { 
   switchProject(path);
   return true;
 } });
-let switchGen = 0;
 function switchProject(path, sessionId) {
   agentCwd = selection.select(path);
   pendingSession = sessionId ?? null;
-  const gen = ++switchGen;
-  void stopAgent(true).then(() => { if (mainWindow && gen === switchGen) startAgent(); });
+  // Leaving a workspace on purpose lets the daemon stop its runtime right away.
+  bridge.detach();
+  if (mainWindow) bridge.start();
   if (mainWindow) sendToRenderer({ type: "project.changed", cwd: agentCwd });
   return agentCwd;
 }
@@ -203,77 +197,46 @@ function sendUpdaterStatus(status) {
   }
 }
 
-function startAgent() {
-  if (agent) return;
-  if (!existsSync(agentCwd)) agentCwd = selection.select(null);
-  const launch = resolveAgentLaunch({
-    repoRoot,
-    resourcesPath: process.resourcesPath,
-    devUrl,
-    explicitBin: productEnv("AGENT_BIN"),
-  });
-  if (smoke) smokeAgent = bundledAgent(launch.executable, process.resourcesPath, app.isPackaged);
-  const child = spawn(launch.command, launch.args, {
-    cwd: agentCwd,
-    env: { ...process.env, ...shellTelemetry.env(), FLECTEN_CWD: agentCwd, FLECTEN_PROFILE: app.getPath("userData"), FLECTEN_PROJECTLESS: selection.projectless ? "1" : "0", BUN_FEATURE_FLAG_NO_ORPHANS: "1" },
-    stdio: ["pipe", "pipe", "pipe"],
-    ...launch.options,
-  });
-  agent = child;
-
-  closeAgentOutput = watchAgentOutput(child, {
-    current: () => agent === child,
-    message: (message) => {
-      agentStartup.note(message);
-      sendToRenderer(message);
-      if (message.type === "error" && (message.code === "project_locked" || message.code === "startup_failed")) {
-        shellTelemetry.onShellError(message.code);
-      }
-      if (message.type === "status") {
-        lastStatus = message;
-        shellTelemetry.onStatus(message);
-        updateRuntime?.applyStatus(message);
-        sessionLinks.status();
-        if (pendingSession) { const id = pendingSession; pendingSession = null; sendToRenderer({ type: "session.open", id }); }
-      }
-    },
-    invalid: () => { shellTelemetry.onShellError("agent_invalid_json"); sendToRenderer({ type: "error", code: "protocol", message: "agent sent invalid JSON" }); },
-    stderr: (line) => console.error(`[agent] ${line}`),
-    failed: (error) => { agent = null; closeAgentOutput = null; shellTelemetry.onAgentExit(null, "spawn_failed"); sendToRenderer({ type: "agent.exit", code: null, message: error.message }); },
-    exited: (code, signal) => { agent = null; closeAgentOutput = null; shellTelemetry.onAgentExit(code, signal); sendToRenderer({ type: "agent.exit", code, signal }); },
-  });
-
-  for (const line of queued.splice(0)) {
-    if (child.stdin.writable) child.stdin.write(line);
-  }
-}
-
-function stopAgent(graceful = false) {
-  agentStartup.reset();
-  queued.length = 0;
-  closeAgentOutput?.();
-  closeAgentOutput = null;
-  const child = agent;
-  agent = null;
-  if (graceful) return stopChildProcessGracefully(child);
-  terminateChildProcess(child);
-  return Promise.resolve();
-}
+// The core runs in the flectend daemon; this app is one of its clients.
+const bridge = createAgentBridge({
+  profile: app.getPath("userData"),
+  launch: (args) => {
+    const launch = resolveAgentLaunch({
+      repoRoot,
+      resourcesPath: process.resourcesPath,
+      devUrl,
+      explicitBin: productEnv("AGENT_BIN"),
+      args,
+    });
+    if (smoke) smokeAgent = bundledAgent(launch.executable, process.resourcesPath, app.isPackaged);
+    return launch;
+  },
+  env: () => ({ ...process.env, ...shellTelemetry.env(), FLECTEN_PROFILE: app.getPath("userData"), BUN_FEATURE_FLAG_NO_ORPHANS: "1" }),
+  workspace: () => {
+    if (!existsSync(agentCwd)) agentCwd = selection.select(null);
+    return { cwd: agentCwd, projectless: selection.projectless };
+  },
+  message: (message) => {
+    sendToRenderer(message);
+    if (message.type === "error" && (message.code === "project_locked" || message.code === "startup_failed")) {
+      shellTelemetry.onShellError(message.code);
+    }
+    if (message.type === "agent.exit") shellTelemetry.onAgentExit(message.code ?? null, message.signal ?? null);
+    if (message.type === "status") {
+      lastStatus = message;
+      shellTelemetry.onStatus(message);
+      updateRuntime?.applyStatus(message);
+      sessionLinks.status();
+      if (pendingSession) { const id = pendingSession; pendingSession = null; sendToRenderer({ type: "session.open", id }); }
+    }
+  },
+  invalid: () => { shellTelemetry.onShellError("agent_invalid_json"); sendToRenderer({ type: "error", code: "protocol", message: "agent sent invalid JSON" }); },
+  lost: (reason) => { shellTelemetry.onAgentExit(null, "core_lost"); sendToRenderer({ type: "agent.exit", code: null, message: reason }); },
+  log: (line) => console.error(`[agent] ${line}`),
+});
 
 function sendToAgent(command) {
-  const route = agentStartup.route(command);
-  if (route.action === "blocked") {
-    if (route.response) sendToRenderer(route.response);
-    return;
-  }
-  if (route.action === "restart") stopAgent();
-  const line = `${JSON.stringify(command)}\n`;
-  if (agent?.stdin.writable) {
-    agent.stdin.write(line);
-  } else {
-    queued.push(line);
-    startAgent();
-  }
+  bridge.send(command);
 }
 
 function createWindow() {
@@ -453,8 +416,8 @@ ipcMain.on("agent:command", (event, command) => {
   if (command.type === "hello") sessionLinks.listening();
 });
 
-// Start the sidecar immediately so it boots in parallel with Electron's Chromium initialization.
-if (primary) startAgent();
+// Connect to the core immediately so it boots in parallel with Electron's Chromium initialization.
+if (primary) bridge.start();
 
 app.whenReady().then(async () => {
   if (!primary) return;
@@ -466,7 +429,7 @@ app.whenReady().then(async () => {
     console.error("[profile] Could not migrate renderer preferences:", error);
   });
   Menu.setApplicationMenu(null);
-  startAgent();
+  bridge.start();
   createWindow();
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   updateRuntime = installUpdateRuntime({
@@ -487,8 +450,8 @@ app.whenReady().then(async () => {
 
 registerQuitLifecycle({
   app,
-  hasAgent: () => agent !== null,
-  stopAgent,
+  hasAgent: () => bridge.active(),
+  stopAgent: () => bridge.shutdown(),
   cleanupTempDirs: cleanupAttachmentTempDirs,
   disposeUpdater: () => {
     updateRuntime?.dispose();

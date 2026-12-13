@@ -1,0 +1,45 @@
+import commandTypes from "../../shell/agent-commands.json";
+import { isObject } from "../util/json";
+
+/** The largest command a client may send, as on the sidecar pipe. */
+export const MAX_COMMAND_BYTES = 4 * 1024 * 1024;
+
+const KNOWN: ReadonlySet<string> = new Set(commandTypes);
+
+export interface WireCommand {
+  type: string;
+  requestId?: string;
+  [field: string]: unknown;
+}
+
+export interface CommandIssue {
+  message: string;
+  /** Present when the caller can still be answered with a `response`. */
+  requestId?: string;
+}
+
+/**
+ * The envelope rules every client meets before a command reaches a runtime: an object, a
+ * known `type`, a string `requestId`. The runtime validates every field again at its own
+ * boundary; this check only keeps a request from waiting on a reply that cannot come.
+ */
+export function commandIssue(command: unknown): CommandIssue | null {
+  if (!isObject(command)) return { message: "command must be an object" };
+  if (command.requestId !== undefined && typeof command.requestId !== "string") {
+    return { message: "requestId must be a string" };
+  }
+  const requestId = typeof command.requestId === "string" ? command.requestId : undefined;
+  const issue = (message: string): CommandIssue => ({
+    message,
+    ...(requestId === undefined ? {} : { requestId }),
+  });
+  if (typeof command.type !== "string" || command.type.length === 0) {
+    return issue("command type is required");
+  }
+  if (!KNOWN.has(command.type)) return issue(`unknown command: ${command.type}`);
+  return null;
+}
+
+export function isWireCommand(command: unknown): command is WireCommand {
+  return commandIssue(command) === null;
+}

@@ -1,0 +1,259 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { productEnv } from "../../shared/environment.cjs";
+import { canonicalPath } from "../util/canonical-path";
+import { isObject } from "../util/json";
+import { redact } from "../util/redact";
+import { type LocatedDaemon, locateDaemon } from "./client";
+import { startDaemon } from "./daemon";
+import { type Retention, RetentionSchema } from "./schema";
+import { daemonReady } from "./wire";
+
+const STOP_WAIT_MS = 10_000;
+
+/** What the host commands touch outside themselves, so tests can stand in for the process. */
+export interface HostIo {
+  out(text: string): void;
+  err(text: string): void;
+  env: Readonly<Record<string, string | undefined>>;
+  cwd: string;
+  /** Resolves when the daemon should stop: a signal, or its owner closing stdin. */
+  stopRequested(owned: boolean): Promise<void>;
+  /** Runs `cleanup` when the process exits without a graceful stop. */
+  atExit(cleanup: () => void): void;
+  /** Ends `tail`. */
+  signal?: AbortSignal;
+}
+
+const processIo: HostIo = {
+  out: (text) => {
+    process.stdout.write(text);
+  },
+  err: (text) => {
+    process.stderr.write(text);
+  },
+  env: process.env,
+  cwd: process.cwd(),
+  stopRequested: (owned) =>
+    new Promise<void>((done) => {
+      process.once("SIGINT", () => done());
+      process.once("SIGTERM", () => done());
+      if (!owned) return;
+      // The owner holds the other end of stdin: when it goes away, so does the daemon.
+      process.stdin.once("end", () => done());
+      process.stdin.once("close", () => done());
+      process.stdin.resume();
+    }),
+  atExit: (cleanup) => {
+    process.once("exit", cleanup);
+  },
+};
+
+const HELP = [
+  "Flecten host: the headless core (flectend) and its command-line clients",
+  "",
+  "Usage:",
+  "  flecten host start [--port <n>] [--retain clients|always] [--open <dir>]",
+  "  flecten host status [--json]",
+  "  flecten host stop",
+  "  flecten host send '<command json>' [--cwd <dir>]",
+  "  flecten host tail [--cwd <dir>]",
+  "  flecten host close [--cwd <dir>]",
+  "",
+  "Options:",
+  "  --profile <dir>     Settings profile to serve (default: FLECTEN_PROFILE or ~/.flecten)",
+  "  --port <n>          Loopback port for start (default: a free port)",
+  "  --retain <mode>     clients: a workspace stops when nobody is attached;",
+  "                      always: it keeps working until closed (default for start)",
+  "  --owned             Stop when the starting process closes stdin (used by the desktop app)",
+  "  --open <dir>        Workspace to start together with the host",
+  "  --cwd <dir>         Workspace for send, tail and close (default: current directory)",
+  "  --projectless       Treat the workspace as a chat without a project",
+  "  --json              Machine-readable status",
+].join("\n");
+
+class UsageError extends Error {}
+
+interface HostFlags {
+  profile: string;
+  port?: number;
+  retain?: Retention;
+  owned: boolean;
+  open?: string;
+  cwd?: string;
+  projectless: boolean;
+  json: boolean;
+  positional: string[];
+}
+
+function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
+  const flags: HostFlags = {
+    profile: productEnv("PROFILE", io.env)?.trim() || join(homedir(), ".flecten"),
+    owned: false,
+    projectless: false,
+    json: false,
+    positional: [],
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] ?? "";
+    const value = (): string => {
+      index += 1;
+      const next = argv[index];
+      if (next === undefined) throw new UsageError(`Missing value for ${arg}`);
+      return next;
+    };
+    if (arg === "--owned") flags.owned = true;
+    else if (arg === "--projectless") flags.projectless = true;
+    else if (arg === "--json") flags.json = true;
+    else if (arg === "--profile") flags.profile = value();
+    else if (arg === "--open") flags.open = value();
+    else if (arg === "--cwd") flags.cwd = value();
+    else if (arg === "--port") {
+      const port = Number(value());
+      if (!Number.isInteger(port) || port < 0 || port > 65_535) {
+        throw new UsageError("Invalid --port: expected 0 to 65535");
+      }
+      flags.port = port;
+    } else if (arg === "--retain") {
+      const retain = RetentionSchema.safeParse(value());
+      if (!retain.success) throw new UsageError("Invalid --retain: expected clients or always");
+      flags.retain = retain.data;
+    } else if (arg.startsWith("-")) throw new UsageError(`Unknown option: ${arg}`);
+    else flags.positional.push(arg);
+  }
+  flags.profile = resolve(io.cwd, flags.profile);
+  return flags;
+}
+
+function workspaceDirectory(flags: HostFlags, io: HostIo): string {
+  return resolve(io.cwd, flags.cwd ?? ".");
+}
+
+async function start(flags: HostFlags, io: HostIo): Promise<number> {
+  const daemon = await startDaemon({
+    profile: flags.profile,
+    owned: flags.owned,
+    env: io.env,
+    log: (line) => io.err(`${redact(line)}\n`),
+    ...(flags.port === undefined ? {} : { port: flags.port }),
+    ...(flags.retain === undefined ? {} : { retain: flags.retain }),
+    ...(flags.open === undefined
+      ? {}
+      : { open: { cwd: resolve(io.cwd, flags.open), projectless: flags.projectless } }),
+  });
+  io.atExit(daemon.releaseSync);
+  io.out(`${JSON.stringify(daemonReady(daemon.record.url, flags.profile))}\n`);
+  await Promise.race([daemon.stopped, io.stopRequested(flags.owned)]);
+  await daemon.stop();
+  return 0;
+}
+
+async function status(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  const { client, hello, record } = daemon;
+  const workspaces = await client.workspaces();
+  if (flags.json) {
+    io.out(`${JSON.stringify({ ...hello, url: record.url, workspaces })}\n`);
+    return 0;
+  }
+  io.out(
+    `flectend ${hello.version} (protocol ${hello.protocolVersion}) pid ${hello.pid} at ${record.url}\n`,
+  );
+  io.out(`retain ${hello.retain}${hello.owned ? ", owned by its starter" : ""}\n`);
+  if (workspaces.length === 0) io.out("no open workspaces\n");
+  for (const workspace of workspaces) {
+    const mode = workspace.projectless ? " (no project)" : "";
+    io.out(
+      `${workspace.id}  ${workspace.state.padEnd(8)}  clients ${workspace.clients}  ${workspace.cwd}${mode}\n`,
+    );
+  }
+  return 0;
+}
+
+async function stop(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  await daemon.client.shutdown();
+  const deadline = Date.now() + STOP_WAIT_MS;
+  while (Date.now() < deadline) {
+    if ((await locateDaemon(flags.profile).catch(() => null)) === null) {
+      io.out("flectend stopped\n");
+      return 0;
+    }
+    await sleep(100);
+  }
+  io.err("flectend did not stop in time\n");
+  return 1;
+}
+
+async function send(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  const text = flags.positional[0];
+  if (text === undefined) throw new UsageError('send needs a command, like \'{"type":"status"}\'');
+  let command: unknown;
+  try {
+    command = JSON.parse(text);
+  } catch {
+    throw new UsageError("the command is not valid JSON");
+  }
+  if (!isObject(command)) throw new UsageError("the command must be a JSON object");
+  const workspace = await daemon.client.open(workspaceDirectory(flags, io), flags.projectless);
+  const reply = await daemon.client.send(workspace.id, command);
+  io.out(`${JSON.stringify(reply)}\n`);
+  return reply.ok === true ? 0 : 1;
+}
+
+async function tail(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  const workspace = await daemon.client.open(workspaceDirectory(flags, io), flags.projectless);
+  try {
+    const options = io.signal === undefined ? {} : { signal: io.signal };
+    for await (const event of daemon.client.events(workspace.id, options)) {
+      io.out(`${event.data}\n`);
+    }
+  } catch (error) {
+    if (io.signal?.aborted !== true) throw error;
+  }
+  return 0;
+}
+
+async function close(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  const cwd = canonicalPath(workspaceDirectory(flags, io));
+  const target = (await daemon.client.workspaces()).find((workspace) => workspace.cwd === cwd);
+  if (target === undefined) {
+    io.err(`${cwd} is not open\n`);
+    return 1;
+  }
+  await daemon.client.close(target.id);
+  io.out(`closed ${target.id}\n`);
+  return 0;
+}
+
+type ClientCommand = (daemon: LocatedDaemon, flags: HostFlags, io: HostIo) => Promise<number>;
+const CLIENT_COMMANDS: Readonly<Record<string, ClientCommand>> = {
+  status,
+  stop,
+  send,
+  tail,
+  close,
+};
+
+/** `flecten host <command>`: runs the daemon or talks to the one of the profile. */
+export async function runHostCli(argv: readonly string[], io: HostIo = processIo): Promise<number> {
+  const [command, ...rest] = argv;
+  if (command === undefined || command === "help" || command === "-h" || command === "--help") {
+    io.out(`${HELP}\n`);
+    return command === undefined ? 2 : 0;
+  }
+  try {
+    const flags = parseFlags(rest, io);
+    if (command === "start") return await start(flags, io);
+    const run = Object.hasOwn(CLIENT_COMMANDS, command) ? CLIENT_COMMANDS[command] : undefined;
+    if (run === undefined) throw new UsageError(`Unknown host command: ${command}`);
+    const daemon = await locateDaemon(flags.profile);
+    if (daemon === null) {
+      io.err("flectend is not running for this profile\n");
+      return 1;
+    }
+    return await run(daemon, flags, io);
+  } catch (error) {
+    io.err(`${redact(error instanceof Error ? error.message : String(error))}\n`);
+    return error instanceof UsageError ? 2 : 1;
+  }
+}

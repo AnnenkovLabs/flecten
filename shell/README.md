@@ -1,6 +1,6 @@
 # Shell
 
-Electron 45 desktop shell: window lifecycle, preload bridge, custom protocol, and sidecar process management.
+Electron 45 desktop shell: window lifecycle, preload bridge, custom protocol, and the connection to the `flectend` daemon.
 
 ## Commands
 
@@ -13,8 +13,11 @@ bun run app:shot  # capture window screenshot to a temp file
 ## Layout
 
 ```text
-main.mjs      window lifecycle, flecten:// protocol, IPC, sidecar spawn, screenshots
-preload.cjs   sole window.desktop bridge for window controls and agent commands
+main.mjs           window lifecycle, flecten:// protocol, IPC, screenshots
+agent-bridge.mjs   finds or starts the daemon, attaches to the selected workspace
+daemon-client.mjs  discovery record, owned daemon start, workspace open over HTTP
+daemon-link.mjs    one WebSocket to a workspace with resume from the last cursor
+preload.cjs        sole window.desktop bridge for window controls and agent commands
 ```
 
 ## UI Loading
@@ -29,14 +32,17 @@ preload.cjs   sole window.desktop bridge for window controls and agent commands
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
 - `preload.cjs` exposes only `control(action)`, `agent.send(command)`, and `agent.onEvent(listener)`.
 - The main process validates every window action and command type against an explicit allowlist.
-- Core runs as a separate Bun sidecar process with no access to Electron APIs.
+- Core runs in separate processes (the `flectend` daemon and one Bun runtime per workspace) with no access to Electron APIs.
+- The daemon token is read from the `0600` discovery record and sent as a WebSocket subprotocol or an `Authorization` header, never in a URL; it is not exposed to the renderer.
 - Popups and external navigation outside the app are blocked.
 - Content Security Policy is enforced in `ui/index.html`.
 
 ## Boundaries
 
-The shell manages the OS window, static UI assets, and the sidecar process. It knows nothing about Twin, tools, context budgets, or pages. Any harness logic inside `main.mjs` is a boundary violation.
+The shell manages the OS window, static UI assets, and its connection to the core. It knows nothing about Twin, tools, context budgets, or pages. Any harness logic inside `main.mjs` is a boundary violation.
 
-In dev, the sidecar starts via `bun run src/app/server.ts`. Packaged builds execute `resources/flecten-agent` with prompts loaded from `resources/prompts`.
+The shell is a client of the daemon ([docs/DAEMON.md](../docs/DAEMON.md)). With a live daemon in its profile it attaches to it; otherwise it starts one with `host start --owned`, which stops when the app closes its stdin. It carries no restart policy: a lost core is reported to the window as `agent.exit`, and the next command connects again.
+
+In dev, the daemon starts via `bun run src/app/server.ts host start`. Packaged builds execute `resources/flecten-agent host start` with prompts loaded from `resources/prompts`.
 
 Electrobun remains the long-term production shell target per ADR-003; Electron serves as the shipping shell packaged via `electron-builder.yml`.

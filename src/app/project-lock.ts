@@ -270,6 +270,19 @@ function held(path: string, self: LockHolder): ProjectLock {
 export async function lockProject(root: string, waitMs = LOCK_WAIT_MS): Promise<ProjectLock> {
   migrateDataDirectory(root);
   const { flecten, lock: path } = projectPaths(root);
+  return lockFile(flecten, path, waitMs);
+}
+
+/**
+ * Takes the exclusive pid lock file `path` inside `directory`. The project lock and the
+ * single flectend daemon of a profile are the same kind of lock: atomic to take, released on
+ * exit, and reclaimed from a dead holder.
+ */
+export async function lockFile(
+  directory: string,
+  path: string,
+  waitMs: number,
+): Promise<ProjectLock> {
   const startTime = readLinuxProcStat(process.pid)?.startTime;
   const self: LockHolder = {
     pid: process.pid,
@@ -279,7 +292,7 @@ export async function lockProject(root: string, waitMs = LOCK_WAIT_MS): Promise<
   };
   const deadline = Date.now() + waitMs;
   try {
-    await mkdir(flecten, { recursive: true });
+    await mkdir(directory, { recursive: true });
     for (;;) {
       if (await create(path, self)) return held(path, self);
       const text = await readFile(path, "utf8").catch(() => null);
