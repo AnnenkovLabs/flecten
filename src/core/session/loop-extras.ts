@@ -58,6 +58,7 @@ export function sessionLoopExtras(
     ...(options.critic ? { critic: true } : {}),
     ...(options.turnMeter ? { turnMeter: true } : {}),
     guards: {
+      ...(options.onWorkerStuck ? { onStuck: options.onWorkerStuck } : {}),
       stepReflection: options.loop.stepReflection !== false,
       // Top-level reasoning effort stays constant across a session to preserve provider KV-cache.
       reasoningSandwich: false,

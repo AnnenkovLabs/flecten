@@ -31,7 +31,11 @@ function contentHash(content: string): string {
  * of the escalation ladder; oscillation and ping-pong start one step higher.
  */
 export class StuckDetector {
-  readonly #repeats = new CommandRepeatTracker();
+  readonly #repeats: CommandRepeatTracker;
+
+  constructor(pollThreshold?: number) {
+    this.#repeats = new CommandRepeatTracker(pollThreshold);
+  }
   readonly #states = new Map<string, string[]>();
   #detections = 0;
 

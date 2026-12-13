@@ -247,6 +247,8 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
                 notice: observed.notice ? `${observed.notice}\n${meter}` : meter,
               };
             }
+            if (options.workerClock && index === message.toolCalls.length - 1)
+              observed = options.workerClock.append(observed);
             messages.push(toolMessage(call, observed));
 
             if (verifier.observe(call, result)) sawBatchMutation = true;

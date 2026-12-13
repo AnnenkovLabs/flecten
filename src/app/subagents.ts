@@ -33,7 +33,8 @@ export function subagentToolCatalog(
     const toolsField = spec.allowedTools?.length
       ? `, "allowedTools": ${JSON.stringify(spec.allowedTools)}`
       : "";
-    return `- {"id": ${JSON.stringify(spec.id)}, "description": ${JSON.stringify(spec.description)}${toolsField}}`;
+    const isolation = spec.isolation ? `, "isolation": ${JSON.stringify(spec.isolation)}` : "";
+    return `- {"id": ${JSON.stringify(spec.id)}, "description": ${JSON.stringify(spec.description)}${toolsField}${isolation}}`;
   });
   const marker = "\n\nAvailable subagents:\n";
   const end = task.description.indexOf(marker);

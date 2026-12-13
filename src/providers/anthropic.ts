@@ -97,7 +97,7 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
   return {
     id: "anthropic-messages",
     model: "",
-    async *stream(request, signal): AsyncGenerator<ModelEvent> {
+    async *stream(request, signal, onRateLimit): AsyncGenerator<ModelEvent> {
       const model = modelConfig(runtime, request.model);
       const headers: Record<string, string> = {
         "anthropic-version": "2023-06-01",
@@ -139,6 +139,7 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       }
 
       const response = await postStream({
+        onRateLimit,
         url: endpoint(runtime.baseUrl, "/v1/messages"),
         headers,
         body: buildAnthropicBody(request, runtime),

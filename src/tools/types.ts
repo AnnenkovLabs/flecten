@@ -109,6 +109,11 @@ export interface ToolContext {
   /** Host-only original human intent. Delegated task text never supplies authority. */
   permissionIntent?: () => string | undefined;
   terminals?: TerminalManager;
+  /** Host capability tied to the exact running PTY, never an arbitrary process id. */
+  watchTerminal?(
+    session: import("../terminal/session").TerminalSession,
+    close: () => Promise<void>,
+  ): (state: "finished" | "waiting_input" | "timeout") => void;
   env?: Record<string, string>;
   scratchDir?: string;
   secrets?: readonly string[];

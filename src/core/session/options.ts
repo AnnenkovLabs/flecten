@@ -24,6 +24,10 @@ export interface SessionOptions {
   modules?: import("../modules/types").ModuleSessionPort;
   cwd: string;
   role?: "talker" | "worker";
+  workerClock?(): import("./worker-clock").WorkerClock | undefined;
+  reasoningLevels?: readonly ReasoningEffort[];
+  onWorkerStuck?(kind: import("../loop/stuck-detector").StuckKind | undefined): void;
+  watchTerminal?: ToolContext["watchTerminal"];
   /** Bounded notices from an independent execution session, consumed at a safe boundary. */
   takeNotices?():
     | import("../loop/types").SteeringMessage[]
@@ -86,6 +90,8 @@ export interface SessionOptions {
   sandbox?: SandboxPolicy | undefined;
   osSandbox?: OsSandboxContext | undefined;
   security?: ToolContext["security"];
+  /** Extra variables for commands of this session, such as the port of its sandbox. */
+  env?: Record<string, string> | undefined;
   terminal?: TerminalSettingsInput;
   /** Mirrors agent-created persistent PTY tabs to the workspace terminal hub. */
   onTerminalLifecycle?: (

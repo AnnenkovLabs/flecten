@@ -241,15 +241,25 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
   const timeoutMs = Math.min(args.timeoutMs ?? manager.commandTimeoutMs, 600_000);
   const started = performance.now();
   const finishStream = streamTerminal(session, context);
+  const interrupt = new AbortController();
+  const endWatch = context.watchTerminal?.(session, async () => {
+    if (manager.get(id) !== session) throw new Error("Terminal has changed");
+    interrupt.abort();
+    await manager.close(id);
+  });
   let outcome: WaitOutcome = "settled";
   try {
     session.write(commandWithCompletion(args.command, session.shellPath, marker));
-    outcome = await waitForMarker(session, marker, outputCursor, timeoutMs, context.signal);
+    const signal = endWatch ? AbortSignal.any([context.signal, interrupt.signal]) : context.signal;
+    outcome = await waitForMarker(session, marker, outputCursor, timeoutMs, signal);
+  } catch (error) {
+    endWatch?.("finished");
+    throw error;
   } finally {
     finishStream();
   }
-  const aborted = context.signal.aborted;
-  if (aborted) await manager.close(id);
+  const aborted = context.signal.aborted || interrupt.signal.aborted;
+  if (aborted && manager.get(id) === session) await manager.close(id);
   const durationMs = Math.round(performance.now() - started);
   const snapshot = session.snapshot();
   const rawSince = session.outputSince(outputCursor);
@@ -262,6 +272,7 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
   const exitCode = markerCode ?? (snapshot.running ? null : snapshot.exitCode);
   const waitingForInput = outcome === "input" && !aborted && markerCode === null;
   const timedOut = !aborted && !waitingForInput && markerCode === null && snapshot.running;
+  endWatch?.(waitingForInput ? "waiting_input" : timedOut ? "timeout" : "finished");
   const lost = !snapshot.running && markerCode === null && exitCode === null;
   const report = formatCommandReport({
     command: args.command,

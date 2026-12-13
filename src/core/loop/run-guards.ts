@@ -12,6 +12,7 @@ export interface RunGuardOptions {
   reasoningSandwich?: boolean;
   /** Short reflection notices after failure or exploration streaks. */
   stepReflection?: boolean;
+  onStuck?(kind: StuckDetection["kind"] | undefined): void;
 }
 
 const FILE_TOOLS = new Set(["edit", "write", "apply_patch", "batch_exec"]);
@@ -54,12 +55,16 @@ function joinNotices(parts: ReadonlyArray<string | undefined>): string | undefin
  */
 export class RunGuards {
   readonly #cwd: string;
-  readonly #stuck = new StuckDetector();
+  readonly #stuck: StuckDetector;
   readonly #reflection: StepReflectionTracker | undefined;
   #mutated = false;
   #boost = false;
 
+  readonly #onStuck: RunGuardOptions["onStuck"];
+
   constructor(options: LoopOptions) {
+    this.#onStuck = options.guards?.onStuck;
+    this.#stuck = new StuckDetector(this.#onStuck ? 3 : undefined);
     this.#cwd = options.toolContext.cwd;
     const visible = new Set(options.tools.specs().map((spec) => spec.name));
     this.#reflection = options.guards?.stepReflection
@@ -94,6 +99,7 @@ export class RunGuards {
       this.#stuck.observe(call, result) ??
       (mutation ? await this.#fileState(call, result) : undefined);
     if (stuck) this.#boost = true;
+    this.#onStuck?.(stuck?.kind);
     const reflection = this.#reflection?.observe(call, result);
     const notice = joinNotices([result.notice, stuck?.notice, reflection]);
     return notice === undefined || notice === result.notice ? result : { ...result, notice };

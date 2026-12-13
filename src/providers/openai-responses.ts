@@ -98,7 +98,7 @@ export function createOpenAiResponses(
   return {
     id: "openai-responses",
     model: "",
-    async *stream(request, signal): AsyncGenerator<ModelEvent> {
+    async *stream(request, signal, onRateLimit): AsyncGenerator<ModelEvent> {
       const model = modelConfig(runtime, request.model);
       const headers = requestHeaders(runtime, model, request);
       if (runtime.apiKey && !hasHeader(headers, "authorization")) {
@@ -115,6 +115,7 @@ export function createOpenAiResponses(
       }
 
       const response = await postStream({
+        onRateLimit,
         url: endpoint(runtime.baseUrl, "/responses"),
         headers,
         body: buildResponsesBody(request, runtime, warn),

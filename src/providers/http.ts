@@ -19,6 +19,7 @@ export interface PostOptions {
   body: unknown;
   signal: AbortSignal;
   retries?: number;
+  onRateLimit?: import("./types").OnRateLimit | undefined;
   providerId?: string;
   model?: string;
   quotaGroup?: string;
@@ -100,6 +101,20 @@ export async function postStream(options: PostOptions): Promise<Response> {
   const retries = options.retries ?? 2;
   const doFetch = options.fetch ?? fetch;
   const sleep = options.sleep ?? wait;
+  const backoff = (
+    attempt: number,
+    error: { status?: number | undefined; retryAfterMs?: number | undefined },
+  ) => {
+    const delay = retryDelayMs(
+      attempt,
+      error.retryAfterMs,
+      options.random,
+      options.retryBaseMs,
+      options.retryMaxMs,
+    );
+    if (error.status === 429) options.onRateLimit?.(attempt + 1, delay);
+    return sleep(delay, options.signal);
+  };
   let lastError: unknown;
   options.signal.throwIfAborted();
   const waitMs = options.providerId
@@ -152,16 +167,7 @@ export async function postStream(options: PostOptions): Promise<Response> {
         ) {
           throw error;
         }
-        await sleep(
-          retryDelayMs(
-            attempt,
-            error.retryAfterMs,
-            options.random,
-            options.retryBaseMs,
-            options.retryMaxMs,
-          ),
-          options.signal,
-        );
+        await backoff(attempt, error);
         continue;
       }
       if (attempt === retries) break;
@@ -233,16 +239,7 @@ export async function postStream(options: PostOptions): Promise<Response> {
             ...failure,
             retryable: true,
           });
-          await sleep(
-            retryDelayMs(
-              attempt,
-              failure.retryAfterMs,
-              options.random,
-              options.retryBaseMs,
-              options.retryMaxMs,
-            ),
-            options.signal,
-          );
+          await backoff(attempt, failure);
           continue;
         }
         return new Response(rawText, {
@@ -287,10 +284,7 @@ export async function postStream(options: PostOptions): Promise<Response> {
       ...failure,
       retryable: true,
     });
-    await sleep(
-      retryDelayMs(attempt, retryAfterMs, options.random, options.retryBaseMs, options.retryMaxMs),
-      options.signal,
-    );
+    await backoff(attempt, failure);
   }
 
   const detail = lastError instanceof Error ? lastError.message : String(lastError);
