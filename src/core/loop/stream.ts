@@ -63,6 +63,8 @@ export async function streamAssistant(
     | "language"
     | "maxTokens"
     | "memory"
+    | "progressProbe"
+    | "budgetExhausted"
     | "provider"
     | "reasoning"
     | "reserveTokens"
@@ -175,6 +177,7 @@ export async function streamAssistant(
   const receipts = new Set<string>();
   let currentUsage = usage;
   let route: { provider?: string; model: string } = { model: options.provider.model };
+  let receipt: Usage | undefined;
   let turnInput = 0;
   let turnReplayableOutput = 0;
   let requestTokens = 0;
@@ -277,6 +280,7 @@ export async function streamAssistant(
           ...(event.delta ? { delta: event.delta } : {}),
         });
       } else if (event.type === "usage") {
+        receipt = event;
         usageReported = true;
         const replayableOutput = Math.max(0, event.output - (event.reasoning ?? 0));
         if (event.input > 0) turnInput = event.input;
@@ -389,6 +393,24 @@ export async function streamAssistant(
     });
   }
 
+  if (
+    options.progressProbe &&
+    receipt &&
+    !route.provider &&
+    stopReason === "tool_use" &&
+    toolCalls.length &&
+    !options.budgetExhausted?.()
+  ) {
+    options.progressProbe({
+      request,
+      provider: options.provider,
+      services: options.toolContext.services,
+      signal: options.signal,
+      stopSignal: options.stopSignal,
+      usage: receipt,
+      emit: emitEvent,
+    });
+  }
   return {
     message: {
       role: "assistant",

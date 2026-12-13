@@ -61,6 +61,7 @@ type AgentEventBody =
   | { type: "worker.event"; sessionId: string; event: WorkerSessionEvent };
 type AgentChildEvent = Extract<AgentLeafEvent, { sessionId?: string }>;
 type AgentLeafEvent =
+  | import("../../../shared/task-progress").TaskProgressEvent
   | import("./run/diagnostic-events").DiagnosticEvent
   | import("../../../shared/storage-migration").StorageMigrationEvent
   | import("../../../shared/model-choice").ModelSelected
@@ -185,7 +186,7 @@ type AgentLeafEvent =
       usage: AgentUsage;
       provider?: string;
       model?: string;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
     }
   | ({ type: "context.usage"; sessionId: string } & ContextUsage)
   | { type: "hook.finished"; sessionId: string; hook: import("../../../shared/hooks").HookRun }

@@ -124,6 +124,7 @@ export class CompletionVerifier {
         options.signal,
       );
       this.#mutatedSinceCheck = false;
+      options.emit({ type: "verification.finished", exitCode: check.exitCode });
       this.#lastCheckPassed = check.ok;
       this.#lastCheckSummary = `Stage 0 auto-check (${options.shadowCheckCommand}) exited ${check.exitCode}:\n${check.output}`;
       if (!check.ok) {

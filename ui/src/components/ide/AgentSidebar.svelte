@@ -35,9 +35,7 @@
     <div class="agent-empty"><Icon name="brain" size={26} /><h3>{t("Working in the same project")}</h3><p>{t("Give the agent a task. Its actions and replies will appear here, while your files stay in view.")}</p></div>
   {/if}
   <div class="agent-composer">
-    {#if !hasBlockingDock && todos.length > 0}
-      <TodoDock items={todos} busy={run.busy} />
-    {/if}
+    <TodoDock items={hasBlockingDock ? [] : todos} busy={run.busy} progress={run.view.progress} />
     <RunStrip jobs={run.view.jobs} budget={run.view.taskBudget ?? run.view.budget} />
     <QuestionDock items={run.view.questions.items} />
     <ApprovalDock items={run.view.thread.items} />

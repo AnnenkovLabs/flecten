@@ -57,6 +57,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Interface scale"),
         t("Workspace panels"),
         t("Side by side"),
+        t("Task progress bar"),
         t("Text scale"),
         t("HTML summary scale"),
         t("Chat width"),

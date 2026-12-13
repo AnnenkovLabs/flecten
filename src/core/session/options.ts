@@ -23,6 +23,7 @@ import type { SessionMemory } from "./run-input";
 export interface SessionOptions {
   modules?: import("../modules/types").ModuleSessionPort;
   cwd: string;
+  progressProbe?(input: import("../progress/probe").ProbeInput): void;
   role?: "talker" | "worker";
   workerClock?(): import("./worker-clock").WorkerClock | undefined;
   reasoningLevels?: readonly ReasoningEffort[];

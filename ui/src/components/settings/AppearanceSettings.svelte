@@ -7,6 +7,7 @@
     resetAppearance,
     setChatWidth,
     setCodeFontSize,
+    setShowTaskProgress,
     setSummaryScale,
     setTerminalFontSize,
     setTextScale,
@@ -100,6 +101,19 @@
   <div class="st-group">
     <h3 class="st-group-title">{t("Chat and summaries")}</h3>
     <div class="st-card">
+      <label class="st-switch st-row">
+        <span class="st-switch-copy">
+          <strong>{t("Task progress bar")}</strong>
+          <span>{t("Show progress above the message box in chat and the IDE.")}</span>
+        </span>
+        <input
+          type="checkbox"
+          aria-label={t("Task progress bar")}
+          checked={appearance.showTaskProgress}
+          onchange={(event) => setShowTaskProgress(event.currentTarget.checked)}
+        />
+        <span class="st-switch-track" aria-hidden="true"></span>
+      </label>
       <ScaleSlider
         title={t("Text scale")}
         description={t("Scale messages, Markdown replies, reasoning, and the composer input.")}

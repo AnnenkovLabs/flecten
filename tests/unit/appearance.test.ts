@@ -12,6 +12,7 @@ import {
   SUMMARY_SCALE,
   setChatWidth,
   setCodeFontSize,
+  setShowTaskProgress,
   setSummaryScale,
   setTerminalFontSize,
   setTextScale,
@@ -131,6 +132,7 @@ describe("appearance settings", () => {
       textScale: 120,
       summaryScale: 130,
       chatWidth: 940,
+      showTaskProgress: true,
     });
     expect(JSON.parse(localStorage.getItem(IDE_LAYOUT_STORAGE_KEY) ?? "{}").fontSize).toBe(16);
     expect(localStorage.getItem(TERMINAL_FONT_SIZE_STORAGE_KEY)).toBe("15");
@@ -163,10 +165,29 @@ describe("appearance settings", () => {
       textScale: TEXT_SCALE.default,
       summaryScale: SUMMARY_SCALE.default,
       chatWidth: CHAT_WIDTH.default,
+      showTaskProgress: true,
       codeFontSize: CODE_FONT_SIZE.default,
       terminalFontSize: TERMINAL_FONT_SIZE.default,
     });
     expect(props.size).toBe(0);
+  });
+
+  test("progress visibility survives size edits and defaults on for older or invalid profiles", () => {
+    setShowTaskProgress(false);
+    expect(isAppearanceCustomized()).toBe(true);
+    setChatWidth(940);
+    initializeAppearance()();
+    expect(appearance.showTaskProgress).toBe(false);
+    for (const record of [{ chatWidth: 860 }, { chatWidth: 860, showTaskProgress: "false" }]) {
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(record));
+      initializeAppearance()();
+      expect(appearance.showTaskProgress).toBe(true);
+      expect(appearance.chatWidth).toBe(860);
+    }
+    setShowTaskProgress(false);
+    resetAppearance();
+    expect(appearance.showTaskProgress).toBe(true);
+    expect(isAppearanceCustomized()).toBe(false);
   });
 
   test("restores valid persisted fields and falls back per field on corruption", () => {
@@ -233,6 +254,7 @@ describe("appearance settings", () => {
     expect(summaryMatches).toEqual(["appearance"]);
 
     setLocale("ru");
+    expect(searchSettingsSections("прогресс").map((section) => section.id)).toContain("appearance");
     const ruMatches = searchSettingsSections("Внешний вид").map((section) => section.id);
     expect(ruMatches).toEqual(["appearance"]);
     setLocale("en");

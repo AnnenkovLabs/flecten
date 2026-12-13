@@ -13,11 +13,12 @@ import { retryLabel } from "../run-errors";
 import { nextId, nowIso } from "../run-helpers";
 import type { Phase } from "../run-machine";
 import { toast } from "../toast.svelte";
-import type { AgentBudget, AgentEvent, AgentInfo, AgentJob, AgentRunResult } from "../types";
+import type { AgentBudget, AgentEvent, AgentInfo, AgentJob } from "../types";
 import { applyContextUsage, unifiedContextView } from "./context-view";
 import { createViewDeltaBatcher, type DeltaBatcher, tryBatchMainDelta } from "./delta-batcher";
 import { isInternalCoordinationTool } from "./internal-tools";
 import * as notices from "./notices";
+import { ProgressView } from "./progress.svelte";
 import { QuestionsView } from "./questions.svelte";
 import { SubagentsView } from "./subagents.svelte";
 import { ThreadView } from "./thread.svelte";
@@ -73,6 +74,7 @@ export class TaskView {
     );
   }
   readonly thread = new ThreadView();
+  readonly progress = new ProgressView();
   readonly questions = new QuestionsView();
   readonly worker = new WorkerView(this.thread, this.questions);
   readonly twin = new TwinView();
@@ -137,6 +139,7 @@ export class TaskView {
     this.#usage = emptyTokenUsage();
   }
   begin(prompt: string): void {
+    this.progress.dismiss();
     this.thread.beginRun(prompt, nowIso());
     this.lastPrompt = prompt;
     this.#localStart = "message";
@@ -208,6 +211,7 @@ export class TaskView {
     this.thread.interruptTools();
     this.live = false;
     this.pendingSend = false;
+    this.progress.reset();
     this.worker.disconnected();
     this.twin.disconnected();
     this.#interruptSubagents();
@@ -227,6 +231,10 @@ export class TaskView {
     this.thread.push(notices.eventErrorItem(event));
   }
   apply(event: SessionEvent): void {
+    if (event.type === "task.progress") {
+      this.progress.apply(event.progress, this.thread.restoring);
+      return;
+    }
     this.#usage = tokenUsageEvent(this.#usage, event);
     if (event.type === "twin.activity") {
       this.twin.apply(event.activity);
@@ -427,7 +435,7 @@ export class TaskView {
         this.liveLabel = "Interrupted";
         return;
       case "session.finished":
-        this.#finished(event.result, event.timestamp);
+        applySessionFinished(this, event.result, event.timestamp, () => this.#syncSubagents());
         return;
     }
   }
@@ -464,9 +472,6 @@ export class TaskView {
         return local;
       },
     });
-  }
-  #finished(result: AgentRunResult, timestamp?: number): void {
-    applySessionFinished(this, result, timestamp, () => this.#syncSubagents());
   }
   #rollbackLocal(): void {
     if (this.#localStart === "message" && this.thread.items.at(-1)?.kind === "message")

@@ -34,6 +34,9 @@ export interface AppendOptions {
 const KNOWN_EVENTS: Record<EventType, true> = {
   "provider.response": true,
   "usage.unavailable": true,
+  "task.progress": true,
+  "guard.stuck": true,
+  "verification.finished": true,
   "task.budget": true,
   "worker.acceptance": true,
   "twin.activity": true,

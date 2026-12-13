@@ -92,6 +92,7 @@ function parseAppearanceRecord(raw: string | null): {
   textScale: number;
   summaryScale: number;
   chatWidth: number;
+  showTaskProgress: boolean;
 } {
   const data = parseJsonObject(raw);
   const textScale = TextScaleSchema.safeParse(data?.textScale);
@@ -100,6 +101,7 @@ function parseAppearanceRecord(raw: string | null): {
   return {
     textScale: textScale.success ? textScale.data : TEXT_SCALE.default,
     summaryScale: summaryScale.success ? summaryScale.data : SUMMARY_SCALE.default,
+    showTaskProgress: z.boolean().catch(true).parse(data?.showTaskProgress),
     chatWidth: chatWidth.success ? chatWidth.data : CHAT_WIDTH.default,
   };
 }
@@ -133,6 +135,7 @@ function persistAppearanceRecord(): void {
       textScale: appearance.textScale,
       summaryScale: appearance.summaryScale,
       chatWidth: appearance.chatWidth,
+      showTaskProgress: appearance.showTaskProgress,
     }),
   );
 }
@@ -181,6 +184,11 @@ export function setSummaryScale(value: unknown): void {
   persistAppearanceRecord();
 }
 
+export function setShowTaskProgress(value: boolean): void {
+  appearance.showTaskProgress = value;
+  persistAppearanceRecord();
+}
+
 export function setChatWidth(value: unknown): void {
   const parsed = ChatWidthSchema.safeParse(value);
   if (!parsed.success) return;
@@ -215,6 +223,7 @@ export function isAppearanceCustomized(): boolean {
   return (
     appearance.textScale !== TEXT_SCALE.default ||
     appearance.summaryScale !== SUMMARY_SCALE.default ||
+    !appearance.showTaskProgress ||
     appearance.chatWidth !== CHAT_WIDTH.default ||
     appearance.codeFontSize !== CODE_FONT_SIZE.default ||
     appearance.terminalFontSize !== TERMINAL_FONT_SIZE.default
@@ -225,6 +234,7 @@ export function resetAppearance(): void {
   setTextScale(TEXT_SCALE.default);
   setSummaryScale(SUMMARY_SCALE.default);
   setChatWidth(CHAT_WIDTH.default);
+  setShowTaskProgress(true);
   setCodeFontSize(CODE_FONT_SIZE.default);
   setTerminalFontSize(TERMINAL_FONT_SIZE.default);
 }
@@ -234,6 +244,7 @@ export function initializeAppearance(): () => void {
   appearance.textScale = next.textScale;
   appearance.summaryScale = next.summaryScale;
   appearance.chatWidth = next.chatWidth;
+  appearance.showTaskProgress = next.showTaskProgress;
   appearance.codeFontSize = next.codeFontSize;
   appearance.terminalFontSize = next.terminalFontSize;
   applyAppearance();
@@ -244,6 +255,7 @@ export function initializeAppearance(): () => void {
       appearance.textScale = record.textScale;
       appearance.summaryScale = record.summaryScale;
       appearance.chatWidth = record.chatWidth;
+      appearance.showTaskProgress = record.showTaskProgress;
       applyAppearance();
     }
     if (event.key === null || event.key === IDE_LAYOUT_STORAGE_KEY) {

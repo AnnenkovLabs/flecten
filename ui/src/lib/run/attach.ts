@@ -18,13 +18,14 @@ export function attachedEvents(
       break;
     }
   }
-  const live = replay.events[0];
+  // A carried task.progress can precede the start of the latest Talker run.
+  const live = replay.events.find((event) => event.type === "session.started");
   const last = stored[lastStart];
   // ponytail: the journal holds only the current run, so a stored run is matched to it by
   // prompt and queue id; a repeated prompt sent within the same few ms is shown once.
   const same =
     last?.type === "session.started" &&
-    live?.type === "session.started" &&
+    live !== undefined &&
     last.prompt === live.prompt &&
     last.queueId === live.queueId &&
     Boolean(last.internal) === Boolean(live.internal) &&

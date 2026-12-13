@@ -14,6 +14,7 @@ export interface ToolSchema {
 }
 
 export interface ModelRequest {
+  purpose?: "progress";
   model: string;
   system: string;
   /** Optional dynamic system suffix kept outside the static prompt cache breakpoint. */

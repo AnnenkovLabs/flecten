@@ -22,7 +22,7 @@ import type { CompactionRequest } from "./context";
 export type LoopEvent =
   | {
       type: "usage.unavailable";
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
       provider?: string;
       model?: string;
     }
@@ -30,6 +30,8 @@ export type LoopEvent =
   | ({ type: "memory.context" } & MemoryDelivery)
   | { type: "translation.failed"; message: string }
   | { type: "context.summary.failed"; stage: "provider" | "schema" | "disabled"; reason: string }
+  | { type: "guard.stuck" }
+  | { type: "verification.finished"; exitCode: number | null }
   | { type: "turn.started"; turn: number }
   | { type: "message.started" }
   | { type: "message.delta"; text: string }
@@ -117,7 +119,7 @@ export type LoopEvent =
   | {
       type: "usage";
       usage: Usage;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
       provider?: string;
       model?: string;
       durationMs?: number;
@@ -126,6 +128,7 @@ export type LoopEvent =
   | { type: "turn.finished"; turn: number; reason: string };
 
 export interface LoopOptions {
+  progressProbe?(input: import("../progress/probe").ProbeInput): void;
   /** Logical page checkpoints apply only to the execution Worker. */
   role?: "talker" | "worker";
   loadMedia?(references: AttachmentReference[]): Promise<ImagePart[]>;

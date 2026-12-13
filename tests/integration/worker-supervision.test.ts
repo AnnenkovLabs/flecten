@@ -218,6 +218,9 @@ test("a third repeated read wakes Talker and a restart preserves the assignment 
   await until(() => worker.requests.length === 4 && h.talker.requests.length >= 3);
   const [incident] = (await h.status()).watchdog;
   expect(incident).toMatchObject({ kind: "doom_loop", cause: "read_repeat" });
+  expect(
+    h.events.some((e) => e.type === "task.progress" && e.progress.attention?.kind === "looping"),
+  ).toBe(true);
   const result = await h.command({
     operation: "restart",
     incidentId: incident?.incidentId,
