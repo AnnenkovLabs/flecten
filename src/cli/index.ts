@@ -7,6 +7,7 @@ import { createAppService } from "../app/service";
 import type { HarnessArchetype } from "../core/session/model-profile";
 import type { Event, RunResult } from "../core/types";
 import { isReasoningEffort, type ReasoningEffort } from "../core/types/reasoning";
+import { runHostCli } from "../daemon/cli";
 import { runAcpBridge } from "./acp";
 import { buildAtifTrajectory, type CollectedCliEvent } from "./atif";
 import { runCalibrateCli } from "./calibrate";
@@ -196,6 +197,7 @@ const HELP_TEXT = [
   "Usage:",
   '  flecten -p "<prompt>" [options]',
   "  flecten calibrate <model> [options]",
+  "  flecten host <start|status|stop|send|tail|close> [options]",
   "  flecten --mode acp [--cwd <dir>]",
   "  flecten --mode rpc [--cwd <dir>]",
   "",
@@ -241,6 +243,9 @@ async function readPipedStdin(): Promise<string> {
 export async function runCli(argv: readonly string[]): Promise<number> {
   if (argv[0] === "calibrate") {
     return runCalibrateCli(argv.slice(1));
+  }
+  if (argv[0] === "host") {
+    return runHostCli(argv.slice(1));
   }
   let opts: CliOptions;
   try {

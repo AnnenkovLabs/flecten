@@ -11,6 +11,10 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | Path | Responsibility |
 |---|---|
 | `src/app/server.ts`, `server-handlers.ts`, `sidecar-broker.ts`, `sidecar-attach.ts` | Sidecar JSONL protocol, local IPC broker fan-out, secondary attach/promotion, command schema validation, and responses |
+| `src/daemon/daemon.ts`, `cli.ts`, `client.ts`, `shared/daemon-protocol.cjs` | `flectend` headless core: profile lock, loopback listener, discovery record, `host` commands and their HTTP client; see [DAEMON.md](DAEMON.md) |
+| `src/daemon/http.ts`, `auth.ts`, `problem.ts`, `schema.ts`, `command-check.ts` | Daemon API routing, request guard (Host, Origin, bearer token), problem details, boundary schemas, and command envelope check |
+| `src/daemon/workspaces.ts`, `workspace.ts`, `runtime-process.ts`, `restart-policy.ts`, `line-pump.ts` | Workspace registry and ids, runtime supervision, reply routing, retention, unattended restarts, and bounded UTF-8 line reading |
+| `src/daemon/sse.ts`, `socket.ts`, `event-ring.ts`, `wire.ts` | Server-sent event and WebSocket transports, bounded replay ring for resumable streams, and daemon-originated messages |
 | `shared/storage-migration.ts`, `src/app/storage-bootstrap.ts`, `src/store/storage-migration/` | Mandatory startup migration gate, typed progress, verified originals, resumable publication, and durable acceptance |
 | `ui/src/components/StorageMigration.svelte`, `ui/src/lib/run/storage-migration.svelte.ts` | Non-dismissible migration screen, error retry, and handoff to live runtime status |
 | `shared/review*.ts`, `src/app/review/`, `src/app/review-handlers.ts`, `prompts/review/` | Independent read-only code review tab: git/area scope resolution, single/panel/swarm orchestration, deterministic checks, verification, scoring, and fix handoff; see [REVIEW.md](REVIEW.md) |
@@ -77,7 +81,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 | Path | Responsibility |
 |---|---|
-| `shell/main.mjs` | Electron lifecycle, window management, and sidecar process supervision |
+| `shell/main.mjs` | Electron lifecycle, window management, and wiring of the daemon bridge to the window |
+| `shell/agent-bridge.mjs`, `daemon-client.mjs`, `daemon-link.mjs`, `agent-process.mjs` | Daemon client of the shell: discovery, owned daemon start, workspace attach over WebSocket with cursor resume, and agent launch resolution |
 | `shared/project-index.cjs`, `shell/projects.mjs`, `src/app/project-list.ts`, `project-trust.ts` | Saved workspaces, canonical trust state, active workspace switching, and cross-project session listing |
 | `shell/preload.cjs`, `agent-commands.json` | Validated `window.desktop` IPC bridge and command allowlist |
 | `shell/deep-links.mjs`, `window-state.mjs` | Deep-link session routing and monitor-aware window bounds restoration |
@@ -126,18 +131,19 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 ## Data Flow
 
-1. Electron spawns the sidecar in the selected workspace or in the profile's `projectless` workspace; the sidecar acquires `.flecten/sidecar.lock`.
+1. Electron attaches to the `flectend` daemon of its profile or starts one, and opens the selected workspace or the profile's `projectless` workspace; the daemon spawns the workspace runtime (the sidecar), which acquires `.flecten/sidecar.lock`.
 2. `app` loads config, secrets, instructions, and extensions, then constructs the tool/provider registries and `SessionPool`.
-3. The renderer dispatches allowlisted commands through `preload.cjs`; it never reads files or calls models directly.
+3. The renderer dispatches allowlisted commands through `preload.cjs`; the shell forwards them over its WebSocket and the daemon writes them to the runtime's pipe. The renderer never reads files or calls models directly.
 4. `core/session` drives the run loop, message queue, approvals, and tools, emitting typed events.
-5. `app` redacts secrets, fsyncs durable event records, and publishes to the in-memory live journal; the renderer receives session-tagged, sequenced events.
+5. `app` redacts secrets, fsyncs durable event records, and publishes to the in-memory live journal; the daemon stamps each line with a cursor and fans it out, and the renderer receives session-tagged, sequenced events.
 6. `run.svelte.ts` projects UI state and reconciles canonical snapshots on IPC completion; reopening a chat hydrates from `events.jsonl`, `events.replay`, and live status.
 
 ## Module Boundaries
 
 - `core` never imports `ui`, `shell`, or `store`; persistence enters via explicit ports and callbacks.
 - `ui` never imports `core`, `store`, or `tools`; components consume props and helpers from `ui/src/lib`.
-- `shell` owns OS windowing, IPC transport, and process supervision, with zero harness logic.
+- `shell` owns OS windowing and the IPC transport to the window, and is a client of the daemon, with zero harness logic.
+- `daemon` owns runtime process supervision and the local API; it relays JSON lines and never interprets sessions, tools, or models.
 - `providers` translates canonical messages and tool schemas into wire protocols without knowing about the agent loop.
 - `tools` validates schemas, permissions, and canonical paths prior to execution; all tool output is treated as untrusted data.
 - `app` wires domain ports together; new domain capabilities belong in dedicated modules rather than growing `service.ts`.

@@ -48,6 +48,7 @@ const { buildSpawnSpec, resolveAgentLaunch, resolveWindowsExecutable } =
       resourcesPath?: string | null;
       devUrl?: string | null;
       explicitBin?: string | null;
+      args?: string[];
       platform?: NodeJS.Platform;
       env?: NodeJS.ProcessEnv;
       exists?: (path: string) => boolean;
@@ -114,6 +115,41 @@ describe("Windows sidecar process resolution", () => {
     expect(launch.command).toBe(packaged);
     expect(launch.args).toEqual([]);
     expect(launch.options).toEqual({ windowsHide: true });
+  });
+
+  test("passes daemon arguments to the packaged agent as they are and quotes them for a cmd shim", () => {
+    const args = ["host", "start", "--owned", "--profile", "C:\\Users\\dev\\App Data\\Flecten"];
+    const packaged = "C:\\Program Files\\Flecten\\resources\\flecten-agent.exe";
+    const direct = resolveAgentLaunch({
+      repoRoot: "C:\\Program Files\\Flecten\\resources\\app.asar",
+      resourcesPath: "C:\\Program Files\\Flecten\\resources",
+      args,
+      platform: "win32",
+      env: { SystemRoot: "C:\\Windows" },
+      exists: (path) => path === packaged,
+    });
+    expect([direct.command, direct.args]).toEqual([packaged, args]);
+
+    const shim = "C:\\Users\\dev\\AppData\\Roaming\\npm\\bun.cmd";
+    const wrapped = resolveAgentLaunch({
+      repoRoot: "C:\\work\\flecten",
+      resourcesPath: null,
+      devUrl: "http://localhost:5173",
+      args,
+      platform: "win32",
+      env: {
+        Path: "C:\\Users\\dev\\AppData\\Roaming\\npm",
+        PATHEXT: ".EXE;.CMD",
+        ComSpec: "C:\\Windows\\System32\\cmd.exe",
+      },
+      exists: (path) => path === shim,
+    });
+    expect(wrapped.command).toBe("C:\\Windows\\System32\\cmd.exe");
+    const line = wrapped.args[3] ?? "";
+    expect(line.indexOf("server.ts")).toBeLessThan(line.indexOf("host"));
+    // cmd.exe reads the line: every quote and space of an argument is caret-escaped.
+    expect(line).toContain('^"--profile^" ^"C:\\Users\\dev\\App^ Data\\Flecten^"');
+    expect(wrapped.options).toEqual({ windowsHide: true, windowsVerbatimArguments: true });
   });
 
   test("rejects control line breaks in Windows batch arguments", () => {

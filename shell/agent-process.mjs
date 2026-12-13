@@ -168,12 +168,16 @@ export function buildSpawnSpec(
   };
 }
 
-/** Resolves the bundled agent executable first, falling back to `bun run src/app/server.ts`. */
+/**
+ * Resolves the bundled agent executable first, falling back to `bun run src/app/server.ts`.
+ * `args` are the agent's own arguments; they pass through the same quoting as the launcher's.
+ */
 export function resolveAgentLaunch({
   repoRoot,
   resourcesPath = process.resourcesPath,
   devUrl = null,
   explicitBin = null,
+  args = [],
   platform = process.platform,
   env = process.env,
   exists = existsSync,
@@ -184,13 +188,13 @@ export function resolveAgentLaunch({
   if (devUrl) {
     return {
       executable: "bun",
-      ...buildSpawnSpec("bun", ["run", script], { platform, env, exists }),
+      ...buildSpawnSpec("bun", ["run", script, ...args], { platform, env, exists }),
     };
   }
   if (explicitBin && exists(explicitBin)) {
     return {
       executable: explicitBin,
-      ...buildSpawnSpec(explicitBin, [], { platform, env, exists }),
+      ...buildSpawnSpec(explicitBin, args, { platform, env, exists }),
     };
   }
   const names = platform === "win32" ? ["flecten-agent.exe", "flecten-agent"] : ["flecten-agent"];
@@ -199,20 +203,20 @@ export function resolveAgentLaunch({
     if (packaged && exists(packaged)) {
       return {
         executable: packaged,
-        ...buildSpawnSpec(packaged, [], { platform, env, exists }),
+        ...buildSpawnSpec(packaged, args, { platform, env, exists }),
       };
     }
     const built = joinPath(repoRoot, "dist", name);
     if (exists(built)) {
       return {
         executable: built,
-        ...buildSpawnSpec(built, [], { platform, env, exists }),
+        ...buildSpawnSpec(built, args, { platform, env, exists }),
       };
     }
   }
   return {
     executable: "bun",
-    ...buildSpawnSpec("bun", ["run", script], { platform, env, exists }),
+    ...buildSpawnSpec("bun", ["run", script, ...args], { platform, env, exists }),
   };
 }
 

@@ -1,4 +1,5 @@
 import { createConnection, type Socket } from "node:net";
+import { StringDecoder } from "node:string_decoder";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { ProjectLockedError } from "../errors";
@@ -46,6 +47,8 @@ export function createBoundedLineReader(
   },
 ): BoundedLineReader {
   const maxBytes = options.maxBytes ?? MAX_IPC_LINE_BYTES;
+  // A character of several bytes may arrive split across two chunks: decode it whole.
+  const decoder = new StringDecoder("utf8");
   let buffer = "";
   let oversize = false;
   let closed = false;
@@ -61,7 +64,7 @@ export function createBoundedLineReader(
 
   const onData = (chunk: string | Buffer): void => {
     if (closed) return;
-    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
     buffer += text;
 
     while (buffer.length > 0 && !closed) {

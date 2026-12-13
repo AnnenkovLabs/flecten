@@ -12,6 +12,7 @@ import { extractStringUnion, extractUnionMembers, objectLiteralStrings } from ".
 
 const REPO = new URL("../", import.meta.url);
 const PROTOCOL_DOC = "docs/PROTOCOL.md";
+const DAEMON_DOC = "docs/DAEMON.md";
 const TOOLS_DOC = "docs/TOOLS.md";
 const CONFIG_DOC = "docs/EXTENSIONS.md";
 const SECURITY_DOC = "docs/SECURITY.md";
@@ -77,17 +78,19 @@ function walkConfig(value, schema, field, where, issues) {
 
 /**
  * What the code really sends besides commands, as [kind, PROTOCOL.md section, names, source]:
- * core events, lines the sidecar and the shell write themselves, and error codes.
+ * core events, lines the sidecar, the daemon and the shell write themselves, and error codes.
  */
 async function protocolSurface(ts) {
   const read = (path) => readFile(new URL(path, REPO), "utf8");
-  const [eventSource, errorSource, serverSource, shellSource, childSource] = await Promise.all([
-    read("src/core/types/event.ts"),
-    read("src/errors/index.ts"),
-    read("src/app/server.ts"),
-    read("shell/main.mjs"),
-    read("shared/subagents.ts"),
-  ]);
+  const [eventSource, errorSource, serverSource, wireSource, shellSource, childSource] =
+    await Promise.all([
+      read("src/core/types/event.ts"),
+      read("src/errors/index.ts"),
+      read("src/app/server.ts"),
+      read("src/daemon/wire.ts"),
+      read("shell/main.mjs"),
+      read("shared/subagents.ts"),
+    ]);
   const events = [
     ...extractUnionMembers(ts, eventSource, "Event", "src/core/types/event.ts", [
       { source: childSource, fileName: "shared/subagents.ts" },
@@ -95,22 +98,25 @@ async function protocolSurface(ts) {
   ];
   const isEvent = new Set(events);
   const server = (key) => objectLiteralStrings(ts, serverSource, "src/app/server.ts", key);
+  const daemon = (key) => objectLiteralStrings(ts, wireSource, "src/daemon/wire.ts", key);
   const shell = (key) =>
     objectLiteralStrings(ts, shellSource, "shell/main.mjs", key, "sendToRenderer");
-  const messages = [...new Set([...server("type"), ...shell("type")])].filter(
+  const messages = [...new Set([...server("type"), ...daemon("type"), ...shell("type")])].filter(
     (type) => !isEvent.has(type),
   );
   const codes = [
     ...new Set([
       ...extractStringUnion(ts, errorSource, "ErrorCode", "src/errors/index.ts"),
       ...server("code"),
+      ...daemon("code"),
       ...shell("code"),
     ]),
   ];
+  const wrappers = "src/app/server.ts, src/daemon/wire.ts or shell/main.mjs";
   return [
     ["event", "Events", events, "the Event type"],
-    ["service message", "Service messages", messages, "src/app/server.ts or shell/main.mjs"],
-    ["error code", "Errors", codes, "ErrorCode, src/app/server.ts or shell/main.mjs"],
+    ["service message", "Service messages", messages, wrappers],
+    ["error code", "Errors", codes, `ErrorCode, ${wrappers}`],
   ];
 }
 
@@ -119,8 +125,9 @@ function isObject(value) {
 }
 
 async function run() {
-  const [protocolDoc, toolsDoc, configDoc] = await Promise.all([
+  const [protocolDoc, daemonDoc, toolsDoc, configDoc] = await Promise.all([
     readFile(new URL(PROTOCOL_DOC, REPO), "utf8"),
+    readFile(new URL(DAEMON_DOC, REPO), "utf8"),
     readFile(new URL(TOOLS_DOC, REPO), "utf8"),
     readFile(new URL(CONFIG_DOC, REPO), "utf8"),
   ]);
@@ -135,6 +142,7 @@ async function run() {
     mcpToolsModule,
     sandboxModule,
     redactModule,
+    problemModule,
   ] = await Promise.all([
     import("typescript"),
     import("zod"),
@@ -145,6 +153,7 @@ async function run() {
     import(file("src/mcp/tools.ts")),
     import(file("src/security/sandbox.ts")),
     import(file("src/util/redact.ts")),
+    import(file("src/daemon/problem.ts")),
   ]);
   const ts = tsModule.default;
 
@@ -209,6 +218,32 @@ async function run() {
       }
     }
   }
+
+  // The HTTP refusals of the daemon are a list of their own: clients branch on these codes.
+  const problemCodes = [...problemModule.PROBLEM_CODES];
+  const documentedProblems = parseTableNames(daemonDoc, "Problems");
+  issues.push(
+    ...compareDocumented(
+      "problem code",
+      documentedProblems,
+      problemCodes,
+      DAEMON_DOC,
+      "src/daemon/problem.ts",
+    ),
+    ...compareMissing(
+      "problem code",
+      documentedProblems,
+      problemCodes,
+      DAEMON_DOC,
+      "src/daemon/problem.ts",
+    ),
+  );
+  for (const block of parseJsonBlocks(daemonDoc)) {
+    if (block.error) {
+      issues.push(`${DAEMON_DOC}:${block.line}: invalid JSON example (${block.error})`);
+    }
+  }
+  protocolCounts.push(`problem codes ${documentedProblems.length}`);
 
   const tools = builtinTools();
   const toolNames = [
