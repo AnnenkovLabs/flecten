@@ -21,6 +21,22 @@ export function sessionReadsTracker(limit = 64) {
   };
 }
 
+/**
+ * Environment of commands: the allowlisted part under a sandbox policy, the whole one
+ * otherwise, with the variables of the session on top.
+ */
+function sessionEnvironment(options: SessionOptions): { env?: Record<string, string> } {
+  if (options.sandbox) {
+    return { env: { ...allowedEnv(options.sandbox.envAllowlist), ...options.env } };
+  }
+  if (!options.env) return {};
+  const inherited: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined) inherited[name] = value;
+  }
+  return { env: { ...inherited, ...options.env } };
+}
+
 /** Live session configuration shared by built-in and module tool execution. */
 export function sessionToolOptions(options: SessionOptions, sessionId: string) {
   return {
@@ -43,9 +59,8 @@ export function sessionToolOptions(options: SessionOptions, sessionId: string) {
       : {}),
     ...(options.secrets ? { secrets: options.secrets() } : {}),
     ...(options.osSandbox ? { osSandbox: options.osSandbox } : {}),
-    ...(options.sandbox
-      ? { sandbox: options.sandbox, env: allowedEnv(options.sandbox.envAllowlist) }
-      : {}),
+    ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+    ...sessionEnvironment(options),
     ...(options.webSearch ? { webSearch: options.webSearch } : {}),
     hashline: compileModelProfile(options.model, options.providerId).editFormat === "hashline",
   };

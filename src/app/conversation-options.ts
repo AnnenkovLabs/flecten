@@ -10,6 +10,7 @@ import { ReadTracker } from "../tools/util/read-tracker";
 import { moduleInspection } from "./module-inspection";
 import type { PromptStability } from "./prompt-stability";
 import { modelContext } from "./provider-state";
+import { chatSandboxScope } from "./sandbox-session";
 import { systemPrompt } from "./session-config";
 import { sessionModelOptions, sessionModelTools } from "./session-model-options";
 import { withModelChoice } from "./session-models";
@@ -53,6 +54,9 @@ export async function conversationOptions(
   promptStability?: PromptStability,
   includeRepoMap?: boolean,
 ) {
+  // A chat bound to a sandbox reads, writes and runs commands in its worktree.
+  const scope = await chatSandboxScope(options, config);
+  const cwd = scope?.cwd ?? options.cwd;
   const existingReads = roleReads.get(options);
   const talkerReads = existingReads?.talker ?? options.reads ?? new ReadTracker();
   const workerReads = existingReads?.worker ?? new ReadTracker();
@@ -119,11 +123,11 @@ export async function conversationOptions(
   );
   const [rawTalker, rawWorker] = await Promise.all([
     // Both role prompts reuse the git snapshot the pre-run refresh has just taken.
-    systemPrompt(options.cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
+    systemPrompt(cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
       git: false,
     }),
     systemPrompt(
-      options.cwd,
+      cwd,
       workerConfig,
       sections.filter((section) => section.id !== "skills"),
       workerTools,
@@ -143,6 +147,7 @@ export async function conversationOptions(
   return {
     talker: {
       ...talkerBase,
+      ...scope,
       reads: talkerReads,
       ...modelOptions(talkerConfig, Boolean(config.conversation?.talker || workerChoice)),
       ...(options.subagentRunnerFactory
@@ -165,6 +170,7 @@ export async function conversationOptions(
     },
     worker: {
       ...options,
+      ...scope,
       reads: workerReads,
       ...modelOptions(workerConfig, Boolean(workerChoice)),
       ...(options.subagentRunnerFactory

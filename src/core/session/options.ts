@@ -86,6 +86,8 @@ export interface SessionOptions {
   sandbox?: SandboxPolicy | undefined;
   osSandbox?: OsSandboxContext | undefined;
   security?: ToolContext["security"];
+  /** Extra variables for commands of this session, such as the port of its sandbox. */
+  env?: Record<string, string> | undefined;
   terminal?: TerminalSettingsInput;
   /** Mirrors agent-created persistent PTY tabs to the workspace terminal hub. */
   onTerminalLifecycle?: (

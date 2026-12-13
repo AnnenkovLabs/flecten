@@ -158,6 +158,15 @@ export const SessionsConfigSchema = z
   })
   .optional();
 
+export const SandboxesConfigSchema = z
+  .object({
+    /** Folder for sandbox worktrees; by default one per repository under ~/.flecten/worktrees. */
+    root: z.string().trim().min(1).max(4096).optional(),
+    /** Every subagent that can write works in its own git worktree of the project. */
+    subagents: z.boolean().default(false),
+  })
+  .optional();
+
 export const BudgetsConfigSchema = z
   .object({
     maxTokens: z.number().int().positive().optional(),

@@ -26,6 +26,13 @@ import { sessionModelOptions } from "./session-model-options";
 import { validateModelChoice } from "./session-models";
 import { subagentModelConfig } from "./subagent-models";
 import { formatSubagentReport } from "./subagent-report";
+import {
+  inheritedFolder,
+  isolateSubagent,
+  noteSandbox,
+  type SubagentIsolation,
+  wantsIsolation,
+} from "./subagent-sandbox";
 import { translationOptions } from "./translation";
 import { visionOptions } from "./vision";
 
@@ -51,7 +58,10 @@ export interface ChildRuntime {
  */
 export function subagentChildRunner(runtime: ChildRuntime) {
   const language = translationOptions();
-  return async (request: SubagentChildRequest): Promise<SubagentChildResult> => {
+  const run = async (
+    request: SubagentChildRequest,
+    isolation: SubagentIsolation | undefined,
+  ): Promise<SubagentChildResult> => {
     const config = runtime.config();
     const childConfig = subagentModelConfig(config, request.spec, request.parentModel);
     const providerId = childConfig.provider;
@@ -83,7 +93,10 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         ),
       { limits: config.tools, authorize: (tool) => request.parentAuthorize?.(tool.name) },
     );
-    const built = await buildPrompt(runtime.cwd, {
+    // Its own sandbox first, else the folder of its parent, else the project.
+    const folder = isolation ?? inheritedFolder(request, runtime.cwd);
+    const cwd = folder?.cwd ?? runtime.cwd;
+    const built = await buildPrompt(cwd, {
       ...(runtime.projectRoot === undefined ? {} : { projectRoot: runtime.projectRoot }),
       tools: childTools.specs(),
       ...(config.context.promptBudget === undefined
@@ -100,11 +113,12 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         ...(request.parentContext
           ? [{ id: "parent-context", text: `# Parent context\n\n${request.parentContext}` }]
           : []),
+        ...(isolation ? [{ id: "sandbox", text: isolation.section, required: true }] : []),
       ],
     });
-    const sandbox = runtime.sandbox();
-    const osSandbox = runtime.osSandbox();
-    const shellCheckpoints = runtime.shellCheckpoints();
+    const sandbox = folder ? folder.sandbox : runtime.sandbox();
+    const osSandbox = folder ? folder.osSandbox : runtime.osSandbox();
+    const shellCheckpoints = folder ? folder.shellCheckpoints : runtime.shellCheckpoints();
     const child = createSession({
       role: "worker",
       ...(request.taskBudget
@@ -119,7 +133,8 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         : {}),
       ...(runtime.dictionary ? { dictionary: runtime.dictionary } : {}),
       ...(config.webSearch ? { webSearch: config.webSearch } : {}),
-      cwd: runtime.cwd,
+      cwd,
+      ...(folder?.env ? { env: folder.env } : {}),
       secrets: () => configSecrets(runtime.config()),
       provider: childProvider,
       modalities: inputModalities(childConfig),
@@ -171,11 +186,14 @@ export function subagentChildRunner(runtime: ChildRuntime) {
       permissionActor: request.spec.id,
       ...(request.permissionIntent ? { permissionIntent: request.permissionIntent } : {}),
       terminal: terminalSettings(config),
-      checkpoints: runtime.checkpoints,
+      checkpoints: folder?.checkpoints ?? runtime.checkpoints,
       ...(shellCheckpoints ? { shellCheckpoints } : {}),
       ...(sandbox ? { sandbox } : {}),
       ...(osSandbox ? { osSandbox } : {}),
-      security: () => ({ sandbox: runtime.sandbox(), osSandbox: runtime.osSandbox() }),
+      security: () =>
+        folder
+          ? { sandbox, osSandbox }
+          : { sandbox: runtime.sandbox(), osSandbox: runtime.osSandbox() },
       logDir: (sessionId) => sessionPaths(runtime.cwd, sessionId).logs,
     });
     let text = "";
@@ -250,5 +268,30 @@ export function subagentChildRunner(runtime: ChildRuntime) {
       unsubscribe();
       await child.dispose().catch(() => undefined);
     }
+  };
+  return async (request: SubagentChildRequest): Promise<SubagentChildResult> => {
+    let isolation: SubagentIsolation | undefined;
+    const config = runtime.config();
+    if (wantsIsolation(request.spec, config)) {
+      try {
+        isolation = await isolateSubagent(
+          {
+            cwd: inheritedFolder(request, runtime.cwd)?.cwd ?? runtime.cwd,
+            config,
+            trusted: runtime.trusted(),
+          },
+          request.spec,
+        );
+      } catch (error) {
+        return {
+          text: "",
+          usage: emptyUsage(),
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+    const result = await run(request, isolation);
+    // The child is disposed by now: nothing of it runs in the worktree any more.
+    return isolation ? noteSandbox(result, await isolation.finish()) : result;
   };
 }

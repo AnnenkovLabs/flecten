@@ -67,6 +67,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/tools/jobs/remote.ts`, `remote-runner.py`, `ssh-capability.ts` | Durable remote Linux jobs, process identity verification, reconnect, and scoped SSH agent access |
 | `src/tools/util/scratch.ts`, `src/security/session-grant.ts` | Session-scoped scratch directories and owner/policy-versioned grants |
 | `src/tools/grep/line-matcher.ts`, `glob/gitignore.ts`, `read/run.ts` | Interruptible regex worker, nested `.gitignore` scopes, and mid-line/byte-bounded file reads |
+| `src/sandbox/` | Sandboxes: git worktree lifecycle, port leases, include-list copy, project setup, records, and the manager; see [SANDBOXES.md](SANDBOXES.md) |
+| `src/app/sandbox-session.ts`, `subagent-sandbox.ts`, `sandbox-handlers.ts` | Session options bound to a sandbox, subagent worktree isolation and folder inheritance, and the `sandboxes.*` commands |
 | `src/terminal/` | Persistent PTY, background jobs, process-tree termination, and resource monitors |
 | `src/terminal/command-completion.ts` | Explicit shell command framing with nonce, exit code, and intact line endings across ConPTY/POSIX |
 | `src/terminal/process-scope.ts`, `native-processes.ts`, `windows-processes.ts` | Inherited Linux process markers, POSIX process/socket metrics, and schema-validated Windows CIM snapshots |
