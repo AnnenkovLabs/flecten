@@ -299,7 +299,7 @@ export function createOpenAiChat(
   return {
     id: "openai-chat",
     model: "",
-    async *stream(request, signal): AsyncGenerator<ModelEvent> {
+    async *stream(request, signal, onRateLimit): AsyncGenerator<ModelEvent> {
       const model = modelConfig(runtime, request.model);
       const headers = requestHeaders(runtime, model, request);
       if (runtime.apiKey && !hasHeader(headers, "authorization")) {
@@ -317,6 +317,7 @@ export function createOpenAiChat(
 
       const started = Date.now();
       const response = await postStream({
+        onRateLimit,
         url: endpoint(runtime.baseUrl, "/chat/completions"),
         headers,
         body: buildBody(request, runtime, warn),

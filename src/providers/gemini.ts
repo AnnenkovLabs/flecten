@@ -262,7 +262,7 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
   return {
     id: "gemini",
     model: "",
-    async *stream(request, signal): AsyncGenerator<ModelEvent> {
+    async *stream(request, signal, onRateLimit): AsyncGenerator<ModelEvent> {
       const model = modelConfig(runtime, request.model);
       const headers: Record<string, string> = {
         "content-type": "application/json",
@@ -272,6 +272,7 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
         headers["x-goog-api-key"] = runtime.apiKey;
 
       const response = await postStream({
+        onRateLimit,
         url: streamUrl(runtime.baseUrl, apiModel(request)),
         headers,
         body: buildBody(request, runtime),

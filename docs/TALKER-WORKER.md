@@ -10,7 +10,7 @@ Each row in **Settings > Models** exposes its own `reasoning` selector populated
 
 ## Conversing During Execution
 
-Talker acts as a semantic compiler (resolving user slang, shorthand, and implicit references through the term dictionary, project memory, and conversation history) and coordinates Worker through the five-operation `worker` tool:
+Talker acts as a semantic compiler (resolving user slang, shorthand, and implicit references through the term dictionary, project memory, and conversation history) and coordinates Worker through the `worker` tool:
 
 | Operation | Argument | Behavior |
 |---|---|---|
@@ -19,8 +19,29 @@ Talker acts as a semantic compiler (resolving user slang, shorthand, and implici
 | `resume` | none | Resumes an unfinished assignment with preserved criteria and blockers after re-checking workspace state. |
 | `status` | none | Returns current Worker phase and latest result summary without dumping raw logs. |
 | `stop` | none | Cancels Worker immediately via its `AbortSignal`. |
+| `kill` | `incidentId` | Closes only the Worker PTY identified by an active silence, input or timeout alert. |
+| `rollback` | `checkpointId` | Undoes the latest observed file or shell checkpoint of this unfinished assignment while idle. |
+| `restart` | `incidentId`, `message` | Interrupts a looping Worker once and resumes its assignment with a new direction and fresh acceptance criteria. |
 
 At most one Worker runs per chat at a time (calling `start` while active is rejected in favor of `steer`). Talker has read/search tools and `skill` access, delegating all file mutations and shell execution to Worker (which enforces project instructions, permissions, sandboxing, and gates; Talker explicitly embeds any needed skill instructions into the brief).
+
+## Worker pacing
+
+Talker interprets timing requests in the user's language. On `start` or `resume`, it can supply `mode` (`standard` or `sprint`) and `seconds` (1 to 86400). For example, "сделай быстро" calls for `{"operation":"start","task":"Fix pagination","mode":"sprint"}`. An explicit duration alone selects sprint. Standard has no implicit deadline. Sprint defaults to 120 seconds. Both respect the configured wall-clock limit, token budget and cost budget.
+
+The clock starts at delegation. The runtime appends a line like `[time: elapsed=42s, left=1m18s, mode=sprint]` after the final tool result in each Worker batch. Unlimited runs show `left=unlimited`. This model-facing annotation leaves the raw tool output and system prompt intact. Sprint asks Worker to focus, verify at half time and wrap up during the final fifth. It lowers an explicitly selected reasoning effort by one supported level when available and keeps the selected provider. An unspecified effort stays at the provider default.
+
+The existing run budget aborts the active stream or foreground tool at expiry. Expiry is reported as a budget stop. Time spent on Twin revisions and watchdog restarts counts against the same deadline. The clock does not terminate independent jobs, bound the time of a separate Twin request or limit the final Talker response. An explicit resume starts a fresh run.
+
+## Watchdog and recovery
+
+Each conversation inside the workspace runtime watches its own Worker. Monitoring uses typed signals and a timer, with no model calls for polling. The first alert of each kind in an execution reaches Talker at the next safe boundary or wakes it immediately when idle. `worker status` exposes live incidents under `watchdog`, the current clock under `time`, and the latest observed checkpoint ID when available.
+
+- A running interactive terminal with no output for 30 seconds raises `silent_pty`. Actual PTY output resets the timer. The terminal's existing input probe and command timeout can also raise `waiting_input` and `timeout`. Silence alone never kills a process. Kill takes a live incident ID. Output, a replacement command, exit and stop invalidate stale handles.
+- Repeated failing commands, redundant reads and unchanged polling trigger the loop guard after three consecutive matches. Existing oscillation and edit reversal checks also feed `doom_loop`. A new approach can be steered without interruption. Restart requires an active loop incident and no pending approvals, jobs, active terminals or provider wait. It preserves the assignment, prior history and original deadline.
+- A typed rate-limit retry raises `rate_limit` with the next retry time. HTTP retries and model failover report the wait before sleeping. The existing provider retry policy owns backoff. When Talker shares an active provider limit the incident stays visible in status without starting another throttled request. Restart cannot bypass it.
+
+Rollback requires an idle, unfinished assignment with no active jobs and a complete, finalized checkpoint owned by its Worker. The runtime checks write restrictions, skips later edits using the checkpoint store's conflict checks and invalidates acceptance evidence. It never forces a restore. Interrupted restores can leave a partial result. Review the workspace before resuming. Live incident handles and the rollback capability expire with the runtime. Manual checkpoint operations remain available.
 
 ## Assignments and Runtime Acceptance
 
@@ -52,7 +73,7 @@ Talker and Worker serialize writes through one shared conversation event queue i
 
 ## Verification
 
-Covered by `tests/integration/conversation.test.ts` (concurrent chat during live shell execution, steering, card cancellation, stop, replay), `tests/integration/conversation-modules.test.ts` (shared Computer runtime, takeover, stop, Talker schema restriction), `tests/unit/worker-mirrors.test.ts` (reference parsing and event projection), and `tests/e2e/conversation.spec.ts` (settings, sidecar, live output streaming, mirrored cards, and session reopen in headless Electron at `1480x940` and `1180x640`).
+Covered by `tests/integration/worker-supervision.test.ts` (sprint, abort, silent PTY, recovery, rate limit and three parallel worktrees), `tests/integration/conversation.test.ts` (concurrent chat during live shell execution, steering, card cancellation, stop, replay), `tests/integration/conversation-modules.test.ts` (shared Computer runtime, takeover, stop, Talker schema restriction), `tests/unit/worker-mirrors.test.ts` (reference parsing and event projection), and `tests/e2e/conversation.spec.ts` (settings, sidecar, live output streaming, mirrored cards, and session reopen in headless Electron at `1480x940` and `1180x640`).
 
 ## Worker Context Pages
 

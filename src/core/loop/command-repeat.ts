@@ -104,6 +104,8 @@ function isAlternatingPair(items: readonly string[], window: number): boolean {
  * 5. 2-step oscillating failure loops (A -> B -> A -> B -> A -> B) and read-only cycles (4x).
  */
 export class CommandRepeatTracker {
+  constructor(private readonly pollThreshold = POLL_REPEAT_THRESHOLD) {}
+
   #lastShellKey: string | undefined;
   #shellCount = 0;
   #lastFailKey: string | undefined;
@@ -164,7 +166,7 @@ export class CommandRepeatTracker {
     if (readOnly && call.name !== "read" && readOnlySig !== undefined) {
       this.#pollCount = readOnlySig === this.#lastPollKey ? this.#pollCount + 1 : 1;
       this.#lastPollKey = readOnlySig;
-      if (this.#pollCount >= POLL_REPEAT_THRESHOLD) {
+      if (this.#pollCount >= this.pollThreshold) {
         return {
           kind: "poll_repeat",
           count: this.#pollCount,

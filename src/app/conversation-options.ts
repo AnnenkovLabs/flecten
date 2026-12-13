@@ -3,13 +3,14 @@ import type { HarnessConfig } from "../config/schema";
 import type { PromptSection } from "../core/prompt";
 import type { SessionOptions } from "../core/session/options";
 import type { Event } from "../core/types";
+import { reasoningLevels, reasoningMode } from "../providers/thinking";
 import { contextTool } from "../tools/context/run";
 import { ToolRegistry } from "../tools/registry";
 import type { ToolContext } from "../tools/types";
 import { ReadTracker } from "../tools/util/read-tracker";
 import { moduleInspection } from "./module-inspection";
 import type { PromptStability } from "./prompt-stability";
-import { modelContext } from "./provider-state";
+import { modelContext, modelOf } from "./provider-state";
 import { chatSandboxScope } from "./sandbox-session";
 import { systemPrompt } from "./session-config";
 import { sessionModelOptions, sessionModelTools } from "./session-model-options";
@@ -35,6 +36,7 @@ export interface ConversationOptions {
   twin?: import("./session-twin").TwinRuntime;
   /** Minimum delay between automatic Worker progress wake-ups to Talker (defaults to 2.5 min). */
   progressIntervalMs?: number;
+  terminalSilenceMs?: number;
   configure(
     options: SessionOptions,
     execute: (request: WorkerRequest, context: ToolContext) => Promise<unknown>,
@@ -143,6 +145,7 @@ export async function conversationOptions(
     ? promptStability.stabilizeRole(options.sessionId, "worker", rawWorker, workerTools)
     : rawWorker;
   const { reasoning: _talkerDefaultReasoning, ...talkerBase } = options;
+  const workerModel = modelOf(workerConfig);
   const talkerReasoning = config.conversation?.talker?.reasoning;
   return {
     talker: {
@@ -172,6 +175,7 @@ export async function conversationOptions(
       ...options,
       ...scope,
       reads: workerReads,
+      reasoningLevels: reasoningMode(workerModel) === "effort" ? reasoningLevels(workerModel) : [],
       ...modelOptions(workerConfig, Boolean(workerChoice)),
       ...(options.subagentRunnerFactory
         ? {

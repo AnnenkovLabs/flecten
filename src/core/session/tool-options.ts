@@ -41,6 +41,7 @@ function sessionEnvironment(options: SessionOptions): { env?: Record<string, str
 export function sessionToolOptions(options: SessionOptions, sessionId: string) {
   return {
     sessionId,
+    ...(options.watchTerminal ? { watchTerminal: options.watchTerminal } : {}),
     ...(options.taskBudget ? { taskBudget: options.taskBudget } : {}),
     ...(options.approvalSessionId ? { approvalSessionId: options.approvalSessionId } : {}),
     ...(options.permissionActor ? { permissionActor: options.permissionActor } : {}),

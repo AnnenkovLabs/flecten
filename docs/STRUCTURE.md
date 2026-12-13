@@ -24,6 +24,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `shared/access-mode.ts`, `src/app/access.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |
 | `src/app/conversation.ts`, `conversation-options.ts`, `worker-tool.ts`, `worker-references.ts` | Independent Talker/Worker sessions, routing, role models, scoped references, and Worker events |
 | `src/app/conversation-budget.ts`, `single-session.ts`, `twin-accounting.ts`, `src/core/session/run-accounting.ts` | Shared durable chat budget, primary and auxiliary call accounting, and missing-receipt tracking |
+| `src/app/worker-run.ts`, `worker-notices.ts`, `worker-watchdog.ts`, `worker-rollback.ts` | Worker execution lifecycle, Talker wake-ups, local incident handles, and checkpoint recovery |
+| `src/core/session/worker-clock.ts` | Monotonic assignment deadline, sprint effort and trailing Worker time updates |
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |

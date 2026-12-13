@@ -24,6 +24,10 @@ export interface SessionOptions {
   modules?: import("../modules/types").ModuleSessionPort;
   cwd: string;
   role?: "talker" | "worker";
+  workerClock?(): import("./worker-clock").WorkerClock | undefined;
+  reasoningLevels?: readonly ReasoningEffort[];
+  onWorkerStuck?(kind: import("../loop/stuck-detector").StuckKind | undefined): void;
+  watchTerminal?: ToolContext["watchTerminal"];
   /** Bounded notices from an independent execution session, consumed at a safe boundary. */
   takeNotices?():
     | import("../loop/types").SteeringMessage[]

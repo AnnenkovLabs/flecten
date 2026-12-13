@@ -224,6 +224,15 @@ export async function streamAssistant(
       request,
       guard.signal,
       options.toolContext.services,
+      (attempt, delayMs) =>
+        emit({
+          type: "provider.retry",
+          kind: "rate_limit",
+          attempt,
+          delayMs,
+          until: Date.now() + delayMs,
+          reason: "provider rate limit reset window",
+        }),
     )) {
       if (event.type === "response") {
         recordResponse(event.response);

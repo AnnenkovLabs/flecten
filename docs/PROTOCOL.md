@@ -353,6 +353,8 @@ Installed builds handle `flecten://session/<id>?project=<absolute-path>` via the
 
 ## Talker and Worker Events
 
+In dual-role chats, the Worker status includes optional `time` (`mode`, `elapsedMs`, optional `leftMs`), `watchdog` (active incidents with `incidentId` and `kind`, optionally `cause`, `attempt` or `until`) and optional `checkpointId`. Recovery operations belong to the [Talker tool](TALKER-WORKER.md) and reuse the existing command and event channels.
+
 `session.started` may carry `role: "talker" | "worker"`, plus `internal: true` when Talker wakes on an internal harness notification (preserving the user's last raw prompt untouched); external `run` commands cannot spoof either field.
 
 `worker.event` wraps a validated Worker event under the parent chat's `sessionId` (disallowing nested `worker.event` envelopes). Scoped `call.id` (`w_<uuid>`) stays identical across `tool.started`, `tool.output`, `tool.finished` (authoritative final status and full log), and `[[id]]` card references.

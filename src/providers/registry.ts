@@ -17,6 +17,7 @@ import type {
   ModelEvent,
   ModelProvider,
   ModelRequest,
+  OnRateLimit,
   ProviderRuntime,
 } from "./types";
 
@@ -177,7 +178,11 @@ function createSingleProvider(
     id: definition.protocol,
     model: config.model,
     ...(protection ? { protection } : {}),
-    stream(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent> {
+    stream(
+      request: ModelRequest,
+      signal: AbortSignal,
+      onRateLimit?: OnRateLimit,
+    ): AsyncIterable<ModelEvent> {
       const currentKey = resolveApiKey(id, definition);
       if (currentKey !== apiKey) {
         clearProviderRateLimits(id);
@@ -211,7 +216,7 @@ function createSingleProvider(
         protocol,
       );
       const protectedRequest = protection ? protection.request(adapted) : adapted;
-      const stream = adapterFor(protocol).stream(protectedRequest, signal);
+      const stream = adapterFor(protocol).stream(protectedRequest, signal, onRateLimit);
       return providerAttempt(protection ? protection.events(stream, protectedRequest) : stream, {
         provider: id,
         model: request.model,
