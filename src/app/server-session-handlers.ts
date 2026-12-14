@@ -208,35 +208,39 @@ export function sessionHandlers(
       return { replay: app.session.replay(sessionId) };
     },
     run: (input) => {
-      const prompt = text(input, "prompt");
-      const reasoning = input.reasoning;
-      if (reasoning !== undefined && !isReasoningEffort(reasoning)) {
-        throw new Error("reasoning is invalid");
-      }
       const sessionId = optionalId(input, "sessionId");
       const clientId = optionalId(input, "clientId");
-      const attachments = strings(input.attachments);
-      const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
-      const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
-      void app.session
-        .send({
-          type: "run",
-          prompt,
-          ...(reasoning ? { reasoning } : {}),
-          ...(sessionId ? { sessionId } : {}),
-          ...(clientId ? { clientId } : {}),
-          ...(flag(input, "resumed") ? { resumed: true } : {}),
-          ...(flag(input, "continuation") ? { continuation: true } : {}),
-          ...(attachments.length > 0 ? { attachments } : {}),
-          ...(contexts.length > 0 ? { contexts } : {}),
-          ...(inlineImages.length ? { inlineImages } : {}),
-        })
-        .catch((error: unknown) =>
-          onRunError(error instanceof Error ? error.message : String(error), {
-            ...(sessionId ? { sessionId } : {}),
-            ...(clientId ? { clientId } : {}),
-          }),
-        );
+      const context = { ...(sessionId ? { sessionId } : {}), ...(clientId ? { clientId } : {}) };
+      const report = (error: unknown) =>
+        onRunError(error instanceof Error ? error.message : String(error), context);
+      try {
+        const prompt = text(input, "prompt");
+        const reasoning = input.reasoning;
+        if (reasoning !== undefined && !isReasoningEffort(reasoning)) {
+          throw new Error("reasoning is invalid");
+        }
+        const attachments = strings(input.attachments);
+        const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
+        const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
+        void app.session
+          .send({
+            type: "run",
+            prompt,
+            ...context,
+            ...(reasoning ? { reasoning } : {}),
+            ...(flag(input, "resumed") ? { resumed: true } : {}),
+            ...(flag(input, "continuation") ? { continuation: true } : {}),
+            ...(attachments.length > 0 ? { attachments } : {}),
+            ...(contexts.length > 0 ? { contexts } : {}),
+            ...(inlineImages.length ? { inlineImages } : {}),
+          })
+          .catch(report);
+      } catch (error) {
+        // Correlated callers receive their single negative response through the dispatcher.
+        // Fire-and-forget callers need the same tagged failure as an asynchronous rejection.
+        if (input.requestId || (!sessionId && !clientId)) throw error;
+        report(error);
+      }
       return undefined;
     },
   };

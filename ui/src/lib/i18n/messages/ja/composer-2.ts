@@ -16,5 +16,12 @@ export default {
     0,
     " 文字）。",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "画像の参照が多すぎます。このメッセージ内の参照は",
+    0,
+    "件以下にしてください。",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "画像の参照が無効です。削除して画像を添付し直してください。",
   "Clipboard image format is not supported.": "クリップボードの画像形式はサポートされていません。",
 } as const;

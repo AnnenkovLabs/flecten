@@ -195,6 +195,7 @@ type AgentLeafEvent =
   | {
       type: "error";
       sessionId?: string;
+      clientId?: string;
       code: string;
       message: string;
       reason?: string;
@@ -277,6 +278,21 @@ type AgentLeafEvent =
   | { type: "projects.changed" }
   | { type: "session.open"; id: string };
 
+type RunCommand = {
+  type: "run";
+  prompt: string;
+  reasoning?: ReasoningEffort;
+  sessionId?: string;
+  attachments?: string[];
+  contexts?: ContextReference[];
+  inlineImages?: import("../../../shared/inline-images").InlineImage[];
+  /** Id of this send; the same id twice starts one run. */
+  clientId?: string;
+  resumed?: boolean;
+  continuation?: boolean;
+  internal?: boolean;
+};
+
 export type AgentCommand =
   | (import("../../../shared/storage-migration").StorageMigrationCommand & { requestId: string })
   | import("../../../shared/terminal").IdeTerminalCommand
@@ -343,20 +359,8 @@ export type AgentCommand =
       engine: "faster-whisper" | "vosk";
       local: import("./voice-settings").LocalVoiceOptions;
     }
-  | {
-      type: "run";
-      prompt: string;
-      reasoning?: ReasoningEffort;
-      sessionId?: string;
-      attachments?: string[];
-      contexts?: ContextReference[];
-      inlineImages?: import("../../../shared/inline-images").InlineImage[];
-      /** Id of this send; the same id twice starts one run. */
-      clientId?: string;
-      resumed?: boolean;
-      continuation?: boolean;
-      internal?: boolean;
-    }
+  | RunCommand
+  | (RunCommand & { requestId: string })
   | {
       type: "stop";
       requestId: string;
@@ -367,17 +371,7 @@ export type AgentCommand =
   | { type: "status" }
   | { type: "status"; requestId: string; sessionId: string }
   | {
-      type: "steer";
-      requestId: string;
-      sessionId?: string;
-      id?: string;
-      text: string;
-      attachments?: string[];
-      contexts?: ContextReference[];
-      inlineImages?: import("../../../shared/inline-images").InlineImage[];
-    }
-  | {
-      type: "queue.add";
+      type: "steer" | "queue.add";
       requestId: string;
       sessionId?: string;
       id?: string;

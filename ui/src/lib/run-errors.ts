@@ -229,6 +229,15 @@ export function classifyErrorCard(item: ErrorItem, now: number = Date.now()): Er
       ...(badge ? { badge } : {}),
     };
   }
+  if (item.code === "run_rejected") {
+    return {
+      kind: "invalid_request",
+      title: t("Could not send"),
+      description: t("Request rejected. Check your message and settings."),
+      tone: "error",
+      action: "retry",
+    };
+  }
   if (
     INVALID_REQUEST_CODES.has(providerCode) ||
     item.status === 400 ||

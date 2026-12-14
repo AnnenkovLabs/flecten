@@ -18,5 +18,12 @@ export default {
     0,
     " символів).",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "Забагато посилань на зображення. Залиште в повідомленні не більше ",
+    0,
+    ".",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "Хибне посилання на зображення. Видаліть його й прикріпіть зображення ще раз.",
   "Clipboard image format is not supported.": "Формат зображення з буфера обміну не підтримується.",
 } as const;

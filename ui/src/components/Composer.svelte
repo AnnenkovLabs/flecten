@@ -13,7 +13,7 @@
   import { VoiceInput } from "../lib/composer/voice-input.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
   import { describeDroppedFiles } from "../lib/desktop";
-  import { rejectOversizedPrompt } from "../lib/prompt-limit";
+  import { rejectInvalidPrompt } from "../lib/prompt-limit";
   import { clearComposerDraft, composerDrafts, composerProject, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
   import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history";
   import { toast } from "../lib/toast.svelte";
@@ -265,14 +265,13 @@
     if (editing) { void saveEdit(); return; }
     if (voice.active || providers.length === 0) return;
     if (text.trim().length === 0 && attachments.length === 0) return;
-    if (rejectOversizedPrompt(text)) return;
-    const paths = attachments
-      .map((attachment) => attachment.path)
-      .filter((path): path is string => Boolean(path));
+    const images = inlineImageMentions(mentions);
+    if (rejectInvalidPrompt(text, images)) return;
+    const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);
     for (const path of [...mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path), ...mentionedPaths(text, knownPaths)]) {
       if (!paths.includes(path)) paths.push(path);
     }
-    if (onSend(text, mode, paths, mentions.flatMap((mention) => mention.context ? [mention.context] : []), inlineImageMentions(mentions)) === false) return;
+    if (onSend(text, mode, paths, mentions.flatMap((mention) => mention.context ? [mention.context] : []), images) === false) return;
     if (text.trim().length > 0) { recordPromptHistory(composerProject(), { text, mentions }); historyVersion += 1; }
     if (running && !isTalker) onSendModeChange(mode);
     historyNav.reset();
@@ -289,14 +288,15 @@
 
   async function saveEdit(): Promise<void> {
     if (!editing || savingEdit || editBlocked || voice.active || !canSend || !onSaveEdit) return;
-    if (rejectOversizedPrompt(text)) return;
+    const images = inlineImageMentions(mentions);
+    if (rejectInvalidPrompt(text, images)) return;
     savingEdit = true;
     editError = false;
     const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);
     const retained = attachments.filter((attachment) => !attachment.path).map((attachment) => attachment.id);
     const references = mentions.flatMap((mention) => mention.context ? [mention.context] : []);
     for (const path of mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path)) if (!paths.includes(path)) paths.push(path);
-    try { editError = !(await onSaveEdit(text, paths, references, retained, inlineImageMentions(mentions))); }
+    try { editError = !(await onSaveEdit(text, paths, references, retained, images)); }
     catch { editError = true; }
     finally { savingEdit = false; }
   }

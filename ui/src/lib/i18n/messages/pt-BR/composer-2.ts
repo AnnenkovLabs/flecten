@@ -17,6 +17,13 @@ export default {
     0,
     " caracteres).",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "Há referências demais a imagens. Mantenha no máximo ",
+    0,
+    " nesta mensagem.",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "Referência de imagem inválida. Remova-a e anexe a imagem novamente.",
   "Clipboard image format is not supported.":
     "O formato da imagem na área de transferência não é suportado.",
 } as const;

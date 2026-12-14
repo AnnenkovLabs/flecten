@@ -10,7 +10,7 @@ import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
 import { clearRetry, setRetry } from "../retry-status.svelte";
 import { retryLabel } from "../run-errors";
-import { nextId, nowIso } from "../run-helpers";
+import { nextId, nowIso, uniqueId } from "../run-helpers";
 import type { Phase } from "../run-machine";
 import { toast } from "../toast.svelte";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentJob } from "../types";
@@ -82,7 +82,7 @@ export class TaskView {
   lastPrompt = "";
   readonly #hooks: ViewHooks;
   /** The run on screen was sent from this window: its state is already projected. */
-  #localStart: "message" | "continuation" | null = null;
+  #localStart: { clientId: string; messageId?: string } | null = null;
   #retiredEpochs = new Set<string>();
   #deliveredQueueIds = new Set<string>();
   readonly #deltas: DeltaBatcher;
@@ -138,28 +138,33 @@ export class TaskView {
     this.#localStart = null;
     this.#usage = emptyTokenUsage();
   }
-  begin(prompt: string): void {
+  begin(prompt: string): string {
     this.progress.dismiss();
     this.thread.beginRun(prompt, nowIso());
     this.lastPrompt = prompt;
-    this.#localStart = "message";
-    this.pendingSend = true;
-    this.live = true;
-    this.liveLabel = "Thinking";
     this.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
+    return this.#begin(this.thread.items.at(-1)?.id);
   }
-  beginContinuation(): void {
+  beginContinuation(): string {
     this.thread.continueRun(Date.now(), true);
-    this.#localStart = "continuation";
-    this.pendingSend = true;
-    this.live = true;
-    this.liveLabel = "Thinking";
+    return this.#begin();
   }
-  /** A run that never reached the core, or a core that refused to start it. */
-  failed(text: string, code: string): void {
-    this.#rollbackLocal();
+  #begin(messageId?: string): string {
+    const clientId = uniqueId("c");
+    this.#localStart = { clientId, ...(messageId ? { messageId } : {}) };
+    this.pendingSend = this.live = true;
+    this.liveLabel = "Thinking";
+    return clientId;
+  }
+  /** Command refusals can arrive late, after navigation or even after a retry. */
+  failed(text: string, code: string, clientId = this.#localStart?.clientId): void {
+    if (!clientId || clientId !== this.#localStart?.clientId) return;
+    const { messageId } = this.#localStart;
+    if (messageId) this.thread.items = this.thread.items.filter((item) => item.id !== messageId);
+    else this.thread.abortContinuation();
+    this.#localStart = null;
     this.pendingSend = false;
-    this.live = false;
+    this.live = this.state?.running ?? false;
     this.liveLabel = "Error";
     this.thread.pendingCalls = [];
     this.thread.push({ kind: "error", id: nextId("err"), text, code, at: nowIso() });
@@ -194,14 +199,14 @@ export class TaskView {
     if (!newerSessionState(this.state, state, this.#retiredEpochs)) return;
     if (this.state && this.state.epoch !== state.epoch) this.#retiredEpochs.add(this.state.epoch);
     this.state = state;
-    this.pendingSend = false;
+    if (state.running) this.pendingSend = false;
     this.#disconnected = false;
     this.queued = notices.pendingQueueItems(state);
     this.dispatched = notices.dispatchedQueueMessages(state, this.#deliveredQueueIds);
     this.#jobs = state.jobs;
     notices.syncThreadApprovals(this.thread.items, state, (item) => this.thread.push(item));
     this.questions.syncState(state, state.sessionId);
-    this.live = state.running;
+    this.live = this.pendingSend || state.running;
     if (state.approvals.length > 0) this.liveLabel = "Awaiting approval";
     else if ((state.questions?.length ?? 0) > 0) this.liveLabel = "Waiting for your answer";
   }
@@ -211,6 +216,7 @@ export class TaskView {
     this.thread.interruptTools();
     this.live = false;
     this.pendingSend = false;
+    this.#localStart = null;
     this.progress.reset();
     this.worker.disconnected();
     this.twin.disconnected();
@@ -220,13 +226,14 @@ export class TaskView {
   }
   error(event: ErrorEvent): void {
     this.#deltas.flush();
-    if (event.sessionId) {
-      if (event.code === "run_failed") this.#rollbackLocal();
-      this.#localStart = null;
+    if (event.code === "run_failed" && event.clientId && this.#localStart) {
+      this.failed(event.message, event.code, event.clientId);
+      return;
+    }
+    if (event.sessionId && !this.#localStart && event.code !== "run_failed") {
       this.live = false;
       this.liveLabel = "Error";
       this.thread.pendingCalls = [];
-      if (event.code === "run_failed") this.pendingSend = false;
     }
     this.thread.push(notices.eventErrorItem(event));
   }
@@ -450,7 +457,7 @@ export class TaskView {
         syncSubagentCall: (callId) => this.#syncSubagentCall(callId),
         interruptSubagents: () => this.#interruptSubagents(),
         abortLocalContinuation: () => {
-          if (this.#localStart !== "continuation") return;
+          if (!this.#localStart || this.#localStart.messageId) return;
           this.#localStart = null;
           this.pendingSend = false;
           this.thread.abortContinuation();
@@ -472,12 +479,6 @@ export class TaskView {
         return local;
       },
     });
-  }
-  #rollbackLocal(): void {
-    if (this.#localStart === "message" && this.thread.items.at(-1)?.kind === "message")
-      this.thread.items.pop();
-    else if (this.#localStart === "continuation") this.thread.abortContinuation();
-    this.#localStart = null;
   }
   #deliverQueue(id: string): void {
     this.#deliveredQueueIds.add(id);

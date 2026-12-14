@@ -28,4 +28,5 @@ export const InlineImageSchema = z.object({
     .optional(),
 });
 export type InlineImage = z.infer<typeof InlineImageSchema>;
-export const InlineImagesSchema = z.array(InlineImageSchema).max(100);
+export const MAX_INLINE_IMAGES = 100;
+export const InlineImagesSchema = z.array(InlineImageSchema).max(MAX_INLINE_IMAGES);

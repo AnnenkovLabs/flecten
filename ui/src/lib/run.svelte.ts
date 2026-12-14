@@ -20,7 +20,7 @@ import { t } from "./i18n.svelte";
 import { IdeWorkspace } from "./ide.svelte";
 import { ModuleStore } from "./modules/store.svelte";
 import { applyPreferences, preferences } from "./preferences.svelte";
-import { rejectOversizedPrompt } from "./prompt-limit";
+import { rejectInvalidPrompt } from "./prompt-limit";
 import { TaskActivity } from "./run/activity.svelte";
 import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
@@ -200,6 +200,10 @@ export class RunStore implements TaskHost, ModelHost {
       case "terminal.event":
         this.terminals.handle(event.event);
         return;
+      case "response":
+        if (!event.ok && event.requestId)
+          this.view.failed(event.error ?? t("Could not send"), "run_rejected", event.requestId);
+        return;
       case "error":
         if (event.code === "project_locked") this.#reconnect.hold();
         if (!event.sessionId || event.sessionId === this.#sessionId) this.view.error(event);
@@ -224,11 +228,11 @@ export class RunStore implements TaskHost, ModelHost {
     inlineImages: InlineImage[] = [],
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
-    if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.#sessionId;
     if (serviceRecovery.blocked || this.history.changing) return false;
     if (!this.view.busy || !sessionId)
       return this.start(text, attachments, contexts, false, inlineImages);
+    if (rejectInvalidPrompt(text, inlineImages)) return false;
     const generation = this.view.generation;
     const type = mode === "steer" ? "steer" : "queue.add";
     const extra = promptAttachments(attachments, contexts, inlineImages);
@@ -249,10 +253,9 @@ export class RunStore implements TaskHost, ModelHost {
     inlineImages: InlineImage[] = [],
   ): boolean {
     if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
-    if (rejectOversizedPrompt(text)) return false;
+    if (rejectInvalidPrompt(text, inlineImages)) return false;
     const sessionId = this.ensureSession();
-    if (continuation) this.view.beginContinuation();
-    else this.view.begin(text);
+    const clientId = continuation ? this.view.beginContinuation() : this.view.begin(text);
     this.sessions = startedSessions(this.sessions, sessionId, continuation ? "" : text);
     const project = this.#projectSequence;
     const dispatch = (): boolean => {
@@ -262,19 +265,19 @@ export class RunStore implements TaskHost, ModelHost {
         type: "run",
         prompt: text,
         sessionId,
-        clientId: uniqueId("c"),
+        clientId,
+        requestId: clientId,
         ...(continuation ? { continuation: true } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
         ...promptAttachments(attachments, contexts, inlineImages),
       });
-      if (!sent) {
+      if (!sent)
         this.view.failed(
           t("The core is only available in the app. Open the Electron window."),
           "bridge",
+          clientId,
         );
-        return false;
-      }
-      return true;
+      return sent;
     };
     if (this.#models.pending(sessionId)) void this.modelChange.then(dispatch);
     else if (!dispatch()) return false;
