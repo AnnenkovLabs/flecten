@@ -4,11 +4,11 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Event } from "../../src/core/types";
 import { environmentProblem, launchApp } from "./fixtures";
 
-async function seedHistory(cwd: string): Promise<void> {
+async function seedHistory(cwd: string, count = 400): Promise<void> {
   const sessionId = "s_virtual_history";
   const ts = new Date().toISOString();
   const events: Event[] = [];
-  for (let index = 0; index < 400; index += 1) {
+  for (let index = 0; index < count; index += 1) {
     const marker = String(index).padStart(4, "0");
     events.push(
       {
@@ -57,8 +57,8 @@ async function seedHistory(cwd: string): Promise<void> {
           createdAt: ts,
           updatedAt: ts,
           stopReason: "end",
-          messageCount: 800,
-          lastPrompt: "Review record 0399",
+          messageCount: count * 2,
+          lastPrompt: `Review record ${String(count - 1).padStart(4, "0")}`,
         },
       ],
     }),
@@ -134,6 +134,13 @@ test("long threads mount a bounded window while search, task restoration and fol
       });
     }
 
+    const middle = h.page.locator(".minimap-tick").nth(200);
+    await middle.click();
+    await expect(middle).toHaveAttribute("aria-current", "location");
+    await expect(
+      h.page.locator(".thread-item").filter({ hasText: "Review record 0200" }),
+    ).toBeInViewport();
+
     await h.page.getByRole("button", { name: "Вниз, к последнему сообщению", exact: true }).click();
     await expect
       .poll(() =>
@@ -184,6 +191,78 @@ test("long threads mount a bounded window while search, task restoration and fol
     expect(afterWaitAnchor.id).toBe(settledAnchor.id);
     expect(Math.abs(afterWaitAnchor.top - settledAnchor.top)).toBeLessThan(4);
 
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("jump and timeline follow real scroll room, including a clamped last tick and search", async () => {
+  const problem = environmentProblem();
+  test.skip(Boolean(problem), problem);
+  const h = await launchApp();
+  try {
+    const { page } = h;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator("#prompt")).toBeVisible();
+    await seedHistory(h.cwd, 3);
+    await page.reload();
+    const task = page.locator("button.task-row").filter({ hasText: "Virtualized history" });
+    await task.click();
+    await expect(page.locator(".answer").last()).toContainText("UNIQUE_ARCHIVE_0002");
+    const thread = page.locator(".thread");
+    const jump = page.locator("button.jump");
+    const ticks = page.locator(".minimap-tick");
+    const remaining = () =>
+      thread.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    const resize = async (width: number, height: number) => {
+      await h.app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height),
+        { width, height },
+      );
+      await page.setViewportSize({ width, height });
+    };
+    await resize(1480, 940);
+    await expect.poll(() => thread.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    await expect(ticks).toHaveCount(0);
+    await page.keyboard.press("Control+f");
+    await page.locator(".thread-search input").fill("UNIQUE_ARCHIVE_0002");
+    await expect(page.locator(".is-search-active")).toContainText("UNIQUE_ARCHIVE_0002");
+    await expect(jump).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.screenshot({ path: test.info().outputPath("thread-fits.png") });
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await resize(1180, 640);
+    await expect(ticks).toHaveCount(3);
+    await expect
+      .poll(() => ticks.first().evaluate((el) => el.clientHeight))
+      .toBeGreaterThanOrEqual(24);
+    await expect(ticks.last()).toHaveAttribute("aria-current", "location");
+    await expect.poll(remaining).toBeLessThanOrEqual(1);
+    await ticks.last().click();
+    await expect(jump).toHaveCount(0);
+    await ticks.first().click();
+    await expect.poll(remaining).toBeGreaterThan(1);
+    await expect(ticks.first()).toHaveAttribute("aria-current", "location");
+    await expect(jump).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("thread-reading.png") });
+    await jump.click();
+    await expect.poll(remaining).toBeLessThanOrEqual(1);
+    await expect(jump).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await ticks.last().press("Home");
+    await expect(ticks.first()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(jump).toBeVisible();
+    await resize(1480, 940);
+    await expect(ticks).toHaveCount(0);
+    await expect(jump).toHaveCount(0);
+    await resize(1180, 640);
+    await expect(ticks.last()).toHaveAttribute("aria-current", "location");
+    await expect.poll(remaining).toBeLessThanOrEqual(1);
+    await expect(jump).toHaveCount(0);
     expect(h.consoleErrors).toEqual([]);
   } finally {
     await h.close();

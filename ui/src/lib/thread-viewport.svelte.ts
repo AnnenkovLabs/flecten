@@ -19,6 +19,8 @@ function sameRange(a: ThreadRange, b: ThreadRange): boolean {
 /** DOM ownership and measurements stay here; Thread owns follow/search/navigation intent. */
 export class ThreadViewport {
   readonly window = new ThreadWindow();
+  // Follow intent can change without any actual movement (a clamped jump or a search hit).
+  readonly navigation = $state({ scrollable: false, below: false, row: 0 });
   #range = $state<ThreadRange>({ start: 0, end: 0, before: 0, after: 0 });
   #lastRange: ThreadRange = { start: 0, end: 0, before: 0, after: 0 };
   #top = 0;
@@ -45,6 +47,9 @@ export class ThreadViewport {
     if (task !== this.#task) {
       this.#save();
       this.#task = task;
+      this.#change += 1;
+      this.navigation.scrollable = false;
+      this.navigation.below = false;
       const cached = measurements.get(task);
       this.#width = cached?.width ?? 0;
       this.window.setRows(ids, cached?.heights ?? new Map());
@@ -130,8 +135,7 @@ export class ThreadViewport {
   scroll(): void {
     const scroller = this.#scroller;
     if (!scroller || scroller.clientHeight === 0) return;
-    this.#height = scroller.clientHeight;
-    this.#top = Math.max(0, scroller.scrollTop - this.#insetValue);
+    this.#readPosition(scroller);
     this.#updateRange();
   }
 
@@ -141,8 +145,7 @@ export class ThreadViewport {
     const content = this.#content;
     if (!scroller || !content || scroller.clientHeight === 0) return;
     this.refreshInset();
-    this.#height = scroller.clientHeight;
-    this.#top = Math.max(0, scroller.scrollTop - this.#insetValue);
+    this.#readPosition(scroller);
     if (this.#width > 0 && Math.abs(content.clientWidth - this.#width) > 1) {
       this.#schedule();
       return;
@@ -163,16 +166,12 @@ export class ThreadViewport {
       }
     }
     if (this.#follow()) {
-      scroller.scrollTop = scroller.scrollHeight;
-      this.#onAdjust(scroller.scrollTop);
+      this.#adjust(scroller, scroller.scrollHeight);
       if (changed) this.#schedule();
       return;
     }
     if (Math.abs(deltaAbove) >= 0.5) {
-      const nextTop = Math.max(0, scroller.scrollTop + deltaAbove);
-      scroller.scrollTop = nextTop;
-      this.#onAdjust(nextTop);
-      this.#top = Math.max(0, nextTop - this.#insetValue);
+      this.#adjust(scroller, scroller.scrollTop + deltaAbove);
     }
     if (changed) this.#schedule();
   }
@@ -203,12 +202,27 @@ export class ThreadViewport {
     const top = this.window.topOf(id);
     if (top === undefined || !this.#scroller) return;
     const nextTop = Math.max(0, top + this.#insetValue - this.#height / 3);
-    this.#scroller.scrollTop = nextTop;
-    this.#onAdjust(nextTop);
-    this.scroll();
+    this.#adjust(this.#scroller, nextTop);
+    this.#updateRange();
+  }
+
+  #readPosition(scroller: HTMLElement): void {
+    this.#height = scroller.clientHeight;
+    this.#top = Math.max(0, scroller.scrollTop - this.#insetValue);
+    const end = scroller.scrollHeight - this.#height;
+    this.navigation.scrollable = end > 1;
+    this.navigation.below = end - Math.max(0, scroller.scrollTop) > 1;
+  }
+
+  #adjust(scroller: HTMLElement, requested: number): void {
+    scroller.scrollTop = requested;
+    // The browser clamps out-of-range requests. Never remember an unreachable offset.
+    this.#onAdjust(scroller.scrollTop);
+    this.#readPosition(scroller);
   }
 
   #updateRange(): void {
+    this.navigation.row = this.window.indexAt(this.#top + 1);
     const next = this.window.range(this.#top, this.#height);
     if (!sameRange(this.#lastRange, next)) {
       this.#lastRange = next;
@@ -229,8 +243,7 @@ export class ThreadViewport {
     const content = this.#content;
     if (!scroller || !content || scroller.clientHeight === 0) return;
     this.refreshInset();
-    this.#height = scroller.clientHeight;
-    this.#top = Math.max(0, scroller.scrollTop - this.#insetValue);
+    this.#readPosition(scroller);
     const width = content.clientWidth;
     const widthChanged = this.#width > 0 && Math.abs(width - this.#width) > 1;
     this.#width = width;
@@ -248,10 +261,7 @@ export class ThreadViewport {
         if (change !== this.#change || this.#scroller !== scroller) return;
         if (!this.#follow() && anchor && Math.abs(scroller.scrollTop - scrollTop) < 1) {
           const restored = this.restore(anchor);
-          if (restored !== undefined) {
-            scroller.scrollTop = restored;
-            this.#onAdjust(restored);
-          }
+          if (restored !== undefined) this.#adjust(scroller, restored);
         }
         this.scroll();
         this.#onResize();
@@ -273,10 +283,7 @@ export class ThreadViewport {
     }
 
     if (!this.#follow() && Math.abs(deltaAbove) >= 0.5) {
-      const nextTop = Math.max(0, scroller.scrollTop + deltaAbove);
-      scroller.scrollTop = nextTop;
-      this.#onAdjust(nextTop);
-      this.#top = Math.max(0, nextTop - this.#insetValue);
+      this.#adjust(scroller, scroller.scrollTop + deltaAbove);
     }
 
     this.#updateRange();
