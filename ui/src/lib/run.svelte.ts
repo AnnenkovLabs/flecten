@@ -110,7 +110,6 @@ export class RunStore implements TaskHost, ModelHost {
   #loadSequence = 0;
   #configErrorShown = false;
   #projectSequence = 0;
-  #filesLoaded = false;
   #attached = false;
   readonly #reconnect = new Reconnect();
   get title(): string {
@@ -332,11 +331,10 @@ export class RunStore implements TaskHost, ModelHost {
     }
   }
   async loadFiles(): Promise<void> {
-    if (this.#filesLoaded && this.files.length > 0) return;
+    if (this.files.length > 0) return;
     try {
       const response = await requestAgent({ type: "files.list" }, 15_000);
       this.files = response.files ?? [];
-      this.#filesLoaded = true;
     } catch {}
   }
   setSendMode = (mode: SendMode): void => {
@@ -485,7 +483,6 @@ export class RunStore implements TaskHost, ModelHost {
     this.directories.leave(this.info, this.sessions, (id) => this.isRunning(id));
     this.sessions = [];
     this.files = [];
-    this.#filesLoaded = false;
     this.activity.clear();
     this.newTask();
     this.info = null;

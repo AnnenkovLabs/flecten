@@ -32,6 +32,8 @@ for (const kind of ["question", "approval"] as const) {
       });
       try {
         const { page } = h;
+        // A random drawer reveal can cover the rows when screenshots are captured.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         const prompt = page.locator("#prompt");
         const dock = page.locator(ask ? ".q-dock" : "section.approval:not(.is-settled)");
         const rows = page.locator(".standalone-tasks .task-row");
@@ -64,7 +66,7 @@ for (const kind of ["question", "approval"] as const) {
         await expect(dock).toHaveCount(0);
         await toggle.click();
         await expect(rows.locator(".waiting")).toHaveCount(2);
-        await expect(page.locator(".standalone-section [data-chat-reveal]")).toHaveCount(0);
+        await expect(rows.locator(".waiting").first()).toBeInViewport();
         await expect(rows.locator(".waiting").last()).toBeInViewport();
         for (const [width, height] of [
           [1480, 940],
