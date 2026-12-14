@@ -229,6 +229,18 @@ export interface AgentApproval {
   reason?: string;
 }
 
+export type AgentCheckpointRestore = {
+  type: "checkpoint.restore";
+  requestId: string;
+  sessionId: string;
+  id: string;
+  target: "before" | "after";
+  currentTaskOnly?: boolean;
+  force?: boolean;
+  includeProtected?: boolean;
+  paths?: string[];
+};
+
 export interface AgentCheckpoint {
   id: string;
   createdAt: string;

@@ -152,7 +152,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `jobs.stop` | yes | `id` | `job` |
 | `checkpoint.list` | yes | none | `checkpoints` |
 | `checkpoint.diff` | yes | `id` | `diff` |
-| `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?` | `restore` |
+| `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?`, `currentTaskOnly?` | `restore` |
 | `context.compact` | yes | `focus?` | compaction result: `pruned`, `before`, `after`, `summary` |
 | `events.replay` | yes | `sessionId` | `replay` |
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
@@ -211,6 +211,7 @@ Field semantics:
 - `decision`: `allow_once`, `allow_session`, `allow_always`, or `deny`. On `external_path`, `allow_once` covers the prepared call, `allow_session` authorizes that directory tree in session memory, and `allow_always` writes an `external_path` + `pathPrefix` rule to config; other actions scope session/always grants to exact arguments, `cwd`, and target resources. Human checkpoints permit `allow_once` only. `feedback` forwards user guidance to the model.
 - `access.set.mode`: `agent`, `confirm`, or `full`. Updates baseline permissions and sandbox settings while preserving providers, custom rules, checkpoints, and other config fields. `info.accessMode` and `status` report `agent | confirm | full | custom` (`custom` is computed when baseline fields diverge and is not accepted as an input mode).
 - `target`: `before` (default pre-turn state) or `after`. `force` overwrites files modified manually since the checkpoint; `includeProtected` includes protected paths.
+- Automatic Undo and Redo set `currentTaskOnly: true` and require an explicit `sessionId`. The store rejects unfinished snapshots and snapshots not owned by that task, even on forced retries. A confirmed manual restore from project History can also select other snapshots within that workspace.
 - `protocol`: `openai-chat`, `openai-responses`, `anthropic-messages`, or `gemini`.
 - `clientId` correlates a pre-session `run_failed` error back to the originating send. The desktop uses the same value for `requestId` so it can also handle a negative command response before the run starts. A late refusal never cancels a newer send.
 - `resumed` marks a run continuing an interrupted task after a crash or restart.

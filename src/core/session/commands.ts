@@ -129,6 +129,9 @@ export async function dispatch(
       return options.checkpoints?.diff(command.id);
     case "checkpoint.restore": {
       const restored = await options.checkpoints?.restore(command.id, command.target ?? "before", {
+        ...(command.expectedSessionId !== undefined
+          ? { expectedSessionId: command.expectedSessionId }
+          : {}),
         ...(command.force ? { force: true } : {}),
         ...(command.includeProtected ? { includeProtected: true } : {}),
         ...(command.paths && command.paths.length > 0 ? { paths: command.paths } : {}),

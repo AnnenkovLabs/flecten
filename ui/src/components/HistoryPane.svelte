@@ -25,8 +25,8 @@
     unavailable: t("Shell command snapshots are unavailable"),
   } as const);
 
-  let pending = $state<{ id: string; target: "before" | "after" } | null>(null);
-  const selected = $derived(pending && checkpoints.find((entry) => entry.id === pending?.id));
+  let pending = $state.raw<{ checkpoint: AgentCheckpoint; target: "before" | "after" } | null>(null);
+  const selected = $derived(pending && checkpoints.includes(pending.checkpoint) ? pending.checkpoint : null);
 
   function confirmRestore(): void {
     if (!pending || !selected || status !== "ready") return;
@@ -93,18 +93,18 @@
               class="st-btn st-btn--quiet"
               type="button"
               aria-haspopup="dialog"
-              disabled={status === "error"}
+              disabled={status !== "ready"}
               data-tooltip={t("Restore files to their state before this action")}
-              onclick={() => pending = { id: checkpoint.id, target: "before" }}
+              onclick={() => pending = { checkpoint, target: "before" }}
             ><Icon name="undo" size={14} />{t("Roll back")}</button>
             {#if checkpoint.finalizedAt}
               <button
                 class="st-btn st-btn--quiet"
                 type="button"
                 aria-haspopup="dialog"
-                disabled={status === "error"}
+                disabled={status !== "ready"}
                 data-tooltip={t("Restore the state after this action")}
-                onclick={() => pending = { id: checkpoint.id, target: "after" }}
+                onclick={() => pending = { checkpoint, target: "after" }}
               ><Icon name="redo" size={14} />{t("Restore")}</button>
             {/if}
           </div>

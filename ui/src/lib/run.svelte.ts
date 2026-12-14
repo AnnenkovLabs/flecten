@@ -102,6 +102,7 @@ export class RunStore implements TaskHost, ModelHost {
   readonly task = new TaskCommands(this.view, () => this.#sessionId);
   readonly checkpoints = new Checkpoints({
     sessionId: () => this.#sessionId,
+    ready: () => this.connection === "ready" && !this.openingTask && !this.directories.switching,
     onRestored: () => this.view.thread.clearFiles(),
   });
   #sessionId: string | null = null;
@@ -353,6 +354,8 @@ export class RunStore implements TaskHost, ModelHost {
     this.modules.reset();
     this.view.reset(id ? this.#titleOf(id) : "");
     this.#sessionId = id;
+    this.checkpoints.reset();
+    if (id) void this.checkpoints.refresh();
     this.activeTask = id ?? "current";
     setComposerTask(this.activeTask);
     this.#models.focus(id);
@@ -483,7 +486,6 @@ export class RunStore implements TaskHost, ModelHost {
     this.files = [];
     this.#filesLoaded = false;
     this.activity.clear();
-    this.checkpoints.reset();
     this.newTask();
     this.info = null;
     this.connection = "connecting";

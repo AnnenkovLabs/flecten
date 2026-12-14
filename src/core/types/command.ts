@@ -60,6 +60,7 @@ export type Command =
   | {
       type: "checkpoint.restore";
       id: string;
+      expectedSessionId?: string;
       target?: "before" | "after";
       /** Overwrite files edited after the checkpoint. */
       force?: boolean;

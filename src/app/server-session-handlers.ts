@@ -179,6 +179,9 @@ export function sessionHandlers(
       const restore = await call(input, {
         type: "checkpoint.restore",
         id: required(input, "id"),
+        ...(flag(input, "currentTaskOnly")
+          ? { expectedSessionId: required(input, "sessionId") }
+          : {}),
         ...(target ? { target } : {}),
         ...(flag(input, "force") ? { force: true } : {}),
         ...(flag(input, "includeProtected") ? { includeProtected: true } : {}),

@@ -3,7 +3,7 @@ import type { SessionState } from "../../../shared/session-state";
 import type { SubagentEnvelope } from "../../../shared/subagents";
 import type { TwinSnapshot } from "../../../shared/twin";
 import type { AccountingEvent } from "./accounting-protocol";
-import type { AgentMemoryContext, AgentNotice } from "./agent-types";
+import type { AgentCheckpointRestore, AgentMemoryContext, AgentNotice } from "./agent-types";
 import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
@@ -443,17 +443,9 @@ export type AgentCommand =
   | { type: "commands.list"; requestId: string }
   | { type: "context.pull-request"; requestId: string; url: string }
   | { type: "context.compact"; requestId: string; sessionId?: string; focus?: string }
-  | { type: "checkpoint.list"; requestId: string }
+  | { type: "checkpoint.list"; requestId: string; sessionId?: string }
   | { type: "checkpoint.diff"; requestId: string; id: string }
-  | {
-      type: "checkpoint.restore";
-      requestId: string;
-      id: string;
-      target?: "before" | "after";
-      force?: boolean;
-      includeProtected?: boolean;
-      paths?: string[];
-    }
+  | AgentCheckpointRestore
   | { type: "hello" }
   | { type: "sessions.list"; requestId: string; query?: string; limit?: number; offset?: number }
   | { type: "sessions.search"; requestId: string; query: string; limit?: number; offset?: number }

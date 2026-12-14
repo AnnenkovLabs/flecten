@@ -131,6 +131,30 @@ describe("checkpoints", () => {
     }
   });
 
+  test("scoped undo and redo reject another task even on forced restore", async () => {
+    const cwd = await makeWorkspace();
+    try {
+      const file = join(cwd, "notes.txt");
+      await writeFile(file, "before");
+      const store = new CheckpointStore({ cwd });
+      const checkpoint = await store.capture(captureOptions(["notes.txt"], "edit"));
+      await writeFile(file, "after");
+      const own = { expectedSessionId: "s-1" };
+      const foreign = { expectedSessionId: "s-2", force: true };
+      await expect(store.restore(checkpoint.id, "before", own)).rejects.toThrow("no after state");
+      await store.recordAfter(checkpoint.id);
+      await expect(store.restore(checkpoint.id, "before", foreign)).rejects.toThrow("this task");
+      expect(await readFile(file, "utf8")).toBe("after");
+      await store.restore(checkpoint.id, "before", own);
+      await expect(store.restore(checkpoint.id, "after", foreign)).rejects.toThrow("this task");
+      expect(await readFile(file, "utf8")).toBe("before");
+      await store.restore(checkpoint.id, "after", own);
+      expect(await readFile(file, "utf8")).toBe("after");
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   test("accepts pre-images without reading the filesystem", async () => {
     const dir = await makeWorkspace();
     try {
