@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventJournal } from "../../src/app/event-journal";
-import { formatDuration } from "../../ui/src/lib/agent";
+import { formatDuration, formatLiveDuration } from "../../ui/src/lib/agent";
 import { attachedEvents } from "../../ui/src/lib/run/attach";
 import type { SessionEvent } from "../../ui/src/lib/run/view.svelte";
 import type { AgentEvent, AgentRunResult } from "../../ui/src/lib/types";
@@ -22,6 +22,19 @@ function summary(view: InstanceType<typeof TaskView>) {
   if (item?.kind !== "run") throw new Error("Run summary missing");
   return item.summary;
 }
+
+test("live timers count whole elapsed seconds without reducing completed timing precision", () => {
+  expect(formatLiveDuration(Number.NaN)).toBe("");
+  expect(formatLiveDuration(-100)).toBe("0 с");
+  expect(formatLiveDuration(999)).toBe("0 с");
+  expect(formatLiveDuration(4_800)).toBe("4 с");
+  expect(formatLiveDuration(5_000)).toBe("5 с");
+  expect(formatLiveDuration(59_999)).toBe("59 с");
+  expect(formatLiveDuration(60_000)).toBe("1 мин");
+  expect(formatLiveDuration(119_999)).toBe("1 мин 59 с");
+  expect(formatDuration(850)).toBe("850 мс");
+  expect(formatDuration(4_800)).toBe("4.8 с");
+});
 
 test("returning to a live chat preserves the time elapsed before and during navigation", () => {
   const start = Date.parse("2026-11-14T00:00:00Z");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDuration } from "../lib/agent";
+  import { formatLiveDuration } from "../lib/agent";
   import { countLabel } from "../lib/format";
   import { i18n, t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
@@ -42,22 +42,15 @@
   const summaryTooltip = $derived(
     `${expanded ? t("Hide actions") : t("Show actions")}${timeRange ? ` · ${timeRange}` : ""}`,
   );
+  const liveStart = $derived(summary.live ? summary.startedAt : undefined);
   const duration = $derived(
-    summary.live && summary.startedAt !== undefined
-      ? formatDuration(Math.max(0, now - summary.startedAt))
-      : summary.duration,
+    liveStart === undefined ? summary.duration : formatLiveDuration(now - liveStart),
   );
   $effect(() => {
-    const startedAt = summary.startedAt;
-    if (!summary.live || startedAt === undefined) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      now = Date.now();
-      const delay = now - startedAt >= 10_000 ? 1000 : 100;
-      timer = setTimeout(tick, delay);
-    };
-    tick();
-    return () => clearTimeout(timer);
+    if (liveStart === undefined) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1_000);
+    return () => clearInterval(timer);
   });
   const latest = $derived(summary.list.at(-1));
   const liveReasoning = $derived(

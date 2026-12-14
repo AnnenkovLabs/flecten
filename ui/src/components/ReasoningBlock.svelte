@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { formatDuration } from "../lib/agent";
+  import { formatDuration, formatLiveDuration } from "../lib/agent";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
@@ -28,9 +28,7 @@
 
   const expanded = $derived(userToggled ? open : (livePreview && streaming) || open);
   const liveDuration = $derived(
-    streaming && startedAt !== undefined
-      ? formatDuration(Math.max(0, now - startedAt))
-      : "",
+    streaming && startedAt !== undefined ? formatLiveDuration(now - startedAt) : "",
   );
   const duration = $derived(
     reasoningMs === undefined ? "" : formatDuration(reasoningMs),

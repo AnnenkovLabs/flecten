@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDuration } from "../lib/agent";
+  import { formatLiveDuration } from "../lib/agent";
   import { retryStatus } from "../lib/retry-status.svelte";
   import { retryMeta } from "../lib/run-errors";
   import { themeState } from "../lib/theme.svelte";
@@ -18,16 +18,12 @@
   let stepStartedAt = $state(Date.now());
   let now = $state(Date.now());
 
+  // Start a fresh one-second cadence when the current step changes.
   $effect(() => {
     label;
     const started = Date.now();
     stepStartedAt = started;
     now = started;
-  });
-
-  // Live steps and retry waits tick every second instead of showing a frozen status.
-  $effect(() => {
-    now = Date.now();
     const timer = setInterval(() => {
       now = Date.now();
     }, 1_000);
@@ -36,7 +32,7 @@
 
   const countdown = $derived(until > 0 ? retryMeta(until, now) : "");
   const elapsed = $derived(
-    !countdown && now - stepStartedAt >= 2_000 ? formatDuration(now - stepStartedAt) : "",
+    !countdown && now - stepStartedAt >= 2_000 ? formatLiveDuration(now - stepStartedAt) : "",
   );
   const meta = $derived(countdown || elapsed);
 </script>

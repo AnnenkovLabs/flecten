@@ -30,6 +30,8 @@ test("Worker thinking, tool streaming, and completion render seamlessly inside t
 
     const conversation = page.locator("#pane-thread");
     const initialAnswers = await conversation.locator(".answer").count();
+    const thinkingStart = Date.now();
+    await page.clock.setFixedTime(thinkingStart);
     await emit([
       {
         type: "session.started",
@@ -51,6 +53,10 @@ test("Worker thinking, tool streaming, and completion render seamlessly inside t
       "compare the current implementation",
     );
     await expect(conversation.locator(".live-run")).toContainText("Thinking");
+    // Simulate a late tick. The step and the run should agree on whole seconds.
+    await page.clock.setFixedTime(thinkingStart + 4_800);
+    await expect(conversation.locator(".live-meta")).toHaveText("4 sec");
+    await expect(conversation.locator(".run.is-live .run-title")).toHaveText("Working 4 sec");
 
     for (const [width, height] of [
       [1480, 940],
@@ -82,6 +88,7 @@ test("Worker thinking, tool streaming, and completion render seamlessly inside t
       },
     ]);
     await expect(conversation.locator(".live-run")).toContainText("Preparing a call");
+    await expect(conversation.locator(".live-meta")).toHaveCount(0);
     await expect(conversation.locator(".calls")).toContainText("bun run check");
 
     const call: AgentToolCall = {
