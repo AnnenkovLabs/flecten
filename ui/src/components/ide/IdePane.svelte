@@ -39,6 +39,7 @@
   } = $props();
 
   const ide = $derived(run.ide);
+  const workspacePath = $derived(run.info?.cwd);
   let showLeft = $state(false);
   let leftTab = $state<"files" | "search" | "git" | "changes">("files");
   let agentOpen = $state(true);
@@ -159,7 +160,7 @@
     line = nextLine; column = nextColumn; selectedChars = detail?.selectedChars ?? 0; cursors = detail?.cursors ?? 1;
   }
   $effect(() => {
-    if (active) {
+    if (active && workspacePath) {
       untrack(() => {
         void ide.requestRefresh();
         void ide.git.refresh();
@@ -189,7 +190,11 @@
     <button type="button" aria-label={t("Command palette")} data-tooltip={t("Command palette ({0}+Shift+P)", [modLabel])} onclick={() => execute("palette")}><Icon name="terminal" size={20} /></button>
   </div>
   <div class="ide-explorer" hidden={!explorerVisible} use:revealWhenShown={explorerVisible} id="ide-left-panel" role="tabpanel" aria-labelledby={`ide-tab-${leftTab}`}>
-    <div class="left-surface" hidden={leftTab !== "files"}><FileExplorer {ide} project={run.project} onOpen={open} {onChooseProject} onOperation={(name, path) => (operation = { name, path })} /></div>
+    <div class="left-surface" hidden={leftTab !== "files"}>
+      {#key workspacePath}
+        <FileExplorer {ide} project={run.project} onOpen={open} {onChooseProject} onOperation={(name, path) => (operation = { name, path })} />
+      {/key}
+    </div>
     <div class="left-surface" hidden={leftTab !== "search"}><ProjectSearch search={ide.search} onReplace={async () => { await ide.search.applyReplace(ide.tabs.filter((tab) => isDirty(tab) || tab.saving).map((tab) => tab.path)); await ide.requestRefresh(); }} onOpen={(match) => { reviewPath = null; ide.git.diff = null; showEditor(); focused = "primary"; void ide.openAt(match.path, match.line, match.column, match.length); }} /></div>
     <div class="left-surface ide-changes" hidden={leftTab !== "changes"}><AgentChanges files={run.view.thread.changeFiles} selected={reviewPath} onSelect={(path) => { reviewPath = path; ide.git.diff = null; showEditor(); }} onClose={() => (leftTab = "files")} /></div>
     <div class="left-surface" hidden={leftTab !== "git"}><SourceControl git={ide.git} onDiff={(path, staged) => { reviewPath = null; showEditor(); void ide.git.show(path, staged); }} /></div>

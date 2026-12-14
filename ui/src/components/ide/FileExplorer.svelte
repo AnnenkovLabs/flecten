@@ -26,6 +26,11 @@
   let menu = $state<{ anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
   const menuId = $props.id();
   const filtering = $derived(!!query.trim());
+  const partialNotice = $derived(ide.filesLimited && !ide.filesError
+    ? t("Only part of this folder is shown. Open a subfolder to see more files.")
+    : undefined);
+  const partialId = `${menuId}-partial`;
+  const openLabel = $derived(t("Open project folder"));
 
   const nodes = $derived(fileTree(ide.files, query, ide.directories));
   const parent = $derived(directory ? selected : splitPath(selected).dir.slice(0, -1));
@@ -101,12 +106,17 @@
       <button type="button" aria-label={t("New folder")} data-tooltip={t("New folder")} onclick={() => onOperation("create-folder", parent)}><Icon name="folder-plus" size={14} /></button>
       <button type="button" aria-label={t("Refresh files")} data-tooltip={t("Refresh files")} onclick={() => void ide.requestRefresh()}><Icon name="refresh" size={13} /></button>
       <button type="button" aria-label={t("Collapse folders")} data-tooltip={t("Collapse folders")} onclick={() => (expanded = [])}><Icon name="layers" size={13} /></button>
-      <button type="button" aria-label={t("Open project folder")} data-tooltip={t("Open project folder")} onclick={onChooseProject}><Icon name="folder" size={14} /></button>
+      <button type="button" class="open-folder" aria-label={openLabel}
+        data-tooltip={partialNotice ? `${openLabel}\n${partialNotice}` : openLabel} onclick={onChooseProject}>
+        <Icon name="folder" size={14} />
+        {#if partialNotice}<span class="index-indicator" id={partialId} role="img" aria-label={partialNotice}>!</span>{/if}
+      </button>
     </div>
   </div>
   <div class="filter">
     <Icon name="search" size={14} />
-    <input aria-label={t("Filter files")} placeholder={t("Filter files")} bind:this={filter} bind:value={query}
+    <input aria-label={t("Filter files")} aria-describedby={partialNotice ? partialId : undefined}
+      placeholder={t("Filter files")} bind:this={filter} bind:value={query}
       onkeydown={(event) => {
         if (event.isComposing) return;
         if (event.key === "Escape" && query) { event.preventDefault(); clearFilter(); }
@@ -122,9 +132,11 @@
   <div class="tree">
     {#if ide.filesError}<p role="alert">{ide.filesError}</p><button class="retry" type="button" onclick={() => void ide.requestRefresh()}>{t("Retry")}</button>
     {:else if ide.loadingFiles && ide.files.length === 0}<p role="status">{t("Loading files…")}</p>
-    {:else if nodes.length === 0 && (!ide.filesLimited || filtering)}<p role="status">{filtering ? t("No files found. Change the filter.") : t("This project has no files yet. Create your first file with the + button.")}</p>
-    {:else}{@render entries(nodes, 0)}{/if}
-    {#if ide.filesLimited && !ide.filesError}<p class="limited" role="status">{t("Only part of this folder is shown. Open a subfolder to see more files.")}</p>{/if}
+    {:else}
+      {#if partialNotice && (filtering || !nodes.length)}<p class="limited" role="status">{partialNotice}</p>{/if}
+      {#if nodes.length}{@render entries(nodes, 0)}
+      {:else if !partialNotice}<p role="status">{filtering ? t("No files found. Change the filter.") : t("This project has no files yet. Create your first file with the + button.")}</p>{/if}
+    {/if}
   </div>
 </aside>
 
