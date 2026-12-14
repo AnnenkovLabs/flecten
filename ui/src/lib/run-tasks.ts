@@ -52,14 +52,14 @@ export function listenTaskEvents(host: TaskHost): () => void {
 /** Only the latest list answer lands; a slow older one is dropped. */
 let listSequence = 0;
 
-export async function refreshTasks(host: TaskHost): Promise<void> {
+export async function refreshTasks(host: TaskHost, current: () => boolean): Promise<void> {
   const ticket = ++listSequence;
+  const valid = () => ticket === listSequence && current();
   try {
     const response = await requestAgent<Response>({ type: "sessions.list" });
-    if (ticket === listSequence)
-      host.sessions = mergedSessions(host.sessions, response.sessions ?? []);
+    if (valid()) host.sessions = mergedSessions(host.sessions, response.sessions ?? []);
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error));
+    if (valid()) toast.error(error instanceof Error ? error.message : String(error));
   }
 }
 

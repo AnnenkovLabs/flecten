@@ -17,6 +17,29 @@ export interface ProjectSessions {
 export class Projects {
   entries = $state<ProjectSessions[]>([]);
   #revision = 0;
+  switching = $state(false);
+
+  // Keep keyed rows mounted while the next runtime connects. A newly started chat
+  // may not yet exist in the previous projects.list response.
+  leave(
+    info: AgentInfo | null,
+    sessions: AgentSessionSummary[],
+    running: (id: string) => boolean,
+  ): void {
+    this.#revision++;
+    if (info && (!this.switching || sessions.length)) {
+      this.entries = this.#entries(info, sessions).map((entry) =>
+        entry.path === info.cwd
+          ? {
+              ...entry,
+              sessions: sessions.map((session) => ({ ...session, running: running(session.id) })),
+            }
+          : entry,
+      );
+    }
+    this.switching = true;
+  }
+
   async refresh(): Promise<void> {
     const revision = ++this.#revision;
     try {
@@ -26,26 +49,28 @@ export class Projects {
       /* A disconnected sidecar is reported by the connection state. */
     }
   }
+  #entries(info: AgentInfo | null, sessions: AgentSessionSummary[]): ProjectSessions[] {
+    if (this.entries.length || !info) return this.entries;
+    return [
+      {
+        path: info.cwd,
+        projectRoot: info.projectRoot === undefined ? info.cwd : info.projectRoot,
+        name: info.project,
+        trust: info.trustState ?? "unknown",
+        sessions,
+      },
+    ];
+  }
+
   groups(
     info: AgentInfo | null,
     sessions: AgentSessionSummary[],
     status: (session: AgentSessionSummary) => TaskStatusKind,
   ): Project[] {
-    if (!info) return [];
-    const entries = this.entries.length
-      ? this.entries
-      : [
-          {
-            path: info.cwd,
-            projectRoot: info.projectRoot === undefined ? info.cwd : info.projectRoot,
-            name: info.project,
-            trust: info.trustState ?? ("unknown" as const),
-            sessions,
-          },
-        ];
+    const entries = this.#entries(info, sessions);
     return entries.map((entry) => {
-      const current = entry.path === info.cwd;
-      const list = current ? sessions : entry.sessions;
+      const current = entry.path === info?.cwd;
+      const list = current && (!this.switching || sessions.length) ? sessions : entry.sessions;
       const name = entry.projectRoot === null ? t("Without a project") : entry.name;
       const group = projectTasks(
         list,

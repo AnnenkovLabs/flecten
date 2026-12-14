@@ -113,6 +113,12 @@ export class SessionLogs {
     }
   }
 
+  /** Wait for the derived sidebar index without closing a live session's log. */
+  async indexed(): Promise<void> {
+    await this.#indexWrites;
+    if (this.#indexFailure) throw this.#indexFailure.error;
+  }
+
   /** Closes the log of a session, before it is deleted, moved, or evicted. */
   async close(sessionId: string): Promise<void> {
     this.#clearStatePrefix(sessionId);

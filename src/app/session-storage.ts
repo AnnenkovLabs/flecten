@@ -115,6 +115,9 @@ export class SessionStorage {
   fork(sessionId: string, options: ForkSessionOptions = {}) {
     return this.#call({ operation: "fork", sessionId, options }, summarySchema);
   }
+  indexed() {
+    return this.logs.indexed();
+  }
   close(sessionId: string) {
     return this.logs.close(sessionId);
   }

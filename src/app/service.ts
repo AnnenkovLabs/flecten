@@ -436,6 +436,7 @@ export async function createAppService(
     ),
     inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
     discover: (input) => discoverProvider(cwd, input),
+    flushSessionIndex: () => pool.flush().then(() => logs.indexed()),
     listSessions: async (options) => {
       await retention.maintain();
       return logs.list(options);

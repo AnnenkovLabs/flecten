@@ -15,6 +15,7 @@ type Message = Record<string, unknown>;
 interface Bridge {
   start(): void;
   send(command: Message): void;
+  park(): void;
   detach(): void;
   shutdown(): Promise<void>;
   active(): boolean;
@@ -144,6 +145,55 @@ describe("shell bridge", () => {
       const states = (await client.workspaces()).map((workspace) => workspace.state);
       return states.join() === "stopped,running";
     });
+  });
+
+  test("project navigation isolates background events, reuses a live workspace and releases idle ones", async () => {
+    const { client, profile } = await testDaemon({ retain: "clients" });
+    const first = await tempDirectory("flecten-bridge-first-");
+    const second = await tempDirectory("flecten-bridge-second-");
+    await Bun.write(join(first, "busy.flag"), "");
+    let selected = first;
+    const { bridge, messages, lost, reply } = bridgeTo(profile, () => selected);
+    bridge.send({ type: "hello", requestId: "start" });
+    await reply("start");
+    const [initial] = await client.workspaces();
+    if (!initial?.pid) throw new Error("Expected a live runtime");
+
+    selected = second;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "next" });
+    await reply("next");
+    await waitFor(() => messages.some((event) => event.type === "projects.changed"));
+    const [, current] = await client.workspaces();
+    if (!current?.pid) throw new Error("Expected second runtime");
+    // Broadcast into the original workspace while its chat is hidden.
+    await client.send(initial.id, { type: "run", fake: "emit", text: "hidden" });
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    selected = first;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "back" });
+    await reply("back");
+    await waitForState(client, current.id, "stopped");
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    expect(messages.some((event) => event.type === "message.delta")).toBe(false);
+    expect(
+      messages.filter((event) => event.type === "response").map((event) => event.requestId),
+    ).toEqual(["start", "next", "back"]);
+    // A superseded connection must not consume the next project's hello.
+    selected = second;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "superseded" });
+    selected = first;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "quick-return" });
+    await reply("quick-return");
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    expect(messages.some((event) => event.requestId === "superseded")).toBe(false);
+    expect(lost).toEqual([]);
+    bridge.park();
+    await bridge.shutdown();
+    await waitForState(client, initial.id, "stopped");
+    expect(bridge.active()).toBe(false);
   });
 
   test("reports a lost core and connects again on the next command", async () => {

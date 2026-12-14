@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { requestAgent } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import type { RunStore } from "../lib/run.svelte";
@@ -19,20 +20,41 @@
   let dismissed = $state<string | null>(null);
   const prompt = $derived(run.info && run.info.projectRoot !== null && (requested || run.info.trustState === "unknown" && dismissed !== run.info.cwd));
 
+  let cancelSelection: (() => void) | undefined;
+  function cancelPending(): void {
+    cancelSelection?.();
+    cancelSelection = undefined;
+  }
+  onDestroy(cancelPending);
+
   async function select(project: Project, taskId?: string, trust = false): Promise<void> {
     if (run.ide.dirty) { toast.show(t("Save or close modified files in the IDE before switching projects")); return; }
+    cancelPending();
     try {
       if (!project.current) {
         if (!window.desktop?.selectProject) throw new Error(t("Folder selection is available in the app"));
-        const ready = new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => { stop?.(); reject(new Error(t("Could not open project. Select the folder again."))); }, 20_000);
+        // The shell already opens a requested session on status. Only new-task and
+        // trust actions need a renderer callback after the workspace is ready.
+        if (taskId) {
+          await window.desktop.selectProject(project.projectRoot ?? null, taskId);
+          return;
+        }
+        const ready = new Promise<boolean>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(t("Could not open project. Select the folder again."))), 20_000);
           const stop = window.desktop?.agent?.onEvent((event) => {
-            if (event.type !== "status" || event.cwd !== project.path) return;
-            clearTimeout(timer); stop?.(); resolve();
+            if (event.type === "status" && event.cwd === project.path) resolve(true);
+            if (event.type === "project.changed" && event.cwd !== project.path) resolve(false);
           });
+          cancelSelection = () => { clearTimeout(timer); stop?.(); resolve(false); };
         });
-        await window.desktop.selectProject(project.projectRoot ?? null, taskId);
-        await ready;
+        const cancel = cancelSelection;
+        try {
+          const [opened] = await Promise.all([ready, window.desktop.selectProject(project.projectRoot ?? null)]);
+          if (!opened || cancel !== cancelSelection) return;
+        } finally {
+          cancel?.();
+          if (cancel === cancelSelection) cancelSelection = undefined;
+        }
       } else if (taskId) onSelectTask(taskId);
       if (trust) requested = true;
       else if (!taskId) onNewTask();

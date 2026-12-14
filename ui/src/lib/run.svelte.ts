@@ -184,7 +184,8 @@ export class RunStore implements TaskHost, ModelHost {
         this.migration.handle(event);
         return;
       case "projects.changed":
-        void this.directories.refresh();
+        if (this.connection === "ready" && !this.migration.snapshot)
+          void this.directories.refresh();
         return;
       case "session.open":
         void this.selectTask(event.id).catch((error: unknown) =>
@@ -302,23 +303,22 @@ export class RunStore implements TaskHost, ModelHost {
     else if (this.#reconnect.held) sendAgent({ type: "hello" });
   }
   newTask(): void {
+    this.#cancelOpen();
+    this.#show(null);
+  }
+  #cancelOpen(): void {
     this.#loadSequence += 1;
     this.#buffer = null;
     this.openingTask = null;
-    this.#show(null);
   }
-  async selectTask(id: string): Promise<void> {
-    if (id === this.activeTask) {
-      this.#loadSequence += 1;
-      this.#buffer = null;
-      this.openingTask = null;
-      return;
-    }
-    await this.#open(id);
-  }
-  refreshSessions(): Promise<void> {
-    if (this.connection !== "ready" || this.migration.snapshot) return Promise.resolve();
-    return Promise.all([refreshTasks(this), this.directories.refresh()]).then(() => undefined);
+  selectTask = async (id: string): Promise<void> =>
+    id === this.activeTask ? this.#cancelOpen() : this.#open(id);
+  async refreshSessions(): Promise<void> {
+    if (this.connection !== "ready" || this.migration.snapshot) return;
+    const project = this.#projectSequence;
+    const current = () => project === this.#projectSequence;
+    await Promise.all([refreshTasks(this, current), this.directories.refresh()]);
+    if (current()) this.directories.switching = false;
   }
   async loadCommands(): Promise<void> {
     if (this.connection !== "ready" || this.migration.snapshot) return;
@@ -364,6 +364,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.openingTask = id;
     try {
       const stored = await requestAgent({ type: "sessions.get", id });
+      if (ticket !== this.#loadSequence) return;
       const [replay, status] = await Promise.all([
         requestAgent({ type: "events.replay", sessionId: id })
           .then((response) => response.replay)
@@ -476,15 +477,14 @@ export class RunStore implements TaskHost, ModelHost {
     this.twin.reset();
     this.ide.reset();
     this.terminals.reset();
-    this.#loadSequence += 1;
-    this.#buffer = null;
     this.#attached = false;
+    this.directories.leave(this.info, this.sessions, (id) => this.isRunning(id));
     this.sessions = [];
     this.files = [];
     this.#filesLoaded = false;
     this.activity.clear();
     this.checkpoints.reset();
-    this.#show(null);
+    this.newTask();
     this.info = null;
     this.connection = "connecting";
     this.migration.waitForRuntime();
