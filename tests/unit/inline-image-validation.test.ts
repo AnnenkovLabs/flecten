@@ -37,6 +37,7 @@ afterEach(() => {
   consumeComposerFocus();
   setComposerTask("current");
   toast.dispose();
+  toast.items = [];
   globalThis.window = original;
 });
 

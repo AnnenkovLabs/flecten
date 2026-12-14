@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { AgentInfo, AgentSessionSummary } from "../../ui/src/lib/types";
 import "../helpers/svelte-runes";
 
@@ -6,10 +6,12 @@ const { Projects } = await import("../../ui/src/lib/run/projects.svelte");
 const { toast } = await import("../../ui/src/lib/toast.svelte");
 const { t } = await import("../../ui/src/lib/i18n.svelte");
 
-afterEach(() => {
+function resetToasts(): void {
   toast.dispose();
   toast.items = [];
-});
+}
+beforeEach(resetToasts);
+afterEach(resetToasts);
 
 const session: AgentSessionSummary = {
   id: "same-id",
