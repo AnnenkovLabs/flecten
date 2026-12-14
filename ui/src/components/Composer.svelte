@@ -8,7 +8,7 @@
   import ComposerThemeChrome from "./themes/ComposerThemeChrome.svelte";
   import type { Attachment, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { attachDraftFiles } from "../lib/composer/attachment-draft";
-  import { imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
+  import { inlineImageMentions, imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
   import type { ImageTarget } from "../lib/image-editor/types";
   import { VoiceInput } from "../lib/composer/voice-input.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
@@ -67,7 +67,7 @@
     onModelSelect: (provider: string, model: string) => void;
     onReasoningChange: (value: ReasoningChoice) => void;
     onVariantChange: (value: string | undefined) => void;
-    onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[]) => boolean | void;
+    onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[], images: ReturnType<typeof inlineImageMentions>) => boolean | void;
     onQueueSend: (id: string) => void;
     onQueueEdit: (id: string, text: string) => void;
     onQueueRemove: (id: string) => void;
@@ -76,7 +76,7 @@
     editing?: ComposerEdit | null | undefined;
     editBlocked?: boolean | undefined;
     onCancelEdit?: (() => void) | undefined;
-    onSaveEdit?: ((text: string, attachments: string[], contexts: ContextReference[], retainedAttachments: string[]) => Promise<boolean>) | undefined;
+    onSaveEdit?: ((text: string, attachments: string[], contexts: ContextReference[], retainedAttachments: string[], images: ReturnType<typeof inlineImageMentions>) => Promise<boolean>) | undefined;
     twin?: TwinView | undefined;
     twinEnabled?: boolean | undefined;
     onOpenTwin?: (() => void) | undefined;
@@ -272,7 +272,7 @@
     for (const path of [...mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path), ...mentionedPaths(text, knownPaths)]) {
       if (!paths.includes(path)) paths.push(path);
     }
-    if (onSend(text, mode, paths, mentions.flatMap((mention) => mention.context ? [mention.context] : [])) === false) return;
+    if (onSend(text, mode, paths, mentions.flatMap((mention) => mention.context ? [mention.context] : []), inlineImageMentions(mentions)) === false) return;
     if (text.trim().length > 0) { recordPromptHistory(composerProject(), { text, mentions }); historyVersion += 1; }
     if (running && !isTalker) onSendModeChange(mode);
     historyNav.reset();
@@ -296,7 +296,7 @@
     const retained = attachments.filter((attachment) => !attachment.path).map((attachment) => attachment.id);
     const references = mentions.flatMap((mention) => mention.context ? [mention.context] : []);
     for (const path of mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path)) if (!paths.includes(path)) paths.push(path);
-    try { editError = !(await onSaveEdit(text, paths, references, retained)); }
+    try { editError = !(await onSaveEdit(text, paths, references, retained, inlineImageMentions(mentions))); }
     catch { editError = true; }
     finally { savingEdit = false; }
   }

@@ -128,7 +128,7 @@
     onSave({
       columnId,
       title: cleanTitle,
-      description: description.trim(),
+      description,
       mentions,
       attachments: attachmentPaths,
       provider: provider || null,

@@ -1,4 +1,5 @@
 import type { ModelConfig } from "../config/schema";
+import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
 import { isObject } from "../util/json";
 import { streamChatResponse } from "./chat-stream";
@@ -49,7 +50,7 @@ function convertMessage(
     }
     return {
       role: "user",
-      content: [{ type: "text", text: message.content }, ...message.images.map(chatMedia)],
+      content: userContentParts(message, (text) => ({ type: "text", text }), chatMedia),
     };
   }
   if (message.role === "assistant") {

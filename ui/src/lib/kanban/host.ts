@@ -46,7 +46,13 @@ export function createKanbanRuntime(
       }
       if (payload.reasoning) run.setReasoning(payload.reasoning);
       if (payload.variant) await run.setVariant(payload.variant);
-      const started = run.start(payload.prompt, payload.attachments, payload.contexts);
+      const started = run.start(
+        payload.prompt,
+        payload.attachments,
+        payload.contexts,
+        false,
+        payload.inlineImages,
+      );
       if (!started) return null;
       const sessionId = run.sessionId();
       onShowChat(sessionId ?? undefined);

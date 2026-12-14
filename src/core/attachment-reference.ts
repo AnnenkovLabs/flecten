@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InlineImageSchema } from "../../shared/inline-images";
 import { HistoryAttachmentKindSchema } from "../../shared/message-branches";
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -22,6 +23,7 @@ export const AttachmentReferenceSchema = z.object({
     "audio/aac",
     "audio/webm",
   ]),
+  inline: InlineImageSchema.extend({ adjacent: z.string().length(1).optional() }).optional(),
   bytes: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
   name: z.string().min(1).max(255).optional(),
   estimatedTokens: z.number().int().positive().optional(),

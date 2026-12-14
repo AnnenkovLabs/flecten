@@ -55,6 +55,9 @@ export async function prepareSessionInput(
     sessionId,
     options,
     extras.attachmentSnapshot,
+    {
+      inlineSource: extras.inlineImages ? { text: prompt, images: extras.inlineImages } : undefined,
+    },
   );
   const summary =
     !extras.internal && !extras.resumed && !extras.continuation && options.role !== "worker"

@@ -32,6 +32,7 @@ export async function saveSessionMedia(
         id: digest(bytes),
         mediaType: part.mediaType,
         bytes: bytes.length,
+        ...(part.inline ? { inline: part.inline } : {}),
         ...(part.name ? { name: part.name } : {}),
         ...(part.estimatedTokens ? { estimatedTokens: part.estimatedTokens } : {}),
       },
@@ -81,6 +82,7 @@ export async function loadSessionMedia(
           mediaType: ref.mediaType,
           path,
           data: bytes.toString("base64"),
+          ...(ref.inline ? { inline: ref.inline } : {}),
           ...(ref.name ? { name: ref.name } : {}),
           ...(ref.estimatedTokens ? { estimatedTokens: ref.estimatedTokens } : {}),
         };

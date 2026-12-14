@@ -15,6 +15,7 @@ export type Command =
       attachments?: string[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
       /** Id the client picked for this send; the same id twice starts one run. */
       clientId?: string;
       /** The run continues an interrupted one. */
@@ -37,6 +38,7 @@ export type Command =
       attachments?: string[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
       /** Id the client picked; adding the same id again returns the existing item. */
       id?: string;
     }

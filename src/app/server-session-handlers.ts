@@ -1,3 +1,4 @@
+import { InlineImagesSchema } from "../../shared/inline-images";
 import { QuestionAnswerSchema } from "../../shared/question";
 import { SummaryInteractionSchema } from "../../shared/summary-interaction";
 import { ContextReferencesSchema } from "../core/context-reference";
@@ -64,6 +65,7 @@ export function sessionHandlers(
   const queue = (input: CommandInput, mode: "steer" | "queue"): Promise<Reply> => {
     const attachments = strings(input.attachments);
     const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
+    const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
     const id = optionalId(input, "id");
     return send(input, {
       type: "queue.add",
@@ -71,6 +73,7 @@ export function sessionHandlers(
       mode,
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(contexts.length > 0 ? { contexts } : {}),
+      ...(inlineImages.length ? { inlineImages } : {}),
       ...(id ? { id } : {}),
     });
   };
@@ -214,6 +217,7 @@ export function sessionHandlers(
       const clientId = optionalId(input, "clientId");
       const attachments = strings(input.attachments);
       const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
+      const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
       void app.session
         .send({
           type: "run",
@@ -225,6 +229,7 @@ export function sessionHandlers(
           ...(flag(input, "continuation") ? { continuation: true } : {}),
           ...(attachments.length > 0 ? { attachments } : {}),
           ...(contexts.length > 0 ? { contexts } : {}),
+          ...(inlineImages.length ? { inlineImages } : {}),
         })
         .catch((error: unknown) =>
           onRunError(error instanceof Error ? error.message : String(error), {

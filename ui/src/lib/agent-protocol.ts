@@ -350,6 +350,7 @@ export type AgentCommand =
       sessionId?: string;
       attachments?: string[];
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
       /** Id of this send; the same id twice starts one run. */
       clientId?: string;
       resumed?: boolean;
@@ -373,6 +374,7 @@ export type AgentCommand =
       text: string;
       attachments?: string[];
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
     }
   | {
       type: "queue.add";
@@ -382,6 +384,7 @@ export type AgentCommand =
       text: string;
       attachments?: string[];
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
     }
   | { type: "queue.edit"; requestId: string; sessionId?: string; id: string; text: string }
   | { type: "queue.remove"; requestId: string; sessionId?: string; id: string }
@@ -470,6 +473,7 @@ export type AgentCommand =
       reasoning?: ReasoningEffort;
       attachments?: string[];
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
       retainedAttachments?: string[];
     }
   | { type: "sessions.branch"; requestId: string; id: string; messageId: string; variantId: string }

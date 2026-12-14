@@ -372,7 +372,7 @@
                     onEditMessage={(id, text) => run.history.begin(id, text)}
                     editing={run.history.editing}
                     onCancelEdit={() => run.history.cancel()}
-                    onSaveEdit={(text, attachments, contexts, retained) => run.history.save(text, attachments, contexts, retained)}
+                    onSaveEdit={(...args) => run.history.save(...args)}
                     onSelectVersion={(id, variant) => run.history.select(id, variant)}
                     onModelSelect={(provider, model) => run.setModel(provider, model)}
                     onReasoningChange={(value) => run.setReasoning(value)}
@@ -388,7 +388,7 @@
                     onPickAttachments={pickAttachments}
                     onPasteImage={pasteImage}
                     onCompact={(focus) => void run.task.compact(focus)}
-                    onSend={(text, mode, attachments, contexts) => run.submit(text, mode, attachments, contexts)}
+                    onSend={(...args) => run.submit(...args)}
                     onSelectTask={selectTask}
                     onSelectProject={(path) => void switchProject(path)}
                     onChooseFolder={() => void switchProject("pick")}

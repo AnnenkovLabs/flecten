@@ -1,3 +1,4 @@
+import type { InlineImage } from "../../../../shared/inline-images";
 import { type MessageVersion, MessageVersionSchema } from "../../../../shared/message-branches";
 import type { ContextReference } from "../composer/context-types";
 import {
@@ -63,6 +64,7 @@ export class MessageHistory {
     attachments: string[],
     contexts: ContextReference[],
     retainedAttachments: string[],
+    inlineImages: InlineImage[] = [],
   ): Promise<boolean> {
     const id = this.host.sessionId();
     const edit = this.editing;
@@ -79,6 +81,7 @@ export class MessageHistory {
         attachments,
         contexts,
         retainedAttachments,
+        ...(inlineImages.length ? { inlineImages } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
       }),
     );

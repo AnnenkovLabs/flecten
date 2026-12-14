@@ -1,5 +1,7 @@
+import { type InlineImage, InlineImageSchema } from "../../../../shared/inline-images";
 import type { ImageTarget } from "../image-editor/types";
 import type { PickedFile } from "./attachments";
+import type { ContextReference } from "./context-types";
 import type { MentionSpan, PromptSnapshot } from "./prompt-document";
 import type { Attachment, MentionItem } from "./types";
 
@@ -71,4 +73,32 @@ export function appendImageMentions(
     text += " ";
   }
   return { text, mentions };
+}
+
+/** Snapshot just the atom metadata, never the binary or an editor/DOM position. */
+export function inlineImageMentions(mentions: readonly MentionSpan[], offset = 0): InlineImage[] {
+  return mentions.flatMap(({ start, path, kind, label }) => {
+    if (kind !== "image") return [];
+    // Older cards used arbitrary file names as chip labels. Never insert those as prompt text.
+    const visible = InlineImageSchema.shape.label.safeParse(label);
+    return [
+      {
+        start: start + offset,
+        path,
+        ...(visible.success && visible.data ? { label: visible.data } : {}),
+      },
+    ];
+  });
+}
+
+export function promptAttachments(
+  attachments: string[],
+  contexts: ContextReference[],
+  inlineImages: InlineImage[],
+) {
+  return {
+    ...(attachments.length ? { attachments } : {}),
+    ...(contexts.length ? { contexts } : {}),
+    ...(inlineImages.length ? { inlineImages } : {}),
+  };
 }

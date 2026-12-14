@@ -1,3 +1,4 @@
+import type { InlineImage } from "../../../shared/inline-images";
 import type { CustomCommandInfo } from "./agent-protocol";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
@@ -10,6 +11,7 @@ import {
   setComposerProject,
   setComposerTask,
 } from "./composer/drafts.svelte";
+import { promptAttachments } from "./composer/images";
 import type { SendMode } from "./composer/types";
 import type { ContextView } from "./context-meter.svelte";
 import { bindAgentGate, onAgentEvent, requestAgent, sendAgent } from "./desktop";
@@ -219,23 +221,18 @@ export class RunStore implements TaskHost, ModelHost {
     mode: SendMode = this.sendMode,
     attachments: string[] = [],
     contexts: ContextReference[] = [],
+    inlineImages: InlineImage[] = [],
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
     if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.#sessionId;
     if (serviceRecovery.blocked || this.history.changing) return false;
-    if (!this.view.busy || !sessionId) return this.start(text, attachments, contexts);
+    if (!this.view.busy || !sessionId)
+      return this.start(text, attachments, contexts, false, inlineImages);
     const generation = this.view.generation;
-    const id = uniqueId("q");
-    const extra = {
-      ...(attachments.length > 0 ? { attachments } : {}),
-      ...(contexts.length > 0 ? { contexts } : {}),
-    };
-    const command =
-      mode === "steer"
-        ? ({ type: "steer", sessionId, id, text, ...extra } as const)
-        : ({ type: "queue.add", sessionId, id, text, ...extra } as const);
-    requestAgent(command, 10_000)
+    const type = mode === "steer" ? "steer" : "queue.add";
+    const extra = promptAttachments(attachments, contexts, inlineImages);
+    requestAgent({ type, sessionId, id: uniqueId("q"), text, ...extra }, 10_000)
       .then((response) => {
         if (this.#sessionId === sessionId && this.view.generation === generation)
           this.view.attach(response.state);
@@ -249,6 +246,7 @@ export class RunStore implements TaskHost, ModelHost {
     attachments: string[] = [],
     contexts: ContextReference[] = [],
     continuation = false,
+    inlineImages: InlineImage[] = [],
   ): boolean {
     if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
     if (rejectOversizedPrompt(text)) return false;
@@ -267,8 +265,7 @@ export class RunStore implements TaskHost, ModelHost {
         clientId: uniqueId("c"),
         ...(continuation ? { continuation: true } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
-        ...(attachments.length > 0 ? { attachments } : {}),
-        ...(contexts.length > 0 ? { contexts } : {}),
+        ...promptAttachments(attachments, contexts, inlineImages),
       });
       if (!sent) {
         this.view.failed(

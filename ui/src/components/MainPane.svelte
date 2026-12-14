@@ -4,7 +4,7 @@
   import type { PickedFile } from "../lib/composer/attachments";
   import { userPrompts } from "../lib/composer/prompt-history";
   import type { MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
-  import type { ContextReference } from "../lib/composer/context-types";
+  import type { ComponentProps } from "svelte";
   import type { ComposerEdit } from "../lib/message-types";
   import type { ContextView } from "../lib/context-meter.svelte";
   import type { NewSessionProject, NewSessionTask } from "../lib/new-session";
@@ -64,7 +64,7 @@
     onEditMessage?: (messageId: string, text: string) => void;
     editing?: ComposerEdit | null;
     onCancelEdit?: () => void;
-    onSaveEdit?: (text: string, attachments: string[], contexts: ContextReference[], retainedAttachments: string[]) => Promise<boolean>;
+    onSaveEdit?: ComponentProps<typeof Composer>["onSaveEdit"];
     onSelectVersion?: (messageId: string, variantId: string) => Promise<boolean>;
     onModelSelect: (provider: string, model: string) => void;
     onReasoningChange: (value: ReasoningChoice) => void;
@@ -80,7 +80,7 @@
     onPickAttachments: () => Promise<PickedFile[]>;
     onPasteImage: () => Promise<PickedFile | null>;
     onCompact: (focus?: string) => void;
-    onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[]) => boolean;
+    onSend: ComponentProps<typeof Composer>["onSend"];
     onSelectTask: (id: string) => void;
     onSelectProject: (id: string) => void;
     onChooseFolder: () => void;

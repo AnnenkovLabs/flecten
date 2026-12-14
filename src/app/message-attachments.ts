@@ -112,17 +112,19 @@ export async function editedMessageAttachments(
   source: AttachmentSource,
   sequence: number,
   input: MessageEditOptions,
+  text: string,
   id: string,
   options: SessionOptions,
 ) {
   const original = snapshotOf(source);
+  const inlineSource = input.inlineImages ? { text, images: input.inlineImages } : undefined;
   if (input.retainedAttachments === undefined) {
     const prepared = await sessionAttachments(
       input.attachments ?? [],
       id,
       options,
       input.attachments === undefined ? original : undefined,
-      { strict: true },
+      { strict: true, inlineSource },
     );
     return { snapshot: prepared.snapshot, contexts: input.contexts ?? source.contexts };
   }
@@ -138,6 +140,7 @@ export async function editedMessageAttachments(
   const prepared = await sessionAttachments([], id, options, saved, { strict: true });
   const added = await sessionAttachments(input.attachments ?? [], id, options, undefined, {
     strict: true,
+    inlineSource,
   });
   const contexts = ContextReferencesSchema.parse([
     ...retained.flatMap(({ context }) => (context ? [context] : [])),

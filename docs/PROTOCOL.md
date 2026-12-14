@@ -64,6 +64,8 @@ Multiple tasks can run concurrently up to `sessions.maxConcurrent` (default `4`)
 
 `messageVersions.attachments` lists stored attachment metadata (`id`, `name`, `kind`, `size`). On `sessions.edit`, `retainedAttachments` selects which prior attachments and context references carry over before appending new `attachments` and `contexts` (`[]` drops all prior attachments; omitting `retainedAttachments` replaces only the arrays explicitly passed). IDs and newly attached files are validated and persisted before branching; `model.set` commits model changes prior to editing, and `reasoning` sets the new run's level. Legacy unindexed snapshots appear as a single grouped attachment.
 
+`run`, `queue.add`, `steer` and `sessions.edit` accept optional `inlineImages` entries `{ start, path, label? }`. The zero-based UTF-16 offset points at the atomic `@path` in the original prompt or text. The chip must match an independently supplied image in `attachments`; a position alone never loads a file. Only the model view replaces a bound chip with its label (for example `Image 2`) and image or vision description. Saved media retain placements. Unpositioned attachments and those whose tokens no longer resolve follow the text as before.
+
 History edits and branch switches are rejected while the agent is running or when queued messages, pending approvals, background jobs, or active subagents exist. `history.edited` and `history.selected` persist in the durable journal without appearing in visible UI event projections, and switching conversation branches does not revert workspace files.
 
 When translation is enabled, `session.started.prompt` keeps the user's original message verbatim while `input.translated` records English `input`, detected `language`, and actual compiled `system` stamp. `message.finished` stores canonical English `text`, `reasoning`, and `summary` alongside translated `display` fields for the UI (similarly, `context.compacted.displaySummary` is separate from canonical `summary`): model replay reads canonical English, while the renderer shows `display` (falling back to canonical text and emitting `translation.failed` if back-translation fails). `usage` events with `purpose: "translation"` or `purpose: "vision"` carry `provider`, `model`, and `durationMs` billed at that model's rates.
@@ -131,11 +133,11 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
-| `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `contexts?`, `resumed?`, `continuation?` | no `response`; streams task events |
+| `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?` | no `response`; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
-| `steer` | yes | `text`, `attachments?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
-| `queue.add` | yes | `text`, `attachments?`, `contexts?`, `id?` | `result`; enqueues message for next run |
+| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
+| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
 | `queue.remove` | yes | `id` | `result` |
 | `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
@@ -156,7 +158,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id` | `events`, `messageVersions` for the active branch |
-| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `attachments?`, `contexts?`, `retainedAttachments?` | `events`, `messageVersions`; launches the edited branch automatically |
+| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?` | `events`, `messageVersions`; launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId` | `events`, `messageVersions`; activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |

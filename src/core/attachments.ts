@@ -6,6 +6,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_FILES,
 } from "./attachment-reference";
+import { inlineImageFor } from "./inline-images";
 import { estimateMedia } from "./media";
 import type { ImagePart } from "./types";
 
@@ -51,6 +52,9 @@ export function pdfHeaderOffset(sample: Uint8Array): number {
 
 export interface AttachmentOptions {
   readonly strict?: boolean;
+  readonly inlineSource?:
+    | { text: string; images: readonly import("../../shared/inline-images").InlineImage[] }
+    | undefined;
   readonly cwd: string;
   /** Input modalities of the active model, for example ["text", "image", "pdf"]. */
   readonly describeImages?: boolean;
@@ -186,8 +190,10 @@ export async function loadAttachments(
             }
             if (pdfOffset > 0) bytes = bytes.subarray(pdfOffset);
           }
+          const inline = kind === "image" ? inlineImageFor(options.inlineSource, raw) : undefined;
           parts.push({
             mediaType,
+            ...(inline ? { inline } : {}),
             path,
             data: bytes.toString("base64"),
             name: basename(path),

@@ -1,3 +1,4 @@
+import { userContentParts } from "../core/inline-images";
 import type { Message, ToolCall } from "../core/types";
 import { isObject } from "../util/json";
 import {
@@ -68,12 +69,16 @@ function convertMessages(messages: Message[]): Record<string, unknown>[] {
     if (!message) break;
 
     if (message.role === "user") {
-      pushUserParts(output, [
-        { text: message.content },
-        ...(message.images ?? []).map((image) => ({
-          inlineData: { mimeType: image.mediaType, data: image.data },
-        })),
-      ]);
+      pushUserParts(
+        output,
+        userContentParts<GeminiPart>(
+          message,
+          (text) => ({ text }),
+          (image) => ({
+            inlineData: { mimeType: image.mediaType, data: image.data },
+          }),
+        ),
+      );
       index += 1;
       continue;
     }

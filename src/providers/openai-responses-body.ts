@@ -1,3 +1,4 @@
+import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
 import { isObject } from "../util/json";
 import {
@@ -53,10 +54,11 @@ export function convertResponsesInput(message: Message): Record<string, unknown>
     return [
       {
         role: "user",
-        content: [
-          { type: "input_text", text: message.content },
-          ...(message.images ?? []).map(responsesMedia),
-        ],
+        content: userContentParts(
+          message,
+          (text) => ({ type: "input_text", text }),
+          responsesMedia,
+        ),
       },
     ];
   }

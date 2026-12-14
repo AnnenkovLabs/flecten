@@ -164,7 +164,8 @@ describe("durable session media", () => {
       await app.session.send({
         type: "queue.add",
         sessionId: id,
-        text: "queued media",
+        text: "queued @image.png media",
+        inlineImages: [{ start: 7, path: "image.png", label: "Image 1" }],
         mode: "steer",
         attachments: ["image.png", "document.pdf", "audio.wav", "notes.txt"],
       });
@@ -180,6 +181,16 @@ describe("durable session media", () => {
     try {
       await reopened.session.send({ type: "run", sessionId: id, prompt: "continue" });
       expectOriginalMedia(requests.at(-1));
+      const queued = requests
+        .at(-1)
+        ?.messages.find((message) => JSON.stringify(message.content).includes("queued Image 1:"));
+      expect(queued?.content).toMatchObject([
+        { type: "text", text: expect.stringContaining("queued Image 1:") },
+        { type: "image_url", image_url: { url: `data:image/png;base64,${PNG}` } },
+        { type: "text", text: expect.stringContaining(" media") },
+        { type: "file" },
+        { type: "input_audio" },
+      ]);
       await reopened.session.flush();
       const steered = (await reopened.readSession(id)).find(
         (event) => event.type === "steer.applied",
@@ -189,6 +200,67 @@ describe("durable session media", () => {
       await reopened.dispose();
     }
   });
+
+  test("distinct chips with identical bytes keep their order through edits and replay", async () => {
+    const { cwd, requests } = await workspace();
+    await writeFile(join(cwd, "copy.png"), Buffer.from(PNG, "base64"));
+    const app = await createAppService(cwd);
+    cleanups.push(() => app.dispose());
+    const prompt = "Compare @copy.png with @image.png please  \n";
+    const sent = (await app.session.send({
+      type: "run",
+      prompt,
+      attachments: ["image.png", "copy.png"],
+      inlineImages: [
+        { start: prompt.indexOf("@image.png"), path: "image.png", label: "Image 1" },
+        { start: prompt.indexOf("@copy.png"), path: "copy.png", label: "Image 2" },
+      ],
+    })) as RunResult;
+    const id = sent.sessionId;
+    const before = await app.readMessageHistory(id);
+    const version = before.messageVersions[0];
+    if (!version?.attachments) throw new Error("Missing image version");
+    const image = { type: "image_url", image_url: { url: `data:image/png;base64,${PNG}` } };
+    expect(before.events.find((e) => e.type === "session.started")).toMatchObject({ prompt });
+    expect(version.attachments).toHaveLength(2);
+    expect(await readdir(sessionPaths(cwd, id).attachments)).toHaveLength(1);
+    const user = () => requests.at(-1)?.messages.find((m) => m.role === "user")?.content;
+    expect(user()).toMatchObject([
+      { type: "text", text: "Compare Image 2:" },
+      image,
+      { type: "text", text: " with Image 1:" },
+      image,
+      { type: "text", text: expect.stringContaining(" please") },
+    ]);
+    await rm(join(cwd, "copy.png"));
+    await rm(join(cwd, "image.png"));
+    const revised = "Now @image.png then @copy.png again";
+    const done = Promise.withResolvers<void>();
+    const unsubscribe = app.session.subscribe((event) => {
+      if (event.sessionId === id && event.type === "session.finished") done.resolve();
+    });
+    try {
+      await app.editMessage(id, version.messageId, revised, undefined, {
+        retainedAttachments: version.attachments.map((entry) => entry.id),
+        attachments: [],
+      });
+      await done.promise;
+      await app.session.flush();
+    } finally {
+      unsubscribe();
+    }
+    const edited = [
+      { type: "text", text: "Now Image 1:" },
+      image,
+      { type: "text", text: " then Image 2:" },
+      image,
+      { type: "text", text: expect.stringContaining(" again") },
+    ];
+    expect(user()).toMatchObject(edited);
+    await app.session.send({ type: "run", sessionId: id, prompt: "continue" });
+    expect(user()).toMatchObject(edited);
+    expect(JSON.stringify(user())).not.toContain("@image.png");
+  }, 15_000);
 
   test("a protocol without audio reports the saved audio incompatibility and a missing artifact never silently disappears", async () => {
     const { cwd, requests } = await workspace();
