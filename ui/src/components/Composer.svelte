@@ -457,7 +457,7 @@
       <PromptEditor
         bind:this={editor}
         bind:value={text}
-        bind:mentions
+        bind:mentions {attachments}
         {placeholder}
         menu={mentionOpen ? "mention" : slashOpen ? "slash" : undefined}
         oninput={updateComposerHints}

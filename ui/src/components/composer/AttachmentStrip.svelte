@@ -28,6 +28,8 @@
   <div class="lh-attachments">
     <div class="lh-attachment-list" role="list" aria-label={t("Attachments")}>
       {#each attachments as attachment (attachment.id)}
+        {@const labels = attachment.inlineImageLabels}
+        {@const kindLabel = labels?.length === 1 ? labels[0] : kindLabels[attachment.kind]}
         {@const canOpenImage = Boolean(onOpenImage && attachment.kind === "image" && (attachment.path || attachment.previewUrl))}
         <div class="lh-attachment" role="listitem">
           {#if canOpenImage}
@@ -48,7 +50,7 @@
               </span>
               <span class="lh-att-body">
                 <span class="lh-att-name">{attachment.name}</span>
-                <span class="lh-att-meta">{`${kindLabels[attachment.kind]} · ${formatBytes(attachment.size)}`}</span>
+                <span class="lh-att-meta">{`${kindLabel} · ${formatBytes(attachment.size)}`}</span>
               </span>
             </button>
           {:else}
@@ -61,10 +63,10 @@
             </span>
             <span class="lh-att-body">
               <span class="lh-att-name" data-tooltip={attachment.name}>{attachment.name}</span>
-              <span class="lh-att-meta">
+              <span class="lh-att-meta" data-tooltip={labels && labels.length > 1 ? labels.join(", ") : undefined}>
                 {attachment.kind === "folder"
-                  ? kindLabels.folder
-                  : `${kindLabels[attachment.kind]} · ${formatBytes(attachment.size)}`}
+                  ? kindLabel
+                  : `${kindLabel} · ${formatBytes(attachment.size)}`}
               </span>
             </span>
           {/if}

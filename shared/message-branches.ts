@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InlineImageSchema } from "./inline-images";
 
 export const HistoryAttachmentKindSchema = z.enum([
   "audio",
@@ -13,6 +14,7 @@ export const HistoryAttachmentSchema = z.object({
   name: z.string().min(1).max(512),
   kind: HistoryAttachmentKindSchema,
   size: z.number().int().nonnegative(),
+  inlineImageLabels: z.array(InlineImageSchema.shape.label.unwrap()).optional(),
 });
 export type HistoryAttachment = z.infer<typeof HistoryAttachmentSchema>;
 

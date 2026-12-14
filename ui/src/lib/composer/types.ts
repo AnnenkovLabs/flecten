@@ -1,3 +1,4 @@
+import type { HistoryAttachment } from "../../../../shared/message-branches";
 import type { FileKind } from "../types";
 import type { ContextKind, ContextReference } from "./context-types";
 
@@ -40,13 +41,9 @@ export interface QueuedMessage {
   contexts?: ContextReference[];
 }
 
-export type AttachmentKind = "audio" | "image" | "pdf" | "text" | "folder" | "file";
+export type AttachmentKind = HistoryAttachment["kind"];
 
-export interface Attachment {
-  id: string;
-  name: string;
-  size: number;
-  kind: AttachmentKind;
+export interface Attachment extends HistoryAttachment {
   path?: string;
   previewUrl?: string;
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { InlineImageSchema } from "../../shared/inline-images";
+import { InlineImageSchema, imageLabelAllocator } from "../../shared/inline-images";
 import { HistoryAttachmentKindSchema } from "../../shared/message-branches";
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -32,6 +32,19 @@ export const AttachmentReferencesSchema = z
   .array(AttachmentReferenceSchema)
   .max(MAX_ATTACHMENT_FILES);
 export type AttachmentReference = z.infer<typeof AttachmentReferenceSchema>;
+
+/** Older edits could reuse a label. Keep the first owner and never rewrite its journal. */
+export function distinctImageLabels(media: readonly AttachmentReference[]): AttachmentReference[] {
+  const claim = imageLabelAllocator(
+    [],
+    media.map(({ inline }) => inline?.label),
+  );
+  return media.map((ref) => {
+    if (!ref.inline?.label) return ref;
+    const label = claim(ref.inline.label);
+    return label === ref.inline.label ? ref : { ...ref, inline: { ...ref.inline, label } };
+  });
+}
 
 export const AttachmentEntrySchema = z.object({
   name: z.string().min(1).max(512),

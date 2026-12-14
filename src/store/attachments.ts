@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   type AttachmentReference,
   AttachmentReferencesSchema,
+  distinctImageLabels,
   MAX_ATTACHMENT_BYTES,
 } from "../core/attachment-reference";
 import type { ImagePart, Message } from "../core/types";
@@ -65,7 +66,7 @@ export async function loadSessionMedia(
   sessionId: string,
   values: readonly AttachmentReference[],
 ): Promise<ImagePart[]> {
-  const refs = AttachmentReferencesSchema.parse(values);
+  const refs = distinctImageLabels(AttachmentReferencesSchema.parse(values));
   return Promise.all(
     refs.map(async (ref) => {
       try {

@@ -222,7 +222,10 @@ describe("durable session media", () => {
     if (!version?.attachments) throw new Error("Missing image version");
     const image = { type: "image_url", image_url: { url: `data:image/png;base64,${PNG}` } };
     expect(before.events.find((e) => e.type === "session.started")).toMatchObject({ prompt });
-    expect(version.attachments).toHaveLength(2);
+    expect(version.attachments.map((item) => item.inlineImageLabels)).toEqual([
+      ["Image 1"],
+      ["Image 2"],
+    ]);
     expect(await readdir(sessionPaths(cwd, id).attachments)).toHaveLength(1);
     const user = () => requests.at(-1)?.messages.find((m) => m.role === "user")?.content;
     expect(user()).toMatchObject([
@@ -234,7 +237,8 @@ describe("durable session media", () => {
     ]);
     await rm(join(cwd, "copy.png"));
     await rm(join(cwd, "image.png"));
-    const revised = "Now @image.png then @copy.png again";
+    await writeFile(join(cwd, "third.png"), Buffer.from(PNG, "base64"));
+    const revised = "Now @image.png then @copy.png then @third.png again";
     const done = Promise.withResolvers<void>();
     const unsubscribe = app.session.subscribe((event) => {
       if (event.sessionId === id && event.type === "session.finished") done.resolve();
@@ -242,7 +246,11 @@ describe("durable session media", () => {
     try {
       await app.editMessage(id, version.messageId, revised, undefined, {
         retainedAttachments: version.attachments.map((entry) => entry.id),
-        attachments: [],
+        attachments: ["third.png"],
+        // A client predating retained labels may send a conflicting label.
+        inlineImages: [
+          { start: revised.indexOf("@third.png"), path: "third.png", label: "Image 1" },
+        ],
       });
       await done.promise;
       await app.session.flush();
@@ -254,9 +262,21 @@ describe("durable session media", () => {
       image,
       { type: "text", text: " then Image 2:" },
       image,
+      { type: "text", text: " then Image 3:" },
+      image,
       { type: "text", text: expect.stringContaining(" again") },
     ];
     expect(user()).toMatchObject(edited);
+    const history = await app.readMessageHistory(id);
+    expect(history.messageVersions[0]?.attachments?.map((item) => item.inlineImageLabels)).toEqual([
+      ["Image 1"],
+      ["Image 2"],
+      ["Image 3"],
+    ]);
+    expect(history.events.find((e) => e.type === "session.started")).toMatchObject({
+      prompt: revised,
+    });
+    expect(await readdir(sessionPaths(cwd, id).attachments)).toHaveLength(1);
     await app.session.send({ type: "run", sessionId: id, prompt: "continue" });
     expect(user()).toMatchObject(edited);
     expect(JSON.stringify(user())).not.toContain("@image.png");

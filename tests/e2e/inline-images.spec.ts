@@ -26,16 +26,73 @@ async function paste(h: AppHarness, bytes: string, label: string) {
   return `data:image/png;base64,${await readFile(path, "base64")}`;
 }
 
-async function received(h: AppHarness) {
+async function received(h: AppHarness, marker = "Left side") {
   const config = JSON.parse(await readFile(join(h.cwd, "flecten.config.json"), "utf8"));
   const url = new URL("/control/requests", config.providers.e2e.baseUrl);
   const requests = (await (await fetch(url)).json()) as { role: string; content: unknown }[][];
   return requests
     .flat()
-    .find(
-      (message) => message.role === "user" && JSON.stringify(message.content).includes("Left side"),
-    )?.content;
+    .find((message) => message.role === "user" && JSON.stringify(message.content).includes(marker))
+    ?.content;
 }
+
+test("editing keeps the saved image label when a new screenshot is pasted before it", async () => {
+  const problem = environmentProblem();
+  test.skip(Boolean(problem), problem);
+  const h = await launchApp({
+    locale: "en",
+    recordRequests: true,
+    firstCalls: [],
+    reply: "Checked.",
+    models: { "e2e-model": { name: "Vision", context: 131072, output: 4096, vision: true } },
+  });
+  try {
+    await h.page.emulateMedia({ reducedMotion: "reduce" });
+    const prompt = h.page.locator("#prompt");
+    await prompt.fill("Compare ");
+    await prompt.press("End");
+    const first = await paste(h, PNG, "Image 1");
+    await h.page.getByRole("button", { name: "Send", exact: true }).click();
+    const edit = h.page.getByRole("button", { name: "Edit message", exact: true });
+    await expect(edit).toBeEnabled();
+    await edit.click();
+    const saved = h.page.getByRole("list", { name: "Attachments", exact: true });
+    await expect(saved).toContainText("Image 1");
+    await prompt.press("Home");
+    await h.page.keyboard.type("Now ");
+    const second = await paste(h, RED, "Image 2");
+    expect(second).not.toEqual(first);
+    for (const size of [
+      { width: 1480, height: 940 },
+      { width: 1180, height: 640 },
+    ]) {
+      await h.page.setViewportSize(size);
+      await hiddenScreenshot(h, test.info().outputPath(`edit-inline-${size.width}.png`));
+    }
+    await h.page.getByRole("button", { name: "Save & send", exact: true }).click();
+    await expect
+      .poll(() => received(h, "Now "))
+      .toMatchObject([
+        { type: "text", text: "Now Image 2:" },
+        { type: "image_url", image_url: { url: second } },
+        { type: "text", text: " Compare Image 1:" },
+        { type: "image_url", image_url: { url: first } },
+        { type: "text" },
+      ]);
+    await expect(edit).toBeEnabled();
+    await edit.click();
+    await expect(saved.getByRole("listitem")).toHaveCount(2);
+    await expect(saved).toContainText("Image 1");
+    await expect(saved).toContainText("Image 2");
+    await saved.getByRole("listitem").filter({ hasText: "Image 1" }).getByRole("button").click();
+    await expect(saved).not.toContainText("Image 1");
+    await paste(h, PNG, "Image 1");
+    await expect(saved).toContainText("Image 2");
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
 
 for (const vision of [true, false]) {
   test(`pasted chips reach the model in document order as ${vision ? "images" : "descriptions"}`, async () => {

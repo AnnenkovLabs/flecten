@@ -4,6 +4,7 @@ import {
   type AttachmentReference,
   type AttachmentSnapshot,
   AttachmentSnapshotSchema,
+  distinctImageLabels,
 } from "../core/attachment-reference";
 import { type ContextReference, ContextReferencesSchema } from "../core/context-reference";
 import { sessionAttachments } from "../core/session/media";
@@ -22,7 +23,8 @@ interface SavedAttachment {
 }
 
 function snapshotOf(source: AttachmentSource): AttachmentSnapshot {
-  const snapshot = source.attachmentSnapshot ?? { media: source.attachments ?? [], blocks: [] };
+  const saved = source.attachmentSnapshot ?? { media: source.attachments ?? [], blocks: [] };
+  const snapshot = { ...saved, media: distinctImageLabels(saved.media) };
   if (snapshot.entries) return snapshot;
   // ponytail: legacy snapshots predate file indexes; keep their captured contents as one chip.
   // New snapshots retain per-file entries for individual removal.
@@ -42,16 +44,21 @@ function snapshotOf(source: AttachmentSource): AttachmentSnapshot {
 }
 
 function savedAttachments(source: AttachmentSource, sequence: number): SavedAttachment[] {
+  const { entries, media } = snapshotOf(source);
   return [
-    ...(snapshotOf(source).entries ?? []).map((entry, index) => ({
-      metadata: {
-        id: `saved_${sequence}_${index}`,
-        name: entry.name,
-        kind: entry.kind,
-        size: entry.size,
-      },
-      entry,
-    })),
+    ...(entries ?? []).map((entry, index) => {
+      const inlineImageLabels = entry.mediaIndexes.flatMap((i) => media[i]?.inline?.label ?? []);
+      return {
+        metadata: {
+          id: `saved_${sequence}_${index}`,
+          name: entry.name,
+          kind: entry.kind,
+          size: entry.size,
+          ...(inlineImageLabels.length ? { inlineImageLabels } : {}),
+        },
+        entry,
+      };
+    }),
     ...(source.contexts ?? []).map((context, index) => ({
       metadata: {
         id: `context_${sequence}_${index}`,
@@ -95,7 +102,7 @@ function retainSnapshot(
 
 function appendSnapshots(saved: AttachmentSnapshot, added: AttachmentSnapshot): AttachmentSnapshot {
   return AttachmentSnapshotSchema.parse({
-    media: [...saved.media, ...added.media],
+    media: distinctImageLabels([...saved.media, ...added.media]),
     blocks: [...saved.blocks, ...added.blocks],
     entries: [
       ...(saved.entries ?? []),
