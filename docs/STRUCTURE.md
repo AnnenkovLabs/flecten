@@ -63,7 +63,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/providers/gateway-detection.ts`, `gateway-signals.ts` | Unauthenticated detection of public New API / One API gateway signatures |
 | `src/providers/` | Four protocol adapters, HTTP/SSE transport, auth helpers, model catalog, probes, discovery, and failover |
 | `src/providers/model-metadata.ts`, `ui/src/lib/settings/model-metadata.ts` | Generation-free model capability/limit lookup from provider APIs and catalog |
-| `src/providers/model-identity.ts` | Canonical model ID matching, aliases, and uncensored/abliterated derivatives while preserving version/checkpoint distinctions and API precedence |
+| `src/providers/model-identity.ts`, `model-version-order.ts` | Catalog metadata matching across canonical IDs, declared version/tier orders and uncensored/abliterated derivatives, preserving checkpoints and API precedence |
 | `src/translation/`, `src/app/translation.ts` | Streaming Markdown/text node translation, bounded cache, session agent language, localized view projection, and provider routing |
 | `src/tools/` | Tool registry, argument repair, output budgets, log persistence, and built-in tools |
 | `src/tools/catalog.ts`, `registry.ts` | Explicit per-session MCP schema activation and restoration across compaction and checkpoints |

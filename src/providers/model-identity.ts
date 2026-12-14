@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { ModelConfig } from "../config/schema";
 import { trimTrailingSlashes, withoutPrefix } from "../util/text";
 import type { CatalogProvider } from "./catalog";
+import { versionOrderKey } from "./model-version-order";
 
 // Explicit derivative aliases authorized for metadata lookup. Keep checkpoint/version digits.
 // ponytail: only these declared modifiers are removable; add new spellings with regression cases.
@@ -33,10 +34,15 @@ function identity(id: string): string {
   return withoutPrefix(id.trim(), "~").toLowerCase();
 }
 
-/** Ignore namespace and separators, preserving boundaries between numeric groups: 4.1 != 41. */
-function baseIdentity(id: string): string {
+function modelLeaf(id: string): string {
   let leaf = identity(id).split("/").at(-1) ?? "";
   for (const modifier of DERIVATIVE_MODIFIERS) leaf = leaf.replaceAll(modifier, "");
+  return leaf;
+}
+
+/** Ignore namespace and separators, preserving boundaries between numeric groups: 4.1 != 41. */
+function baseIdentity(id: string): string {
+  const leaf = modelLeaf(id);
   let output = "";
   let previousNumber = false;
   let gap = false;
@@ -95,10 +101,41 @@ function agreedModel(entries: Entry[], target: string): ModelConfig | undefined 
     : undefined;
 }
 
+/** The last lookup tier, never a rewrite of the API id or the display name. */
+function reorderedMatches(entries: Entry[], target: string): Entry[] {
+  const targetIdKey = identity(target);
+  const orderKey = versionOrderKey(modelLeaf(targetIdKey));
+  if (!orderKey) return [];
+  const family = orderKey.slice(0, orderKey.indexOf("/"));
+  const namespace = targetIdKey.split("/").at(-2);
+  return entries.filter((entry) => {
+    if (!entry.baseKey.startsWith(family) && !entry.canonicalBaseKey?.startsWith(family))
+      return false;
+    const owner =
+      entry.canonicalKey?.split("/").at(-2) ??
+      entry.idKey.split("/").at(-2) ??
+      (originalProvider(entry) ? entry.provider?.id : undefined);
+    // A relay can add its own namespace to a first-party id, not substitute a different lab.
+    if (
+      namespace &&
+      owner &&
+      namespace !== owner &&
+      (FIRST_PARTY_PROVIDERS.has(namespace) || !FIRST_PARTY_PROVIDERS.has(owner))
+    )
+      return false;
+    return (
+      versionOrderKey(modelLeaf(entry.idKey)) === orderKey ||
+      (entry.canonicalKey !== undefined &&
+        versionOrderKey(modelLeaf(entry.canonicalKey)) === orderKey)
+    );
+  });
+}
+
 function matchingModel(
   entries: Entry[],
   target: string,
   preferOriginal: boolean,
+  onMissing?: () => ModelConfig | undefined,
 ): ModelConfig | undefined {
   const targetIdKey = identity(target);
   const targetBase = baseIdentity(target);
@@ -106,7 +143,8 @@ function matchingModel(
     const tier = matchTier(entry, targetIdKey, targetBase);
     return tier === undefined ? [] : [{ entry, tier }];
   });
-  if (matches.length === 0) return undefined;
+  // An inconclusive direct match is not a license to try a weaker alias.
+  if (matches.length === 0) return onMissing?.();
   if (preferOriginal) {
     const originals = matches.filter(({ entry }) => originalProvider(entry));
     if (originals.length > 0) {
@@ -140,16 +178,26 @@ export function findProviderModel(
   modelId: string,
   baseUrl?: string,
 ): ModelConfig | undefined {
-  const entries = providers.flatMap((provider) =>
-    Object.entries(provider.models).map(([id, model]) => toEntry(id, model, provider)),
-  );
   const targetEndpoint = baseUrl ? endpoint(baseUrl) : undefined;
-  const own = targetEndpoint
-    ? entries.filter(
-        (entry) => entry.provider && endpoint(entry.provider.baseUrl) === targetEndpoint,
-      )
-    : [];
-  return matchingModel(own, modelId, false) ?? matchingModel(entries, modelId, true);
+  const entries: Entry[] = [];
+  const own: Entry[] = [];
+  for (const provider of providers) {
+    const connected = targetEndpoint && endpoint(provider.baseUrl) === targetEndpoint;
+    for (const [id, model] of Object.entries(provider.models)) {
+      const entry = toEntry(id, model, provider);
+      entries.push(entry);
+      if (connected) own.push(entry);
+    }
+  }
+  const direct = matchingModel(own, modelId, false);
+  if (direct) return direct;
+  return matchingModel(entries, modelId, true, () => {
+    const reordered = reorderedMatches(entries, modelId);
+    const scoped = reordered.filter((entry) => own.includes(entry));
+    if (scoped.length) return agreedModel(scoped, modelId);
+    const originals = reordered.filter(originalProvider);
+    return agreedModel(originals.length ? originals : reordered, modelId);
+  });
 }
 
 export function findFallbackModel(
@@ -161,5 +209,7 @@ export function findFallbackModel(
     entries = Object.entries(models).map(([id, model]) => toEntry(id, model));
     fallbackCache.set(models, entries);
   }
-  return matchingModel(entries, modelId, false);
+  return matchingModel(entries, modelId, false, () =>
+    agreedModel(reorderedMatches(entries, modelId), modelId),
+  );
 }
