@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { connectWorkspace } from "./daemon-link.mjs";
+import { workspaceWaits } from "./workspace-waits.mjs";
 
 // The sidecar answers the same read-only idle check used for a service restart.
 // A terminal or a review can finish without a chat event. Recheck those too.
@@ -7,9 +8,10 @@ const IDLE_RECHECK_MS = 10_000;
 
 /**
  * Keep one client attached while a workspace still has work. When in the background,
- * only invalidate the sidebar: never mix its responses, deltas or errors into another chat.
+ * only update the sidebar: never mix its responses, deltas or errors into another chat.
  */
-export function workspaceLease({ cwd, release, changed, ...options }) {
+export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
+  const waits = workspaceWaits(cwd);
   let background = false;
   let probe = null;
   let timer;
@@ -37,9 +39,15 @@ export function workspaceLease({ cwd, release, changed, ...options }) {
         if (event.ok && event.restartable === true) release();
         return;
       }
+      const updated = waits.apply(event);
       if (!background) {
         options.onMessage(event);
         return;
+      }
+      if (updated) {
+        // An idle response captured before this new request must not release its lease.
+        if (probe) changedDuringProbe = true;
+        waiting();
       }
       if (event.type === "agent.exit") {
         release();
@@ -54,7 +62,11 @@ export function workspaceLease({ cwd, release, changed, ...options }) {
     onInvalid: () => { if (!background) options.onInvalid(); },
     onGap: () => {
       if (!background) options.onGap();
-      else check(true);
+      else {
+        // Recover missed waiter changes as well as the on-disk session index.
+        socket.send({ type: "hello" });
+        check(true);
+      }
     },
     onLost: (reason, replacing) => {
       if (!background) options.onLost(reason, replacing);
@@ -64,13 +76,16 @@ export function workspaceLease({ cwd, release, changed, ...options }) {
 
   return {
     cwd,
+    pending: waits.snapshot,
     send: socket.send,
     park() {
       background = true;
+      if (waits.snapshot().length) waiting();
       check(true);
     },
     focus() {
       background = false;
+      if (waits.snapshot().length) waiting();
       clearTimeout(timer);
     },
     close() {

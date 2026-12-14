@@ -315,7 +315,7 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
 | `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
 | `project.changed` | shell | `cwd` |
-| `projects.changed` | shell | workspace list changed; refresh via `projects.list` |
+| `projects.changed` | shell | Without `pending`, refresh the workspace list via `projects.list`. With `pending`, replace parked waits with the complete array of `{cwd, sessionId, approvals, questions}` counts, including an empty array when cleared. Never includes request ids, tools, arguments or chat content. |
 | `session.open` | shell | `id`; open target session once workspace is ready |
 
 `status` carries `projectRoot: string | null` (`null` when running without an open project) and `trustState: "unknown" | "trusted" | "untrusted"`.

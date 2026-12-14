@@ -83,7 +83,7 @@ export class TaskActivity {
             ...this.#workers,
             [event.sessionId]: {
               running: incoming.running,
-              approvals: incoming.approvals.length,
+              approvals: incoming.approvals.length + (incoming.questions?.length ?? 0),
               jobs: incoming.jobs.filter((job) => job.status === "running").length,
               interrupted: incoming.interrupted,
             },
@@ -106,7 +106,7 @@ export class TaskActivity {
     this.#patch(state.sessionId, {
       running: state.running,
       interrupted: state.interrupted,
-      approvals: state.approvals.length,
+      approvals: state.approvals.length + (state.questions?.length ?? 0),
       jobs: state.jobs.filter((job) => job.status === "running").length,
     });
   }

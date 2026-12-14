@@ -31,6 +31,12 @@ export function createAgentBridge({
   let ensuring = null;
   let restarting = null;
 
+  // A complete snapshot survives renderer reloads and rapid changes of workspace.
+  function waiting({ replay = false } = {}) {
+    const pending = [...background.values()].flatMap((client) => client.pending());
+    if (!replay || pending.length) message({ type: "projects.changed", pending });
+  }
+
   /** One lookup or start at a time, however fast the selected project changes. */
   function ensureDaemon(target) {
     if (daemon?.record) return Promise.resolve(daemon);
@@ -96,9 +102,11 @@ export function createAgentBridge({
       release: () => {
         if (background.get(target.cwd) !== client) return;
         background.delete(target.cwd);
+        if (client.pending().length) waiting();
         client.close();
       },
       changed: () => message({ type: "projects.changed" }),
+      waiting,
       record,
       workspaceId,
       clientId,
@@ -149,6 +157,7 @@ export function createAgentBridge({
     start,
     /** Sends a command, connecting first when there is no core yet. */
     send(command) {
+      if (command.type === "hello" && background.size) waiting({ replay: true });
       if (link) {
         link.send(command);
         return;

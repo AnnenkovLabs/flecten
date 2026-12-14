@@ -55,6 +55,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     respond();
     continue;
   }
+  if (command.fake === "events" && Array.isArray(command.events)) {
+    for (const event of command.events) write(event);
+    respond();
+    continue;
+  }
   if (command.fake === "emit") {
     const count = typeof command.count === "number" ? command.count : 1;
     for (let index = 0; index < count; index += 1) {

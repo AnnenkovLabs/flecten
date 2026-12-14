@@ -36,6 +36,7 @@
   const canReorder = $derived(!searching && folders.length > 1);
   const standaloneId = $props.id();
   const standaloneExpanded = $derived(searching || !prefs.standaloneCollapsed);
+  const waiting = $derived(!standaloneExpanded && standalone.some((task) => task.status === "waiting"));
 
   function toggleStandalone(): void {
     prefs.standaloneCollapsed = !prefs.standaloneCollapsed;
@@ -178,6 +179,8 @@
       <div class="standalone-section" class:after-folders={visible.length > 0}>
         <button
           class="standalone-toggle"
+          class:waiting
+          aria-label={waiting ? `${t("Separate chats")}, ${t("Awaiting a decision")}` : undefined}
           type="button"
           aria-expanded={standaloneExpanded}
           aria-controls={standaloneId}
@@ -185,7 +188,7 @@
           onclick={toggleStandalone}
         >
           <span>{t("Separate chats")}</span>
-          <Icon name="chevron-right" size={14} />
+          <Icon name={waiting ? "key" : "chevron-right"} size={14} />
         </button>
         <SidebarChatDrawer id={standaloneId} open={standaloneExpanded} {searching}>
           <div class="standalone-tasks">
@@ -259,6 +262,7 @@
     color: var(--muted);
     transition: rotate var(--t-touch) var(--ease);
   }
+  .standalone-toggle.waiting :global(.icon) { color: var(--warning); }
   .standalone-toggle[aria-expanded="true"] :global(.icon) { rotate: 90deg; }
   .standalone-tasks { --task-row-height: max(var(--side-row-h), var(--control-sm-h)); }
 

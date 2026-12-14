@@ -187,7 +187,8 @@ export class RunStore implements TaskHost, ModelHost {
         this.migration.handle(event);
         return;
       case "projects.changed":
-        if (this.connection === "ready" && !this.migration.snapshot)
+        if (event.pending) this.directories.waiting(event.pending, this.info?.cwd);
+        else if (this.connection === "ready" && !this.migration.snapshot)
           void this.directories.refresh();
         return;
       case "session.open":

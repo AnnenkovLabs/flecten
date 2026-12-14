@@ -46,7 +46,8 @@
   const pageSize = 7;
   let limit = $state(initialLimit);
   const tasks = $derived(project.tasks ?? []);
-  const visibleTasks = $derived(searching ? tasks : tasks.slice(0, limit));
+  const visibleTasks = $derived(searching ? tasks : tasks.filter((task, index) => index < limit || task.status === "waiting"));
+  const waiting = $derived(!expanded && tasks.some((task) => task.status === "waiting"));
   const newTaskLabel = $derived(t("New task in {0}", [project.name]));
   let menuOpen = $state(false);
   let menuFocus = $state<"first" | "last">("first");
@@ -75,7 +76,7 @@
     else onSelectProject(project, id);
   }
   function showMore(): void {
-    limit = limit === initialLimit ? pageSize : limit + pageSize;
+    limit = visibleTasks.length + (limit === initialLimit ? pageSize - initialLimit : pageSize);
   }
   function dragOver(event: DragEvent): void {
     const bounds = row.getBoundingClientRect();
@@ -97,9 +98,10 @@
   <div class="project-row" class:is-current={project.current} class:is-dragging={dragging} class:is-open={menuOpen}
     bind:this={row} oncontextmenu={contextMenu} role="group" aria-label={project.name}>
     <button class="project-select" type="button" data-tooltip={project.path ?? project.name}
+      aria-label={waiting ? `${project.name}, ${t("Awaiting a decision")}` : undefined}
       aria-expanded={expanded} aria-controls={tasksId} disabled={searching}
       {draggable} ondragstart={onDragStart} ondragend={onDragEnd} onclick={onToggle}>
-      <span class="project-icon" aria-hidden="true"><MorphIcon name={expanded ? "folder-open" : "folder"} size={15} /></span>
+      <span class="project-icon" class:waiting aria-hidden="true"><MorphIcon name={waiting ? "key" : expanded ? "folder-open" : "folder"} size={15} /></span>
       <span>{project.name}</span>
       {#if project.age}
         <span class="project-time">{project.age}</span>
@@ -173,9 +175,9 @@
             onDelete={onDeleteTask}
           />
         {/each}
-        {#if !searching && (tasks.length > limit || (tasks.length > initialLimit && limit > initialLimit))}
+        {#if !searching && (tasks.length > visibleTasks.length || (tasks.length > initialLimit && limit > initialLimit))}
           <div class="task-pagination">
-            {#if tasks.length > limit}
+            {#if tasks.length > visibleTasks.length}
               <button type="button" onclick={showMore}>{t("Show More")}</button>
             {/if}
             {#if limit > initialLimit}
@@ -202,6 +204,7 @@
   .project-select[draggable="true"]:active { cursor: grabbing; }
   .project-select :global(.icon) { flex: none; }
   .project-icon { display: grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .project-icon.waiting { color: var(--warning); }
   .project-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .project-action { display: grid; place-items: center; width: max(28px, var(--control-sm-h)); height: max(28px, var(--control-sm-h)); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
   .project-action, .project-select, .task-pagination button {

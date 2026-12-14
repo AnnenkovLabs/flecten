@@ -87,7 +87,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | Path | Responsibility |
 |---|---|
 | `shell/main.mjs` | Electron lifecycle, window management, and wiring of the daemon bridge to the window |
-| `shell/agent-bridge.mjs`, `daemon-client.mjs`, `daemon-link.mjs`, `workspace-lease.mjs`, `agent-process.mjs` | Daemon client of the shell: discovery, owned daemon start, workspace attach with cursor resume, busy workspace retention across project switches, and agent launch resolution |
+| `shell/agent-bridge.mjs`, `daemon-client.mjs`, `daemon-link.mjs`, `workspace-lease.mjs`, `workspace-waits.mjs`, `agent-process.mjs` | Daemon client of the shell: discovery, owned daemon start, workspace attach with cursor resume, busy workspace retention across project switches, and agent launch resolution |
 | `shared/project-index.cjs`, `shell/projects.mjs`, `src/app/project-list.ts`, `project-trust.ts` | Saved workspaces, canonical trust state, active workspace switching, and cross-project session listing |
 | `shell/preload.cjs`, `agent-commands.json` | Validated `window.desktop` IPC bridge and command allowlist |
 | `shell/deep-links.mjs`, `window-state.mjs` | Deep-link session routing and monitor-aware window bounds restoration |

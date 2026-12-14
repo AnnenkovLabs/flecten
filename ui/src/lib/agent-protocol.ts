@@ -275,7 +275,7 @@ type AgentLeafEvent =
   | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
   | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string }
-  | { type: "projects.changed" }
+  | import("./run/projects.svelte").ProjectsChanged
   | { type: "session.open"; id: string };
 
 type RunCommand = {

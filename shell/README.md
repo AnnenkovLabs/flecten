@@ -18,6 +18,7 @@ agent-bridge.mjs   finds or starts the daemon, attaches to the selected workspac
 daemon-client.mjs  discovery record, owned daemon start, workspace open over HTTP
 daemon-link.mjs    one WebSocket to a workspace with resume from the last cursor
 workspace-lease.mjs keeps a background workspace attached until it reports idle
+workspace-waits.mjs projects parked approval and question counts for the sidebar
 preload.cjs        sole window.desktop bridge for window controls and agent commands
 ```
 
