@@ -36,6 +36,7 @@ export interface DesktopBridge {
   setLocale?: (locale: string) => void;
   setInterfaceScale?: (percentage: number) => void;
   control(action: "minimize" | "maximize" | "close"): void;
+  restartHost?: () => Promise<"restarted" | "busy" | "failed">;
   chooseProject?: () => Promise<string | null>;
   pickModule?: () => Promise<string | null>;
   selectProject?: (path: string | null, sessionId?: string) => Promise<string>;
@@ -73,6 +74,18 @@ type RequestCommand = DistributiveOmit<Extract<AgentCommand, { requestId: string
 
 export function controlWindow(action: "minimize" | "maximize" | "close"): void {
   window.desktop?.control(action);
+}
+
+export function canRestartHost(): boolean {
+  return typeof window !== "undefined" && typeof window.desktop?.restartHost === "function";
+}
+
+export async function restartHost() {
+  try {
+    return (await window.desktop?.restartHost?.()) ?? "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 export async function chooseProject(): Promise<string | null> {
@@ -133,7 +146,24 @@ export async function describeDroppedFiles(files: readonly File[]): Promise<{
   return { accepted, missing: files.length - accepted.length };
 }
 
+interface AgentGate {
+  readonly blocked: boolean;
+  readonly disconnected: boolean;
+}
+
+let gate: AgentGate | undefined;
+
+/** The renderer supplies its live state. Importing the transport must not initialize any stores. */
+export function bindAgentGate(state: AgentGate): () => void {
+  gate = state;
+  return () => {
+    if (gate === state) gate = undefined;
+  };
+}
+
 export function sendAgent(command: AgentCommand): boolean {
+  if (gate?.blocked && command.type !== "hello" && (command.type !== "stop" || gate.disconnected))
+    return false;
   const bridge = window.desktop?.agent;
   if (!bridge) return false;
   if (

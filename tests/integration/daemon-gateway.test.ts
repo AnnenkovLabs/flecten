@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DAEMON_LOCK_FILE,
@@ -114,6 +115,44 @@ describe("discovery", () => {
 });
 
 describe("request guard", () => {
+  test("restart requires authentication, idle workspaces and the original host identity", async () => {
+    const next: Array<{ cwd: string; projectless?: boolean | undefined }> = [];
+    const { daemon, client } = await testDaemon({
+      retain: "always",
+      onRestart: (folders) => next.push(...folders),
+    });
+    const { record } = daemon;
+    const path = "/v1/restart";
+    expect((await ask(record, path, { method: "POST", headers: {} })).status).toBe(401);
+    const page = await ask(record, path, {
+      method: "POST",
+      headers: { authorization: `Bearer ${record.token}`, origin: "https://example.com" },
+    });
+    expect(page.status).toBe(403);
+    expect((await ask(record, path)).status).toBe(405);
+    const first = await runningWorkspace(client, await tempDirectory("flecten-restart-first-"));
+    const second = await runningWorkspace(
+      client,
+      await tempDirectory("flecten-restart-busy-"),
+      true,
+    );
+    const socket = await openSocket(record, first.id);
+    const flag = join(second.cwd, "busy.flag");
+    await writeFile(flag, "");
+    expect(await refusal(client.restart())).toEqual([409, "command_refused"]);
+    expect(next).toHaveLength(0);
+    for (const item of [first, second])
+      expect(await client.send(item.id, { type: "status" })).toMatchObject({ ok: true });
+    await rm(flag);
+    await client.restart();
+    expect(await socket.closed).toBe(1012);
+    await daemon.stopped;
+    expect(next).toEqual([
+      { cwd: first.cwd, projectless: false },
+      { cwd: second.cwd, projectless: true },
+    ]);
+  });
+
   test("refuses before routing unless host, origin and token all pass", async () => {
     const { daemon } = await testDaemon();
     const { record } = daemon;

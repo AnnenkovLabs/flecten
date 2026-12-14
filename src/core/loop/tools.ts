@@ -26,7 +26,15 @@ import type { LoopEvent, LoopOptions } from "./types";
 
 export type ToolExecutionOptions = Pick<
   LoopOptions,
-  "tools" | "toolContext" | "signal" | "stopSignal" | "hooks" | "calls" | "parallelTools" | "goal"
+  | "tools"
+  | "toolContext"
+  | "signal"
+  | "stopSignal"
+  | "hooks"
+  | "calls"
+  | "persistToolStart"
+  | "parallelTools"
+  | "goal"
 > &
   Partial<Pick<LoopOptions, "provider" | "userSource">> & {
     permissionReviewTimeoutMs?: number;
@@ -403,6 +411,7 @@ export async function executeCalls(
     };
     emit({ type: "tool.started", call: shown });
     try {
+      await options.persistToolStart?.();
       const prepared = await prepare(call, current);
       const result = await execute(prepared);
       const reviewed = withPermissionReview(

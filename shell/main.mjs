@@ -231,7 +231,10 @@ const bridge = createAgentBridge({
     }
   },
   invalid: () => { shellTelemetry.onShellError("agent_invalid_json"); sendToRenderer({ type: "error", code: "protocol", message: "agent sent invalid JSON" }); },
-  lost: (reason) => { shellTelemetry.onAgentExit(null, "core_lost"); sendToRenderer({ type: "agent.exit", code: null, message: reason }); },
+  lost: (reason, restarting) => {
+    if (!restarting) shellTelemetry.onAgentExit(null, "core_lost");
+    sendToRenderer({ type: "agent.exit", code: null, message: reason, restarting });
+  },
   log: (line) => console.error(`[agent] ${line}`),
 });
 
@@ -397,6 +400,11 @@ ipcMain.on("window:control", (event, action) => {
     else win.maximize();
   }
   if (action === "close") win.close();
+});
+
+ipcMain.handle("flecten:restart-host", (event) => {
+  if (!isTrustedIpcSender(event)) return "failed";
+  return bridge.restart();
 });
 
 ipcMain.on("agent:command", (event, command) => {

@@ -89,6 +89,7 @@ if (isRenderer) {
         return "";
       }
     },
+    restartHost: () => ipcRenderer.invoke("flecten:restart-host"),
     agent: {
       send: (command) => {
         if (validateAgentCommand(command) !== "") return false;

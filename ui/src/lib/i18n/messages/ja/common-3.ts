@@ -36,6 +36,19 @@ export default {
   "Update {0}": ["アップデート ", 0],
   "Update available": "アップデートがあります",
   "Downloading {0}%": ["ダウンロード中 ", 0, "%"],
+  "Background service": "バックグラウンドサービス",
+  "Restart service": "サービスを再起動",
+  "Finish active tasks and close running terminals before restarting.":
+    "再起動する前に、実行中のタスクを完了し、稼働中のターミナルを閉じてください。",
+  "Back online": "再接続しました",
+  "Restarting service…": "サービスを再起動中…",
+  "Reconnecting…": "再接続中…",
+  "This window stays open. Interrupted tasks resume when it’s safe.":
+    "このウィンドウは開いたままです。中断したタスクは安全に続行できる場合のみ再開します。",
+  "Could not restart the service. Try again in Settings > About.":
+    "サービスを再起動できませんでした。「設定」>「このアプリについて」から再試行してください。",
+  "Could not reconnect. Your draft is still here.":
+    "再接続できませんでした。下書きは残っています。",
   Restart: "再起動",
   "Update error": "更新エラー",
   "Download update": "アップデートをダウンロード",

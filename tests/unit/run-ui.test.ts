@@ -3,6 +3,7 @@ import { modelsCount, windowTitle } from "../../ui/src/lib/format";
 import { budgetMeters, budgetTone } from "../../ui/src/lib/run/budget";
 import { budgetNotice, interruptedNotice, jobNotice } from "../../ui/src/lib/run/notices";
 import { Reconnect } from "../../ui/src/lib/run/reconnect";
+import { ServiceRecovery } from "../../ui/src/lib/run/service-recovery.svelte";
 import {
   finishedLabel,
   finishedSessions,
@@ -107,6 +108,34 @@ describe("run notices", () => {
 });
 
 describe("core reconnect", () => {
+  test("a planned restart does not exhaust the crash budget or unlock on the old host's status", async () => {
+    const service = new ServiceRecovery();
+    const reconnect = new Reconnect();
+    try {
+      for (let index = 0; index < 6; index++) {
+        await service.request(async () => "restarted");
+        expect(service.blocked).toBe(true);
+        expect(service.connected()).toBe(false);
+        service.lost(true);
+        expect(reconnect.schedule(() => {}, true)).toBe(true);
+        expect(reconnect.ready()).toBe(true);
+        expect(service.connected()).toBe(true);
+        expect(service.blocked).toBe(false);
+      }
+      expect(reconnect.schedule(() => {})).toBe(true);
+      service.lost();
+      service.failed();
+      expect(service.active).toBe(false);
+      expect(service.blocked).toBe(true);
+      service.lost();
+      expect(service.connected()).toBe(true);
+      expect(service.blocked).toBe(false);
+    } finally {
+      service.reset();
+      reconnect.dispose();
+    }
+  });
+
   test("backs off five times, then gives up until the core answers", () => {
     const reconnect = new Reconnect();
     try {
@@ -141,12 +170,19 @@ describe("core reconnect", () => {
     }
   });
 
-  test("a restart that answered resets the attempts", () => {
-    const reconnect = new Reconnect();
+  test("only a stable restart resets the attempts", () => {
+    let now = 0;
+    const reconnect = new Reconnect(() => now);
     try {
       reconnect.schedule(() => {});
       expect(reconnect.ready()).toBe(true);
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        expect(reconnect.schedule(() => {})).toBe(true);
+        expect(reconnect.ready()).toBe(true);
+      }
+      expect(reconnect.schedule(() => {})).toBe(false);
       expect(reconnect.ready()).toBe(false);
+      now = 30_000;
       for (let attempt = 0; attempt < 5; attempt += 1)
         expect(reconnect.schedule(() => {})).toBe(true);
     } finally {

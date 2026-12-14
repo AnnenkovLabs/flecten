@@ -69,6 +69,8 @@ export class SessionPool implements SessionHandle {
   readonly #used = new WeakMap<SessionHandle, number>();
   readonly #editing = new Set<SessionId>();
   readonly #summaryInteractions: SummaryInteractions;
+  #liveRuns = 0;
+  #intervened: Set<SessionId> | undefined;
   #summaryWake: ReturnType<typeof setImmediate> | undefined;
   #fresh: Promise<SessionHandle> | undefined;
   #focused: SessionHandle | undefined;
@@ -107,6 +109,8 @@ export class SessionPool implements SessionHandle {
   async send(command: RoutedCommand): Promise<unknown> {
     const target = command.sessionId ?? this.#focused?.getSessionId();
     if (target && this.#editing.has(target)) throw new Error("Conversation history is changing");
+    if (target && (command.type === "run" || command.type === "stop"))
+      this.#intervened?.add(target);
     if (command.type === "run") return this.#run(command);
     if (command.type === "stop" && target && !command.target)
       this.#summaryInteractions.cancelPending(target);
@@ -116,6 +120,7 @@ export class SessionPool implements SessionHandle {
       throw new Error("Conversation history is changing");
     const { sessionId: _sessionId, ...rest } = command;
     const result = await handle.send(rest as Command);
+    if (command.type === "stop") await handle.flush();
     const sessionId = handle.getSessionId();
     if (sessionId) this.#handles.set(sessionId, handle);
     return result;
@@ -173,6 +178,7 @@ export class SessionPool implements SessionHandle {
       start: (command: Extract<Command, { type: "run" }>) => Promise<unknown>,
     ) => Promise<T>,
   ): Promise<T> {
+    this.#intervened?.add(sessionId);
     if (this.#editing.has(sessionId)) throw new Error("Conversation history is changing");
     this.#editing.add(sessionId);
     try {
@@ -191,7 +197,9 @@ export class SessionPool implements SessionHandle {
   }
 
   isBusy(): boolean {
-    return [...this.#handles.values()].some((handle) => handle.isBusy());
+    return (
+      this.#liveRuns > 0 || this.#editing.size > 0 || this.#all().some((handle) => handle.isBusy())
+    );
   }
 
   busy(sessionId: SessionId): boolean {
@@ -244,6 +252,7 @@ export class SessionPool implements SessionHandle {
 
   /** Closes the handle of a deleted session; the caller makes sure it is not running. */
   async close(sessionId: SessionId): Promise<void> {
+    this.#intervened?.add(sessionId);
     this.#summaryInteractions.clear(sessionId);
     const handle = this.#handles.get(sessionId);
     if (!handle) return;
@@ -254,6 +263,7 @@ export class SessionPool implements SessionHandle {
   }
 
   async dispose(): Promise<void> {
+    this.#intervened = undefined;
     clearImmediate(this.#summaryWake);
     this.#summaryInteractions.dispose();
     const handles = this.#all();
@@ -264,9 +274,53 @@ export class SessionPool implements SessionHandle {
     this.#handles.clear();
   }
 
+  /** A command the user sends during startup takes precedence over the crash snapshot. */
+  beginRecovery() {
+    const touched = new Set<SessionId>();
+    this.#intervened = touched;
+    return {
+      current: (id: SessionId) =>
+        this.#intervened === touched && !touched.has(id) && !this.busy(id),
+      dispose: () => {
+        if (this.#intervened === touched) this.#intervened = undefined;
+      },
+    };
+  }
+
+  /** Acknowledge a real start, not a scheduled promise. Never steal focus or enqueue a second task. */
+  async resume(id: string, prompt: string, allowed: () => boolean): Promise<boolean> {
+    if (!allowed()) return false;
+    const handle = await this.#prepare(id, false);
+    if (!allowed() || handle.isBusy()) return false;
+    return new Promise<boolean>((resolve) => {
+      const finish = (started: boolean) => {
+        unsubscribe();
+        resolve(started);
+      };
+      const unsubscribe = handle.subscribe((event) => {
+        const leaf = event.type === "worker.event" ? event.event : event;
+        if (leaf.type === "session.started") finish(leaf.resumed === true);
+      });
+      void handle.send({ type: "run", prompt, sessionId: id, resumed: true }).then(
+        () => finish(false),
+        () => finish(false),
+      );
+    });
+  }
+
   async #run(command: Extract<Command, { type: "run" }>, editing = false): Promise<unknown> {
-    await this.#options.beforeRun?.(command.sessionId);
-    const requested = command.sessionId;
+    this.#liveRuns += 1;
+    try {
+      const handle = await this.#prepare(command.sessionId, editing);
+      this.#focus(handle);
+      return await handle.send(command);
+    } finally {
+      this.#liveRuns -= 1;
+    }
+  }
+
+  async #prepare(requested: SessionId | undefined, editing: boolean): Promise<SessionHandle> {
+    await this.#options.beforeRun?.(requested);
     if (!editing && requested && this.#editing.has(requested))
       throw new Error("Conversation history is changing");
     const existing = requested === undefined ? undefined : this.#handles.get(requested);
@@ -281,8 +335,7 @@ export class SessionPool implements SessionHandle {
     const handle = existing ?? (await this.#handleFor(requested));
     if (!editing && requested && this.#editing.has(requested))
       throw new Error("Conversation history is changing");
-    this.#focus(handle);
-    return handle.send(command);
+    return handle;
   }
 
   /** An approval or question answered without a session goes to the task waiting for it. */

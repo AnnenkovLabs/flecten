@@ -6,6 +6,7 @@ export const DAEMON_LOCK_FILE: "flectend.lock";
 export const DAEMON_SUBPROTOCOL: "flecten.v1";
 export const DAEMON_BEARER_SUBPROTOCOL_PREFIX: "flecten.bearer.";
 export const DAEMON_RELEASE_CLOSE_CODE: 1000;
+export const DAEMON_RESTART_CLOSE_CODE: 1012;
 
 /** How a client finds the daemon of a profile: written with mode 0600, removed on shutdown. */
 export interface DaemonRecord {
@@ -34,3 +35,8 @@ export function parseCursor(value: unknown): StreamCursor | null;
 export function daemonRecordPath(profile: string): string;
 export function parseDaemonRecord(text: string): DaemonRecord | null;
 export function readDaemonRecord(profile: string): DaemonRecord | null;
+export function waitForReplacement(
+  previous: DaemonRecord,
+  locate: () => Promise<{ record: DaemonRecord } | null>,
+  signal?: AbortSignal,
+): Promise<DaemonRecord>;

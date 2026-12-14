@@ -104,6 +104,33 @@ export function forkLines(
   const messageCount = selected.filter(
     (envelope) => envelope.event.type === "message.finished",
   ).length;
+  // A copy is history, not a crashed Worker. Close a partial nested run as well as its parent.
+  const lastWorker = selected.findLast(
+    ({ event }) =>
+      event.type === "worker.event" &&
+      (event.event.type === "session.started" ||
+        event.event.type === "session.finished" ||
+        event.event.type === "run.interrupted"),
+  )?.event;
+  if (lastWorker?.type === "worker.event" && lastWorker.event.type === "session.started") {
+    lastSeq += 1;
+    lines.push({
+      seq: lastSeq,
+      ts: new Date().toISOString(),
+      schemaVersion: SCHEMA_VERSION,
+      sessionId: id,
+      event: {
+        type: "worker.event",
+        sessionId: id,
+        event: {
+          type: "run.interrupted",
+          sessionId: `${id}_worker`,
+          at: Date.now(),
+          reason: "Worker history copied to a new session.",
+        },
+      },
+    });
+  }
   lines.push({
     seq: lastSeq + 1,
     ts: new Date().toISOString(),

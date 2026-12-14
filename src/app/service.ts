@@ -380,6 +380,7 @@ export async function createAppService(
     info,
   });
 
+  const canResume = () => trusted && !configError && config.sessions?.autoResume !== false;
   const providerRefresh = providerAutoRefresh({ cwd, config: () => config, commit, onRefresh });
 
   const setProjectTrust = async (decision: "trusted" | "untrusted") => {
@@ -469,10 +470,7 @@ export async function createAppService(
     probeModel: providers.probeModel,
     actualizeProvider: providers.actualizeProvider,
     testWebSearch: (input) => runWebSearchTest(input, config, cwd),
-    resumeInterrupted: () =>
-      resumeInterruptedSessions(cwd, config, logs, (sessionId, prompt) =>
-        pool.send({ type: "run", prompt, sessionId, resumed: true }),
-      ),
+    resumeInterrupted: () => resumeInterruptedSessions(cwd, config, logs, pool, canResume),
     dispose: () =>
       disposeAppService([
         () =>

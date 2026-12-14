@@ -12,7 +12,7 @@ import {
 } from "./composer/drafts.svelte";
 import type { SendMode } from "./composer/types";
 import type { ContextView } from "./context-meter.svelte";
-import { onAgentEvent, requestAgent, sendAgent } from "./desktop";
+import { bindAgentGate, onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { DictionaryStore } from "./dictionary.svelte";
 import { t } from "./i18n.svelte";
 import { IdeWorkspace } from "./ide.svelte";
@@ -30,6 +30,7 @@ import { type ModelHost, RunModels } from "./run/model";
 import { interruptedToast, threadError } from "./run/notices";
 import { Projects } from "./run/projects.svelte";
 import { Reconnect } from "./run/reconnect";
+import { serviceRecovery } from "./run/service-recovery.svelte";
 import { finishedSessions, startedSessions, titledSessions } from "./run/sessions";
 import { StorageMigration } from "./run/storage-migration.svelte";
 import { TaskCommands } from "./run/task-commands";
@@ -147,9 +148,10 @@ export class RunStore implements TaskHost, ModelHost {
     return this.activity.of(id).running || (id === this.#sessionId && this.view.busy);
   }
   connect(): () => void {
-    const unsubscribe = onAgentEvent((event) => this.handle(event));
-    const stopTasks = listenTaskEvents(this);
-    const stopIntents = listenIntents({
+    const unbind = bindAgentGate(serviceRecovery);
+    const offAgent = onAgentEvent((event) => this.handle(event));
+    const offTasks = listenTaskEvents(this);
+    const offIntents = listenIntents({
       approval: (sessionId, id, choice, feedback) =>
         void this.task.respondApproval(sessionId, id, choice, feedback),
       questionAnswer: (sessionId, id, answers, note) =>
@@ -160,13 +162,14 @@ export class RunStore implements TaskHost, ModelHost {
       compactContext: () => void this.task.compact(),
       stopJob: (id) => void this.task.stopJob(id),
     });
-    const stopModules = this.modules.watch(() => this.connection === "ready");
-    const stopDrafts = listenComposerDrafts();
+    const offModules = this.modules.watch(() => this.connection === "ready");
+    const offDrafts = listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
     return () => {
-      for (const stop of [stopTasks, stopIntents, unsubscribe, stopModules, stopDrafts]) stop();
+      for (const stop of [offTasks, offIntents, offAgent, offModules, offDrafts, unbind]) stop();
       this.controls.dispose();
       this.#reconnect.dispose();
+      serviceRecovery.reset();
       this.twin.dispose();
     };
   }
@@ -200,7 +203,7 @@ export class RunStore implements TaskHost, ModelHost {
         else toast.error(`«${this.#titleOf(event.sessionId)}»: ${event.message}`);
         return;
       case "agent.exit":
-        this.#exit(event.message);
+        this.#exit(event.message, event.restarting);
         return;
       case "project.changed":
         this.#projectChanged(event.cwd);
@@ -219,7 +222,7 @@ export class RunStore implements TaskHost, ModelHost {
     if (text.trim().length === 0 && attachments.length === 0) return false;
     if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.#sessionId;
-    if (this.history.changing) return false;
+    if (serviceRecovery.blocked || this.history.changing) return false;
     if (!this.view.busy || !sessionId) return this.start(text, attachments, contexts);
     const generation = this.view.generation;
     const id = uniqueId("q");
@@ -246,7 +249,7 @@ export class RunStore implements TaskHost, ModelHost {
     contexts: ContextReference[] = [],
     continuation = false,
   ): boolean {
-    if (this.busy || this.migration.snapshot) return false;
+    if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
     if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.ensureSession();
     if (continuation) this.view.beginContinuation();
@@ -414,6 +417,7 @@ export class RunStore implements TaskHost, ModelHost {
       backgroundEvent(event, this.#titleOf(event.sessionId), () => void this.checkpoints.refresh());
   }
   #status(event: Extract<AgentEvent, { type: "status" }>): void {
+    const restored = serviceRecovery.connected();
     setComposerProject(event.cwd);
     applyPreferences(event.ui);
     const { type: _type, ...info } = event;
@@ -431,7 +435,7 @@ export class RunStore implements TaskHost, ModelHost {
       this.#configErrorShown = true;
       this.view.thread.push(threadError(event.configError, "config"));
     }
-    if (this.#reconnect.ready()) {
+    if (this.#reconnect.ready() || restored) {
       if (this.#sessionId) void this.#open(this.#sessionId);
       return;
     }
@@ -445,27 +449,24 @@ export class RunStore implements TaskHost, ModelHost {
     const restore = running ?? savedComposerTask();
     if (restore) void this.#open(restore);
   }
-  #exit(reason: string | undefined): void {
-    const wasBusy = this.view.busy;
-    const first = !this.#reconnect.pending;
+  #exit(reason: string | undefined, planned = false): void {
     this.connection = "offline";
     this.migration.interrupted();
     this.view.coreLost();
     this.activity.sync([]);
     this.#attached = true;
-    // Another window holds the project: a restart would fail the same way. The next command
-    // starts the core again, once that window is closed.
-    if (this.#reconnect.held) return;
-    const scheduled = this.#reconnect.schedule(() => {
-      if (!sendAgent({ type: "hello" })) this.connection = "offline";
-    });
-    if (!scheduled && !this.migration.snapshot) {
-      const msg = reason ?? t("The core cannot start. Check Settings and restart the app.");
-      this.view.thread.push(threadError(msg, "agent_exit"));
+    if (this.#reconnect.held) {
+      serviceRecovery.reset();
       return;
     }
-    if (first)
-      toast.show(wasBusy ? t("The core stopped during the run. Restarting") : t("Restarting core"));
+    serviceRecovery.lost(planned);
+    const scheduled = this.#reconnect.schedule(() => {
+      if (!sendAgent({ type: "hello" })) serviceRecovery.failed();
+    }, planned);
+    if (scheduled) return;
+    serviceRecovery.failed();
+    if (reason && !this.migration.snapshot)
+      this.view.thread.push(threadError(reason, "agent_exit"));
   }
   #projectChanged(cwd: string): void {
     setComposerProject(cwd);

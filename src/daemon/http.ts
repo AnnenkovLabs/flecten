@@ -18,6 +18,7 @@ export interface GatewayContext {
   /** True once shutdown began: no new work is accepted. */
   stopping(): boolean;
   shutdown(): void;
+  restart?(): Promise<void>;
   commandTimeoutMs: number;
   heartbeatMs?: number;
 }
@@ -94,7 +95,13 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
     }
     if (resource === "shutdown" && parts.length === 2) {
       allow(request, "POST");
+      if (context.stopping()) throw new DaemonError(503, "shutting_down", "the daemon is stopping");
       context.shutdown();
+      return json({ ok: true }, 202);
+    }
+    if (resource === "restart" && parts.length === 2 && context.restart) {
+      allow(request, "POST");
+      await context.restart();
       return json({ ok: true }, 202);
     }
     if (resource !== "workspaces") throw notFound();

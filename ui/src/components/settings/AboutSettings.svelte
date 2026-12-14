@@ -1,7 +1,8 @@
 <script lang="ts">
   import Select from "../controls/Select.svelte";
   import { t } from "../../lib/i18n.svelte";
-  import { requestAgent } from "../../lib/desktop";
+  import { serviceRecovery as recovery } from "../../lib/run/service-recovery.svelte";
+  import { canRestartHost, requestAgent, restartHost, sendAgent } from "../../lib/desktop";
   import packageJson from "../../../../package.json?raw";
   import { settings } from "../../lib/settings.svelte";
   import { configScope, diagnosticsPath } from "../../lib/settings-utils";
@@ -41,6 +42,15 @@
   let sendingTelemetry = $state(false);
   let telemetryNotice = $state("");
   let telemetryError = $state("");
+
+  function restartService(): void {
+    if (!recovery.disconnected) {
+      void recovery.request(restartHost);
+      return;
+    }
+    recovery.lost();
+    if (!sendAgent({ type: "hello" })) recovery.failed();
+  }
 
   async function reportText(): Promise<string> {
     const response = await requestAgent({ type: "diagnostics.export" });
@@ -191,9 +201,24 @@
         {t("Show onboarding again")}
       </button>
     </div>
+    {#if canRestartHost()}
+      <div class="st-about-row">
+        <span>{t("Background service")}</span>
+        <button
+          class="st-btn st-btn--quiet st-btn--sm"
+          type="button"
+          disabled={recovery.active}
+          aria-busy={recovery.active}
+          onclick={restartService}
+        >
+          {recovery.disconnected ? t("Retry") : t("Restart service")}
+        </button>
+      </div>
+      {#if recovery.problem && !recovery.disconnected}<p class="st-hint" role="status">{recovery.problem}</p>{/if}
+    {/if}
   </div>
 
-  <details class="st-details">
+  <details class="st-details" ontoggle={(event) => { if (event.currentTarget.open) void settings.loadCatalogStatus(); }}>
     <summary>{t("Diagnostics")}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
     <div class="st-details-body">
       <div class="st-card">

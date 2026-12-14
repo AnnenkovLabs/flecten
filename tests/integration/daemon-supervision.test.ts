@@ -42,6 +42,28 @@ describe("unattended runtime restarts", () => {
     expect((await waitForState(client, first.id, "running")).pid).not.toBe(first.pid);
   });
 
+  test("a runtime producing status before each crash still exhausts its budget", async () => {
+    const log: string[] = [];
+    const { client, daemon } = await testDaemon({
+      retain: "always",
+      restartDelaysMs: [10, 10],
+      log: (line) => log.push(line),
+    });
+    const cwd = await tempDirectory("flecten-flapping-");
+    await writeFile(join(cwd, "flap.flag"), "");
+    const { id } = await client.open(cwd);
+    const socket = await openSocket(daemon.record, id, {
+      after: formatCursor(daemon.record.epoch, 0),
+    });
+    await waitFor(() => log.some((line) => line.includes("keeps exiting")));
+    await socket.next((frame) => frame.message.type === "agent.exit");
+    await waitFor(
+      () => socket.frames.filter((frame) => frame.message.type === "agent.exit").length === 3,
+    );
+    expect(socket.frames.filter((frame) => frame.message.type === "status")).toHaveLength(3);
+    expect((await client.workspaces())[0]?.state).toBe("stopped");
+  });
+
   test("gives up on a runtime that cannot start and tries again when asked", async () => {
     const logged: string[] = [];
     const { client, daemon } = await testDaemon({

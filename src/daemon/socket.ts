@@ -1,4 +1,7 @@
-import { DAEMON_RELEASE_CLOSE_CODE } from "../../shared/daemon-protocol.cjs";
+import {
+  DAEMON_RELEASE_CLOSE_CODE,
+  DAEMON_RESTART_CLOSE_CODE,
+} from "../../shared/daemon-protocol.cjs";
 import { isObject } from "../util/json";
 import { commandIssue, isWireCommand, MAX_COMMAND_BYTES } from "./command-check";
 import {
@@ -47,7 +50,10 @@ export function socketHandlers(): Bun.WebSocketHandler<SocketData> {
         deliver: (entry) => {
           ws.send(messageFrame(entry.cursor, entry.line));
         },
-        close: () => ws.close(GOING_AWAY, "workspace closed"),
+        close: (restarting) =>
+          restarting
+            ? ws.close(DAEMON_RESTART_CLOSE_CODE, "service restart")
+            : ws.close(GOING_AWAY, "workspace closed"),
       });
     },
     message(ws, raw) {

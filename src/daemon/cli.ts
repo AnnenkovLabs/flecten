@@ -1,14 +1,14 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { waitForReplacement } from "../../shared/daemon-protocol.cjs";
 import { productEnv } from "../../shared/environment.cjs";
 import { canonicalPath } from "../util/canonical-path";
 import { isObject } from "../util/json";
 import { redact } from "../util/redact";
 import { type LocatedDaemon, locateDaemon } from "./client";
-import { startDaemon } from "./daemon";
+import { runHost, serveChild } from "./host";
 import { type Retention, RetentionSchema } from "./schema";
-import { daemonReady } from "./wire";
 
 const STOP_WAIT_MS = 10_000;
 
@@ -56,6 +56,7 @@ const HELP = [
   "Usage:",
   "  flecten host start [--port <n>] [--retain clients|always] [--open <dir>]",
   "  flecten host status [--json]",
+  "  flecten host restart",
   "  flecten host stop",
   "  flecten host send '<command json>' [--cwd <dir>]",
   "  flecten host tail [--cwd <dir>]",
@@ -131,21 +132,32 @@ function workspaceDirectory(flags: HostFlags, io: HostIo): string {
 }
 
 async function start(flags: HostFlags, io: HostIo): Promise<number> {
-  const daemon = await startDaemon({
-    profile: flags.profile,
-    owned: flags.owned,
-    env: io.env,
-    log: (line) => io.err(`${redact(line)}\n`),
-    ...(flags.port === undefined ? {} : { port: flags.port }),
-    ...(flags.retain === undefined ? {} : { retain: flags.retain }),
-    ...(flags.open === undefined
-      ? {}
-      : { open: { cwd: resolve(io.cwd, flags.open), projectless: flags.projectless } }),
-  });
-  io.atExit(daemon.releaseSync);
-  io.out(`${JSON.stringify(daemonReady(daemon.record.url, flags.profile))}\n`);
-  await Promise.race([daemon.stopped, io.stopRequested(flags.owned)]);
-  await daemon.stop();
+  return runHost(
+    {
+      profile: flags.profile,
+      owned: flags.owned,
+      port: flags.port,
+      retain: flags.retain,
+      workspaces:
+        flags.open === undefined
+          ? []
+          : [{ cwd: resolve(io.cwd, flags.open), projectless: flags.projectless }],
+    },
+    io,
+  );
+}
+
+async function restart(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promise<number> {
+  if (!daemon.hello.capabilities.restart) throw new Error("this host does not support restart");
+  await daemon.client.restart(
+    io.signal ? AbortSignal.any([io.signal, AbortSignal.timeout(5_000)]) : undefined,
+  );
+  const ready = await waitForReplacement(
+    daemon.record,
+    () => locateDaemon(flags.profile),
+    io.signal,
+  );
+  io.out(`flectend restarted (pid ${ready.pid})\n`);
   return 0;
 }
 
@@ -228,6 +240,7 @@ async function close(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promi
 type ClientCommand = (daemon: LocatedDaemon, flags: HostFlags, io: HostIo) => Promise<number>;
 const CLIENT_COMMANDS: Readonly<Record<string, ClientCommand>> = {
   status,
+  restart,
   stop,
   send,
   tail,
@@ -242,6 +255,7 @@ export async function runHostCli(argv: readonly string[], io: HostIo = processIo
     return command === undefined ? 2 : 0;
   }
   try {
+    if (command === "serve" && process.send) return await serveChild(io);
     const flags = parseFlags(rest, io);
     if (command === "start") return await start(flags, io);
     const run = Object.hasOwn(CLIENT_COMMANDS, command) ? CLIENT_COMMANDS[command] : undefined;

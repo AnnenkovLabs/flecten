@@ -197,7 +197,7 @@ const HELP_TEXT = [
   "Usage:",
   '  flecten -p "<prompt>" [options]',
   "  flecten calibrate <model> [options]",
-  "  flecten host <start|status|stop|send|tail|close> [options]",
+  "  flecten host <start|status|restart|stop|send|tail|close> [options]",
   "  flecten --mode acp [--cwd <dir>]",
   "  flecten --mode rpc [--cwd <dir>]",
   "",

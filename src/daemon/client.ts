@@ -73,6 +73,11 @@ export class DaemonClient {
     await this.#json("POST", "/v1/shutdown", {});
   }
 
+  /** Acceptance only. Discovery must confirm a new authenticated host before reporting success. */
+  async restart(signal: AbortSignal = AbortSignal.timeout(5_000)): Promise<void> {
+    await this.#json("POST", "/v1/restart", {}, signal);
+  }
+
   /** The live events of a workspace, starting with `stream.hello`. Ends when the stream does. */
   async *events(
     id: string,

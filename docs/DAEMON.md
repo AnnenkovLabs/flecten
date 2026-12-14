@@ -26,6 +26,7 @@ flecten host status [--json]          # daemon, retention, open workspaces
 flecten host send '{"type":"status"}' # one command to the workspace of the current folder
 flecten host tail                     # live events of that workspace as JSON lines
 flecten host close                    # stop the workspace of the current folder
+flecten host restart                  # replace the service, keep the desktop open
 flecten host stop                     # stop the daemon and every runtime
 ```
 
@@ -78,6 +79,7 @@ All paths are under `/v1`. Successful answers are JSON; refusals are problem det
 | Method and path | Purpose | Answer |
 |---|---|---|
 | `GET /v1/hello` | Handshake: versions, capabilities, limits | `name`, `version`, `protocolVersion`, `epoch`, `pid`, `startedAt`, `owned`, `retain`, `capabilities`, `limits` |
+| `POST /v1/restart` | Replace an idle host if `capabilities.restart` is true | `202` and `ok` on acceptance; `409` if busy |
 | `POST /v1/shutdown` | Stop the daemon and every runtime | `202` and `ok` |
 | `GET /v1/workspaces` | Open workspaces | `workspaces` |
 | `POST /v1/workspaces` | Open a folder, or return the workspace that serves it. Body: `cwd` (absolute path), `projectless?` | `workspace` |
@@ -115,7 +117,7 @@ A `workspace` object:
   "startedAt": "2026-12-13T15:36:37.000Z",
   "owned": false,
   "retain": "always",
-  "capabilities": { "transports": ["http", "sse", "websocket"], "resume": true },
+  "capabilities": { "transports": ["http", "sse", "websocket"], "resume": true, "restart": true },
   "limits": { "maxCommandBytes": 4194304, "replayEntries": 5000, "replayChars": 16777216 }
 }
 ```
@@ -155,11 +157,19 @@ Both stream transports carry the same messages in the same order and open with a
 
 **Joining.** A client that wants what a starting runtime has already said attaches with `after=<epoch>-<bootCursor>`; a client that joins a working runtime attaches without a cursor and asks for state. The desktop shell does the first for `state: "starting"` and the second otherwise, so a window never replays stale events of a long-lived runtime.
 
+## Restart without closing the window
+
+Use **Settings > About > Restart service** or `flecten host restart`. This replaces the process, not just its listener. It is not a force stop or an update installer. All workspaces must be idle. If any runtime is still starting, cannot confirm its state, has pending work, a running terminal, an approval or an active review, the host refuses the request and releases the other workspaces. Finish or stop that work before retrying.
+
+The authenticated request accepts no replacement command, profile or credentials. A `202` is not readiness. The original starter keeps its owner connection and starts a fresh executable once the old listener and lock are released. The new daemon keeps the retention mode, configured port and running folder identities, including projectless mode. Each replacement is a direct child of the same starter. Closing an owning app still stops the service; a separately launched service remains independent.
+
+A planned replacement closes workspace sockets with code `1012`. Clients rediscover the profile and verify a different PID and epoch through the authenticated handshake. They must not replay old commands or cursors into the new epoch. The CLI waits up to 30 seconds for the new host. The desktop keeps the window and draft, and waits for workspace `status` before enabling Send. If reconnection fails, **Retry** requests a fresh connection without submitting the draft.
+
 ## Workspace lifetime
 
 Retention decides how long a runtime lives, per daemon (`--retain`):
 
-- `always` (default for `flecten host start`): a runtime works until its workspace is closed or the daemon stops, with or without clients. A runtime that exits on its own is started again after 1, 2, 4, 8 and 15 seconds; a successful start resets the sequence, and after the last attempt the runtime stays down until a command asks for it.
+- `always` (default for `flecten host start`): a runtime works until its workspace is closed or the daemon stops, with or without clients. A runtime that exits on its own is started again after 1, 2, 4, 8 and 15 seconds; 30 seconds of stable operation resets the sequence, and after the last attempt the runtime stays down until a command asks for it.
 - `clients` (default for a daemon owned by the desktop app): a runtime stops when its last client lets go. A client that closes its WebSocket with code `1000` lets go on purpose and the runtime stops at once; a connection that just drops has 10 seconds to come back.
 
 In both modes a stopped runtime starts again on the next command, and its clients learn about an unexpected exit from `agent.exit`. A project locked by another Flecten process (`project_locked`) is not retried in a loop: it starts again only on `hello`, `run` or a new `POST /v1/workspaces`, and other commands are refused with the lock message.
@@ -202,7 +212,13 @@ Refusals are RFC 9457 problem details with `content-type: application/problem+js
 
 ## Desktop app
 
-The Electron shell (`shell/agent-bridge.mjs`) reads the discovery record of its profile. With a live daemon it attaches to it; without one it starts `flecten-agent host start --owned --profile <userData> --open <folder>` and waits for `daemon.ready`. It then opens the selected folder, connects one WebSocket with the token as a subprotocol, and passes commands and messages between the window and the daemon. If the socket drops while the daemon lives, the shell reconnects once from its last cursor; when the stream cannot continue it reports `agent.exit` and the window reconnects as it does after a core restart. The renderer and preload contracts are the same as before the daemon existed.
+The Electron shell (`shell/agent-bridge.mjs`) reads the discovery record of its profile. With a live daemon it attaches to it; without one it starts `flecten-agent host start --owned --profile <userData> --open <folder>` and waits for `daemon.ready`. It then opens the selected folder, connects one WebSocket with the token as a subprotocol, and passes commands and messages between the window and the daemon. If the socket drops while the daemon lives, the shell reconnects once from its last cursor; when the stream cannot continue it reports `agent.exit` and the window reconnects as it does after a core restart. Restart uses a separate trusted IPC action. The renderer never receives the discovery token.
+
+## Interrupted tasks
+
+Transport recovery and task recovery are distinct. A reconnect does not resend the prompt. At startup the runtime checks the selected journal branch for an interrupted Talker or Worker. With `sessions.autoResume` enabled, valid configuration and project trust, eligible runs continue at most once, subject to `sessions.maxConcurrent`. A second crash during that continuation requires review.
+
+A user stop, terminal failure, pending approval or question, unfinished tool call, uncertain job, orphaned subagent, damaged history or ambiguous role requires review rather than background execution. Completed runs stay completed. An ordinary session command, a branch change or deletion supersedes that session's pending recovery. This policy uses the journal, not an assumption that an external action can safely be repeated.
 
 ## Scope
 

@@ -20,9 +20,9 @@ import { createRequestGuard, createToken, type RequestGuard } from "./auth";
 import { MAX_COMMAND_BYTES } from "./command-check";
 import { DEFAULT_RING_LIMITS, type RingLimits } from "./event-ring";
 import { createFetchHandler } from "./http";
-import { problemOf } from "./problem";
+import { DaemonError, problemOf } from "./problem";
 import { createRuntimeSpawner, runtimeCommand } from "./runtime-process";
-import type { DaemonHello, Retention } from "./schema";
+import type { DaemonHello, OpenWorkspace, Retention } from "./schema";
 import { type SocketData, socketHandlers } from "./socket";
 import { WorkspaceRegistry } from "./workspaces";
 
@@ -40,6 +40,8 @@ export interface DaemonOptions {
   retain?: Retention;
   /** A workspace to start right away, before the first client asks. */
   open?: { cwd: string; projectless: boolean };
+  /** Only a host with a launcher can replace itself. No client chooses the command or profile. */
+  onRestart?(workspaces: OpenWorkspace[]): void;
   /** Command that starts a workspace runtime; defaults to this agent. */
   runtime?: readonly string[];
   env?: Readonly<Record<string, string | undefined>>;
@@ -138,6 +140,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   let server: Bun.Server<SocketData> | undefined;
   let innerGuard: RequestGuard | undefined;
   let stopping: Promise<void> | undefined;
+  let restarting = false;
   let finish = (): void => undefined;
   const stopped = new Promise<void>((done) => {
     finish = done;
@@ -145,7 +148,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       try {
-        await registry.closeAll();
+        await registry.closeAll(restarting);
         await server?.stop(true);
       } finally {
         releaseSync();
@@ -153,6 +156,21 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       }
     })();
     return stopping;
+  };
+  let shutdownRequested = false;
+  const shutdown = (): void => {
+    shutdownRequested = true;
+    setTimeout(() => void stop(), SHUTDOWN_DELAY_MS);
+  };
+  const restart = async (): Promise<void> => {
+    if (stopping || shutdownRequested)
+      throw new DaemonError(503, "shutting_down", "daemon is stopping");
+    const workspaces = await registry.prepareRestart();
+    if (stopping || shutdownRequested)
+      throw new DaemonError(503, "shutting_down", "daemon is stopping");
+    options.onRestart?.(workspaces);
+    restarting = true;
+    shutdown();
   };
   const hello = (): DaemonHello => ({
     name: DAEMON_NAME,
@@ -163,7 +181,11 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     startedAt,
     owned,
     retain,
-    capabilities: { transports: ["http", "sse", "websocket"], resume: true },
+    capabilities: {
+      transports: ["http", "sse", "websocket"],
+      resume: true,
+      ...(options.onRestart ? { restart: true } : {}),
+    },
     limits: {
       maxCommandBytes: MAX_COMMAND_BYTES,
       replayEntries: ring.maxEntries,
@@ -187,10 +209,9 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         registry,
         epoch,
         hello,
-        stopping: () => stopping !== undefined,
-        shutdown: () => {
-          setTimeout(() => void stop(), SHUTDOWN_DELAY_MS);
-        },
+        stopping: () => stopping !== undefined || shutdownRequested,
+        shutdown,
+        ...(options.onRestart ? { restart } : {}),
         commandTimeoutMs: options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS,
         ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
       }),

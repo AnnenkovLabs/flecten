@@ -2,7 +2,7 @@ import { spawn as spawnProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { watchAgentOutput } from "./agent-output.mjs";
 
-const { DAEMON_PROTOCOL_VERSION, readDaemonRecord } = createRequire(import.meta.url)(
+const { DAEMON_PROTOCOL_VERSION, readDaemonRecord, waitForReplacement } = createRequire(import.meta.url)(
   "../shared/daemon-protocol.cjs",
 );
 
@@ -24,7 +24,7 @@ async function call(record, method, path, body, timeoutMs, fetchImpl) {
   const reply = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = reply && typeof reply.detail === "string" ? reply.detail : `HTTP ${response.status}`;
-    throw new Error(`flectend refused the request: ${detail}`);
+    throw Object.assign(new Error(`flectend refused the request: ${detail}`), { code: reply?.code });
   }
   return reply;
 }
@@ -48,6 +48,22 @@ export async function locateDaemon(profile, { fetch: fetchImpl = globalThis.fetc
     );
   }
   return { record };
+}
+
+/** Request one restart, never replaying it if the reply or socket was lost. */
+export async function restartDaemon(profile, record, deps = {}) {
+  try {
+    await call(record, "POST", "/v1/restart", {}, 5_000, deps.fetch ?? globalThis.fetch);
+  } catch (error) {
+    if (error.code === "command_refused") return "busy";
+    throw error;
+  }
+  return observeRestart(profile, record, deps);
+}
+
+export async function observeRestart(profile, record, deps) {
+  await waitForReplacement(record, () => locateDaemon(profile, deps));
+  return "restarted";
 }
 
 /** Agent arguments that start a daemon owned by this app with one workspace already open. */

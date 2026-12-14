@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 const {
   DAEMON_BEARER_SUBPROTOCOL_PREFIX,
   DAEMON_RELEASE_CLOSE_CODE,
+  DAEMON_RESTART_CLOSE_CODE,
   DAEMON_SUBPROTOCOL,
   formatCursor,
 } = createRequire(import.meta.url)("../shared/daemon-protocol.cjs");
@@ -34,10 +35,11 @@ export function connectWorkspace({
   let cursor = from;
   const queued = [];
 
-  function lose(reason) {
+  function lose(reason, restarting = false) {
     if (closed) return;
     closed = true;
-    onLost(reason);
+    queued.length = 0;
+    onLost(reason, restarting);
   }
 
   function handle(data, resuming) {
@@ -59,7 +61,11 @@ export function connectWorkspace({
       ready = true;
       retried = false;
       // Events between the two connections are gone: the window has to reload its state.
-      if (missed) onGap();
+      if (missed) {
+        queued.length = 0;
+        onGap();
+        return;
+      }
       for (const line of queued.splice(0)) socket?.send(line);
       return;
     }
@@ -89,12 +95,16 @@ export function connectWorkspace({
       if (socket === ws && typeof event.data === "string") handle(event.data, resuming);
     };
     ws.onerror = () => undefined;
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (socket !== ws) return;
       socket = null;
       const wasReady = ready;
       ready = false;
       if (closed) return;
+      if (event?.code === DAEMON_RESTART_CLOSE_CODE) {
+        lose("the service is restarting", true);
+        return;
+      }
       if (wasReady && !retried) {
         retried = true;
         open(true);

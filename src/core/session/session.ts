@@ -304,6 +304,7 @@ export function createSession(options: SessionOptions): SessionHandle {
           : { takeSteering: () => takeSessionSteering(runtime, jobs.take(sessionId)) }),
         budgetExhausted: () => options.externalBudgetExhausted?.() ?? budget.stopReason(),
         calls,
+        persistToolStart: () => persistence.flush(),
         signal: controller.signal,
         stopSignal: state.stop.signal,
         emit: loopEvent,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseCursor } from "../../shared/daemon-protocol.cjs";
 import { isObject } from "../util/json";
 import type { WireCommand } from "./command-check";
@@ -7,7 +8,7 @@ import { DaemonError } from "./problem";
 import { RestartPolicy } from "./restart-policy";
 import type { RuntimeProcess, RuntimeSpawner } from "./runtime-process";
 import type { Retention, WorkspaceInfo, WorkspaceState } from "./schema";
-import { agentExit, failedResponse, protocolError, type ResumeOutcome } from "./wire";
+import { agentExit, failedResponse, invalidInput, protocolError, type ResumeOutcome } from "./wire";
 
 /** How long a dropped connection may come back before a `clients` runtime stops. */
 export const RESUME_GRACE_MS = 10_000;
@@ -19,7 +20,7 @@ export interface WorkspaceSink {
   readonly clientId: string;
   deliver(entry: RingEntry): void;
   /** The workspace was closed: end the connection. */
-  close(): void;
+  close(restarting?: boolean): void;
 }
 
 export interface Resumption extends ResumeOutcome {
@@ -70,6 +71,7 @@ export class Workspace {
   #bootCursor: number;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   #closed = false;
+  #draining = false;
 
   constructor(options: WorkspaceOptions) {
     this.id = options.id;
@@ -146,6 +148,8 @@ export class Workspace {
     if (refusal !== null) {
       if (command.requestId !== undefined) {
         this.reply(clientId, failedResponse(command.requestId, refusal));
+      } else if (this.#draining) {
+        this.reply(clientId, invalidInput(refusal));
       }
       return;
     }
@@ -160,6 +164,36 @@ export class Workspace {
     const requestId = command.requestId ?? `http-${randomUUID()}`;
     const refusal = this.#refusal(command, requestId);
     if (refusal !== null) return Promise.reject(new DaemonError(409, "command_refused", refusal));
+    return this.#request(command, requestId, timeoutMs);
+  }
+
+  /** Block new commands before asking the live runtime, not a stale status snapshot. */
+  async prepareRestart(): Promise<boolean> {
+    // Settings performs a burst of reads as it opens. Let them finish before closing the gate.
+    const deadline = performance.now() + 1_750;
+    while (this.#pending.size && performance.now() < deadline) await sleep(25);
+    this.#draining = true;
+    if (
+      this.#closed ||
+      this.#stopping ||
+      this.#restarts.pending ||
+      this.#pending.size ||
+      this.#backlog.length
+    )
+      return false;
+    if (!this.#runtime) return true;
+    if (!this.#ready) return false;
+    const probe = { type: "status", forRestart: true };
+    const line = await this.#request(probe, `restart-${randomUUID()}`, 2_000);
+    const reply: unknown = JSON.parse(line);
+    return isObject(reply) && reply.ok === true && reply.restartable === true;
+  }
+
+  cancelRestart(): void {
+    this.#draining = false;
+  }
+
+  #request(command: WireCommand, requestId: string, timeoutMs: number): Promise<string> {
     this.#hold();
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -187,17 +221,18 @@ export class Workspace {
   }
 
   /** Ends every stream and stops the runtime for good. */
-  async close(): Promise<void> {
+  async close(restarting = false): Promise<void> {
     this.#closed = true;
     clearTimeout(this.#idleTimer);
     this.#restarts.cancel();
-    for (const sink of [...this.#sinks]) sink.close();
+    for (const sink of [...this.#sinks]) sink.close(restarting);
     await this.#stopRuntime();
     this.#failPending();
   }
 
   #refusal(command: WireCommand, requestId: string | undefined): string | null {
     if (this.#closed) return "workspace is closed";
+    if (this.#draining) return "daemon is restarting";
     if (this.#locked !== null) {
       if (!RESTARTS_LOCKED.has(command.type)) return this.#locked;
       this.#locked = null;
@@ -234,6 +269,7 @@ export class Workspace {
       this.#options.log(`[${this.id}] runtime did not start: ${message}`);
       this.#failPending();
       this.#broadcast(JSON.stringify(agentExit(null, null, message)));
+      this.#restartUnattended();
     }
   }
 

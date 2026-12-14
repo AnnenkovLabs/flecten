@@ -2,6 +2,7 @@
   import { t } from "./lib/i18n.svelte";
   import { onDestroy, onMount, setContext } from "svelte";
   import GooFilters from "./components/GooFilters.svelte";
+  import ServiceRecovery from "./components/ServiceRecovery.svelte";
   import TooltipLayer from "./components/controls/TooltipLayer.svelte";
   import MainHeader from "./components/MainHeader.svelte";
   import InspectorPanel from "./components/InspectorPanel.svelte";
@@ -442,6 +443,7 @@
 {#if SettingsModal}<SettingsModal hookRuns={run.view.hookRuns} dictionary={run.dictionary} />{/if}
 <ExtensionRequests />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
+{#if !settings.open}<ServiceRecovery />{/if}
 <TooltipLayer />
 {#if run.migration.snapshot && StorageMigration}
   <StorageMigration state={run.migration.snapshot} onStart={run.migration.start} onAccept={run.migration.accept} />

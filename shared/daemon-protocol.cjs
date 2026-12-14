@@ -46,6 +46,8 @@ exports.DAEMON_LOCK_FILE = DAEMON_LOCK_FILE;
 exports.DAEMON_SUBPROTOCOL = DAEMON_SUBPROTOCOL;
 exports.DAEMON_BEARER_SUBPROTOCOL_PREFIX = DAEMON_BEARER_SUBPROTOCOL_PREFIX;
 exports.DAEMON_RELEASE_CLOSE_CODE = DAEMON_RELEASE_CLOSE_CODE;
+/** IANA WebSocket Service Restart. Rediscover a replacement instead of reconnecting to this address. */
+exports.DAEMON_RESTART_CLOSE_CODE = 1012;
 
 /** A stream position: the daemon instance that issued it and its place in that instance. */
 exports.formatCursor = function formatCursor(epoch, cursor) {
@@ -103,4 +105,22 @@ exports.readDaemonRecord = function readDaemonRecord(profile) {
   } catch {
     return null;
   }
+};
+
+/** A 202 only accepted the request. Both clients wait for a new authenticated instance. */
+exports.waitForReplacement = async function waitForReplacement(previous, locate, signal) {
+  const { setTimeout: sleep } = require("node:timers/promises");
+  const deadline = AbortSignal.timeout(30_000);
+  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  while (!stop.aborted) {
+    await sleep(100, undefined, { signal: stop });
+    const candidate = await locate();
+    if (
+      candidate &&
+      candidate.record.pid !== previous.pid &&
+      candidate.record.epoch !== previous.epoch
+    )
+      return candidate.record;
+  }
+  throw new Error("the replacement host did not start in time");
 };
