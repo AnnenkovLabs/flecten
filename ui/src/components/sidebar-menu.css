@@ -1,0 +1,47 @@
+/* Shared action rows live inside FloatingMenu, which owns placement and focus. */
+.sidebar-action-list {
+  flex: none;
+  padding: 5px;
+}
+
+.sidebar-action-list p {
+  margin: 5px 8px 8px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sidebar-action-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: max(32px, var(--control-h));
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+}
+
+.sidebar-action-list .icon { flex: none; color: var(--text-2); }
+
+.sidebar-action-list button:hover,
+:root[data-focus-navigation="keyboard"] .sidebar-action-list button:focus-visible {
+  background: var(--raised-hover);
+  color: var(--text);
+}
+
+.sidebar-action-list button:focus-visible { outline-offset: -2px; }
+
+.sidebar-action-list hr {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--line-strong);
+}

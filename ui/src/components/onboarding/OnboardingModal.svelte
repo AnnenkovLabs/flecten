@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { locales } from "../../lib/i18n/locales";
   import { i18n, setLocale, t } from "../../lib/i18n.svelte";
+  import { settingsSection } from "../../lib/motion";
   import { modal } from "../../lib/modal";
   import { overlayPresence } from "../../lib/overlay-presence";
   import { OnboardingStore } from "../../lib/onboarding.svelte";
@@ -39,20 +40,14 @@
     onClose?.();
   }
 
-  function dialogLifecycle(node: HTMLDialogElement) {
-    const cancel = (event: Event) => {
-      event.preventDefault();
-      closeModal();
-    };
-    node.addEventListener("cancel", cancel);
-    const lifecycle = modal(node, () => dialogEl);
-    return {
-      destroy() {
-        node.removeEventListener("cancel", cancel);
-        lifecycle.destroy();
-      },
-    };
-  }
+  let center: HTMLElement;
+  $effect(() => {
+    if (store.loading) return;
+    void store.step;
+    // The previous step's button is removed. Keep keyboard and reading order together.
+    center.scrollTop = 0;
+    center.querySelector("h1")?.focus({ preventScroll: true });
+  });
 
   onMount(() => {
     void store.load({ forceFull: dismissible });
@@ -67,7 +62,7 @@
 <dialog
   class="onboarding"
   bind:this={dialogEl}
-  use:dialogLifecycle
+  use:modal={() => dialogEl}
   transition:overlayPresence|global
   closedby={dismissible ? "closerequest" : "none"}
   tabindex="-1"
@@ -116,8 +111,8 @@
       </div>
     </header>
 
-    <main class="ob-center">
-      <div class="ob-column" class:is-wide={store.step === "theme"}>
+    <main class="ob-center" bind:this={center}>
+      <div class="ob-column" class:is-wide={store.step === "theme"} use:settingsSection={store.step}>
         {#if store.loading}
           <p class="ob-loading" role="status">{t("Preparing setup…")}</p>
         {:else if store.step === "provider"}
@@ -155,6 +150,7 @@
               class="ob-dash"
               class:is-on={store.step === entry}
               aria-current={store.step === entry ? "step" : undefined}
+              role="img" aria-label={stepLabel(entry)}
             ></span>
           {/if}
         {/each}
@@ -259,7 +255,7 @@
   }
 
   .ob-index span {
-    color: rgba(244, 243, 239, 0.28);
+    color: rgba(244, 243, 239, 0.62);
   }
 
   .ob-chrome-right {
@@ -299,15 +295,29 @@
     position: relative;
     z-index: 2;
     display: grid;
-    place-items: center;
-    padding: 20px 0 clamp(28px, 6vh, 64px);
+    place-items: safe center;
+    min-height: 0;
+    padding: 20px 8px clamp(24px, 3vh, 36px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .ob-column {
     width: min(100%, 490px);
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .ob-column :global(.scene h1) { text-wrap: balance; }
+  .ob-column :global(.scene p) { text-wrap: pretty; overflow-wrap: anywhere; }
+  .ob-column :global(.scene .actions) { flex-wrap: wrap; row-gap: 6px; }
+  .ob-column :global(.scene [role="radio"][aria-checked="true"]) { font-weight: 600; }
+  .ob-column :global(.scene input:focus-visible),
+  .ob-column :global(.scene button:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 
   .ob-column.is-wide {
@@ -332,10 +342,19 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding-bottom: 4px;
+    padding-top: 4px;
   }
 
   .ob-dash {
+    display: grid;
+    place-items: center;
+    width: var(--control-h);
+    height: var(--control-h);
+    border-radius: 6px;
+  }
+
+  .ob-dash::before {
+    content: "";
     width: 28px;
     height: 2px;
     border-radius: 2px;
@@ -343,7 +362,10 @@
     transition: background 180ms var(--ease);
   }
 
-  .ob-dash.is-on {
+  button.ob-dash::before { background: rgba(244, 243, 239, 0.56); }
+  button.ob-dash:is(:hover, :focus-visible)::before { background: var(--text); }
+
+  .ob-dash.is-on::before {
     background: var(--primary);
     box-shadow: 0 0 12px rgba(183, 161, 232, 0.45);
   }
@@ -408,13 +430,18 @@
     }
   }
 
+  @media (forced-colors: active) {
+    .ob-column :global(.scene h1) { color: CanvasText; }
+    .ob-column :global(.scene [role="radio"][aria-checked="true"]) { outline: 2px solid Highlight; }
+  }
+
   @media (max-height: 700px) {
     .ob-stage {
       padding: 18px clamp(20px, 4vw, 44px);
     }
 
     .ob-center {
-      padding: 8px 0 16px;
+      padding: 8px;
     }
   }
 

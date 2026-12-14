@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import "./sidebar-menu.css";
   import { t } from "../lib/i18n.svelte";
   import { themeState } from "../lib/theme.svelte";
   import type { Project } from "../lib/types";
@@ -19,7 +20,6 @@
     onNewTask: () => void;
     onRenameTask: (id: string, title: string) => void;
     onDeleteTask: (id: string) => void;
-    onSearch: (query: string) => void;
     onSelectProject?: (project: Project, taskId?: string) => void;
     onRemoveProject?: (project: Project) => void;
     onProjectTrust?: (project: Project) => void;
@@ -42,7 +42,6 @@
     onNewTask,
     onRenameTask,
     onDeleteTask,
-    onSearch,
     onSelectProject, onRemoveProject, onProjectTrust,
     twinActive = false,
     onOpenTwin,
@@ -53,6 +52,7 @@
   }: Props = $props();
 
   let query = $state("");
+  let searchInput: HTMLInputElement;
   let servicesNav = $state<HTMLElement | null>(null);
   let servicePillReady = $state(false);
   let servicePillTop = $state(0);
@@ -98,7 +98,7 @@
 
   function clearSearch(): void {
     query = "";
-    onSearch("");
+    searchInput.focus();
   }
 
   function onSearchKeydown(event: KeyboardEvent): void {
@@ -109,12 +109,6 @@
       clearSearch();
     }
   }
-
-  $effect(() => {
-    const value = query;
-    const timer = setTimeout(() => onSearch(value), 200);
-    return () => clearTimeout(timer);
-  });
 
   $effect(() => {
     activeService;
@@ -145,6 +139,7 @@
     <div class="side-search">
       <span class="side-icon" aria-hidden="true"><Icon name="search" size={14} /></span>
       <input
+        bind:this={searchInput}
         bind:value={query}
         type="text"
         placeholder={t("Search tasks")}
@@ -228,17 +223,17 @@
 <style>
   .sidebar {
     --side-row-h: 30px;
-    --side-well: #0c0c0c;
-    --side-well-deep: #090909;
+    --side-well: light-dark(var(--surface), color-mix(in srgb, var(--sidebar) 86%, black));
+    --side-well-deep: light-dark(var(--bg), color-mix(in srgb, var(--sidebar) 64%, black));
     --side-well-radius: 12px;
     --side-inner-radius: 7px;
     --side-well-shadow:
-      inset 0 2px 5px rgba(0, 0, 0, 0.42),
-      inset 0 0 0 1px rgba(0, 0, 0, 0.42),
+      inset 0 2px 5px light-dark(transparent, rgba(0, 0, 0, 0.42)),
+      inset 0 0 0 1px light-dark(var(--line), rgba(0, 0, 0, 0.42)),
       0 1px 0 rgba(240, 239, 237, 0.036);
     --side-well-deep-shadow:
-      inset 0 3px 8px rgba(0, 0, 0, 0.52),
-      inset 0 0 0 1px rgba(0, 0, 0, 0.48),
+      inset 0 3px 8px light-dark(transparent, rgba(0, 0, 0, 0.52)),
+      inset 0 0 0 1px light-dark(var(--line), rgba(0, 0, 0, 0.48)),
       0 1px 0 rgba(240, 239, 237, 0.042);
     display: flex;
     flex-direction: column;
@@ -254,6 +249,7 @@
   .side-top,
   .side-services {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 6px;
     border-radius: var(--side-well-radius);
@@ -295,17 +291,11 @@
     translate: var(--goo-left) var(--goo-top);
     border-radius: var(--side-inner-radius);
     background: var(--raised);
-    transition:
-      translate 360ms var(--ease-jelly),
-      width 360ms var(--ease-jelly),
-      height 360ms var(--ease-jelly);
+    transition: translate 180ms var(--ease);
   }
 
   .service-goo-trail {
-    transition:
-      translate 520ms var(--ease-goo),
-      width 520ms var(--ease-goo),
-      height 520ms var(--ease-goo);
+    transition: translate 240ms var(--ease);
   }
 
   .side-services .side-action {
@@ -314,6 +304,7 @@
   }
 
   .side-services .side-action.is-current {
+    font-weight: 600;
     background: transparent;
     color: var(--text);
   }
@@ -330,7 +321,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: var(--side-row-h);
+    height: max(var(--side-row-h), var(--control-sm-h));
     padding: 0 8px;
     border-radius: var(--side-inner-radius);
     color: var(--text-2);
@@ -362,7 +353,7 @@
   }
 
   .side-action:hover {
-    background: rgba(240, 239, 237, 0.05);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
     color: var(--text);
   }
 
@@ -374,11 +365,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: var(--side-row-h);
+    height: max(var(--side-row-h), var(--control-sm-h));
     padding: 0 0 0 8px;
     border-radius: 7px;
     background: var(--side-well-deep);
-    box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.04);
+    box-shadow: inset 0 0 0 1px var(--line);
     transition:
       background 200ms var(--ease),
       box-shadow 200ms var(--ease);
@@ -395,6 +386,7 @@
   }
 
   .side-search input {
+    width: 0;
     flex: 1;
     min-width: 0;
     height: 100%;
@@ -415,13 +407,19 @@
     place-items: center;
     width: var(--control-h);
     height: 100%;
+    transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
     flex: none;
     border-radius: 6px;
     color: var(--muted);
   }
 
+  .side-search:has(:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
   .search-clear:hover {
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text-2);
   }
 

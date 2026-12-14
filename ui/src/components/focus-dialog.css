@@ -1,6 +1,84 @@
 /* Keep full-screen chrome fixed while the decision enters over the workspace. */
 .focus-dialog {
   --overlay-offset: none;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 64px 28px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+
+.focus-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: safe center;
+}
+
+.focus-dialog__content {
+  width: min(100%, 520px);
+  padding-block: 24px;
+  overflow-wrap: anywhere;
+}
+
+.focus-dialog__content > .icon { color: var(--text-2); }
+.focus-dialog__content h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.focus-dialog :is(button, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+.focus-dialog button { transition: background-color var(--t-touch) var(--ease); }
+.focus-dialog button:disabled { opacity: 0.6; cursor: wait; }
+.focus-dialog summary {
+  width: fit-content;
+  min-height: var(--control-h);
+  cursor: pointer;
+  padding-block: 5px;
+  transition: color var(--t-touch) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .focus-dialog summary:hover { color: var(--text); }
+  .focus-dialog :is(.migration-primary, .trust-primary, .protection-primary):enabled:hover {
+    background-color: var(--primary-hover);
+  }
+  .focus-dialog :is(.trust-secondary, .trust-close, .protection-secondary):enabled:hover {
+    background-color: color-mix(in srgb, var(--raised) 90%, var(--text));
+  }
+}
+
+@media (max-height: 720px), (max-width: 600px) {
+  .focus-dialog { padding: 20px 24px; }
+  .focus-dialog__content { padding-block: 12px; }
+  .focus-dialog__content h1 { font-size: 26px; }
+  .focus-dialog.project-trust { padding-top: 52px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .focus-dialog details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    transition: block-size var(--t-touch) var(--ease), content-visibility var(--t-touch) allow-discrete;
+  }
+
+  .focus-dialog details[open]::details-content { block-size: auto; }
 }
 
 .focus-dialog::backdrop {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expandable } from "../../lib/motion";
   import { t } from "../../lib/i18n.svelte";
   import type { OnboardingStore } from "../../lib/onboarding.svelte";
   import Icon from "../Icon.svelte";
@@ -24,7 +25,7 @@
 
 <section class="scene">
   <div class="copy">
-    <h1>{t("Help make Flecten better")}</h1>
+    <h1 tabindex="-1">{t("Help make Flecten better")}</h1>
     <p>{t("Anonymous metrics help us fix crashes fast and focus on what you use. Never your code, prompts, paths, or keys.")}</p>
   </div>
 
@@ -59,8 +60,7 @@
         </span>
       </button>
 
-      {#if store.telemetryCustomOpen}
-        <div class="sub-list">
+      <div class="sub-list" use:expandable={store.telemetryCustomOpen} inert={!store.telemetryCustomOpen}>
           <label class="toggle-row">
             <span class="toggle-text">
               <strong>{t("Errors and stability")}</strong>
@@ -88,8 +88,7 @@
             />
             <span class="ob-toggle" aria-hidden="true"></span>
           </label>
-        </div>
-      {/if}
+      </div>
     </div>
   </div>
 
@@ -182,7 +181,7 @@
   }
 
   .toggle-text span {
-    color: rgba(244, 243, 239, 0.48);
+    color: rgba(244, 243, 239, 0.64);
     font-size: 13px;
     line-height: 1.45;
   }
@@ -198,8 +197,9 @@
     align-items: center;
     gap: 8px;
     width: fit-content;
+    min-height: var(--control-h);
     padding: 2px 0;
-    color: rgba(244, 243, 239, 0.48);
+    color: rgba(244, 243, 239, 0.64);
     font-size: 12.5px;
     font-weight: 500;
     letter-spacing: 0.01em;
@@ -213,6 +213,7 @@
   .customize-caret {
     display: inline-flex;
     opacity: 0.7;
+    transition: rotate var(--t-touch) var(--ease);
   }
 
   .customize-caret.is-open {
@@ -280,7 +281,7 @@
   .ob-ghost {
     height: 44px;
     padding: 0 4px;
-    color: rgba(244, 243, 239, 0.48);
+    color: rgba(244, 243, 239, 0.64);
     font-size: 14px;
     font-weight: 500;
     transition: color 140ms var(--ease);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigateChoice } from "../../lib/kanban/selection";
   import { t } from "../../lib/i18n.svelte";
   import type { KanbanPriority } from "../../lib/kanban/types";
 
@@ -51,14 +52,6 @@
     dragging = false;
     if (track?.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
   }
-
-  function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const next = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, activeIndex + delta))];
-    if (next) onChange(next.id);
-  }
 </script>
 
 <div
@@ -85,7 +78,7 @@
       aria-checked={active}
       tabindex={active ? 0 : -1}
       onclick={() => onChange(level.id)}
-      onkeydown={onKeydown}
+      onkeydown={navigateChoice}
     >
       <span class="kb-bars" aria-hidden="true">
         <i class:is-lit={level.bars >= 1}></i>

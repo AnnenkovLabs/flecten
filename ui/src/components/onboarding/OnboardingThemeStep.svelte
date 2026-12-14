@@ -20,7 +20,7 @@
 
 <section class="scene">
   <div class="copy">
-    <h1>{t("Choose a theme")}</h1>
+    <h1 tabindex="-1">{t("Choose a theme")}</h1>
     <p>{t("Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.")}</p>
   </div>
 
@@ -116,7 +116,7 @@
   .ob-ghost {
     height: 44px;
     padding: 0 4px;
-    color: rgba(244, 243, 239, 0.48);
+    color: rgba(244, 243, 239, 0.64);
     font-size: 14px;
     font-weight: 500;
     transition: color 140ms var(--ease);

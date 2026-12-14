@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { NewSessionProject } from "../../lib/new-session";
   import Icon from "../Icon.svelte";
@@ -17,64 +18,97 @@
   let open = $state(false);
   let root: HTMLDivElement;
   let trigger: HTMLButtonElement;
+  let panel: HTMLDivElement;
+  const id = $props.id();
 
   const currentName = $derived(current?.name ?? t("No project selected"));
 
-  function toggle(): void {
-    open = !open;
+  function choices(): HTMLButtonElement[] {
+    return Array.from(panel.querySelectorAll<HTMLButtonElement>("button"));
+  }
+
+  function show(last = false): void {
+    open = true;
+    void tick().then(() => {
+      if (open) choices().at(last ? -1 : 0)?.focus();
+    });
+  }
+
+  function close(): void {
+    open = false;
+    trigger.focus({ preventScroll: true });
   }
 
   function select(id: string): void {
-    open = false;
+    close();
     if (id !== current?.id) onSelect(id);
   }
 
   function chooseFolder(): void {
-    open = false;
+    close();
     onChooseFolder();
   }
 
   function chooseProjectless(): void {
-    open = false;
+    close();
     onChooseProjectless();
   }
 
-  function onDocumentClick(event: MouseEvent): void {
+  function dismiss(event: Event): void {
     if (!open || !root) return;
     if (event.target instanceof Node && root.contains(event.target)) return;
     open = false;
   }
 
-  function onDocumentKeydown(event: KeyboardEvent): void {
-    if (!open || event.key !== "Escape") return;
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || !root.contains(event.target as Node)) return;
+    const { key } = event;
+    if (!open) {
+      if (key !== "ArrowDown" && key !== "ArrowUp") return;
+      event.preventDefault();
+      show(key === "ArrowUp");
+      return;
+    }
+    if (key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    const rows = choices();
+    const index = rows.findIndex((row) => row === document.activeElement);
+    let target: HTMLButtonElement | undefined;
+    if (key === "ArrowDown") target = rows[index + 1] ?? rows[0];
+    else if (key === "ArrowUp") target = rows[index - 1] ?? rows.at(-1);
+    else if (key === "Home") target = rows[0];
+    else if (key === "End") target = rows.at(-1);
+    else return;
     event.preventDefault();
-    event.stopPropagation();
-    open = false;
-    trigger?.focus();
+    target?.focus();
   }
 </script>
 
-<svelte:document onclick={onDocumentClick} onkeydown={onDocumentKeydown} />
+<svelte:document onpointerdown={dismiss} onfocusin={dismiss} onkeydown={onKeydown} />
 
 <div class="ns-picker" class:is-open={open} bind:this={root}>
   <button
     class="ns-picker-trigger"
     type="button"
     bind:this={trigger}
-    aria-haspopup="true"
+    aria-controls={id}
     aria-expanded={open}
-    onclick={toggle}
+    onclick={() => open ? close() : show()}
   >
     <span class="ns-picker-icon" aria-hidden="true">
       <Icon name="folder" size={15} />
     </span>
-    <span class="ns-picker-name" data-tooltip={currentName}>{currentName}</span>
+    <span class="ns-picker-name" data-tooltip={open ? undefined : currentName}>{currentName}</span>
     <span class="ns-picker-chevron" aria-hidden="true">
       <Icon name="chevron-down" size={12} />
     </span>
   </button>
 
-  <div class="ns-picker-menu inline-popover" inert={!open}>
+  <div class="ns-picker-menu inline-popover" role="group" aria-label={t("Recent projects")} {id} bind:this={panel} inert={!open}>
     {#if recent.length > 1}<div class="ns-picker-head">{t("Recent projects")}</div>{/if}
     {#if recent.length > 0}
       <div class="ns-picker-list">
@@ -83,11 +117,12 @@
             class="ns-picker-row"
             class:is-current={project.id === current?.id}
             type="button"
+            data-tooltip={project.path}
             aria-current={project.id === current?.id ? "true" : undefined}
             onclick={() => select(project.id)}
           >
             <Icon name="folder" size={14} />
-            <span class="ns-picker-row-name" data-tooltip={project.name}>{project.name}</span>
+            <span class="ns-picker-row-name">{project.name}</span>
             {#if project.id === current?.id}
               <span class="ns-picker-check" aria-hidden="true">
                 <Icon name="check" size={12} />
@@ -96,10 +131,8 @@
           </button>
         {/each}
       </div>
-    {:else}
-      <p class="ns-picker-empty">{t("No other projects yet")}</p>
+      <div class="ns-picker-sep" role="separator"></div>
     {/if}
-    <div class="ns-picker-sep" role="separator"></div>
     <button class="ns-picker-choose" type="button" onclick={chooseFolder}>
       <Icon name="folder-plus" size={14} />
       <span>{t("Select folder")}</span>

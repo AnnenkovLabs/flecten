@@ -32,6 +32,8 @@ export default {
   "Close editor {0}": ["关闭编辑器 ", 0],
   "Collapse folders": "折叠文件夹",
   "No files found. Change the filter.": "未找到文件。请调整筛选条件。",
+  "Only part of this folder is shown. Open a subfolder to see more files.":
+    "仅显示此文件夹中的部分内容。打开子文件夹可查看更多文件。",
   "This project has no files yet. Create your first file with the + button.":
     "项目中还没有文件。点击 + 按钮创建第一个文件。",
   "Rename / move": "重命名/移动",

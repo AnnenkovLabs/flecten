@@ -139,3 +139,13 @@ Design references: [Apple Human Interface Guidelines: Motion](https://developer.
 3. **Verifiable round-trips.** Follow an answer reference into a real file or check, return to the exact reading offset, switch tasks with an unsent draft, verify user-opened disclosures stay open after run completion, and confirm split view collapses and restores cleanly across resize thresholds.
 4. **Keyboard, contrast, and motion.** Walk the full flow by keyboard, audit composited contrast across interactive states, verify `prefers-reduced-motion`, and test mid-transition interruptions rather than judging interactive UI from a single static frame.
 5. **Architectural discipline.** Consume tokens from `app.css`, state from `run.svelte.ts` and props, and runtime truth from schema-validated events. Components never read files or invoke core directly; add no dependencies or product actions purely for visual demo value, and run all required checks in [AGENTS.md](AGENTS.md) when code changes (edits confined to this spec alone do not count as shipped UI).
+
+### Cross-surface regression pass
+
+Compare real windows at 1480×940 and 1180×640, including a compact or zoomed workspace, not just the conversation at rest. Walk the sidebar, boards, review, Twin, editor, terminal, and major settings sections with the same keyboard. Check loading, empty, filtered-empty, failure, and populated views separately; never show “empty” if a request failed. A layout may wrap text or scroll the relevant panel, but should not clip the only way to complete an action.
+
+- Check the Daylight palette in addition to the three stock themes. Verify composed text contrast against the control and hover surfaces, not against the canvas alone. Keep framework-specific editor styling separate from the app shell.
+- Persistent errors and approvals live where the action happened. Temporary notifications stay discoverable when the composer is not shown and pause for both hover and keyboard focus. They never seize focus or replace a durable error.
+- Escape, undo, and terminal shortcuts must target the visible, relevant workspace. An unrelated panel must never stop a hidden chat or undo its changes. Tabs expose the active panel and support arrows, Home, and End; dismissing a panel restores useful focus.
+
+References: [W3C Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow), [Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html), and [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum).

@@ -1,24 +1,76 @@
 <script lang="ts">
+  import { onDestroy, onMount, tick } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { overlayPresence } from "../lib/overlay-presence";
   import { toast } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+
+  let { workspace = false }: { workspace?: boolean } = $props();
+
+  const pointer = Symbol();
+  const focus = Symbol();
+  const modal = Symbol();
+  let obscured = $state(false);
+  let stack: HTMLDivElement | undefined = $state();
+
+  $effect(() => {
+    toast.items;
+    void tick().then(() => {
+      if (!stack?.isConnected) return;
+      toast.hold(pointer, stack.matches(":hover"));
+      toast.hold(focus, stack.contains(document.activeElement));
+    });
+  });
+
+  onMount(() => {
+    let mounted = true;
+    const sync = () => {
+      if (!mounted) return;
+      obscured = document.querySelector("dialog:modal") !== null;
+      toast.hold(modal, obscured);
+    };
+    const toggle = (event: Event) => {
+      if (event.target instanceof HTMLDialogElement) queueMicrotask(sync);
+    };
+    document.addEventListener("beforetoggle", toggle, true);
+    sync();
+    return () => {
+      mounted = false;
+      document.removeEventListener("beforetoggle", toggle, true);
+      toast.hold(modal, false);
+    };
+  });
+
+  onDestroy(() => {
+    toast.hold(pointer, false);
+    toast.hold(focus, false);
+  });
 </script>
 
 <!-- Sits on top of the dock it is placed in, so it never covers the composer or the run strip. -->
-<div class="toasts" aria-live="polite">
+<div
+  class="toasts"
+  class:is-workspace={workspace}
+  role="group"
+  hidden={obscured}
+  bind:this={stack}
+  onpointerenter={() => toast.hold(pointer, true)}
+  onpointerleave={() => toast.hold(pointer, false)}
+  onfocusin={() => toast.hold(focus, true)}
+  onfocusout={(event) => {
+    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+      toast.hold(focus, false);
+    }
+  }}
+>
   {#each toast.items as item (item.id)}
     <div
       class="toast inline-popover"
       class:is-error={item.tone === "error"}
       role="group"
       transition:overlayPresence
-      onpointerenter={() => toast.pause()}
-      onpointerleave={() => toast.resume()}
-      onfocusin={() => toast.pause()}
-      onfocusout={() => toast.resume()}
     >
-      <span class="toast-text">{item.text}</span>
+      <span class="toast-text" role={item.tone === "error" ? "alert" : "status"}>{item.text}</span>
       <button
         class="toast-dismiss"
         type="button"
@@ -42,11 +94,13 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: max-content;
-    max-width: min(460px, calc(100vw - 48px));
+    width: min(calc(100% - 24px), 460px);
     transform: translateX(-50%);
     pointer-events: none;
   }
+
+  .toasts.is-workspace { bottom: 12px; z-index: 15; }
+  .toasts[hidden] { display: none; }
 
   .toast {
     --overlay-offset: 0 4px;
@@ -54,7 +108,7 @@
     align-items: center;
     gap: 6px;
     max-width: 100%;
-    padding: 6px 6px 6px 13px;
+    padding: 4px 5px 4px 12px;
     border-radius: 11px;
     background: var(--raised);
     box-shadow:
@@ -95,8 +149,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 0;
     border-radius: 6px;
@@ -108,15 +162,13 @@
       color var(--t-touch) var(--ease);
   }
 
-  .toast-dismiss::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-  }
-
   .toast-dismiss:hover {
     background: rgba(240, 239, 237, 0.08);
     color: var(--text);
+  }
+
+  @media (pointer: coarse) {
+    .toast-dismiss { width: 44px; height: 44px; }
   }
 
   .toast-dismiss:focus-visible {

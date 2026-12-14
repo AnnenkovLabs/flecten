@@ -5,6 +5,8 @@
 
   interface Props {
     anchor: HTMLElement | null;
+    /** Pointer context menus open at the click; the anchor still owns focus and visibility. */
+    point?: { x: number; y: number } | undefined;
     label: string;
     id?: string;
     role?: "dialog" | "menu";
@@ -21,7 +23,7 @@
   }
 
   let {
-    anchor, label, id, role = "dialog", align = "start",
+    anchor, point, label, id, role = "dialog", align = "start",
     menuOpener, menuFocus = "first",
     width = 304, maxHeight = 328, preferred = "above",
     class: className = "", onClose, onkeydown, children,
@@ -40,8 +42,10 @@
         event.preventDefault();
         event.stopPropagation();
       }
+      // beforetoggle may synchronously unmount the trigger reference.
+      const target = menuOpener?.isConnected ? menuOpener : anchor;
       menu.hidePopover();
-      (menuOpener?.isConnected ? menuOpener : anchor)?.focus({ preventScroll: true });
+      target?.focus({ preventScroll: true });
       return;
     }
     const items = enabledItems();
@@ -60,8 +64,11 @@
     function position(): void {
       if (!anchor?.isConnected || !menu?.matches(":popover-open") || menu.inert) return;
       const viewport = visibleViewport();
-      const trigger = anchor.getBoundingClientRect();
-      if (!trigger.width || !trigger.height) return;
+      const bounds = anchor.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const trigger = point
+        ? { left: point.x, right: point.x, top: point.y, bottom: point.y }
+        : bounds;
       const placement = popoverPlacement(trigger, viewport, width, maxHeight, preferred, align);
       const above = placement.top < trigger.top;
       menu.style.setProperty("--overlay-offset", above ? "0 4px" : "0 -4px");

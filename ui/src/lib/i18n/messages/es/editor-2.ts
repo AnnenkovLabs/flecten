@@ -32,6 +32,8 @@ export default {
   "Close editor {0}": ["Cerrar editor ", 0],
   "Collapse folders": "Contraer carpetas",
   "No files found. Change the filter.": "No se encontraron archivos. Cambia el filtro.",
+  "Only part of this folder is shown. Open a subfolder to see more files.":
+    "Solo se muestra parte de esta carpeta. Abre una subcarpeta para ver más archivos.",
   "This project has no files yet. Create your first file with the + button.":
     "El proyecto aún no tiene archivos. Crea el primero con el botón +.",
   "Rename / move": "Cambiar nombre o mover",

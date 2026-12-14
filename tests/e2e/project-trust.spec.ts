@@ -58,7 +58,7 @@ test("project trust appears on entry, confirms refusal and can be changed before
     await expect(page.locator("#prompt")).toBeVisible();
     await expect(page.locator("dialog.project-trust")).toHaveCount(0);
     await page.locator(".project-select").first().click({ button: "right" });
-    await page.getByRole("button", { name: "Change project trust", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Change project trust", exact: true }).click();
     await expect(trust).toBeVisible();
     await trust.getByRole("button", { name: "Trust folder", exact: true }).click();
     await expect(trust).toHaveCount(0);

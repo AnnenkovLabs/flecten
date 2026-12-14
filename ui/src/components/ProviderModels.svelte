@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { settings } from "../lib/settings.svelte";
+  import SettingsSearch from "./settings/SettingsSearch.svelte";
+  import { moveInList } from "../lib/settings/navigation";
   import Icon from "./Icon.svelte";
   import ModelAddForm from "./ModelAddForm.svelte";
   import ModelBulkBar from "./ModelBulkBar.svelte";
@@ -107,19 +109,7 @@
     return t("Test {0}: text {1}, tools {2}, reasoning {3}.", [result.probedModel, probeLabel(result.probe.text, t("available"), t("none")), probeLabel(result.probe.tools, t("available"), t("none")), probeLabel(result.probe.reasoning, t("visible"), t("not visible"))]);
   }
 
-  function onModelKeydown(event: KeyboardEvent, modelId: string): void {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(".model-main"));
-    const index = rows.findIndex((row) => row.dataset.modelId === modelId);
-    if (index < 0) return;
-    let next = index;
-    if (event.key === "ArrowDown") next = Math.min(index + 1, rows.length - 1);
-    else if (event.key === "ArrowUp") next = Math.max(index - 1, 0);
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = rows.length - 1;
-    event.preventDefault();
-    rows[next]?.focus();
-  }
+  let modelList = $state<HTMLDivElement>();
 
   function toggleSelected(modelId: string, value: boolean): void {
     selected = { ...selected, [modelId]: value };
@@ -162,15 +152,13 @@
 {#if provider}
   <section class="models" aria-label={t("Provider models")}>
     <div class="models-tools">
-      <label class="st-search">
-        <Icon name="search" size={14} />
-        <input
-          bind:value={modelSearch}
-          placeholder={t("Find a model")}
-          aria-label={t("Search models")}
-          data-settings-field={t("Model Models")}
-        />
-      </label>
+      <SettingsSearch
+        bind:value={modelSearch}
+        placeholder={t("Find a model")}
+        label={t("Search models")}
+        field={t("Model Models")}
+        results={() => modelList}
+      />
       <button
         class="st-btn st-btn--quiet"
         type="button"
@@ -255,7 +243,7 @@
       />
     {/if}
 
-    <div class="model-list">
+    <div class="model-list" bind:this={modelList}>
       {#each models as [modelId, model] (modelId)}
         <ModelRow
           {modelId}
@@ -264,12 +252,12 @@
           selected={selected[modelId] === true}
           onselect={(checked) => toggleSelected(modelId, checked)}
           onedit={() => (editingModel = modelId)}
-          onkeydown={(event) => onModelKeydown(event, modelId)}
+          onkeydown={(event) => moveInList(event, modelList ?? null, ".model-main")}
         />
       {/each}
 
       {#if models.length === 0}
-        <div class="st-empty">
+        <div class="st-empty" role="status">
           <span>
             {modelSearch.trim() || filter !== "all"
               ? t("No models found.")
@@ -303,19 +291,20 @@
     align-items: center;
   }
 
-  .models-tools .st-search {
-    flex: 1;
+  .models-tools :global(.st-search) {
+    flex: 1 1 180px;
     min-width: 0;
   }
 
   .filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
 
   .filters :global(.model-filter) {
-    width: 180px;
+    width: min(180px, 100%);
     min-height: 32px;
     font-size: 12.5px;
   }

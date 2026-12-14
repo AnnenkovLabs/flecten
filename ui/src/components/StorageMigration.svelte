@@ -16,12 +16,6 @@
   let pending = $state(false);
   let error = $state("");
   const id = $props.id();
-  function mandatoryModal(node: HTMLDialogElement) {
-    const cancel = (event: Event) => event.preventDefault();
-    node.addEventListener("cancel", cancel);
-    const lifecycle = modal(node, () => migration.phase === "running" ? dialog : action);
-    return { destroy() { node.removeEventListener("cancel", cancel); lifecycle.destroy(); } };
-  }
   const steps = {
     inspect: "Checking saved data",
     backup: "Backing up saved data",
@@ -58,7 +52,7 @@
 <dialog
   class="storage-migration focus-dialog"
   bind:this={dialog}
-  use:mandatoryModal
+  use:modal={() => migration.phase === "running" ? dialog : action}
   transition:overlayPresence|global
   closedby="none"
   tabindex="-1"
@@ -81,6 +75,9 @@
     {#if migration.phase === "running"}
       <div class="migration-progress" role="status" aria-live="polite" aria-atomic="true">
         <p>{t(steps[migration.step])}</p>
+        {#if migration.total > 0}
+          <progress aria-label={t(steps[migration.step])} value={migration.completed} max={migration.total}></progress>
+        {/if}
         <p class="migration-count">{t("Folders completed: {0} of {1}", [
           new Intl.NumberFormat(i18n.locale).format(migration.completed),
           new Intl.NumberFormat(i18n.locale).format(migration.total),
@@ -116,28 +113,20 @@
 </dialog>
 
 <style>
-  .storage-migration { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 64px 28px; border: 0; background: transparent; color: var(--text); overscroll-behavior: contain; overflow-y: auto; }
-  .storage-migration[open] { display: grid; place-items: center; }
-  .migration-content { width: min(100%, 520px); padding-block: 24px; }
-  .migration-content > :global(.icon) { color: var(--text-2); }
   .migration-eyebrow { margin: 24px 0 12px; font-size: 13px; color: var(--muted); }
-  h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -0.03em; font-weight: 500; text-wrap: balance; overflow-wrap: anywhere; }
   .migration-description { margin: 18px 0 0; color: var(--text-2); font-size: 15px; line-height: 1.7; text-wrap: pretty; }
   .migration-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
   .migration-path { padding: 12px 14px; margin: 18px 0; background: var(--surface); border-radius: 8px; color: var(--text); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
   .migration-progress { margin-top: 24px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
   .migration-progress p { margin: 4px 0; }
+  progress { width: 100%; height: 6px; display: block; accent-color: var(--primary); margin-block: 10px; }
   .migration-count { color: var(--muted); font-variant-numeric: tabular-nums; }
   .migration-details { margin-top: 18px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
-  .migration-details summary { cursor: pointer; }
-  .migration-details ul { max-height: 120px; overflow-y: auto; padding: 12px 14px; margin: 10px 0 0; list-style: none; background: var(--surface); border-radius: 8px; }
+  .migration-details ul { max-height: 120px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; margin: 10px 0 0; list-style: none; background: var(--surface); border-radius: 8px; }
   .migration-details li { overflow-wrap: anywhere; user-select: text; }
   .migration-details li + li { margin-top: 8px; }
   .migration-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
   .migration-actions button { min-height: 40px; padding: 10px 18px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; }
   .migration-primary { color: var(--on-primary); background: var(--primary); }
-  button:focus-visible, summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
-  button:disabled { opacity: 0.6; cursor: wait; }
   .migration-error { color: var(--error); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-  @media (max-width: 600px) { h1 { font-size: 26px; } .storage-migration { padding: 32px 24px; } }
 </style>

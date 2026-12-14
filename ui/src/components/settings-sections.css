@@ -125,8 +125,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  min-height: 64px;
-  padding: 12px 24px;
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
@@ -139,6 +137,9 @@
 .foot-error {
   display: block;
   max-width: 64ch;
+  max-height: 20dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
@@ -209,51 +210,14 @@
   }
 }
 
-@media (max-width: 1220px) {
-  .settings-dialog {
-    width: calc(100vw - 24px);
-    height: calc(100vh - 20px);
+@media (prefers-reduced-motion: no-preference) {
+  .settings-foot > *, .settings-foot .foot-notice, .settings-foot .foot-error,
+  .st-confirm, .st-status {
+    transition: opacity var(--t-touch) var(--ease);
   }
 
-  .settings-body {
-    grid-template-columns: 264px minmax(0, 1fr);
+  @starting-style {
+    .settings-foot > *, .settings-foot .foot-notice, .settings-foot .foot-error,
+    .st-confirm, .st-status { opacity: 0; }
   }
-
-  .main-scroll {
-    padding: 0 20px 20px;
-  }
-
-  .settings-head {
-    padding: 12px 20px 6px;
-  }
-
-  .settings-foot {
-    padding: 10px 20px;
-  }
-
-  .run-banner {
-    margin: 0 20px 8px;
-  }
-}
-
-@media (max-height: 720px) {
-  .settings-head {
-    padding: 12px 20px 6px;
-  }
-
-  .settings-foot {
-    min-height: 56px;
-    padding: 8px 20px;
-  }
-
-  .settings-section {
-    gap: 16px;
-  }
-}
-
-@media (max-width: 900px) {
-  .settings-body {
-    grid-template-columns: 232px minmax(0, 1fr);
-  }
-
 }

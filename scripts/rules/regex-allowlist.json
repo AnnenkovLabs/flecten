@@ -20,7 +20,6 @@
   "src/util/redact.ts": "detects secret formats (AWS, GitHub, JWT, PEM) before logs and UI",
   "src/util/model-name.ts": "display formatting of a model id, no behavior depends on it",
   "ui/src/lib/model-name.ts": "display formatting of a model id, no behavior depends on it",
-  "ui/src/components/DiffFile.svelte": "builds a DOM id from a file path",
   "ui/src/components/ProviderConnection.svelte": "validates the environment variable name format",
   "ui/src/lib/markdown/render.ts": "escapes HTML and validates the code fence language token",
   "ui/src/lib/markdown/sanitize.ts": "validates URL schemes and attribute formats for HTML sanitizing",

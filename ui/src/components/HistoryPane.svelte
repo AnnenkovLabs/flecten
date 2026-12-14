@@ -2,18 +2,21 @@
   import { i18n, t } from "../lib/i18n.svelte";
   import { formatBytes } from "../lib/composer/queue";
   import { countLabel } from "../lib/format";
+  import type { Checkpoints } from "../lib/run/checkpoints.svelte";
   import type { AgentCheckpoint, AgentInfo } from "../lib/types";
+  import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
+  import WorkspaceEmpty from "./WorkspaceEmpty.svelte";
 
   interface Props {
     checkpoints: AgentCheckpoint[];
-    /** Whether shell commands get snapshots too, and why not. */
+    status: Checkpoints["status"];
     shell?: AgentInfo["shellCheckpoints"] | undefined;
     onRestore: (id: string, target: "before" | "after") => void;
     onRefresh: () => void;
   }
 
-  let { checkpoints, shell, onRestore, onRefresh }: Props = $props();
+  let { checkpoints, status, shell, onRestore, onRefresh }: Props = $props();
 
   const SHELL_STATE = $derived({
     ready: t("Shell commands are also rolled back"),
@@ -23,203 +26,177 @@
   } as const);
 
   let pending = $state<{ id: string; target: "before" | "after" } | null>(null);
-
-  function requestRestore(id: string, target: "before" | "after"): void {
-    pending = { id, target };
-  }
+  const selected = $derived(pending && checkpoints.find((entry) => entry.id === pending?.id));
 
   function confirmRestore(): void {
-    if (!pending) return;
-    onRestore(pending.id, pending.target);
+    if (!pending || !selected || status !== "ready") return;
+    onRestore(selected.id, pending.target);
     pending = null;
   }
 
   function timeOf(iso: string): string {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return iso;
-    return date.toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function filesLabel(count: number): string {
-    return `${countLabel(count, "file")}`;
+    return date.toLocaleString(i18n.locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   }
 </script>
 
 <div class="history">
   <div class="history-head">
     {#if shell}
-      <span
-        class="shell-state"
-        class:is-ready={shell.state === "ready"}
-        data-tooltip={shell.reason ?? SHELL_STATE[shell.state]}
-      >
+      <span class="shell-state" data-tooltip={shell.reason}>
+        <Icon name={shell.state === "ready" ? "check" : "terminal"} size={15} />
         {SHELL_STATE[shell.state]}
       </span>
     {/if}
-    <button class="st-icon-btn" type="button" aria-label={t("Refresh history")} onclick={onRefresh}>
-      <Icon name="refresh" size={14} />
+    <button class="st-icon-btn" type="button"
+      aria-label={t("Refresh history")} data-tooltip={t("Refresh history")}
+      aria-disabled={status === "loading"}
+      onclick={() => { if (status !== "loading") onRefresh(); }}
+    >
+      <Icon name="refresh" size={15} />
     </button>
   </div>
 
+  {#if status === "error"}
+    <p class="history-status is-error" role="alert">{t("Could not load snapshots. Refresh history to try again.")}</p>
+  {:else if status === "loading"}
+    <p class="history-status" class:sr-only={checkpoints.length > 0} role="status">{t("Loading snapshots…")}</p>
+  {/if}
+
   {#if checkpoints.length === 0}
-    <div class="empty">{t("No snapshots yet")}</div>
+    {#if status === "ready"}
+      <WorkspaceEmpty icon="layers" title={t("No snapshots yet")}
+        description={t("Snapshots let you restore files before or after an edit.")} />
+    {/if}
   {:else}
-    <div class="list">
+    <div class="list" aria-busy={status === "loading"}>
       {#each checkpoints as checkpoint (checkpoint.id)}
         <article class="checkpoint">
           <div class="checkpoint-main">
-            <span class="checkpoint-label">{checkpoint.label}</span>
-            {#if checkpoint.command}
-              <code class="checkpoint-command" data-tooltip={checkpoint.command}>{checkpoint.command}</code>
+            <span class="checkpoint-label" dir="auto">{checkpoint.label}</span>
+            {#if checkpoint.command && checkpoint.command !== checkpoint.label}
+              <code class="checkpoint-command">{checkpoint.command}</code>
             {/if}
             <span class="checkpoint-meta">
-              {timeOf(checkpoint.createdAt)} · {filesLabel(checkpoint.files.length)} ·
-              {formatBytes(checkpoint.bytes)} · {checkpoint.tool}
+              <time datetime={checkpoint.createdAt}>{timeOf(checkpoint.createdAt)}</time> ·
+              {countLabel(checkpoint.files.length, "file")} · {formatBytes(checkpoint.bytes)} · {checkpoint.tool}
             </span>
             {#if checkpoint.gap}
-              <span class="checkpoint-gap" data-tooltip={checkpoint.gap.reason}> {t("Not included in the snapshot: {0}, {1}", [filesLabel(checkpoint.gap.files), formatBytes(checkpoint.gap.bytes)])} </span>
+              <span class="checkpoint-gap" data-tooltip={checkpoint.gap.reason}>
+                {t("Not included in the snapshot: {0}, {1}", [countLabel(checkpoint.gap.files, "file"), formatBytes(checkpoint.gap.bytes)])}
+              </span>
             {/if}
           </div>
           <div class="checkpoint-actions">
-            {#if pending?.id === checkpoint.id}
-              <span class="confirm-copy">
-                {pending.target === "before" ? t("Restore files to before the action?") : t("Restore files to after the action?")}
-              </span>
-              <button class="st-btn st-btn--quiet" type="button" onclick={() => (pending = null)}> {t("Cancel")} </button>
-              <button class="st-btn st-btn--danger" type="button" onclick={confirmRestore}> {t("Confirm")} </button>
-            {:else}
+            <button
+              class="st-btn st-btn--quiet"
+              type="button"
+              aria-haspopup="dialog"
+              disabled={status === "error"}
+              data-tooltip={t("Restore files to their state before this action")}
+              onclick={() => pending = { id: checkpoint.id, target: "before" }}
+            ><Icon name="undo" size={14} />{t("Roll back")}</button>
+            {#if checkpoint.finalizedAt}
               <button
                 class="st-btn st-btn--quiet"
                 type="button"
-                data-tooltip={t("Restore files to their state before this action")}
-                onclick={() => requestRestore(checkpoint.id, "before")}
-              > {t("Roll back")} </button>
-              {#if checkpoint.finalizedAt}
-                <button
-                  class="st-btn st-btn--quiet"
-                  type="button"
-                  data-tooltip={t("Restore the state after this action")}
-                  onclick={() => requestRestore(checkpoint.id, "after")}
-                > {t("Restore")} </button>
-              {/if}
+                aria-haspopup="dialog"
+                disabled={status === "error"}
+                data-tooltip={t("Restore the state after this action")}
+                onclick={() => pending = { id: checkpoint.id, target: "after" }}
+              ><Icon name="redo" size={14} />{t("Restore")}</button>
             {/if}
           </div>
         </article>
       {/each}
     </div>
   {/if}
+
+  {#if selected && pending}
+    {@const before = pending.target === "before"}
+    <Dialog title={before ? t("Restore files to before the action?") : t("Restore files to after the action?")}
+      description={selected.command || selected.label} onDismiss={() => pending = null}>
+      {#snippet actions()}
+        <button class="st-btn st-btn--quiet" type="button" onclick={() => pending = null}>{t("Cancel")}</button>
+        <button class="st-btn st-btn--danger" type="button" disabled={status !== "ready"} onclick={confirmRestore}>
+          {before ? t("Roll back") : t("Restore")}
+        </button>
+      {/snippet}
+    </Dialog>
+  {/if}
 </div>
 
 <style>
   .history {
-    display: flex;
-    flex-direction: column;
-    min-height: 100%;
-    padding: 20px;
-    gap: 12px;
-  }
-
-  .history-head {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-  }
-
-  .shell-state {
-    flex: 1;
     min-width: 0;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding: 0 16px 24px;
+    container: history / inline-size;
   }
 
-  .shell-state.is-ready::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 8px;
-    border-radius: 50%;
-    background: var(--success);
-    vertical-align: 1px;
-  }
-
-  .checkpoint-command {
-    overflow: hidden;
-    color: var(--text-body);
-    font-family: var(--mono);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .checkpoint-gap {
-    color: var(--warning);
-    font-size: 12px;
-  }
-
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .checkpoint {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 12px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-
-  .checkpoint-main {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .checkpoint-label {
-    overflow: hidden;
-    color: var(--text);
-    font-size: 12.5px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .checkpoint-meta {
-    color: var(--muted);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-
+  .history-head,
+  .shell-state,
   .checkpoint-actions {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .history-head {
     justify-content: flex-end;
-    gap: 6px;
-    flex: none;
+    min-height: 44px;
   }
 
-  .confirm-copy {
-    color: var(--text-2);
-    font-size: 12px;
-  }
-
-  .empty {
-    padding: 24px 18px;
-    border: 1px dashed var(--line);
-    border-radius: 10px;
+  .history-head [aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+  .shell-state, .history-status, .checkpoint-meta, .checkpoint-gap {
+    overflow-wrap: anywhere;
     color: var(--muted);
     font-size: 12px;
-    text-align: center;
+    line-height: 1.5;
+  }
+
+  .shell-state { flex: 1; min-width: 0; }
+  .history-status:not(.sr-only) { margin: 0; padding: 16px 0; font-size: 14px; }
+  .history-status.is-error { color: var(--error); }
+
+  .checkpoint {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 16px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .checkpoint-main {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .checkpoint-label {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+
+  .checkpoint-command {
+    white-space: pre-wrap;
+    color: var(--text-body);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .checkpoint-meta { font-variant-numeric: tabular-nums; }
+  .checkpoint-gap { color: var(--warning); }
+  .checkpoint-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+  @container history (max-width: 590px) {
+    .checkpoint { grid-template-columns: minmax(0, 1fr); }
+    .checkpoint-actions { justify-content: flex-start; }
   }
 </style>

@@ -229,9 +229,22 @@ test("renders TodoDock, QuestionDock, and structured ToolDetail views cleanly at
       await hiddenScreenshot(harness, join(out, `question-dock-${width}x${height}.png`));
     }
 
-    // Verify multi-step QuestionDock navigation
-    await page.locator(".q-option").first().click();
+    // A pending question cannot capture the Enter key from outside its own controls.
+    const settings = page.locator(".side-user button.user-settings");
+    await settings.press("Enter");
+    await expect(page.locator("dialog.settings-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".q-counter")).toHaveText("1 / 2");
+
+    const question = page.locator(".q-dock");
+    const choices = question.getByRole("radio");
+    await choices.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(choices.last()).toBeFocused();
+    await expect(choices.first()).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Enter");
     await expect(page.locator(".q-counter")).toHaveText("2 / 2");
+    await expect(question.getByRole("checkbox").first()).toBeFocused();
     await hiddenScreenshot(harness, join(out, "question-step2-1180x640.png"));
 
     expect(harness.consoleErrors).toEqual([]);

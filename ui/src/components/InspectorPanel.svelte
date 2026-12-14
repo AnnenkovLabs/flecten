@@ -26,6 +26,7 @@
   import type { ModuleHarness } from "../lib/modules/harness";
   import { revealSurface } from "../lib/motion";
   import { readPreference } from "../lib/preference-storage";
+  import type { Checkpoints } from "../lib/run/checkpoints.svelte";
   import type { SubagentView } from "../lib/run/subagents.svelte";
   import type { TerminalStore } from "../lib/terminal/store.svelte";
   import type { AgentCheckpoint, AgentInfo, DiffFile, RunAction, TabId, TerminalLine, ThreadItem } from "../lib/types";
@@ -57,6 +58,7 @@
     terminals: TerminalStore;
     onOpenFile?: (path: string, line?: number) => void;
     checkpoints: AgentCheckpoint[];
+    checkpointStatus: Checkpoints["status"];
     shellCheckpoints?: AgentInfo["shellCheckpoints"];
     onRestoreCheckpoint: (id: string, target: "before" | "after") => void;
     onRefreshCheckpoints: () => void;
@@ -89,6 +91,7 @@
     terminals,
     onOpenFile,
     checkpoints,
+    checkpointStatus,
     shellCheckpoints,
     onRestoreCheckpoint,
     onRefreshCheckpoints,
@@ -344,7 +347,7 @@
       class="panel-pane"
       id="pane-changes"
       role="tabpanel"
-      aria-labelledby="tab-changes"
+      aria-labelledby={split ? "dock-tab-changes" : "tab-changes"}
       hidden={activeTab !== "changes"}
       bind:this={changesPane}
       onscroll={(event) => onPaneScroll("changes", event)}
@@ -356,13 +359,14 @@
       class="panel-pane"
       id="pane-history"
       role="tabpanel"
-      aria-labelledby="tab-history"
+      aria-labelledby={split ? "dock-tab-history" : "tab-history"}
       hidden={activeTab !== "history"}
       bind:this={historyPane}
       onscroll={(event) => onPaneScroll("history", event)}
     >
       <HistoryPane
         {checkpoints}
+        status={checkpointStatus}
         shell={shellCheckpoints}
         onRestore={onRestoreCheckpoint}
         onRefresh={onRefreshCheckpoints}
@@ -373,7 +377,7 @@
       class="panel-pane terminal-pane"
       id="pane-terminal"
       role="tabpanel"
-      aria-labelledby="tab-terminal"
+      aria-labelledby={split ? "dock-tab-terminal" : "tab-terminal"}
       hidden={activeTab !== "terminal"}
       bind:this={terminalPane}
     >
@@ -391,12 +395,13 @@
       <div class="panel-pane embedded-pane">
         <SubagentPane
           agent={activeSubagent}
+          docked
           action={subagentAction(activeSubagent)}
           onStop={() => onStopSubagent?.(activeSubagent.id)}
         />
       </div>
     {:else if split && activeModule && moduleHarness}
-      <div class="panel-pane embedded-pane">
+      <div class="panel-pane embedded-pane" role="tabpanel" id={`pane-${activeTab}`} aria-labelledby={`dock-tab-${activeTab}`}>
         <ModuleApprovals items={threadItems} />
         {#key `${sessionId}:${activeModule.module}:${activeModule.id}:${activeModule.revision}`}
           <ModuleSurface surface={activeModule} {sessionId} harness={moduleHarness} />

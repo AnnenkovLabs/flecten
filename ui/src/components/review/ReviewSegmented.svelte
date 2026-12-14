@@ -1,12 +1,10 @@
 <script lang="ts" generics="T extends string">
-  import { tick } from "svelte";
+  import { navigateRadio } from "./radio-navigation";
 
   interface Option {
     value: T;
     label: string;
     hint?: string | undefined;
-    /** Signal bars from 1 to 3, for a control that sets an amount. */
-    bars?: number | undefined;
   }
 
   interface Props {
@@ -18,31 +16,20 @@
 
   let { label, options, value, onChange }: Props = $props();
 
-  let group = $state<HTMLDivElement | null>(null);
+  const uid = $props.id();
   const index = $derived(Math.max(0, options.findIndex((option) => option.value === value)));
 
-  async function step(event: KeyboardEvent): Promise<void> {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const next = options[Math.max(0, Math.min(options.length - 1, index + delta))];
-    if (!next || next.value === value) return;
-    onChange(next.value);
-    await tick();
-    group?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
-  }
 </script>
 
 <!-- One sliding thumb over the stops, the same tactile control as the Kanban priority. -->
 <div
-  bind:this={group}
   class="rv-segmented"
   role="radiogroup"
   aria-label={label}
   style={`--count: ${Math.max(1, options.length)}; --idx: ${index}`}
 >
   <span class="rv-segmented-thumb" aria-hidden="true"></span>
-  {#each options as option (option.value)}
+  {#each options as option, number (option.value)}
     {@const active = option.value === value}
     <button
       type="button"
@@ -51,18 +38,12 @@
       role="radio"
       aria-checked={active}
       tabindex={active ? 0 : -1}
-      data-tooltip={option.hint}
+      aria-describedby={option.hint ? `${uid}-help-${number}` : undefined}
       onclick={() => onChange(option.value)}
-      onkeydown={(event) => void step(event)}
+      onkeydown={navigateRadio}
     >
-      {#if option.bars}
-        <span class="rv-bars" aria-hidden="true">
-          {#each [1, 2, 3] as bar (bar)}
-            <i class:is-lit={bar <= (option.bars ?? 0)}></i>
-          {/each}
-        </span>
-      {/if}
       <span class="rv-segmented-label">{option.label}</span>
+      {#if option.hint}<span id={`${uid}-help-${number}`} hidden>{option.hint}</span>{/if}
     </button>
   {/each}
 </div>

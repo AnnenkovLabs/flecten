@@ -132,6 +132,8 @@ function autoScrollColumnOnDrag(root: HTMLElement, clientX: number, clientY: num
 
 function suppressNextClick(): void {
   const blockClick = (event: MouseEvent): void => {
+    // Only suppress the pointer-generated click, not keyboard or assistive activation.
+    if (event.detail === 0) return;
     event.preventDefault();
     event.stopPropagation();
   };

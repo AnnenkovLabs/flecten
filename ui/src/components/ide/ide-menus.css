@@ -1,0 +1,61 @@
+/* File tree, editor tabs and application commands share one menu geometry. */
+.floating-menu.ide-action-menu:popover-open {
+  padding: 4px;
+  background: var(--raised);
+}
+
+.ide-action-menu [role="menuitem"] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+  outline-offset: -2px;
+}
+
+.ide-action-menu [role="menuitem"]:enabled:is(:hover, :focus-visible) {
+  background: var(--raised-hover);
+  color: var(--text);
+}
+
+.ide-action-menu [role="menuitem"]:disabled {
+  opacity: 0.5;
+}
+
+.ide-action-menu [role="menuitem"].danger:enabled {
+  color: var(--error);
+}
+
+.ide-action-menu .danger:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.ide-menu-divider {
+  flex: none;
+  block-size: 1px;
+  background: var(--line);
+  margin: 4px 8px;
+}
+
+.ide-action-menu kbd {
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tab-menu [role="menuitem"]:not(:has(.icon)) {
+  padding-inline-start: 34px;
+}
+
+@media (pointer: coarse) {
+  .ide-action-menu [role="menuitem"] { min-height: 44px; }
+}

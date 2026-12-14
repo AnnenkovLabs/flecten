@@ -27,6 +27,7 @@
   } from "../lib/ui-polish";
   import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import { overlayPresence } from "../lib/overlay-presence";
   import Icon from "./Icon.svelte";
   import LiveRun from "./LiveRun.svelte";
   import ThreadItemView from "./ThreadItemView.svelte";
@@ -475,8 +476,8 @@
   </div>
 
   {#if !atBottom}
-    <div class="jump-wrap" class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
-      <button class="jump" type="button" aria-label={jumpLabel} data-tooltip={jumpLabel} onclick={jumpToBottom}>
+    <div class="jump-wrap inline-popover" transition:overlayPresence|global class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
+      <button class="jump" type="button" aria-label={jumpLabel} onclick={jumpToBottom}>
         <span>{t("Scroll down")}</span>
         {#if unread > 0}
           <span class="jump-count" aria-hidden="true">{unread}</span>

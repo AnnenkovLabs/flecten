@@ -1,0 +1,42 @@
+/* A structural border unifies in-flow states without giving them overlay elevation. */
+.feedback-surface {
+  --feedback-tint: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--feedback-tint) 18%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--feedback-tint) 6%, transparent);
+  min-inline-size: 0;
+}
+
+.feedback-surface[data-feedback="error"] { --feedback-tint: var(--error); }
+.feedback-surface[data-feedback="warn"] { --feedback-tint: var(--warning); }
+.feedback-surface[data-feedback="neutral"] {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.feedback-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  width: fit-content;
+  max-inline-size: 100%;
+  list-style: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.feedback-details > summary > .icon {
+  flex: none;
+  transition: rotate var(--t-touch) var(--ease);
+}
+.feedback-details[open] > summary > .icon { rotate: 90deg; }
+.feedback-details > summary::-webkit-details-marker { display: none; }
+
+@media (pointer: coarse) {
+  .feedback-details > summary { min-block-size: 44px; }
+}
+
+@media (forced-colors: active) {
+  .feedback-surface { border-color: CanvasText; }
+}

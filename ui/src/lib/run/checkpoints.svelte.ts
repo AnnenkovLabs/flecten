@@ -38,6 +38,9 @@ export function restoreMessage(result: AgentRestoreResult): string {
 
 /** Undo, redo and restore of checkpoints, with an explicit choice for skipped files. */
 export class Checkpoints {
+  status = $state<"ready" | "loading" | "error">("ready");
+  #refreshId = 0;
+  #loadedFor: string | null = null;
   list = $state<AgentCheckpoint[]>([]);
   prompt = $state<RestorePrompt | null>(null);
   readonly #host: CheckpointHost;
@@ -48,17 +51,30 @@ export class Checkpoints {
   }
 
   reset(): void {
+    this.#refreshId++;
+    this.#loadedFor = null;
+    this.status = "ready";
     this.list = [];
     this.prompt = null;
     this.#lastUndoId = null;
   }
 
   async refresh(): Promise<void> {
+    // The server lists the whole project. Never publish a previous project's
+    // delayed response, or show a failed refresh as a successful empty list.
+    const id = ++this.#refreshId;
+    const session = this.#host.sessionId();
+    this.status = "loading";
     try {
       const response = await requestAgent<Response>({ type: "checkpoint.list" }, 15_000);
+      if (id !== this.#refreshId) return;
       this.list = response.checkpoints ?? [];
+      this.#loadedFor = session;
+      this.status = "ready";
     } catch {
-      this.list = [];
+      if (id !== this.#refreshId) return;
+      if (this.#loadedFor !== this.#host.sessionId()) this.list = [];
+      this.status = "error";
     }
   }
 

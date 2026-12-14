@@ -26,12 +26,12 @@ html:root[data-theme="minimalism"] {
   /* Six digits on purpose: the minifier turns #ffffff into #fff, and token readers expect #rrggbb. */
   --primary-hover: #fcfcfc;
   --on-primary: #141414;
-  --link: #8fbfff;
-  --success: #41cb7e;
-  --warning: #f69f16;
-  --error: #ff6161;
-  --add: #41cb7e;
-  --del: #ff6161;
+  --link: light-dark(#245bb2, #8fbfff);
+  --success: light-dark(#23634e, #41cb7e);
+  --warning: light-dark(#784412, #f69f16);
+  --error: light-dark(#a72535, #ff6161);
+  --add: light-dark(#226341, #41cb7e);
+  --del: light-dark(#a72535, #ff6161);
   --font: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);

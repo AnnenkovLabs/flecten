@@ -2,7 +2,7 @@
   import { copyText } from "../lib/clipboard.svelte";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
-  import { placeOpenMenu } from "../lib/popover";
+  import FloatingMenu from "./FloatingMenu.svelte";
   import { toast } from "../lib/toast.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -48,21 +48,28 @@
   const tasks = $derived(project.tasks ?? []);
   const visibleTasks = $derived(searching ? tasks : tasks.slice(0, limit));
   const newTaskLabel = $derived(t("New task in {0}", [project.name]));
-  let menu: HTMLDivElement;
+  let menuOpen = $state(false);
+  let menuFocus = $state<"first" | "last">("first");
+  let opener = $state<HTMLElement>();
   let row: HTMLDivElement;
-  let options: HTMLButtonElement;
+  let options = $state<HTMLButtonElement>();
+
+  function showMenu(from: HTMLElement | undefined, last = false): void {
+    opener = from;
+    menuFocus = last ? "last" : "first";
+    menuOpen = true;
+  }
+
   function contextMenu(event: MouseEvent): void {
     event.preventDefault();
-    menu.showPopover();
+    showMenu(event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button:enabled") ?? options : options);
   }
-  function onMenuToggle(event: ToggleEvent): void {
-    if (event.newState !== "open") return;
-    requestAnimationFrame(() => {
-      if (!menu?.matches(":popover-open")) return;
-      placeOpenMenu(menu, options.getBoundingClientRect(), "end");
-      menu.querySelector("button")?.focus({ preventScroll: true });
-    });
+
+  function closeMenu(): void {
+    menuOpen = false;
+    (opener?.isConnected ? opener : options)?.focus({ preventScroll: true });
   }
+
   function selectTask(id: string): void {
     if (project.current || !onSelectProject) onSelectTask(id);
     else onSelectProject(project, id);
@@ -80,15 +87,14 @@
     onDragLeave();
   }
   function move(action: () => void): void {
-    menu.hidePopover();
+    closeMenu();
     action();
-    options.focus();
   }
 </script>
 
 <div class="project-group" data-project-id={project.id} data-drop={dropSide}
   role="presentation" ondragover={dragOver} ondragleave={dragLeave} ondrop={onDrop}>
-  <div class="project-row" class:is-current={project.current} class:is-dragging={dragging}
+  <div class="project-row" class:is-current={project.current} class:is-dragging={dragging} class:is-open={menuOpen}
     bind:this={row} oncontextmenu={contextMenu} role="group" aria-label={project.name}>
     <button class="project-select" type="button" data-tooltip={project.path ?? project.name}
       aria-expanded={expanded} aria-controls={tasksId} disabled={searching}
@@ -104,25 +110,54 @@
       <Icon name="edit" size={14} />
     </button>
     <button class="project-action project-options" type="button" aria-label={t("Project options")}
-      data-tooltip={t("Project options")} popovertarget={menuId} bind:this={options}>
+      data-tooltip={menuOpen ? undefined : t("Project options")} bind:this={options}
+      aria-haspopup="menu" aria-controls={menuOpen ? menuId : undefined} aria-expanded={menuOpen}
+      onclick={() => menuOpen ? closeMenu() : showMenu(options)}
+      onkeydown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        showMenu(options, event.key === "ArrowUp");
+      }}>
       <Icon name="more" size={14} />
     </button>
   </div>
 
-  <div class="project-menu" id={menuId} bind:this={menu} popover="auto" onbeforetoggle={onMenuToggle}>
-    <p data-tooltip={project.path}>{project.path}</p>
-    {#if project.path}
-      <button type="button" onclick={() => {
-        menu.hidePopover();
-        void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
-      }}>{t("Open in file manager")}</button>
-      <button type="button" onclick={() => { menu.hidePopover(); void copyText(project.path!); }}>{t("Copy path")}</button>
-    {/if}
-    {#if onMoveUp}<button type="button" onclick={() => move(onMoveUp!)}>{t("Move up")}</button>{/if}
-    {#if onMoveDown}<button type="button" onclick={() => move(onMoveDown!)}>{t("Move down")}</button>{/if}
-    <button type="button" onclick={() => { menu.hidePopover(); onProjectTrust?.(project); }}>{t("Change project trust")}</button>
-    <button type="button" onclick={() => { menu.hidePopover(); onRemoveProject?.(project); }}>{t("Remove from sidebar")}</button>
-  </div>
+  {#if menuOpen}
+    <FloatingMenu id={menuId} role="menu" class="project-menu" anchor={options ?? null}
+      label={t("Actions: {0}", [project.name])} menuOpener={opener} {menuFocus}
+      width={260} maxHeight={346} preferred="below" align="end" onClose={() => menuOpen = false}>
+      <div class="sidebar-action-list">
+        {#if project.path}
+          <p data-tooltip={project.path}>{project.path}</p>
+          <button type="button" role="menuitem" tabindex="-1" onclick={() => {
+            closeMenu();
+            void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+          }}><Icon name="folder-open" size={16} />{t("Open in file manager")}</button>
+          <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); void copyText(project.path!); }}>
+            <Icon name="copy" size={16} />{t("Copy path")}
+          </button>
+        {/if}
+        {#if onMoveUp}
+          <button type="button" role="menuitem" tabindex="-1" onclick={() => move(onMoveUp!)}>
+            <Icon name="arrow-up" size={16} />{t("Move up")}
+          </button>
+        {/if}
+        {#if onMoveDown}
+          <button type="button" role="menuitem" tabindex="-1" onclick={() => move(onMoveDown!)}>
+            <Icon name="arrow-down" size={16} />{t("Move down")}
+          </button>
+        {/if}
+        <button type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog"
+          onclick={() => { closeMenu(); onProjectTrust?.(project); }}>
+          <Icon name="key" size={16} />{t("Change project trust")}
+        </button>
+        <hr />
+        <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); onRemoveProject?.(project); }}>
+          <Icon name="x" size={16} />{t("Remove from sidebar")}
+        </button>
+      </div>
+    </FloatingMenu>
+  {/if}
   {#if project.error}<p class="project-error" data-tooltip={project.error}>{project.error}</p>{/if}
 
   <SidebarChatDrawer id={tasksId} open={expanded} {searching}>
@@ -168,29 +203,30 @@
   .project-select :global(.icon) { flex: none; }
   .project-icon { display: grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--muted); }
   .project-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .project-action { display: grid; place-items: center; width: var(--control-sm-h); height: var(--control-sm-h); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
+  .project-action { display: grid; place-items: center; width: max(28px, var(--control-sm-h)); height: max(28px, var(--control-sm-h)); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
+  .project-action, .project-select, .task-pagination button {
+    transition: opacity var(--t-touch) var(--ease), color var(--t-touch) var(--ease),
+      background-color var(--t-touch) var(--ease);
+  }
+  .project-action:focus-visible { transition: none; }
   @media (hover: hover) {
     .project-action { opacity: 0; pointer-events: none; }
     .project-row:hover .project-action,
     .project-row:has(:focus-visible) .project-action,
-    .project-group:has(> .project-menu:popover-open) > .project-row .project-action {
+    .project-row.is-open .project-action {
       opacity: 1;
       pointer-events: auto;
     }
   }
   button:enabled:hover { background: var(--raised); color: var(--text); }
   button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .project-menu { position: fixed; margin: 0; width: min(230px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #0006; }
-  .project-menu p { max-height: 64px; overflow: auto; overflow-wrap: anywhere; margin: 6px 8px 8px; font-size: 12px; color: var(--muted); }
-  .project-menu button { display: block; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); text-align: start; font: inherit; font-size: 13px; }
-  .project-menu button:hover { background: var(--raised); }
   .project-error { margin: 4px 8px; color: var(--error); font-size: 12px; overflow-wrap: anywhere; }
   .project-row {
     display: flex;
     align-items: center;
     gap: 2px;
     width: 100%;
-    height: var(--side-row-h, 30px);
+    height: max(var(--side-row-h, 30px), var(--control-sm-h));
     padding-inline: 0 4px;
     border-radius: 6px;
     color: var(--text-2);
@@ -203,6 +239,7 @@
   }
 
   .project-row.is-current {
+    font-weight: 600;
     color: var(--text);
   }
 
@@ -216,7 +253,7 @@
   }
 
   .project-tasks {
-    --task-row-height: var(--side-row-h, 30px);
+    --task-row-height: max(var(--side-row-h, 30px), var(--control-sm-h));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1px;
@@ -233,7 +270,7 @@
   }
 
   .task-pagination button {
-    min-height: var(--control-sm-h);
+    min-height: max(28px, var(--control-sm-h));
     padding-inline: 8px;
     border-radius: 6px;
     color: var(--text-2);

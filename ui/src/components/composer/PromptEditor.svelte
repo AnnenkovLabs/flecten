@@ -81,6 +81,7 @@
         attributes: {
           id, class: "prompt-editor", role: "textbox",
           "aria-label": t("Message the agent"), "aria-multiline": "true",
+          "aria-autocomplete": "list", "aria-haspopup": "listbox",
         },
         handleDOMEvents: {
           copy: (_view, event) => copySelection(event),
@@ -171,9 +172,13 @@
     }
     editor.view.dom.dataset.placeholder = placeholder;
     editor.view.dom.dataset.empty = String(value.length === 0);
-    editor.view.dom.setAttribute("aria-expanded", String(Boolean(menu)));
-    if (menu) editor.view.dom.setAttribute("aria-controls", `${menu}-menu`);
-    else editor.view.dom.removeAttribute("aria-controls");
+    if (menu) {
+      const list = host.closest(".composer, .kb-composer")?.querySelector(".lh-menu:not([inert])");
+      editor.view.dom.setAttribute("aria-controls", list?.id || `${menu}-menu`);
+    } else {
+      editor.view.dom.removeAttribute("aria-controls");
+      editor.view.dom.removeAttribute("aria-activedescendant");
+    }
   });
 
   export function insertNewline(): void {

@@ -14,7 +14,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  min-height: 36px;
   flex: none;
   padding-inline: 10px 6px;
   background: var(--sidebar);
@@ -153,7 +153,7 @@
 }
 
 .term-profile-chevron {
-  min-width: 20px;
+  min-width: 28px;
   padding-inline: 2px;
 }
 
@@ -232,11 +232,9 @@
 
 .term-rail-section {
   padding: 6px 8px 3px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
   user-select: none;
 }
 
@@ -345,8 +343,8 @@
 .term-tab-close {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border-radius: 4px;
   flex: none;
   color: var(--muted);
@@ -403,7 +401,6 @@
   }
 
   .term-rail-section,
-  .term-rail-toggle,
   .term-active-meta {
     display: none;
   }
@@ -411,7 +408,7 @@
   .term-tab-row {
     flex: none;
     max-width: 180px;
-    min-height: 26px;
+    min-height: 28px;
   }
 
   .term-tab-row.is-active::before {
@@ -424,15 +421,41 @@
   }
 
   .term-tab-select {
-    height: 26px;
+    height: 28px;
   }
 }
+
+@container term-box (max-width: 660px) {
+  .term-header:has(.term-mode-tabs) {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-block: 4px;
+  }
+  .term-header-left:has(.term-mode-tabs) { flex: 1 1 auto; }
+  .term-header-actions { margin-inline-start: auto; }
+}
+
+@container term-box (max-width: 358px) {
+  .term-header { padding-inline: 4px; gap: 2px; }
+  .term-header-actions { flex: 0 1 auto; overflow-x: auto; }
+  .term-split-create { flex: none; }
+  .term-sep { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .term-profile-chevron .icon { transition: rotate 140ms var(--ease); }
+  .term-rail, .term-status-bar { transition: opacity 140ms var(--ease); }
+  @starting-style { .term-rail, .term-status-bar { opacity: 0; } }
+}
+.term-profile-chevron[aria-expanded="true"] .icon { rotate: 180deg; }
+.term-tab-select:focus-visible, .term-icon-btn:focus-visible { outline-offset: -2px; }
+.term-icon-btn[aria-label]:is(:hover, :focus-visible) { color: var(--text); }
 
 @media (pointer: coarse) {
   .term-icon-btn,
   .term-mode-tab {
-    min-width: 36px;
-    height: 36px;
+    min-width: 44px;
+    height: 44px;
   }
 
   .term-tab-close {

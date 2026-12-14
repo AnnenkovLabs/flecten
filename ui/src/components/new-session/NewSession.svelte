@@ -10,6 +10,7 @@
   import { themeState } from "../../lib/theme.svelte";
   import PrismHomeCanvas from "../themes/PrismHomeCanvas.svelte";
   import PrismStudioCard from "../themes/PrismStudioCard.svelte";
+  import Icon from "../Icon.svelte";
   import ProjectPicker from "./ProjectPicker.svelte";
   import RecentTasks from "./RecentTasks.svelte";
   import "./new-session.css";
@@ -60,6 +61,11 @@
         {onChooseFolder}
         {onChooseProjectless}
       />
+      {#if !project}
+        <button class="ns-add-folder" type="button" onclick={onChooseFolder}>
+          <Icon name="folder-plus" size={15} />{t("Add folder")}
+        </button>
+      {/if}
     </div>
 
     <section class="ns-launch" aria-labelledby="new-session-heading">
@@ -67,7 +73,6 @@
         <h1 class="ns-greeting" id="new-session-heading">{t("What needs to be done?")}</h1>
         {#if !project}
           <p class="ns-project-empty">{t("Add a folder to work on a project. You can also start a task without one.")}</p>
-          <button class="ns-add-folder" type="button" onclick={onChooseFolder}>{t("Add folder")}</button>
         {/if}
       </header>
 
@@ -78,7 +83,7 @@
       {@render composer()}
     </section>
 
-    {#if themeState.current !== "obsidian-prism"}
+    {#if themeState.current !== "obsidian-prism" && recent.length > 0}
       <section class="ns-recent" aria-labelledby="new-session-recent">
         <div class="ns-recent-head">
           <h2 id="new-session-recent">{t("Back to work")}</h2>
@@ -95,12 +100,8 @@
         </div>
         <RecentTasks tasks={recent} projectName={project?.name ?? ""} onSelect={onSelectTask} />
       </section>
+    {:else if themeState.current !== "obsidian-prism" && project}
+      <p class="ns-recent-empty">{t("Tasks for this project will appear here.")}</p>
     {/if}
   </div>
 </section>
-
-<style>
-  .ns-project-empty { max-width: 480px; margin: 14px 0; color: var(--text-2); font-size: 14px; line-height: 1.6; text-wrap: pretty; }
-  .ns-add-folder { min-height: 32px; padding: 6px 12px; margin-bottom: 16px; border: 0; border-radius: 7px; background: var(--raised); color: var(--text); font: inherit; font-size: 13px; }
-  .ns-add-folder:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-</style>

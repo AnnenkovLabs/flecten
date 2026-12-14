@@ -142,7 +142,9 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       expect(await panel.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
         false,
       );
-      await expect(panel.getByRole("button", { name: "Scan sources", exact: true })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Scan sources", exact: true })).toBeInViewport(
+        { ratio: 1 },
+      );
     }
     const result = await page.evaluate(async () => {
       const requestId = crypto.randomUUID();
@@ -176,6 +178,12 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       panel.getByText("Меня бесит регистрация. Убери её.", { exact: true }),
     ).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("twin-character-1180.png") });
+    const search = panel.getByRole("textbox", { name: "Search your character" });
+    await search.fill("No existing trait has this title");
+    await expect(panel.getByRole("status")).toContainText("No matching traits");
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(panel.getByRole("button", { name: "Save character", exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("twin-edit-1180.png") });
@@ -238,7 +246,15 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
       expect(rendered.hash).not.toBe(previousEmotionHash);
       previousEmotionHash = rendered.hash;
       if ((await work.getAttribute("data-open")) === null) {
-        await work.locator(".twin-perch-trigger").click();
+        const trigger = work.locator(".twin-perch-trigger");
+        const dialog = work.getByRole("dialog", { name: "Twin details" });
+        await trigger.press("Enter");
+        await expect(dialog).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+        await trigger.click();
+        await expect(dialog).toBeFocused();
       }
       await expect(work.locator(".work-round")).toHaveText(`Corrections: ${corrections}`);
       const latest = work.locator(".work-dialogue article").last();

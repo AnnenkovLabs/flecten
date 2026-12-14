@@ -184,6 +184,24 @@
   .perm-seg {
     width: 100%;
   }
+
+  .perm-seg-btn {
+    padding: 4px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (max-width: 480px) {
+  .perm-seg.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 360px) {
+  .perm-seg:not(.is-four) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

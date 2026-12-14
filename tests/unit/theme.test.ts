@@ -263,6 +263,13 @@ describe("themes", () => {
     expect(daylight["color-scheme"]).toBe("light");
     expect(daylight["--bg"]).toBe("#f7f7f5");
     expect(daylight["--custom-shell-frame"]).toBe("#efeeeb");
+    for (const ink of ["--text-2", "--muted"]) {
+      for (const background of ["--bg", "--surface", "--raised", "--raised-hover", "--sidebar"]) {
+        expect(
+          contrastRatio(daylight[ink] ?? "#ffffff", daylight[background] ?? "#ffffff"),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   test("persists custom theme colors per theme and applies or clears CSS properties", () => {

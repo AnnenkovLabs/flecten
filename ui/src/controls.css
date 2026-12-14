@@ -160,7 +160,7 @@ button:enabled:active:not([aria-disabled="true"]),
   border: 0;
   border-radius: 7px;
   outline: 0;
-  background: #141414;
+  background: color-mix(in srgb, var(--bg) 75%, var(--panel));
   color: var(--text);
   font-size: 13px;
   box-shadow: inset 0 0 0 1px var(--line);
@@ -168,8 +168,10 @@ button:enabled:active:not([aria-disabled="true"]),
 }
 
 .st-input::placeholder,
-.st-textarea::placeholder {
-  color: rgba(153, 150, 147, 0.7);
+.st-textarea::placeholder,
+.st-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 .st-input:focus,
@@ -203,7 +205,7 @@ button:enabled:active:not([aria-disabled="true"]),
   flex: none;
   padding: 0 10px;
   border-radius: 7px;
-  background: #1b1b1b;
+  background: var(--surface);
   color: var(--muted);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -309,7 +311,7 @@ button:enabled:active:not([aria-disabled="true"]),
     height: 20px;
     flex: none;
     border-radius: 999px;
-    background: rgba(240, 239, 237, 0.1);
+    background: light-dark(color-mix(in srgb, var(--muted) 18%, var(--surface)), rgba(240, 239, 237, 0.1));
     box-shadow: inset 0 0 0 1px var(--line);
     transition:
       background var(--t-touch) var(--ease),
@@ -331,8 +333,8 @@ button:enabled:active:not([aria-disabled="true"]),
   }
 
 .st-switch input:checked + .st-switch-track {
-  background: rgba(240, 239, 237, 0.24);
-  box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.16);
+  background: light-dark(color-mix(in srgb, var(--primary) 26%, var(--surface)), rgba(240, 239, 237, 0.24));
+  box-shadow: inset 0 0 0 1px light-dark(var(--line-strong), rgba(240, 239, 237, 0.16));
 }
 
 .st-switch input:checked + .st-switch-track::after {
@@ -434,4 +436,21 @@ button:enabled:active:not([aria-disabled="true"]),
   .st-textarea {
     font-size: 16px;
   }
+}
+
+@media (forced-colors: active) {
+  .st-input, .st-select, .st-textarea, .st-search { border: 1px solid ButtonText; }
+  .st-input:focus-visible, .st-select:focus-visible, .st-textarea:focus-visible,
+  .st-search:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+  .st-switch .st-switch-track {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas !important;
+    box-shadow: none !important;
+  }
+  .st-switch .st-switch-track::after { inset: 2px auto auto 2px; background: CanvasText; }
+  .st-switch input:checked + .st-switch-track { background: Highlight !important; border-color: Highlight; }
+  .st-switch input:checked + .st-switch-track::after { background: HighlightText; }
+  .st-switch input:disabled + .st-switch-track { border-color: GrayText; }
+  .st-switch input:focus-visible + .st-switch-track { outline-color: Highlight; }
 }

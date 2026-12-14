@@ -32,6 +32,8 @@ export default {
   "Close editor {0}": [0, " のエディターを閉じる"],
   "Collapse folders": "フォルダーを折りたたむ",
   "No files found. Change the filter.": "ファイルが見つかりません。フィルターを変更してください。",
+  "Only part of this folder is shown. Open a subfolder to see more files.":
+    "このフォルダーの一部のみを表示しています。サブフォルダーを開くと、ほかのファイルも表示できます。",
   "This project has no files yet. Create your first file with the + button.":
     "プロジェクトにはまだファイルがありません。+ ボタンで最初のファイルを作成してください。",
   "Rename / move": "名前を変更 / 移動",

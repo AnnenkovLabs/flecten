@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigateChoice } from "../../lib/kanban/selection";
   import { t } from "../../lib/i18n.svelte";
   import type { KanbanCard, KanbanColumn } from "../../lib/kanban/types";
   import Icon from "../Icon.svelte";
@@ -14,21 +15,11 @@
 
   let { columns, cards, currentCardId, cardTitle, value, onChange }: Props = $props();
 
-  const activeIndex = $derived(Math.max(0, columns.findIndex((c) => c.id === value)));
-
   function otherCount(columnId: string): number {
     return Math.min(
       3,
       cards.filter((c) => c.columnId === columnId && c.id !== currentCardId).length,
     );
-  }
-
-  function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const next = columns[Math.max(0, Math.min(columns.length - 1, activeIndex + delta))];
-    if (next) onChange(next.id);
   }
 </script>
 
@@ -47,9 +38,10 @@
       class:is-active={active}
       role="radio"
       aria-checked={active}
+      data-tooltip={col.title}
       tabindex={active ? 0 : -1}
       onclick={() => onChange(col.id)}
-      onkeydown={onKeydown}
+      onkeydown={navigateChoice}
     >
       <span class="kb-stage-head">
         <span class="kb-col-dot role-{col.role}" aria-hidden="true"></span>

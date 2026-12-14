@@ -5,6 +5,8 @@
     webSearchProviderMeta,
     webSearchSecretKey,
   } from "../../../../shared/web-search";
+  import { tabKeydown } from "../../lib/settings/navigation";
+  import { settingsSection } from "../../lib/motion";
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { apiKeyPrivacy } from "../../lib/twin/privacy.svelte";
@@ -24,6 +26,7 @@
   import WebSearchSettingsTab from "./WebSearchSettingsTab.svelte";
   import WebSearchTestBox from "./WebSearchTestBox.svelte";
 
+  const uid = $props.id();
   let tab = $state<"connection" | "settings">("connection");
   let confirmClear = $state(false);
   let showKey = $state(false);
@@ -139,14 +142,25 @@
   </header>
 
   <div class="ws-tabs" role="tablist" aria-label={t("Search provider sections")}>
-    <button class="ws-tab" class:is-on={tab === "connection"} type="button" role="tab" aria-selected={tab === "connection"} onclick={() => (tab = "connection")}>
+    <button
+      class="ws-tab" class:is-on={tab === "connection"} type="button" role="tab"
+      id={`${uid}-connection`} aria-controls={`${uid}-panel`}
+      aria-selected={tab === "connection"} tabindex={tab === "connection" ? 0 : -1}
+      onkeydown={tabKeydown} onclick={() => (tab = "connection")}
+    >
       {t("Connection")}
     </button>
-    <button class="ws-tab" class:is-on={tab === "settings"} type="button" role="tab" aria-selected={tab === "settings"} onclick={() => (tab = "settings")}>
+    <button
+      class="ws-tab" class:is-on={tab === "settings"} type="button" role="tab"
+      id={`${uid}-settings`} aria-controls={`${uid}-panel`}
+      aria-selected={tab === "settings"} tabindex={tab === "settings" ? 0 : -1}
+      onkeydown={tabKeydown} onclick={() => (tab = "settings")}
+    >
       {t("Search options")}
     </button>
   </div>
 
+  <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-${tab}`} use:settingsSection={tab}>
   {#if tab === "connection"}
     <div class="ws-panel">
       <div class="ws-fields">
@@ -261,4 +275,5 @@
   {:else}
     <WebSearchSettingsTab {id} {meta} {entry} mutate={mutateEntry} />
   {/if}
+  </div>
 </section>

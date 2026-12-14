@@ -7,7 +7,7 @@
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { isDirty } from "../../lib/ide-document";
   import { fileIcon } from "../../lib/ide/editor";
-  import { placeOpenMenu } from "../../lib/popover";
+  import FloatingMenu from "../FloatingMenu.svelte";
   import { toast } from "../../lib/toast.svelte";
   import Icon from "../Icon.svelte";
 
@@ -24,18 +24,36 @@
   } = $props();
 
   let strip: HTMLDivElement;
-  let menu: HTMLDivElement;
+  let menu = $state<{ anchor: HTMLButtonElement; point?: { x: number; y: number } } | null>(null);
   let contextPath = $state("");
 
-  function context(event: MouseEvent, path: string): void {
+  $effect(() => {
+    const path = ide.activePath;
+    if (!path) return;
+    void tick().then(() => strip?.querySelector<HTMLElement>(".editor-tab.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  });
+
+  function context(event: MouseEvent | KeyboardEvent, path: string): void {
     event.preventDefault();
+    const button = (event.currentTarget as HTMLElement).closest(".editor-tab")?.querySelector<HTMLButtonElement>(".tab-name");
+    if (!button) return;
     contextPath = path;
-    menu.showPopover();
-    placeOpenMenu(menu, { left: event.clientX, top: event.clientY, bottom: event.clientY });
-    queueMicrotask(() => menu.querySelector("button")?.focus());
+    menu = event instanceof MouseEvent
+      ? { anchor: button, point: { x: event.clientX, y: event.clientY } }
+      : { anchor: button };
+  }
+
+  function dismiss(): void {
+    menu?.anchor.focus({ preventScroll: true });
+    menu = null;
   }
 
   function keydown(event: KeyboardEvent, path: string): void {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      context(event, path);
+      return;
+    }
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const index = ide.tabs.findIndex((tab) => tab.path === path);
@@ -49,7 +67,7 @@
     if (tab) {
       onSelect(tab.path);
       void tick().then(() =>
-        document.querySelector<HTMLButtonElement>(`.editor-tabs [data-path="${CSS.escape(tab.path)}"]`)?.focus(),
+        strip.querySelector<HTMLButtonElement>(`[data-path="${CSS.escape(tab.path)}"]`)?.focus(),
       );
     }
   }
@@ -80,6 +98,7 @@
 
 <div
   class="editor-tabs"
+  hidden={!ide.tabs.length}
   role="tablist"
   tabindex="-1"
   aria-label={t("Open files")}
@@ -147,65 +166,71 @@
   {/each}
 </div>
 
-<div popover="auto" class="tab-menu" bind:this={menu}>
-  <button
+{#if menu}
+<FloatingMenu class="tab-menu ide-action-menu" role="menu" anchor={menu?.anchor ?? null} point={menu?.point}
+  width={242} preferred="below" label={t("Actions for {0}", [contextPath])} onClose={() => menu = null}>
+  <button role="menuitem" tabindex="-1"
     type="button"
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       void copyText(contextPath);
     }}
   >
-    {t("Copy path")}
+    <Icon name="copy" size={14} />{t("Copy path")}
   </button>
-  <button
+  <button role="menuitem" tabindex="-1"
     type="button"
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       void revealPath(contextPath).catch((error) =>
         toast.error(error instanceof Error ? error.message : String(error)),
       );
     }}
   >
-    {t("Open in file manager")}
+    <Icon name="folder" size={14} />{t("Open in file manager")}
   </button>
-  <button
+  <div class="ide-menu-divider"></div>
+  <button role="menuitem" tabindex="-1"
     type="button"
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       ide.close(contextPath);
     }}
   >
     {t("Close")}
   </button>
-  <button
+  <button role="menuitem" tabindex="-1"
     type="button"
+    disabled={ide.tabs.length < 2}
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       ide.closeMany(ide.tabs.filter((tab) => tab.path !== contextPath).map((tab) => tab.path));
     }}
   >
     {t("Close others")}
   </button>
-  <button
+  <button role="menuitem" tabindex="-1"
     type="button"
+    disabled={ide.tabs.at(-1)?.path === contextPath}
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       const index = ide.tabs.findIndex((tab) => tab.path === contextPath);
       ide.closeMany(ide.tabs.slice(index + 1).map((tab) => tab.path));
     }}
   >
     {t("Close to the right")}
   </button>
-  <button
+  <button role="menuitem" tabindex="-1"
     type="button"
     onclick={() => {
-      menu.hidePopover();
+      dismiss();
       ide.closeMany(ide.tabs.map((tab) => tab.path));
     }}
   >
     {t("Close all")}
   </button>
-</div>
+</FloatingMenu>
+{/if}
 
 <style>
   .file-tint {
@@ -214,6 +239,9 @@
     flex: none;
   }
   .tab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   small {
@@ -222,28 +250,5 @@
     text-overflow: ellipsis;
     color: var(--muted);
     font-size: 11px;
-  }
-  .tab-menu {
-    position: fixed;
-    margin: 0;
-    width: 230px;
-    padding: 4px;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: var(--raised);
-    box-shadow: 0 8px 24px #0005;
-    color: var(--text-2);
-  }
-  .tab-menu button {
-    display: block;
-    width: 100%;
-    min-height: 30px;
-    padding-inline: 10px;
-    text-align: start;
-    border-radius: 4px;
-    font-size: 12px;
-  }
-  .tab-menu button:hover {
-    background: var(--raised-hover);
   }
 </style>

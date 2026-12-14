@@ -58,7 +58,6 @@
   {onSelectTask} {onNewTask}
   onRenameTask={(id, title) => void renameTask(run, { id, title })}
   onDeleteTask={(id) => void deleteTask(run, { id })}
-  onSearch={() => undefined}
   onSelectProject={(project, taskId) => void select(project, taskId)}
   onRemoveProject={(project) => void remove(project)}
   onProjectTrust={(project) => void select(project, undefined, true)}

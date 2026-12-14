@@ -29,6 +29,9 @@
   display: none;
 }
 
+.dock-tab-list { display: flex; align-items: center; gap: 3px; height: 100%; }
+.dock-tab-list:empty { display: none; }
+
 .dock-tab {
   position: relative;
   display: inline-flex;
@@ -102,8 +105,8 @@
 .dock-tab-close {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin-right: 3px;
   flex: none;
   border-radius: 5px;
@@ -194,4 +197,10 @@
 .dock-icon-btn.is-active {
   background: var(--raised);
   color: var(--text);
+}
+
+.dock-tab-select:focus-visible, .dock-tab-close:focus-visible { outline-offset: -2px; }
+@media (pointer: coarse) {
+  .dock-tab { height: 44px; }
+  .dock-tab-close { width: 44px; height: 44px; opacity: 1; }
 }

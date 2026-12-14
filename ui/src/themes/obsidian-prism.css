@@ -18,11 +18,11 @@ html:root[data-theme="obsidian-prism"] {
   --primary-end: #4285f4;
   --primary-hover: #8ab4f8;
   --on-primary: #07101f;
-  --success: #50b887;
-  --warning: #f0b84b;
-  --error: #ea6460;
-  --add: #58c28e;
-  --del: #ea6a66;
+  --success: light-dark(#23634e, #50b887);
+  --warning: light-dark(#784412, #f0b84b);
+  --error: light-dark(#a72535, #ea6460);
+  --add: light-dark(#226341, #58c28e);
+  --del: light-dark(#a72535, #ea6a66);
   --font: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -77,12 +77,12 @@ html:root[data-theme="obsidian-prism"] .mode-switch {
 
 html:root[data-theme="obsidian-prism"] .mode-switch .selection span {
   border-radius: 999px;
-  background: linear-gradient(180deg, #252b3b, #1d2230);
+  background: linear-gradient(180deg, light-dark(var(--raised-hover), #252b3b), light-dark(var(--raised), #1d2230));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 html:root[data-theme="obsidian-prism"] .titlebar .tb-btn,
-html:root[data-theme="obsidian-prism"] .sidebar-user .user-settings {
+html:root[data-theme="obsidian-prism"] .side-user .user-settings {
   border-radius: 999px;
 }
 
@@ -93,12 +93,12 @@ html:root[data-theme="obsidian-prism"] .panel-tabs .tab-goo-pill {
 /* Deep obsidian sidebar with recessed smoked pockets inside the unified chassis. */
 html:root[data-theme="obsidian-prism"] .sidebar {
   --side-row-h: 32px;
-  --side-well: #07080d;
-  --side-well-deep: #05060a;
+  --side-well: light-dark(var(--surface), #07080d);
+  --side-well-deep: light-dark(var(--bg), #05060a);
   --side-well-radius: 13px;
   --side-inner-radius: 8px;
-  --side-well-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(218, 228, 255, 0.045);
-  --side-well-deep-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(218, 228, 255, 0.05);
+  --side-well-shadow: inset 0 2px 6px light-dark(transparent, rgba(0, 0, 0, 0.5)), inset 0 0 0 1px light-dark(var(--line), rgba(0, 0, 0, 0.45)), 0 1px 0 rgba(218, 228, 255, 0.045);
+  --side-well-deep-shadow: inset 0 3px 9px light-dark(transparent, rgba(0, 0, 0, 0.62)), inset 0 0 0 1px light-dark(var(--line), rgba(0, 0, 0, 0.55)), 0 1px 0 rgba(218, 228, 255, 0.05);
 }
 
 html:root[data-theme="obsidian-prism"] .side-search {
@@ -123,10 +123,9 @@ html:root[data-theme="obsidian-prism"] .side-projects .task-goo-pill {
 
 /* Sleek main header with subtle specular badges. */
 html:root[data-theme="obsidian-prism"] .main-head {
-  height: 46px;
-  min-height: 46px;
-  padding: 0 20px 0 24px;
-  background: #0d0e13;
+  min-height: max(46px, var(--control-h));
+  padding-inline: 24px 20px;
+  background: light-dark(var(--bg), #0d0e13);
   border-bottom: 1px solid var(--line);
 }
 
@@ -157,7 +156,7 @@ html:root[data-theme="obsidian-prism"] .thread-stage .thread-slot.is-user {
 html:root[data-theme="obsidian-prism"] .msg.user .bubble:not(.is-twin-bubble) {
   padding: 10px 16px;
   border-radius: 16px;
-  background: linear-gradient(180deg, #191c26, #13151d);
+  background: linear-gradient(180deg, light-dark(var(--raised), #191c26), light-dark(var(--surface), #13151d));
   border: 1px solid rgba(218, 228, 255, 0.12);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -177,7 +176,7 @@ html:root[data-theme="obsidian-prism"] .markdown {
 html:root[data-theme="obsidian-prism"] .markdown .code-block {
   border-radius: 11px;
   border-color: var(--line);
-  background: #0a0b10;
+  background: light-dark(var(--surface), #0a0b10);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -186,7 +185,7 @@ html:root[data-theme="obsidian-prism"] .markdown .code-head {
 }
 
 html:root[data-theme="obsidian-prism"] .markdown pre {
-  background: #0a0b10;
+  background: light-dark(var(--surface), #0a0b10);
 }
 
 /* Cobalt-tinted activity rail and faceted file chips. */
@@ -197,7 +196,7 @@ html:root[data-theme="obsidian-prism"] .run-preview {
 
 html:root[data-theme="obsidian-prism"] .run-files {
   border-radius: 9px;
-  background: #13151d;
+  background: light-dark(var(--surface), #13151d);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
     0 0 0 1px var(--line);
@@ -220,8 +219,8 @@ html:root[data-theme="obsidian-prism"] .composer-wrap .composer,
 html:root[data-theme="obsidian-prism"] .composer-wrap.is-hero .composer {
   --composer-radius: 20px;
   padding: 13px 14px;
-  background: linear-gradient(180deg, #161923, #11131b);
-  border: 1px solid rgba(218, 228, 255, 0.11);
+  background: linear-gradient(180deg, light-dark(var(--surface), #161923), light-dark(var(--bg), #11131b));
+  border: 1px solid light-dark(var(--line-strong), rgba(218, 228, 255, 0.11));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 14px 34px -14px rgba(0, 0, 0, 0.72);
@@ -298,7 +297,7 @@ html:root[data-theme="obsidian-prism"] .prism-model-spark {
 
 html:root[data-theme="obsidian-prism"] .composer-action-set .composer-primary.send:disabled {
   background-color: rgba(242, 245, 255, 0.13);
-  color: rgba(236, 240, 252, 0.56);
+  color: light-dark(var(--muted), rgba(236, 240, 252, 0.56));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -363,7 +362,7 @@ html:root[data-theme="obsidian-prism"] .ns-intro {
 html:root[data-theme="obsidian-prism"] .ns-greeting {
   font-size: clamp(28px, 3vw, 36px);
   letter-spacing: -0.038em;
-  background: linear-gradient(125deg, #ffffff 24%, #cad9fb 74%, #9eb7ee 100%);
+  background: linear-gradient(125deg, light-dark(var(--text), #ffffff) 24%, light-dark(var(--text-2), #cad9fb) 74%, light-dark(var(--text-2), #9eb7ee) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -383,7 +382,7 @@ html:root[data-theme="obsidian-prism"] .st-input,
 html:root[data-theme="obsidian-prism"] .st-select,
 html:root[data-theme="obsidian-prism"] .st-textarea,
 html:root[data-theme="obsidian-prism"] .st-search {
-  background: #0c0e14;
+  background: light-dark(var(--surface), #0c0e14);
   box-shadow:
     inset 0 1px 2px rgba(0, 0, 0, 0.42),
     inset 0 0 0 1px var(--line);
@@ -392,7 +391,7 @@ html:root[data-theme="obsidian-prism"] .st-search {
 html:root[data-theme="obsidian-prism"] .st-card,
 html:root[data-theme="obsidian-prism"] .server-card,
 html:root[data-theme="obsidian-prism"] .st-details {
-  background: #131620;
+  background: light-dark(var(--surface), #131620);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     inset 0 0 0 1px var(--line);
@@ -409,7 +408,7 @@ html:root[data-theme="obsidian-prism"] .st-switch input:checked + .st-switch-tra
 
 html:root[data-theme="obsidian-prism"] .settings-dialog {
   border-radius: 16px;
-  background: #0d0e13;
+  background: light-dark(var(--bg), #0d0e13);
   box-shadow:
     0 0 0 1px rgba(218, 228, 255, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
@@ -427,7 +426,7 @@ html:root[data-theme="obsidian-prism"] .lh-menu,
 html:root[data-theme="obsidian-prism"] .project-menu {
   border-radius: 13px;
   border: 0;
-  background: #141720;
+  background: light-dark(var(--raised), #141720);
   box-shadow:
     0 0 0 1px rgba(218, 228, 255, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -437,7 +436,7 @@ html:root[data-theme="obsidian-prism"] .project-menu {
 html:root[data-theme="obsidian-prism"] dialog.onboarding {
   background:
     radial-gradient(ellipse 64% 42% at 50% -4%, rgba(102, 157, 246, 0.14), transparent 70%),
-    radial-gradient(ellipse 84% 58% at 50% 38%, #111420 0%, #090a0f 64%, #06070a 100%);
+    radial-gradient(ellipse 84% 58% at 50% 38%, light-dark(var(--surface), #111420) 0%, light-dark(var(--bg), #090a0f) 64%, light-dark(var(--bg), #06070a) 100%);
 }
 
 html:root[data-theme="obsidian-prism"] dialog.onboarding .ob-horizon {
@@ -453,21 +452,21 @@ html:root[data-theme="obsidian-prism"] dialog.onboarding .ob-primary {
 }
 
 html:root[data-theme="obsidian-prism"] .prompt-editor {
-  caret-color: #7ab3ff;
+  caret-color: light-dark(var(--primary), #7ab3ff);
 }
 
 html:root[data-theme="obsidian-prism"] .markdown pre .code-head {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: rgba(16, 18, 26, 0.92);
+  background: light-dark(var(--surface), rgba(16, 18, 26, 0.92));
   backdrop-filter: blur(8px);
 }
 
 html:root[data-theme="obsidian-prism"] .markdown kbd {
   padding: 1px 5px;
   border-radius: 5px;
-  background: #171a24;
+  background: light-dark(var(--raised), #171a24);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 1px 0 rgba(0, 0, 0, 0.6),
@@ -482,9 +481,9 @@ html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar {
 
 html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar-thumb {
   border-width: 1px;
-  background: rgba(218, 228, 255, 0.18);
+  background: light-dark(var(--line-strong), rgba(218, 228, 255, 0.18));
 }
 
 html:root[data-theme="obsidian-prism"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(218, 228, 255, 0.34);
+  background: light-dark(var(--muted), rgba(218, 228, 255, 0.34));
 }

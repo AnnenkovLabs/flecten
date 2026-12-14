@@ -44,7 +44,8 @@
 </script>
 
 <section
-  class="approval"
+  class="approval feedback-surface"
+  data-feedback={pending ? "warn" : "neutral"}
   class:is-docked={docked}
   class:is-settled={!pending}
   class:is-denied={item.state === "deny"}
@@ -72,8 +73,8 @@
       {/each}
     </ul>
   {/if}
-  <details class="approval-reason approval-details">
-    <summary>{t("Details")}</summary>
+  <details class="approval-reason approval-details feedback-details">
+    <summary><Icon name="chevron-right" size={13} />{t("Details")}</summary>
     {#if approval.cwd}<p><strong>{t("Working directory")}</strong> <code>{approval.cwd}</code></p>{/if}
     {#if approval.actor}<p>{t("Subagent")}: {approval.actor}</p>{/if}
     {#if approval.requestReason}<p>{approval.requestReason}</p>{/if}
@@ -123,19 +124,7 @@
     max-width: none;
     margin-top: 16px;
     padding: 12px 14px;
-    border-radius: 10px;
-    background: rgba(211, 189, 145, 0.06);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.04),
-      0 0 0 1px rgba(211, 189, 145, 0.2);
-    transition:
-      background 220ms var(--ease),
-      box-shadow 220ms var(--ease);
-  }
-
-  .approval.is-settled {
-    background: rgba(240, 239, 237, 0.025);
-    box-shadow: 0 0 0 1px var(--line);
+    transition: background-color var(--t-touch) var(--ease), border-color var(--t-touch) var(--ease);
   }
 
   .approval.is-docked {
@@ -145,7 +134,7 @@
     max-height: 42dvh;
     margin-top: 0;
   }
-  .is-docked .approval-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .is-docked .approval-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 8px; }
   .is-docked .approval-head, .is-docked .approval-actions { flex: none; }
   .is-docked .approval-extra { max-height: 22dvh; overflow-y: auto; }
 
@@ -167,6 +156,7 @@
     flex: 1;
     min-width: 0;
     text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 
   .approval.is-denied .approval-title {

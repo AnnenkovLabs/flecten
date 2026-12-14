@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { THEME_IDS, type ThemeId } from "../../../shared/theme";
+  import type { ThemeId } from "../../../shared/theme";
   import { t } from "../lib/i18n.svelte";
+  import { radioKeydown } from "../lib/settings/navigation";
   import Icon from "./Icon.svelte";
   import "./theme-picker.css";
 
@@ -44,25 +45,6 @@
     },
   ]);
 
-  function onKeydown(event: KeyboardEvent, index: number): void {
-    let next = -1;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      next = (index + 1) % THEME_IDS.length;
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      next = (index - 1 + THEME_IDS.length) % THEME_IDS.length;
-    } else if (event.key === "Home") {
-      next = 0;
-    } else if (event.key === "End") {
-      next = THEME_IDS.length - 1;
-    }
-    if (next < 0) return;
-    event.preventDefault();
-    const id = THEME_IDS[next];
-    if (!id) return;
-    onchange(id);
-    const parent = (event.currentTarget as HTMLElement).parentElement;
-    parent?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
-  }
 </script>
 
 <div
@@ -71,7 +53,7 @@
   role="radiogroup"
   aria-label={t("Choose a theme")}
 >
-  {#each items as item, index (item.id)}
+  {#each items as item (item.id)}
     {@const active = value === item.id}
     <button
       class="theme-card"
@@ -82,7 +64,7 @@
       aria-checked={active}
       tabindex={active ? 0 : -1}
       onclick={() => onchange(item.id)}
-      onkeydown={(event) => onKeydown(event, index)}
+      onkeydown={radioKeydown}
     >
       <div class="preview" data-preview={item.id} aria-hidden="true">
         <div class="pv-titlebar">

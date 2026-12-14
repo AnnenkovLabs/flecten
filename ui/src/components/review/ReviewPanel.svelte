@@ -28,9 +28,9 @@
       <Icon name="review" size={16} />
       <h2>{t("Code review")}</h2>
       {#if review.overview?.branch}
-        <span class="st-badge">
+        <span class="st-badge" data-tooltip={review.overview.branch}>
           <Icon name="branch" size={12} />
-          {review.overview.branch}
+          <span>{review.overview.branch}</span>
         </span>
       {/if}
     </div>
@@ -65,7 +65,7 @@
     <aside class="review-setup" aria-label={t("Review target")}>
       <ReviewSetup {review} providers={run.info?.providers ?? []} />
     </aside>
-    <div class="review-main">
+    <div class="review-main" aria-busy={review.busy}>
       {#if review.activeRun}
         <ReviewRunView {review} run={review.activeRun} />
       {:else}

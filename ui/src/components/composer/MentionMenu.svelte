@@ -101,7 +101,7 @@
           aria-selected={row.index === activeIndex}
           tabindex="-1"
           onmousedown={(event) => event.preventDefault()}
-          onmouseenter={() => (active = row.index)}
+          onpointermove={() => (active = row.index)}
           onclick={() => onSelect(row.item)}
         >
           <span class="lh-mention-icon">

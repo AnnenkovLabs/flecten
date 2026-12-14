@@ -13,21 +13,59 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 800px;
+  max-width: calc(var(--content-w) + 64px);
   margin: auto;
   padding: clamp(28px, 6vh, 64px) 32px clamp(32px, 7vh, 72px);
 }
 
-.ns-project-context { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ns-project-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+
+.ns-project-empty {
+  max-width: 62ch;
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.ns-add-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: max(32px, var(--control-h));
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--t-touch) var(--ease);
+}
+
+.ns-add-folder:hover { background: var(--raised-hover); }
+.ns-recent-empty {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
 
 .ns-intro { margin-bottom: 22px; }
 
 .ns-greeting {
   color: var(--text);
-  font-size: clamp(28px, 3vw, 38px);
+  font-size: clamp(26px, 3vw, 32px);
+  text-wrap: balance;
   font-weight: 500;
   line-height: 1.18;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
 }
 
 .ns-recent { margin-top: 36px; }
@@ -53,6 +91,7 @@
   border-radius: 8px;
   color: var(--muted);
   font-size: 12px;
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
 
 .ns-attention-filter span {
@@ -70,7 +109,7 @@
 
 @media (max-height: 720px) {
   .ns-frame { padding-block: 24px 32px; }
-  .ns-project-context { margin-bottom: 20px; }
+  .ns-project-context { margin-bottom: 12px; }
   .ns-intro { margin-bottom: 16px; }
   .ns-greeting { font-size: 30px; }
   .ns-recent { margin-top: 20px; }
@@ -78,4 +117,8 @@
 
 @media (max-width: 900px) {
   .ns-frame { padding-inline: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-add-folder, .ns-attention-filter { transition: none; }
 }

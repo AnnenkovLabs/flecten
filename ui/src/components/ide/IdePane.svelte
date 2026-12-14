@@ -5,7 +5,7 @@
   import { type CommandId, commandShortcut } from "../../lib/ide/commands";
   import type { EditorAction } from "../../lib/ide/editor-actions";
   import { releaseClosedModels } from "../../lib/ide/model-store";
-  import { revealDockFromRight } from "../../lib/motion";
+  import { revealDockFromRight, revealWhenShown } from "../../lib/motion";
   import { modLabel } from "../../lib/platform";
   import type { RunStore } from "../../lib/run.svelte";
   import { isTerminalFocused } from "../../lib/terminal/xterm-config";
@@ -69,12 +69,24 @@
   const agentWidth = $derived(Math.min(prefs.agentWidth, Math.max(300, viewportWidth - (explorerHidden ? 0 : 180) - 464)));
   const filesWidth = $derived(Math.min(prefs.filesWidth, Math.max(180, viewportWidth - (agentOpen ? agentWidth : 0) - 464)));
 
-  function showAgent(): void { agentOpen = true; agentFocus += 1; }
+  const compactExplorer = $derived(viewportWidth <= 700 || (agentOpen && viewportWidth <= 980));
+  const explorerVisible = $derived(!explorerHidden && (!compactExplorer || showLeft));
+
+  function showAgent(): void { showLeft = false; agentOpen = true; agentFocus += 1; }
+  function showEditor(): void {
+    showLeft = false;
+    if (viewportWidth <= 700) agentOpen = false;
+  }
+  function outsidePanel(event: PointerEvent): void {
+    if (active && compactExplorer && showLeft && event.target instanceof Element &&
+        event.target.closest(".ide-main, .ide-agent")) showLeft = false;
+  }
   function selectLeft(tab: "files" | "search" | "git" | "changes"): void {
-    showLeft = leftTab === tab ? !showLeft : true;
+    showLeft = leftTab !== tab || !explorerVisible || !compactExplorer;
     leftTab = tab;
     onShowExplorer();
     if (tab === "git") void ide.git.refresh();
+    if (tab === "search" && showLeft) void tick().then(() => window.document.getElementById("project-query")?.focus());
   }
   function leftKeydown(event: KeyboardEvent): void {
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
@@ -82,9 +94,10 @@
     const tabs = ["files", "search", "git", "changes"] as const;
     const index = tabs.indexOf(leftTab);
     leftTab = tabs[event.key === "Home" ? 0 : event.key === "End" ? 3 : (index + (event.key === "ArrowDown" ? 1 : 3)) % 4]!;
+    if (leftTab === "git") void ide.git.refresh();
     void tick().then(() => window.document.getElementById(`ide-tab-${leftTab}`)?.focus());
   }
-  function open(path: string): void { showLeft = false; reviewPath = null; ide.git.diff = null; focused = "primary"; void ide.open(path); }
+  function open(path: string): void { showEditor(); reviewPath = null; ide.git.diff = null; focused = "primary"; void ide.open(path); }
   function edit(name: EditorAction): void {
     const action = { name, token: ++actionToken };
     if (focused === "secondary" && secondary) secondaryAction = action; else primaryAction = action;
@@ -109,7 +122,10 @@
       case "forward": reviewPath = null; ide.git.diff = null; focused = "primary"; ide.navigate(1); break;
       case "go-line": if (target && !reviewing) goLine = true; break;
       case "search-project": leftTab = "search"; showLeft = true; onShowExplorer(); void tick().then(() => window.document.getElementById("project-query")?.focus()); break;
-      case "toggle-files": onToggleExplorer(); break;
+      case "toggle-files":
+        if (compactExplorer) { showLeft = !explorerVisible; onShowExplorer(); }
+        else onToggleExplorer();
+        break;
       case "toggle-agent": agentOpen ? (agentOpen = false) : showAgent(); break;
       case "toggle-terminal": outputOpen = !outputOpen; break;
       case "new-terminal": outputOpen = true; void run.terminals.create(); break;
@@ -124,6 +140,13 @@
   }
   function keydown(event: KeyboardEvent): void {
     if (!active || event.defaultPrevented || window.document.querySelector('dialog[open], :popover-open:not([role="tooltip"])')) return;
+    if (compactExplorer && explorerVisible && event.key === "Escape" && !event.isComposing) {
+      if (event.target instanceof HTMLInputElement && event.target.value && event.target.closest(".filter")) return;
+      event.preventDefault();
+      showLeft = false;
+      window.document.getElementById(`ide-tab-${leftTab}`)?.focus();
+      return;
+    }
     const command = commandShortcut(event);
     if (!command) return;
     // Never hijack native shell keybindings (Ctrl+P, Ctrl+W, Ctrl+N, Ctrl+B, Ctrl+R, etc.) while typing in a terminal.
@@ -153,11 +176,11 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={viewportWidth} />
-<section class="ide" class:explorer-hidden={explorerHidden} class:agent-open={agentOpen} class:show-left={showLeft} aria-label="IDE" hidden={!active} style={`--ide-files-size:${filesWidth}px;--ide-agent-size:${agentWidth}px;--ide-output-size:${prefs.outputHeight}px`}>
+<svelte:window bind:innerWidth={viewportWidth} onpointerdown={outsidePanel} />
+<section class="ide" class:explorer-hidden={explorerHidden} class:agent-open={agentOpen} class:show-left={compactExplorer && explorerVisible} aria-label="IDE" hidden={!active} style={`--ide-files-size:${filesWidth}px;--ide-agent-size:${agentWidth}px;--ide-output-size:${prefs.outputHeight}px`}>
   <div class="ide-activity" role="tablist" aria-label={t("IDE panels")} aria-orientation="vertical">
     {#each [{ id: "files", label: t("Files"), icon: "file" }, { id: "search", label: t("Search project"), icon: "search" }, { id: "git", label: t("Source control"), icon: "branch" }, { id: "changes", label: t("Agent changes"), icon: "spark" }] as tab}
-      <button id={`ide-tab-${tab.id}`} class:changes-trigger={tab.id === "changes"} type="button" role="tab" aria-selected={leftTab === tab.id} aria-controls="ide-left-panel" tabindex={leftTab === tab.id ? 0 : -1} data-tooltip={tab.label} aria-label={tab.label} onclick={() => selectLeft(tab.id as typeof leftTab)} onkeydown={leftKeydown}>
+      <button id={`ide-tab-${tab.id}`} class:changes-trigger={tab.id === "changes"} type="button" role="tab" aria-selected={leftTab === tab.id && explorerVisible} aria-controls="ide-left-panel" tabindex={leftTab === tab.id ? 0 : -1} data-tooltip={tab.label} aria-label={tab.label} onclick={() => selectLeft(tab.id as typeof leftTab)} onkeydown={leftKeydown}>
         <Icon name={tab.icon as "file" | "search" | "branch" | "spark"} size={21} />
         {#if tab.id === "changes" && run.view.thread.changeFiles.length}<span class="activity-count">{run.view.thread.changeFiles.length}</span>{:else if tab.id === "git" && (ide.git.status?.entries.length ?? 0) > 0}<span class="activity-count">{ide.git.status?.entries.length}</span>{/if}
       </button>
@@ -165,21 +188,21 @@
     <span class="activity-spacer"></span>
     <button type="button" aria-label={t("Command palette")} data-tooltip={t("Command palette ({0}+Shift+P)", [modLabel])} onclick={() => execute("palette")}><Icon name="terminal" size={20} /></button>
   </div>
-  <div class="ide-explorer" hidden={explorerHidden} id="ide-left-panel" role="tabpanel" aria-labelledby={`ide-tab-${leftTab}`}>
+  <div class="ide-explorer" hidden={!explorerVisible} use:revealWhenShown={explorerVisible} id="ide-left-panel" role="tabpanel" aria-labelledby={`ide-tab-${leftTab}`}>
     <div class="left-surface" hidden={leftTab !== "files"}><FileExplorer {ide} project={run.project} onOpen={open} {onChooseProject} onOperation={(name, path) => (operation = { name, path })} /></div>
-    <div class="left-surface" hidden={leftTab !== "search"}><ProjectSearch search={ide.search} onReplace={async () => { await ide.search.applyReplace(ide.tabs.filter((tab) => isDirty(tab) || tab.saving).map((tab) => tab.path)); await ide.requestRefresh(); }} onOpen={(match) => { reviewPath = null; ide.git.diff = null; showLeft = false; focused = "primary"; void ide.openAt(match.path, match.line, match.column, match.length); }} /></div>
-    <div class="left-surface ide-changes" hidden={leftTab !== "changes"}><AgentChanges files={run.view.thread.changeFiles} selected={reviewPath} onSelect={(path) => { reviewPath = path; ide.git.diff = null; showLeft = false; }} onClose={() => (leftTab = "files")} /></div>
-    <div class="left-surface" hidden={leftTab !== "git"}><SourceControl git={ide.git} onDiff={(path, staged) => { reviewPath = null; void ide.git.show(path, staged); }} /></div>
+    <div class="left-surface" hidden={leftTab !== "search"}><ProjectSearch search={ide.search} onReplace={async () => { await ide.search.applyReplace(ide.tabs.filter((tab) => isDirty(tab) || tab.saving).map((tab) => tab.path)); await ide.requestRefresh(); }} onOpen={(match) => { reviewPath = null; ide.git.diff = null; showEditor(); focused = "primary"; void ide.openAt(match.path, match.line, match.column, match.length); }} /></div>
+    <div class="left-surface ide-changes" hidden={leftTab !== "changes"}><AgentChanges files={run.view.thread.changeFiles} selected={reviewPath} onSelect={(path) => { reviewPath = path; ide.git.diff = null; showEditor(); }} onClose={() => (leftTab = "files")} /></div>
+    <div class="left-surface" hidden={leftTab !== "git"}><SourceControl git={ide.git} onDiff={(path, staged) => { reviewPath = null; showEditor(); void ide.git.show(path, staged); }} /></div>
     <ResizeHandle value={filesWidth} min={180} max={440} initial={240} label={t("Explorer width")} onChange={(nextWidth) => ide.layout.set({ filesWidth: nextWidth })} />
   </div>
   <div class="ide-main">
     <header class="ide-toolbar">
       <IdeMenu onExecute={execute} /><span class="toolbar-spacer"></span>
-      <button class="quick-trigger" type="button" data-tooltip={t("Open file ({0}+P)", [modLabel])} onclick={() => (quickOpen = "files")}><Icon name="search" size={14} /><span>{t("Search files or % code…")}</span><kbd>{modLabel}+P</kbd></button>
+      <button class="quick-trigger" type="button" aria-label={t("Open file")} data-tooltip={t("Open file ({0}+P)", [modLabel])} onclick={() => (quickOpen = "files")}><Icon name="search" size={14} /><span class="quick-long">{t("Search files or % code…")}</span><span class="quick-short">{t("Open file")}</span><kbd>{modLabel}+P</kbd></button>
       <span class="toolbar-spacer"></span>
       <button class="ide-tool" type="button" aria-label={t("Split editor")} data-tooltip={t("Split editor ({0}+\\)", [modLabel])} aria-pressed={!!secondary} disabled={!document} onclick={() => execute("split")}><Icon name="layers" size={16} /></button>
       <button class="ide-tool" type="button" aria-pressed={outputOpen} data-tooltip={t("Terminal ({0}+`)", [modLabel])} aria-label={t("Terminal")} onclick={() => execute("toggle-terminal")}><Icon name="terminal" size={16} /></button>
-      <button class="ide-tool agent-trigger" class:active={agentOpen} type="button" aria-expanded={agentOpen} aria-controls="ide-agent" onclick={() => execute("toggle-agent")}><Icon name="panel-right" size={16} /><span>{t("Agent")}</span></button>
+      <button class="ide-tool agent-trigger" class:active={agentOpen} aria-label={t("Agent")} data-tooltip={t("Agent")} type="button" aria-expanded={agentOpen} aria-controls="ide-agent" onclick={() => execute("toggle-agent")}><Icon name="panel-right" size={16} /><span>{t("Agent")}</span></button>
     </header>
     <EditorTabs {ide} {reviewing} onSelect={open} onNewFile={() => execute("new-file")} />
     <div class="editor-surface" id="ide-editor">
@@ -190,11 +213,13 @@
           <EditorDocument {ide} {document} action={primaryAction} focused={focused === "primary" || !secondary} onFocus={() => (focused = "primary")} onCursor={cursor} />
         {:else}
           <div class="ide-welcome">
-            <Icon name="layers" size={36} /><h1>{t("Workspace")}</h1><p>{t("Open a file or create a new one.")}</p>
-            <button type="button" onclick={() => execute("quick-open")}>{t("Open file")} <kbd>{modLabel}+P</kbd></button>
-            <button type="button" onclick={() => execute("new-file")}>{t("New file")} <kbd>{modLabel}+N</kbd></button>
-            <button type="button" onclick={() => execute("palette")}>{t("All commands")} <kbd>{modLabel}+Shift+P</kbd></button>
-            <div class="shortcut-hints"><span>{t("Search project")} <kbd>{modLabel}+Shift+F</kbd></span><span>{t("Terminal")} <kbd>{modLabel}+\u0060</kbd></span></div>
+            <Icon name="layers" size={32} />
+            <h1>{t("Workspace")}</h1>
+            <button type="button" onclick={() => execute("quick-open")}><Icon name="folder" size={16} />{t("Open file")} <kbd>{modLabel}+P</kbd></button>
+            <button type="button" onclick={() => execute("new-file")}><Icon name="plus" size={16} />{t("New file")} <kbd>{modLabel}+N</kbd></button>
+            <button type="button" onclick={() => execute("search-project")}><Icon name="search" size={16} />{t("Search project")} <kbd>{modLabel}+Shift+F</kbd></button>
+            <button type="button" onclick={() => execute("toggle-terminal")}><Icon name="terminal" size={16} />{t("Terminal")} <kbd>{modLabel}+&#96;</kbd></button>
+            <button type="button" onclick={() => execute("palette")}><Icon name="more" size={16} />{t("All commands")} <kbd>{modLabel}+Shift+P</kbd></button>
           </div>
         {/if}
         {#if secondary}<EditorDocument {ide} document={secondary} action={secondaryAction} focused={focused === "secondary"} onFocus={() => (focused = "secondary")} onCursor={cursor} onClose={() => (splitPathValue = null)} />{/if}
@@ -227,11 +252,11 @@
   {#if agentOpen && active}
     <div class="ide-agent" in:revealDockFromRight>
       <ResizeHandle value={prefs.agentWidth} min={300} max={600} initial={360} label={t("Agent pane width")} reverse edge="start" onChange={(nextWidth) => ide.layout.set({ agentWidth: nextWidth })} />
-      <AgentSidebar {run} focusToken={agentFocus} onClose={() => (agentOpen = false)} {onShowAgent} onOpenChanges={() => { leftTab = "changes"; onShowExplorer(); }} onCommand={(name, args) => { if (name === "terminal") { outputOpen = true; } else { onCommand(name, args); if (["new", "clear", "checkpoints"].includes(name)) onShowAgent(); } }} />
+      <AgentSidebar {run} focusToken={agentFocus} onClose={() => (agentOpen = false)} {onShowAgent} onOpenChanges={() => { leftTab = "changes"; showLeft = true; onShowExplorer(); }} onCommand={(name, args) => { if (name === "terminal") { outputOpen = true; } else { onCommand(name, args); if (["new", "clear", "checkpoints"].includes(name)) onShowAgent(); } }} />
     </div>
   {/if}
 </section>
-{#if active && quickOpen}<QuickOpen files={ide.files} recent={ide.tabs.map((tab) => tab.path)} mode={quickOpen} activePath={target?.path ?? null} onOpen={open} onOpenLocation={(path, nextLine, nextColumn, length) => { reviewPath = null; ide.git.diff = null; showLeft = false; focused = "primary"; void ide.openAt(path, nextLine, nextColumn, length); }} onExecute={execute} onClose={() => (quickOpen = null)} />{/if}
+{#if active && quickOpen}<QuickOpen files={ide.files} recent={ide.tabs.map((tab) => tab.path)} mode={quickOpen} activePath={target?.path ?? null} onOpen={open} onOpenLocation={(path, nextLine, nextColumn, length) => { reviewPath = null; ide.git.diff = null; showEditor(); focused = "primary"; void ide.openAt(path, nextLine, nextColumn, length); }} onExecute={execute} onClose={() => (quickOpen = null)} />{/if}
 {#if active && goLine && target}<GoToLine {line} total={target.text.split("\n").length} onGo={(nextLine, nextColumn) => ide.locate(target!.path, nextLine, nextColumn)} onClose={() => (goLine = false)} />{/if}
 {#if active && operation}<FileOperation {ide} operation={operation.name} path={operation.path} onClose={() => (operation = null)} />{/if}
 {#if active && ide.pending}<DiscardDialog path={ide.pending.path} onResolve={(choice) => void ide.resolvePending(choice)} />{/if}

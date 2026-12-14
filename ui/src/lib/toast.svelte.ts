@@ -4,7 +4,7 @@ import { pushToast, type ToastItem, type ToastTone, toastDuration } from "./toas
 class ToastState {
   items = $state<ToastItem[]>([]);
   #next = 1;
-  #paused = false;
+  readonly #holds = new Set<symbol>();
   readonly #timers = new Map<number, ReturnType<typeof setTimeout>>();
 
   show(text: string): void {
@@ -21,19 +21,18 @@ class ToastState {
     this.items = this.items.filter((item) => item.id !== id);
   }
 
-  /** The pointer or focus is on a notice: nothing fades while it is being read. */
-  pause(): void {
-    this.#paused = true;
-    for (const id of [...this.#timers.keys()]) this.#stop(id);
-  }
-
-  resume(): void {
-    this.#paused = false;
-    for (const item of this.items) this.#schedule(item);
+  hold(source: symbol, active: boolean): void {
+    const wasHeld = this.#holds.size > 0;
+    if (active) this.#holds.add(source);
+    else this.#holds.delete(source);
+    if (wasHeld === this.#holds.size > 0) return;
+    if (wasHeld) for (const item of this.items) this.#schedule(item);
+    else for (const id of this.#timers.keys()) this.#stop(id);
   }
 
   dispose(): void {
-    for (const id of [...this.#timers.keys()]) this.#stop(id);
+    this.#holds.clear();
+    for (const id of this.#timers.keys()) this.#stop(id);
   }
 
   #push(text: string, tone: ToastTone): void {
@@ -46,7 +45,7 @@ class ToastState {
 
   #schedule(item: ToastItem): void {
     this.#stop(item.id);
-    if (this.#paused) return;
+    if (this.#holds.size > 0) return;
     this.#timers.set(
       item.id,
       setTimeout(() => this.dismiss(item.id), toastDuration(item)),

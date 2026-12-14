@@ -121,7 +121,7 @@
 
   .model-main:focus-visible {
     outline: 2px solid var(--primary);
-    outline-offset: 2px;
+    outline-offset: -1px;
   }
 
   .model-copy {
@@ -138,16 +138,15 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 min(175px, 100%);
   }
 
   .model-name {
-    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
     color: var(--text);
     font-size: 13px;
     font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .current {

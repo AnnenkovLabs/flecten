@@ -82,7 +82,7 @@
   </div>
 
   <div class="review-summary is-{verdict ?? 'pending'}">
-    <div class="review-summary-main">
+    <div class="review-summary-main" role="status" aria-atomic="true">
       {#if running}
         <span class="review-spinner" aria-hidden="true"></span>
       {/if}
@@ -95,7 +95,7 @@
       {/if}
     </div>
     {#if run.error}
-      <p class="st-error">{run.error}</p>
+      <p class="st-error" role="alert">{run.error}</p>
     {/if}
     {#if !running && run.incomplete}
       <p class="review-warn">{t("The review is incomplete: a clean result cannot be trusted.")}</p>
@@ -133,7 +133,7 @@
       aria-expanded={showCoverage}
       onclick={() => (showCoverage = !showCoverage)}
     >
-      <Icon name={showCoverage ? "chevron-down" : "chevron-right"} size={12} />
+      <Icon name="chevron-right" size={14} />
       {t("Files read: {0} of {1}", [run.coverage.reviewed, run.coverage.total])}
       {#if run.coverage.unreviewedCount > 0}
         <span class="review-warn">{t("Not read: {0}", [run.coverage.unreviewedCount])}</span>
@@ -193,7 +193,7 @@
           aria-expanded={open[standing]}
           onclick={() => (open[standing] = !open[standing])}
         >
-          <Icon name={open[standing] ? "chevron-down" : "chevron-right"} size={12} />
+          <Icon name="chevron-right" size={14} />
           {standingLabel(standing)}
           <span class="st-badge">{groups[standing].length}</span>
         </button>

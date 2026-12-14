@@ -6,6 +6,7 @@
   import { changeStations, railSpan } from "../../lib/review/setup";
   import type { ReviewStore } from "../../lib/review/store.svelte";
   import Icon from "../Icon.svelte";
+  import { navigateRadio } from "./radio-navigation";
 
   interface Props {
     review: ReviewStore;
@@ -25,22 +26,9 @@
   );
   const current = $derived(stations[active]);
 
-  let rail = $state<HTMLDivElement | null>(null);
   let field = $state<HTMLInputElement | null>(null);
   let typing = $state(false);
   const rangeShown = $derived(typing || form.choice === "range" || stations.length === 0);
-
-  async function step(event: KeyboardEvent): Promise<void> {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const from = active < 0 ? stations.length - 1 : active;
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const next = stations[Math.max(0, Math.min(stations.length - 1, from + delta))];
-    if (!next) return;
-    form.choose(next.kind);
-    await tick();
-    rail?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
-  }
 
   async function revealRange(): Promise<void> {
     typing = true;
@@ -52,7 +40,6 @@
 {#if stations.length > 0}
   <div class="review-rail-well">
     <div
-      bind:this={rail}
       class="review-rail"
       role="radiogroup"
       aria-label={t("Recent changes")}
@@ -75,7 +62,7 @@
           tabindex={focusable ? 0 : -1}
           data-tooltip={presetLabel(station.kind)}
           onclick={() => form.choose(station.kind)}
-          onkeydown={(event) => void step(event)}
+          onkeydown={navigateRadio}
         >
           <span class="review-rail-node" aria-hidden="true">
             <span class="review-rail-dot"></span>

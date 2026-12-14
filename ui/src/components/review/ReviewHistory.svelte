@@ -69,7 +69,15 @@
           type="button"
           class={armed === item.id ? "st-btn st-btn--danger st-btn--sm" : "st-icon-btn"}
           aria-label={t("Delete review")}
-          data-tooltip={t("Delete review")}
+          aria-pressed={armed === item.id}
+          data-tooltip={armed === item.id ? t("Delete") : t("Delete review")}
+          onkeydown={(event) => {
+            if (event.key === "Escape" && armed) {
+              event.preventDefault();
+              event.stopPropagation();
+              armed = null;
+            }
+          }}
           onblur={() => (armed = null)}
           onclick={() => remove(item.id)}
         >

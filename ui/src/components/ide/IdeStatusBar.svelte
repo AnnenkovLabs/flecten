@@ -45,7 +45,7 @@
 
 <footer class="ide-status">
   <button class="status-branch" data-tooltip={branch || project} onclick={onOpenGit}>
-    <Icon name="branch" size={12} />{branch || project}
+    <Icon name="branch" size={12} /><span>{branch || project}</span>
   </button>
   <span class="status-spacer"></span>
   {#if target && !reviewing}

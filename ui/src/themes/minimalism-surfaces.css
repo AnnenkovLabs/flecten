@@ -120,7 +120,7 @@ html:root[data-theme="minimalism"] {
     padding: 4px 8px;
     border-color: var(--line-strong);
     border-radius: 6px;
-    background: #262626;
+    background: light-dark(var(--raised), #262626);
     box-shadow: var(--shadow-popup);
     font-size: 12px;
     line-height: 16px;
@@ -236,7 +236,7 @@ html:root[data-theme="minimalism"] {
   }
 
   dialog.onboarding {
-    background: #141414;
+    background: light-dark(var(--bg), #141414);
   }
 
   dialog.onboarding .ob-horizon {

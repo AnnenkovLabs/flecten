@@ -75,6 +75,8 @@
     }
     const ticket = ++searchTicket;
     textBusy = true;
+    textMatches = [];
+    textLimited = false;
     textError = null;
     const timer = setTimeout(() => {
       void searchQuickText(term, 80)
@@ -163,7 +165,7 @@
   }
 
   function keydown(event: KeyboardEvent): void {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || event.target !== input) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (resultCount === 0) return;
@@ -209,7 +211,7 @@
     </button>
   </label>
 
-  <div class="quick-caption">
+  <div class="quick-caption" role="status" aria-atomic="true">
     <span>
       {#if parsed.kind === "text"}
         {textBusy ? t("Searching…") : t("Search in code")}
@@ -224,22 +226,22 @@
     <span>{resultCount}{textLimited && parsed.kind === "text" ? "+" : ""}</span>
   </div>
 
-  <div class="results" id="quick-files" role="listbox" aria-label={title}>
+  <div class="results" id="quick-files" role="listbox" aria-label={title} aria-busy={parsed.kind === "text" && textBusy}>
     {#if parsed.kind === "text"}
       {#if textError}
         <p role="alert">{textError}</p>
       {:else if !parsed.term}
         <p>{t("Type text after % to search across project code")}</p>
       {:else if textBusy && textMatches.length === 0}
-        <p role="status">{t("Searching…")}</p>
+        <p>{t("Searching…")}</p>
       {:else if textMatches.length === 0}
-        <p>{t("No matches. Change the search text or remove the path filter.")}</p>
+        <p role="status">{t("No matches. Change the search text or remove the path filter.")}</p>
       {:else}
         {#each textMatches as hit, index (`${hit.path}:${hit.line}:${hit.column}:${index}`)}
           {@const snippet = highlightSnippet(hit.text, parsed.term)}
           {@const parts = splitPath(hit.path)}
           <button
-            role="option"
+            role="option" tabindex="-1"
             aria-selected={selected === index}
             id={`quick-result-${index}`}
             class="text-hit"
@@ -262,7 +264,7 @@
     {:else if parsed.kind === "line"}
       {#if lineTarget && activePath}
         <button
-          role="option"
+          role="option" tabindex="-1"
           aria-selected="true"
           id="quick-result-0"
           class="selected"
@@ -279,7 +281,7 @@
     {:else}
       {#each staticMatches as match, index (match.id)}
         <button
-          role="option"
+          role="option" tabindex="-1"
           aria-selected={selected === index}
           id={`quick-result-${index}`}
           class:selected={selected === index}
@@ -296,7 +298,7 @@
         </button>
       {/each}
       {#if staticMatches.length === 0}
-        <p>{t("No results found. Change your search.")}</p>
+        <p role="status">{t("No results found. Change your search.")}</p>
       {/if}
     {/if}
   </div>
@@ -312,7 +314,7 @@
 </dialog>
 
 <style>
-  dialog { --overlay-offset: 0 -6px; top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
+  dialog { --overlay-offset: 0 -6px; top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
   dialog::backdrop { background: #0005; }
   label { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px 10px; color: var(--muted); }
   input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); font-size: 13.5px; color: var(--text); }
@@ -322,16 +324,19 @@
   .results button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 5px 10px; border-radius: 5px; color: var(--text-2); text-align: start; font-size: 13px; }
   .results button.text-hit { flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 10px; }
   .hit-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
-  .hit-file { color: var(--text); font-weight: 500; flex: none; }
+  .hit-file { color: var(--text); font-weight: 500; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   .hit-loc { color: var(--primary); font-family: var(--mono); font-size: 11px; flex: none; }
   .hit-code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); padding-inline-start: 19px; }
   .hit-code mark { background: color-mix(in srgb, var(--primary) 30%, transparent); color: var(--text); border-radius: 2px; padding: 0 1px; }
   .file-tint { display: inline-flex; align-items: center; flex: none; }
-  .results button.selected, .results button:hover { background: var(--raised-hover); color: var(--text); }
+  .results button:hover { background: var(--raised-hover); color: var(--text); }
+  .results button.selected { background: color-mix(in srgb, var(--primary) 12%, var(--raised)); color: var(--text); box-shadow: inset 2px 0 var(--primary); }
+  .quick-caption, .hit-loc { font-variant-numeric: tabular-nums; }
+  input:focus { border-color: var(--primary); }
   .result-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { color: var(--muted); font-size: 11.5px; margin-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   kbd { color: var(--muted); font-size: 11px; flex: none; }
   p { padding: 18px 12px; color: var(--muted); font-size: 13px; }
-  footer { display: flex; align-items: center; gap: 14px; padding: 8px 12px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 8px 12px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .prefix-hints { margin-inline-start: auto; }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { BUILTIN_LENSES } from "../../../../shared/review";
   import { t } from "../../lib/i18n.svelte";
   import { lensHint, lensLabel } from "../../lib/review/labels";
@@ -14,6 +15,15 @@
 
   const form = $derived(review.form);
   let adding = $state(false);
+  let add = $state<HTMLButtonElement | null>(null);
+  let nameField = $state<HTMLInputElement | null>(null);
+
+  async function editLens(open: boolean): Promise<void> {
+    adding = open;
+    await tick();
+    if (adding) nameField?.focus();
+    else add?.focus();
+  }
   let expanded = $state(false);
   let title = $state("");
   let instructions = $state("");
@@ -32,10 +42,17 @@
     ),
   );
 
+  function cancelOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void editLens(false);
+  }
+
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     if (!form.saveCustomLens(title, instructions)) return;
-    adding = false;
+    void editLens(false);
     title = "";
     instructions = "";
   }
@@ -129,7 +146,7 @@
   {/if}
 
   {#if !adding}
-    <button type="button" class="review-key is-quiet" onclick={() => (adding = true)}>
+    <button bind:this={add} type="button" class="review-key is-quiet" onclick={() => void editLens(true)}>
       <Icon name="plus" size={12} />
       {t("Add lens")}
     </button>
@@ -139,6 +156,8 @@
 {#if adding}
   <form class="review-lens-form" onsubmit={submit}>
     <input
+      bind:this={nameField}
+      onkeydown={cancelOnEscape}
       class="st-input"
       type="text"
       maxlength="80"
@@ -148,6 +167,7 @@
     />
     <textarea
       class="st-textarea"
+      onkeydown={cancelOnEscape}
       rows="3"
       maxlength="4000"
       placeholder={t("What the reviewer should look for")}
@@ -157,12 +177,13 @@
     <div class="review-row">
       <button
         type="submit"
+        onkeydown={cancelOnEscape}
         class="st-btn st-btn--primary st-btn--sm"
         disabled={!title.trim() || !instructions.trim()}
       >
         {t("Save lens")}
       </button>
-      <button type="button" class="st-btn st-btn--quiet st-btn--sm" onclick={() => (adding = false)}>
+      <button type="button" class="st-btn st-btn--quiet st-btn--sm" onkeydown={cancelOnEscape} onclick={() => void editLens(false)}>
         {t("Cancel")}
       </button>
     </div>

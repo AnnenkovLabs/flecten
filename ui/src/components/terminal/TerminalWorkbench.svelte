@@ -33,11 +33,21 @@
   let stageEl = $state<HTMLDivElement | null>(null);
   let profileButton = $state<HTMLButtonElement | null>(null);
   let profileMenu = $state(false);
-  let findToken = $state(0);
+  let findRequest = $state<{ id: string; token: number } | null>(null);
+  let profileFocus = $state<"first" | "last">("first");
 
   const activeTab = $derived(store.activeTab);
   const hasCommands = $derived(commandLines.length > 0);
   const showingCommands = $derived(store.view === "commands" && hasCommands);
+
+  function modeKey(event: KeyboardEvent): void {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const commands = event.key === "End" || (event.key !== "Home" && !showingCommands);
+    const tabs = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
+    store.view = commands ? "commands" : "terminals";
+    tabs?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[commands ? 1 : 0]?.focus();
+  }
 
   function estimatedGrid(): { cols: number; rows: number } {
     const width = stageEl?.clientWidth ?? 800;
@@ -73,6 +83,8 @@
             class="term-mode-tab"
             type="button"
             role="tab"
+            tabindex={showingCommands ? -1 : 0}
+            onkeydown={modeKey}
             aria-selected={!showingCommands}
             onclick={() => (store.view = "terminals")}
           >
@@ -86,6 +98,8 @@
             class="term-mode-tab"
             type="button"
             role="tab"
+            tabindex={showingCommands ? 0 : -1}
+            onkeydown={modeKey}
             aria-selected={showingCommands}
             onclick={() => (store.view = "commands")}
           >
@@ -130,7 +144,13 @@
             bind:this={profileButton}
             aria-haspopup="menu"
             aria-expanded={profileMenu}
-            onclick={() => profileMenu = !profileMenu}
+            onclick={() => { profileFocus = "first"; profileMenu = !profileMenu; }}
+            onkeydown={(event) => {
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              profileFocus = event.key === "ArrowUp" ? "last" : "first";
+              profileMenu = true;
+            }}
           >
             <Icon name="chevron-down" size={12} />
           </button>
@@ -144,7 +164,7 @@
           type="button"
           aria-label={t("Find in terminal")}
           data-tooltip={t("Find in terminal ({0}+F)", [modLabel])}
-          onclick={() => (findToken += 1)}
+          onclick={() => findRequest = { id: activeTab.id, token: (findRequest?.token ?? 0) + 1 }}
         >
           <Icon name="search" size={14} />
         </button>
@@ -242,7 +262,7 @@
     <div class="term-body">
       <div class="term-stage" bind:this={stageEl}>
         {#if store.tabs.length === 0}
-          <div class="term-empty-state">
+          <div class="term-empty-state" role="status">
             <span>{store.loading ? t("Starting terminal…") : t("No open terminals")}</span>
             {#if !store.loading}
               <button class="term-empty-btn" type="button" onclick={() => void createTab()}>
@@ -256,7 +276,7 @@
               {store}
               {tab}
               active={visible && !showingCommands && tab.id === activeTab?.id}
-              {findToken}
+              findToken={findRequest?.id === tab.id ? findRequest.token : 0}
               {onOpenFile}
               onNewTab={() => void createTab()}
             />
@@ -276,6 +296,7 @@
       label={t("Select shell profile")}
       role="menu"
       class="term-profiles"
+      menuFocus={profileFocus}
       width={240}
       preferred="below"
       align="end"

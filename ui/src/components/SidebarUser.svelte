@@ -13,6 +13,7 @@
   } = $props();
 
   const formId = $props.id();
+  const menuId = `${formId}-profile`;
   let trigger = $state<HTMLButtonElement>();
   let input = $state<HTMLInputElement>();
   let menuOpen = $state(false);
@@ -23,8 +24,6 @@
   $effect(() => {
     if (hidden) menuOpen = false;
   });
-
-  function focus(node: HTMLElement): void { node.focus(); }
 
   function startRename(): void {
     menuOpen = false;
@@ -46,19 +45,17 @@
       error = t("Could not save name. Try again.");
     }
   }
-
-  function menuKeydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    menuOpen = false;
-    trigger?.focus();
-  }
 </script>
 
 <footer class="side-user">
   <button class="user-profile" class:is-open={menuOpen} type="button" bind:this={trigger}
-    data-tooltip={user.name} aria-haspopup="dialog" aria-expanded={menuOpen}
+    data-tooltip={menuOpen ? undefined : user.name} aria-haspopup="menu" aria-expanded={menuOpen}
+    aria-controls={menuOpen ? menuId : undefined}
+    onkeydown={(event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      menuOpen = true;
+    }}
     onclick={() => menuOpen = !menuOpen}
     oncontextmenu={(event) => { event.preventDefault(); menuOpen = true; }}>
     <span class="avatar" aria-hidden="true">{user.initial}</span>
@@ -70,10 +67,10 @@
 </footer>
 
 {#if menuOpen}
-  <FloatingMenu anchor={trigger ?? null} label={t("Profile")} width={220} maxHeight={56}
-    onClose={() => menuOpen = false} onkeydown={menuKeydown}>
-    <div class="profile-menu">
-      <button class="profile-menu-action" type="button" use:focus onclick={startRename}>
+  <FloatingMenu id={menuId} role="menu" anchor={trigger ?? null} label={t("Profile")} width={220}
+    maxHeight={64} onClose={() => menuOpen = false}>
+    <div class="profile-menu sidebar-action-list">
+      <button type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog" onclick={startRename}>
         <Icon name="edit" size={16} /><span>{t("Change name")}</span>
       </button>
     </div>
@@ -165,13 +162,10 @@
     white-space: nowrap;
   }
 
-  .profile-menu { padding: 4px; }
-  .profile-menu-action { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: 6px; color: var(--text-2); font-size: 13px; text-align: start; }
-  .profile-menu-action:hover { background: var(--raised); color: var(--text); }
   .profile-error { margin-top: 12px; color: var(--error); font-size: 13px; }
 
   @media (pointer: coarse) {
-    .user-profile, .user-settings, .profile-menu-action { min-height: 44px; }
+    .user-profile, .user-settings { min-height: 44px; }
     .user-settings { width: 44px; }
   }
 </style>

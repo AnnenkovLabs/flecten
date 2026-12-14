@@ -1,5 +1,7 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
+  "Opening panel: {0}": ["正在打开", 0, "…"],
+  "Could not open panel: {0}": ["无法打开", 0, "。"],
   stale: "已过时",
   "Allow once: {0}": ["仅允许一次：", 0],
   "Allow once": "仅允许一次",
@@ -72,6 +74,10 @@ export default {
   "Shell command snapshots are off": "Shell 命令快照已关闭",
   "Shell command snapshots are unavailable": "Shell 命令快照不可用",
   "Refresh history": "刷新历史记录",
+  "Loading snapshots…": "正在加载快照…",
+  "Could not load snapshots. Refresh history to try again.": "无法加载快照。请刷新历史记录以重试。",
+  "Snapshots let you restore files before or after an edit.":
+    "可以通过快照将文件恢复到编辑前或编辑后的状态。",
   "No snapshots yet": "暂无快照",
   "Not included in the snapshot: {0}, {1}": ["未包含在快照中：", 0, "、", 1],
   "Restore files to before the action?": "将文件恢复到操作前的状态？",

@@ -199,7 +199,7 @@
     <div class="st-field">
       <div class="kb-field-head">
         <span class="st-label">{t("Target project")}</span>
-        <span class="kb-field-value">{activeStationLabel}</span>
+        <span class="kb-field-value" data-tooltip={activeStationLabel}>{activeStationLabel}</span>
       </div>
       <ProjectMetroSlider
         {stations}
@@ -216,6 +216,7 @@
           class="kb-icon-btn is-danger"
           type="button"
           aria-label={t("Delete")}
+          aria-haspopup="dialog"
           data-tooltip={t("Delete")}
           onclick={onDelete}
         >

@@ -7,9 +7,10 @@
 .theme-grid .theme-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 12px;
   padding: 10px;
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
@@ -57,7 +58,7 @@
 .theme-grid .preview {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 132px;
+  height: clamp(108px, 17vh, 132px);
   overflow: hidden;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -377,7 +378,8 @@
 
 .theme-grid .card-sub {
   color: var(--muted);
-  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
   line-height: 1.3;
 }
 
@@ -404,6 +406,8 @@
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.48;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .theme-grid .card-traits {
@@ -415,6 +419,8 @@
 }
 
 .theme-grid .trait {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.045);
@@ -423,8 +429,15 @@
   line-height: 1.3;
 }
 
-@media (max-width: 780px) {
-  .theme-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 860px) {
+  .theme-grid { grid-template-columns: minmax(0, 1fr); }
+  .theme-grid .theme-card {
+    display: grid;
+    grid-template-columns: minmax(120px, 32%) minmax(0, 1fr);
+    align-items: center;
   }
+}
+
+@media (max-width: 650px) {
+  .theme-grid .theme-card { display: flex; align-items: stretch; }
 }
