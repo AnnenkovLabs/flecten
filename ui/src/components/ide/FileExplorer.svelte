@@ -7,6 +7,7 @@
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { type FileNode, fileTree } from "../../lib/ide-tree";
   import { fileIcon } from "../../lib/ide/editor";
+  import { placeOpenMenu } from "../../lib/popover";
   import { toast } from "../../lib/toast.svelte";
   import Icon from "../Icon.svelte";
   import "./explorer.css";
@@ -22,8 +23,6 @@
   let selected = $state("");
   let directory = $state(false);
   let menu: HTMLDivElement;
-  let menuLeft = $state(0);
-  let menuTop = $state(0);
 
   const nodes = $derived(fileTree(ide.files, query, ide.directories));
   const parent = $derived(directory ? selected : splitPath(selected).dir.slice(0, -1));
@@ -44,10 +43,12 @@
   }
   function context(event: MouseEvent | KeyboardEvent, node: FileNode): void {
     event.preventDefault(); selected = node.path; directory = node.directory;
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    menuLeft = Math.min(event instanceof MouseEvent && event.type === "contextmenu" ? event.clientX : rect.right, window.innerWidth - 220);
-    menuTop = Math.min(rect.bottom, window.innerHeight - 240);
-    menu.showPopover(); void tick().then(() => menu.querySelector("button")?.focus());
+    const anchor = event instanceof MouseEvent && event.type === "contextmenu"
+      ? { left: event.clientX, top: event.clientY, bottom: event.clientY }
+      : (event.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.showPopover();
+    placeOpenMenu(menu, anchor);
+    void tick().then(() => menu.querySelector("button")?.focus());
   }
   function act(operation: "create-file" | "create-folder" | "rename" | "trash"): void {
     menu.hidePopover(); onOperation(operation, operation === "create-file" || operation === "create-folder" ? parent : selected);
@@ -101,7 +102,7 @@
   </div>
 </aside>
 
-<div popover="auto" class="file-menu" bind:this={menu} style:top={`${menuTop}px`} style:left={`${menuLeft}px`}>
+<div popover="auto" class="file-menu" bind:this={menu}>
   <button type="button" onclick={() => act("create-file")}><Icon name="plus" size={14} />{t("New file")}</button>
   <button type="button" onclick={() => act("create-folder")}><Icon name="folder-plus" size={14} />{t("New folder")}</button>
   <button type="button" onclick={() => { menu.hidePopover(); void copyText(selected); }}><Icon name="copy" size={14} />{t("Copy path")}</button>

@@ -33,10 +33,6 @@
   cursor: default;
 }
 
-.ie-modal button:active:not(:disabled) {
-  scale: 1;
-}
-
 .ie-modal button > * {
   pointer-events: none;
 }
@@ -131,10 +127,6 @@
   color: var(--text);
 }
 
-.ie-icon-btn:active:not(:disabled) {
-  background: rgba(240, 239, 237, 0.14);
-}
-
 .ie-icon-btn:disabled {
   opacity: 0.32;
 }
@@ -164,10 +156,6 @@
 
 .ie-pill-btn:hover:not(:disabled) {
   background: var(--raised-hover);
-}
-
-.ie-pill-btn:active:not(:disabled) {
-  background: rgba(240, 239, 237, 0.18);
 }
 
 .ie-pill-btn.is-active {
@@ -446,10 +434,6 @@
 .ie-tool-btn:hover {
   background: rgba(240, 239, 237, 0.08);
   color: var(--text);
-}
-
-.ie-tool-btn:active {
-  background: rgba(240, 239, 237, 0.13);
 }
 
 .ie-tool-btn.is-active {

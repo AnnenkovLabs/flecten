@@ -14,8 +14,6 @@
 
   let { title, description, onDismiss, children, actions }: Props = $props();
   const id = $props.id();
-
-
 </script>
 
 <dialog
@@ -31,7 +29,7 @@
 >
   <h2 id={`${id}-title`}>{title}</h2>
   {#if description}<p id={`${id}-description`} class="description">{description}</p>{/if}
-  <div class="content">{@render children?.()}</div>
+  {#if children}<div class="content">{@render children()}</div>{/if}
   <footer>{@render actions()}</footer>
 </dialog>
 
@@ -63,6 +61,7 @@
     font-size: 14px;
     line-height: 1.5;
     text-wrap: pretty;
+    overflow-wrap: anywhere;
   }
 
   .content {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { onMount } from "svelte";
   import type { TwinActivity } from "../../../../shared/twin-activity";
   import { i18n, t } from "../../lib/i18n.svelte";
@@ -179,7 +180,7 @@
   >
     {#if open}
       <div
-        class="twin-popover"
+        class="twin-popover inline-popover" transition:overlayPresence
         role="dialog"
         aria-label={t("Twin details")}
         data-testid="twin-popover"

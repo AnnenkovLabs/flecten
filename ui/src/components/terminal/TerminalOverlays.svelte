@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { tick } from "svelte";
   import type { TerminalTabInfo } from "../../../../shared/terminal";
   import { t } from "../../lib/i18n.svelte";
@@ -73,7 +74,7 @@
 </script>
 
 {#if findOpen}
-  <div class="term-find" role="search" aria-label={t("Find in terminal")}>
+  <div class="term-find inline-popover" transition:overlayPresence role="search" aria-label={t("Find in terminal")}>
     <input
       bind:this={findInput}
       type="text"
@@ -125,7 +126,7 @@
 
 {#if contextMenu}
   <div
-    class="term-menu"
+    class="term-menu inline-popover" transition:overlayPresence
     role="menu"
     tabindex="-1"
     style:left={`${contextMenu.x}px`}

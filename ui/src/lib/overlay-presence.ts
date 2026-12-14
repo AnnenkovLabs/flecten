@@ -1,13 +1,14 @@
 import { notifyModalClosing } from "./modal";
 import { prefersReducedMotion } from "./motion";
 
-/** Keep a conditional overlay mounted while its CSS leaves the native top layer. */
+/** Keep native and inline surfaces mounted only for their visual exit. Svelte
+ * marks the outgoing element inert immediately, including on rapid reversals. */
 export function overlayPresence(node: HTMLElement) {
   return (options?: { direction: "in" | "out" }) => {
     if (options?.direction !== "out") {
       if (node instanceof HTMLDialogElement) {
         if (!node.open) node.showModal();
-      } else if (!node.matches(":popover-open")) {
+      } else if (node.popover !== null && !node.matches(":popover-open")) {
         node.showPopover();
       }
       return { duration: 0 };

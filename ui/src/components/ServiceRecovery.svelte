@@ -3,6 +3,7 @@
   import { serviceRecovery as recovery } from "../lib/run/service-recovery.svelte";
   import { sendAgent } from "../lib/desktop";
   import Icon from "./Icon.svelte";
+  import { overlayPresence } from "../lib/overlay-presence";
 
   function retry(): void {
     recovery.lost();
@@ -17,7 +18,7 @@
 </script>
 
 {#if recovery.phase !== "idle" || offline}
-  <div class="service-recovery" popover="manual" use:show>
+  <div class="service-recovery" popover="manual" use:show transition:overlayPresence|global>
     {#if offline}
       <strong role="status">{recovery.problem}</strong>
       <button type="button" class="st-btn st-btn--quiet st-btn--sm" onclick={retry}>{t("Retry")}</button>

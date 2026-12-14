@@ -7,6 +7,7 @@
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { isDirty } from "../../lib/ide-document";
   import { fileIcon } from "../../lib/ide/editor";
+  import { placeOpenMenu } from "../../lib/popover";
   import { toast } from "../../lib/toast.svelte";
   import Icon from "../Icon.svelte";
 
@@ -25,15 +26,12 @@
   let strip: HTMLDivElement;
   let menu: HTMLDivElement;
   let contextPath = $state("");
-  let left = $state(0);
-  let top = $state(0);
 
   function context(event: MouseEvent, path: string): void {
     event.preventDefault();
     contextPath = path;
-    left = Math.min(event.clientX, window.innerWidth - 240);
-    top = Math.min(event.clientY, window.innerHeight - 180);
     menu.showPopover();
+    placeOpenMenu(menu, { left: event.clientX, top: event.clientY, bottom: event.clientY });
     queueMicrotask(() => menu.querySelector("button")?.focus());
   }
 
@@ -149,7 +147,7 @@
   {/each}
 </div>
 
-<div popover="auto" class="tab-menu" bind:this={menu} style:top={`${top}px`} style:left={`${left}px`}>
+<div popover="auto" class="tab-menu" bind:this={menu}>
   <button
     type="button"
     onclick={() => {

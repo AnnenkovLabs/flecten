@@ -90,10 +90,6 @@ html:root[data-theme="minimalism"] {
     box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-popup);
   }
 
-  .floating-menu:popover-open {
-    transition-duration: 160ms;
-  }
-
   .floating-menu.lh-context-pop {
     background: var(--surface);
   }
@@ -116,7 +112,7 @@ html:root[data-theme="minimalism"] {
 
   .lh-menu-row:hover,
   .lh-menu-row.is-active,
-  .task-menu-row:hover:not(:disabled) {
+  .task-menu-row:hover:not(.is-danger, [aria-disabled="true"]) {
     background: var(--fill-2);
   }
 
@@ -130,16 +126,8 @@ html:root[data-theme="minimalism"] {
     line-height: 16px;
   }
 
-  /* Tooltips and disclosures ease in instead of snapping. */
+  /* Native overlays share motion across all themes. */
   @media (prefers-reduced-motion: no-preference) {
-    .tooltip-layer {
-      transition: opacity 120ms var(--ease);
-
-      @starting-style {
-        opacity: 0;
-      }
-    }
-
     .technical,
     .markdown details {
       interpolate-size: allow-keywords;

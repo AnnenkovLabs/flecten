@@ -1,6 +1,5 @@
 .lh-menu {
-  --suggestion-clip: inset(calc(100% - 8px) -24px -24px);
-  --suggestion-offset: 6px;
+  --overlay-offset: 0 4px;
   padding: 6px;
   border-radius: 12px;
   background: var(--surface);
@@ -8,10 +7,6 @@
     0 0 0 1px rgba(255, 255, 255, 0.07),
     0 8px 24px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(240, 239, 237, 0.06);
-  animation: suggestion-unfold 180ms var(--ease-drawer) backwards;
-}
-
-.lh-menu {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
@@ -395,13 +390,6 @@
   line-height: 1.35;
   white-space: nowrap;
 }
-@keyframes suggestion-unfold {
-  from {
-    clip-path: var(--suggestion-clip);
-    translate: 0 var(--suggestion-offset);
-  }
-  to { clip-path: inset(-24px); translate: 0; }
-}
 @keyframes queue-lift {
   from { clip-path: inset(calc(100% - 6px) 0 0 round 12px); translate: 0 5px; }
   to { clip-path: inset(0 round 12px); translate: 0; }
@@ -411,7 +399,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lh-menu, .lh-queue, .lh-attachment { animation: none !important; }
+  .lh-queue, .lh-attachment { animation: none !important; }
   .lh-menu-row,
   .lh-icon-button,
   .lh-text-button,

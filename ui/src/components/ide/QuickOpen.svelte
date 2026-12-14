@@ -11,6 +11,7 @@
     searchQuickText,
   } from "../../lib/ide/quick-search";
   import { modal } from "../../lib/modal";
+  import { overlayPresence } from "../../lib/overlay-presence";
   import Icon from "../Icon.svelte";
 
   let {
@@ -178,6 +179,7 @@
 <dialog
   bind:this={dialog}
   use:modal={() => input}
+  transition:overlayPresence|global
   class="quick-open"
   aria-label={title}
   oncancel={(event) => {
@@ -310,7 +312,7 @@
 </dialog>
 
 <style>
-  dialog { top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
+  dialog { --overlay-offset: 0 -6px; top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
   dialog::backdrop { background: #0005; }
   label { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px 10px; color: var(--muted); }
   input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); font-size: 13.5px; color: var(--text); }

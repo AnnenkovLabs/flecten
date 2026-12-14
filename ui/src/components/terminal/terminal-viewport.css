@@ -154,6 +154,10 @@
   font-size: 12.5px;
 }
 
+.floating-menu.term-profiles:popover-open {
+  padding: 4px;
+}
+
 .term-menu-item {
   display: flex;
   align-items: center;
@@ -167,7 +171,7 @@
   color: var(--text-2);
 }
 
-.term-menu-item:hover:not(:disabled) {
+.term-menu-item:is(:hover, :focus-visible):not(:disabled) {
   background: var(--raised-hover);
   color: var(--text);
 }

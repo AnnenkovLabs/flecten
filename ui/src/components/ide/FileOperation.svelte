@@ -2,6 +2,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { untrack } from "svelte";
   import { modal } from "../../lib/modal";
+  import { overlayPresence } from "../../lib/overlay-presence";
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   let { ide, operation, path, onClose }: { ide: IdeWorkspace; operation: "create-file" | "create-folder" | "rename" | "trash"; path: string; onClose: () => void } = $props();
   let input = $state<HTMLInputElement>();
@@ -17,7 +18,7 @@
     finally { busy = false; }
   }
 </script>
-<dialog class="file-operation" use:modal={() => operation === "trash" ? cancel : input} aria-label={title} oncancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+<dialog transition:overlayPresence|global class="file-operation" use:modal={() => operation === "trash" ? cancel : input} aria-label={title} oncancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
   <form onsubmit={(event) => { event.preventDefault(); void submit(); }}>
     <h2>{title}</h2>
     {#if operation === "trash"}<p>{t("Delete “{0}”? The file or folder will be moved to the project's local trash.", [path])}</p>{:else}<label for="operation-path">{t("Path from project root")}</label><input id="operation-path" bind:this={input} bind:value={value} required spellcheck="false" aria-invalid={!!error} aria-describedby={error ? "operation-error" : "operation-hint"} /><p id="operation-hint">{operation === "rename" ? t("You can move it to another existing folder.") : t("For example: src/example.ts. The parent folder must exist.")}</p>{/if}

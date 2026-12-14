@@ -13,7 +13,7 @@ export function suggestionList(node: HTMLElement, initial: SuggestionListOptions
   let options = initial;
 
   function keydown(event: KeyboardEvent): void {
-    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (node.inert || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     const { active, count, onMove, onSelect, onClose } = options;
     if (event.key === "Escape") {
       event.preventDefault();

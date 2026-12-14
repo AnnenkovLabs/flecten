@@ -74,7 +74,7 @@
     </span>
   </button>
 
-  <div class="ns-picker-menu" class:is-open={open} inert={!open}>
+  <div class="ns-picker-menu inline-popover" inert={!open}>
     {#if recent.length > 1}<div class="ns-picker-head">{t("Recent projects")}</div>{/if}
     {#if recent.length > 0}
       <div class="ns-picker-list">

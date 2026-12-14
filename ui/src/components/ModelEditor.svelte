@@ -262,17 +262,7 @@
     box-shadow:
       -1px 0 0 rgba(240, 239, 237, 0.09),
       -24px 0 80px rgba(0, 0, 0, 0.48);
-    transform: translateX(26px);
-  }
-
-  .model-sheet.st-dialog[open] {
-    transform: translateX(0);
-  }
-
-  @starting-style {
-    .model-sheet.st-dialog[open] {
-      transform: translateX(26px);
-    }
+    --overlay-offset: 14px 0;
   }
 
   .model-sheet {

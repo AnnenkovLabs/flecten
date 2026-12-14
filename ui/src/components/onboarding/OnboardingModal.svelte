@@ -3,6 +3,7 @@
   import { locales } from "../../lib/i18n/locales";
   import { i18n, setLocale, t } from "../../lib/i18n.svelte";
   import { modal } from "../../lib/modal";
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { OnboardingStore } from "../../lib/onboarding.svelte";
   import Select from "../controls/Select.svelte";
   import Icon from "../Icon.svelte";
@@ -67,6 +68,7 @@
   class="onboarding"
   bind:this={dialogEl}
   use:dialogLifecycle
+  transition:overlayPresence|global
   closedby={dismissible ? "closerequest" : "none"}
   tabindex="-1"
   aria-label={t("Welcome to Flecten")}
@@ -392,10 +394,6 @@
   .onboarding :global(input:focus-visible + .ob-toggle) {
     outline: 2px solid var(--primary);
     outline-offset: 3px;
-  }
-
-  .onboarding :global(button:active:not(:disabled)) {
-    scale: none;
   }
 
   @media (hover: hover) and (pointer: fine) {

@@ -20,10 +20,6 @@
   cursor: pointer;
 }
 
-.twin-perch-trigger:active:not(:disabled) {
-  scale: none;
-}
-
 /* Soft contact shadow tucked along the composer's top edge under Twin's seated hips. */
 .twin-perch-trigger::after {
   content: "";
@@ -71,20 +67,7 @@
   color: var(--text);
   overflow: hidden;
   pointer-events: auto;
-  animation: twin-pop-in 180ms var(--ease-soft);
-}
-
-@keyframes twin-pop-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-    scale: 0.98;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-  }
+  --overlay-offset: 0 4px;
 }
 
 .twin-popover-head {
@@ -268,10 +251,4 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .twin-popover {
-    animation: none;
-  }
 }

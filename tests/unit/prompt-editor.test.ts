@@ -60,6 +60,16 @@ describe("composer document", () => {
 });
 
 describe("composer popovers", () => {
+  it("aligns a trailing action menu to its trigger without crossing the viewport edge", () => {
+    const viewport = { left: 10, top: 20, width: 360, height: 360 };
+    const trigger = { left: 232, right: 260, top: 56, bottom: 84 };
+    const place = (right: number) =>
+      popoverPlacement({ ...trigger, right }, viewport, 212, 200, "below", "end");
+    expect(place(260)).toEqual({ left: 48, top: 92, width: 212, maxHeight: 200 });
+    expect(place(164).left).toBe(18);
+    expect(place(368).left).toBe(150);
+  });
+
   it("flips below a high anchor, clamps horizontally and follows a smaller visible viewport", () => {
     expect(
       popoverPlacement(

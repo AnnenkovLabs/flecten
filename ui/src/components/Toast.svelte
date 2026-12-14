@@ -1,26 +1,18 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
-  import { cubicOut } from "svelte/easing";
-  import { fade, fly } from "svelte/transition";
-  import { reducedMotion } from "../lib/media.svelte";
+  import { overlayPresence } from "../lib/overlay-presence";
   import { toast } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
-
-  // Reduced motion keeps the fade and drops the rise.
-  const enter = $derived(
-    reducedMotion.current ? { y: 0, duration: 160 } : { y: 5, duration: 180, easing: cubicOut },
-  );
 </script>
 
 <!-- Sits on top of the dock it is placed in, so it never covers the composer or the run strip. -->
 <div class="toasts" aria-live="polite">
   {#each toast.items as item (item.id)}
     <div
-      class="toast"
+      class="toast inline-popover"
       class:is-error={item.tone === "error"}
       role="group"
-      in:fly={enter}
-      out:fade={{ duration: 180 }}
+      transition:overlayPresence
       onpointerenter={() => toast.pause()}
       onpointerleave={() => toast.resume()}
       onfocusin={() => toast.pause()}
@@ -57,6 +49,7 @@
   }
 
   .toast {
+    --overlay-offset: 0 4px;
     display: flex;
     align-items: center;
     gap: 6px;

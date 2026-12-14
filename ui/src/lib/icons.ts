@@ -19,6 +19,7 @@ import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import CropIcon from "@hugeicons/core-free-icons/CropIcon";
 import Delete01Icon from "@hugeicons/core-free-icons/Delete01Icon";
+import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import Edit01Icon from "@hugeicons/core-free-icons/Edit01Icon";
 import EraserIcon from "@hugeicons/core-free-icons/EraserIcon";
 import File01Icon from "@hugeicons/core-free-icons/File01Icon";
@@ -131,6 +132,7 @@ export const ICONS = {
   more: MoreHorizontalIcon,
   check: CheckIcon,
   copy: Copy01Icon,
+  download: Download01Icon,
   refresh: Refresh01Icon,
   terminal: TerminalIcon,
   "arrow-up": ArrowUp02Icon,

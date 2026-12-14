@@ -220,9 +220,6 @@
 .ide :is(.ide-tool, .tab-close, .tab-name, .file-toolbar button, .quick-trigger, .entry, .change) {
   transition: color 130ms var(--ease), background-color 130ms var(--ease), opacity 130ms var(--ease);
 }
-.ide :is(.tab-name, .tab-close, .entry, .change):active {
-  scale: 1;
-}
 .ide .editor-surface {
   animation: none;
 }

@@ -2,6 +2,7 @@
   import { copyText } from "../lib/clipboard.svelte";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
+  import { placeOpenMenu } from "../lib/popover";
   import { toast } from "../lib/toast.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -50,17 +51,17 @@
   let menu: HTMLDivElement;
   let row: HTMLDivElement;
   let options: HTMLButtonElement;
-  let top = $state(0);
-  let left = $state(0);
-  function position(): void {
-    const bounds = row.getBoundingClientRect();
-    top = Math.min(bounds.bottom + 2, window.innerHeight - menu.offsetHeight - 8);
-    left = Math.min(bounds.left, window.innerWidth - 230);
-  }
   function contextMenu(event: MouseEvent): void {
     event.preventDefault();
-    position();
     menu.showPopover();
+  }
+  function onMenuToggle(event: ToggleEvent): void {
+    if (event.newState !== "open") return;
+    requestAnimationFrame(() => {
+      if (!menu?.matches(":popover-open")) return;
+      placeOpenMenu(menu, options.getBoundingClientRect(), "end");
+      menu.querySelector("button")?.focus({ preventScroll: true });
+    });
   }
   function selectTask(id: string): void {
     if (project.current || !onSelectProject) onSelectTask(id);
@@ -103,13 +104,12 @@
       <Icon name="edit" size={14} />
     </button>
     <button class="project-action project-options" type="button" aria-label={t("Project options")}
-      data-tooltip={t("Project options")} popovertarget={menuId} bind:this={options} onclick={position}>
+      data-tooltip={t("Project options")} popovertarget={menuId} bind:this={options}>
       <Icon name="more" size={14} />
     </button>
   </div>
 
-  <div class="project-menu" id={menuId} bind:this={menu} popover="auto" style:top={`${top}px`} style:left={`${left}px`}
-    ontoggle={(event) => { if (event.newState === "open") position(); }}>
+  <div class="project-menu" id={menuId} bind:this={menu} popover="auto" onbeforetoggle={onMenuToggle}>
     <p data-tooltip={project.path}>{project.path}</p>
     {#if project.path}
       <button type="button" onclick={() => {

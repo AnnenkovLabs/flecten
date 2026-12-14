@@ -99,11 +99,11 @@ Every animation must satisfy: **when X happens, motion helps the eye track Y**. 
 
 | Event | Reference Timing and Rule |
 | --- | --- |
-| Press / hover | Native CSS `:active` with `scale: 0.96` on standard buttons when motion is enabled; `150 ms` color transition; zero global pointer listeners. |
+| Press / hover | Local tonal feedback starts immediately (70 ms to press, 110 ms to release); labels, icons, hit areas and layout stay fixed. Repeat presses reverse cleanly. Reduced motion keeps the pressed tone and applies it without a transition. |
 | Settings section switch | `140 ms` in-place opacity swap; typing or focus changes never re-trigger section transitions. |
 | Activity detail disclosure | `220 ms` open, `160 ms` close on a monotonic curve, cleanly interruptible on rapid toggles. |
 | Workspace view & dock | Incoming edge enters along the spatial direction of the pane (`190 ms` view, `240 ms` dock): thread from left, dock from right; sidebar border and grid track move in lockstep. |
-| Popover / modal | Short directional entrance from trigger (`FloatingMenu` `180/120 ms`, modal backdrop `220/160 ms`) without blurring foreground text. |
+| Popover / modal | Anchored menus fade and travel 2-4 px from their resolved edge (140 ms in, 100 ms out). Centered dialogs use up to 6 px of travel and a calmer pace (180 ms in, 130 ms out); a side sheet follows its own edge. Text stays at full scale; closing layers never retain input. |
 | Segmented mode, tab, or task pill | Single shared selection indicator per control; when sliding between adjacent items, a subtle trailing bridge connects old and new slots while text labels stay stationary, without stacking trails. |
 | Send, Stop, Continue, voice, copy | Local glyph morph inside a fixed-size slot synchronized with accessible label and action updates; subtle shape elasticity must never delay execution or distract reading. |
 | Live indicator & Twin | Live indicator renders strictly during genuine active execution; Twin shifts pose contextually inside its dedicated stage while keeping every status legible in a still frame. |
@@ -113,6 +113,16 @@ Goo metaball effects live strictly on an `aria-hidden` layer with `pointer-event
 Reserve WebGL strictly where a 3D/shader object carries semantic state. Twin expresses persona state within its own stage and ships a pre-rendered static fallback; it never bleeds into the thread. Within the thread, `LiveGlow` stays strictly subordinate to the readable status mark. Cap active WebGL contexts at one visible scene per workspace view, halt `requestAnimationFrame` when hidden, handle WebGL context loss gracefully, and add no new ambient shaders or glows. Rely on standard CSS, SVG, and the Web Animations API elsewhere.
 
 `prefers-reduced-motion` disables spatial translation, morphing, pulsing, animated blur, stagger delays, and animated render loops, presenting final static states immediately while keeping text, code, numbers, and hit targets rock-steady. Always list explicit animated properties in `transition` declarations - never `transition: all`.
+
+### Floating interactions
+
+- **Match the UI pattern to the job.** An action menu is for commands on its trigger, not for collecting data; a searchable picker stays a combobox/listbox, a confirmation requiring a choice is a modal dialog, and a tooltip never receives focus. A menu lists reversible commands first and separates destructive actions. Group by purpose before adding more decoration.
+- **Keep placement stable.** Prefer the triggering edge, flip when it prevents clipping, clamp to the visible viewport, and make content scroll within the surface only when needed. Use the resolved side for directional motion. A repeated click should toggle the same surface, and two unrelated overlays should not open accidentally from one click.
+- **Input always wins.** An action menu takes focus on open, supports arrow navigation, and exits via Tab or Escape according to the menu pattern. Modal dialogs move focus inside, keep tab traversal inside, and restore it on dismissal; for an irreversible action choose the safe initial focus. Exit motion is presentation only, never a delay before focusing the next control. Outside dismissal must not pull focus away from the control just clicked.
+- **Use the smallest useful motion.** Move and fade the surface, not each row. Prefer opacity and small translations over animating layout or backdrop blur. Keep long-lived surfaces and streamed content at rest. Check reduced-motion, rapid reversal, pointer dismissal and keyboard dismissal on actual desktop windows.
+- **Audit by lifecycle, not styling.** Anchored pickers and project, conversation, or IDE actions share the menu timing. Settings, confirmations, and the editor dialogs share the modal timing. Inline suggestions and short feedback can use those timings without acquiring a focus trap. Native operating-system menus, file pickers, and window controls remain native.
+
+Design references: [Apple Human Interface Guidelines: Motion](https://developer.apple.com/design/human-interface-guidelines/motion), [Apple HIG: Context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus), [IBM Carbon: Motion](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview), [Microsoft Fluent 2: Motion](https://fluent2.microsoft.design/motion), W3C APG [Menu Button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and [Modal Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), [WCAG 2.2: Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) and [Pointer Cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html), and [Material 3: Motion](https://m3.material.io/styles/motion/overview/how-it-works). Timing choices are Flecten conventions, not standards requirements.
 
 ## 6. Legibility and Trust
 

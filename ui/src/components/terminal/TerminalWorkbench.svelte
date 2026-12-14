@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import FloatingMenu from "../FloatingMenu.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { modLabel } from "../../lib/platform";
   import type { TerminalStore } from "../../lib/terminal/store.svelte";
@@ -31,7 +31,8 @@
   }: Props = $props();
 
   let stageEl = $state<HTMLDivElement | null>(null);
-  let profileMenu = $state<{ x: number; y: number } | null>(null);
+  let profileButton = $state<HTMLButtonElement | null>(null);
+  let profileMenu = $state(false);
   let findToken = $state(0);
 
   const activeTab = $derived(store.activeTab);
@@ -50,21 +51,9 @@
   }
 
   async function createTab(shell?: string): Promise<void> {
-    profileMenu = null;
+    profileMenu = false;
     const { cols, rows } = estimatedGrid();
     await store.create({ ...(shell ? { shell } : {}), cols, rows });
-  }
-
-  function toggleProfiles(event: MouseEvent): void {
-    event.stopPropagation();
-    if (profileMenu) {
-      profileMenu = null;
-      return;
-    }
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.max(8, Math.min(rect.right - 200, window.innerWidth - 216));
-    const y = Math.min(rect.bottom + 4, window.innerHeight - 200);
-    profileMenu = { x, y };
   }
 
   $effect(() => {
@@ -72,18 +61,6 @@
       const { cols, rows } = estimatedGrid();
       void store.ensureReady(cols, rows);
     }
-  });
-
-  onMount(() => {
-    const dismiss = (): void => {
-      profileMenu = null;
-    };
-    window.addEventListener("pointerdown", dismiss);
-    window.addEventListener("blur", dismiss);
-    return () => {
-      window.removeEventListener("pointerdown", dismiss);
-      window.removeEventListener("blur", dismiss);
-    };
   });
 </script>
 
@@ -150,8 +127,10 @@
             type="button"
             aria-label={t("Select shell profile")}
             data-tooltip={t("Select shell profile")}
-            aria-expanded={profileMenu !== null}
-            onclick={toggleProfiles}
+            bind:this={profileButton}
+            aria-haspopup="menu"
+            aria-expanded={profileMenu}
+            onclick={() => profileMenu = !profileMenu}
           >
             <Icon name="chevron-down" size={12} />
           </button>
@@ -291,21 +270,23 @@
     </div>
   {/if}
 
-  {#if profileMenu}
-    <div
-      class="term-menu"
+  {#if profileMenu && visible && profileButton}
+    <FloatingMenu
+      anchor={profileButton}
+      label={t("Select shell profile")}
       role="menu"
-      tabindex="-1"
-      aria-label={t("Select shell profile")}
-      style:left={`${profileMenu.x}px`}
-      style:top={`${profileMenu.y}px`}
-      onpointerdown={(event) => event.stopPropagation()}
+      class="term-profiles"
+      width={240}
+      preferred="below"
+      align="end"
+      onClose={() => profileMenu = false}
     >
       {#each store.profiles as profile (profile.id)}
         <button
           class="term-menu-item"
           type="button"
           role="menuitem"
+          tabindex="-1"
           onclick={() => void createTab(profile.shell)}
         >
           <span>{profile.label}</span>
@@ -314,6 +295,6 @@
           {/if}
         </button>
       {/each}
-    </div>
+    </FloatingMenu>
   {/if}
 </div>

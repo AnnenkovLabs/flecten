@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import FloatingMenu from "./FloatingMenu.svelte";
   import { t } from "../lib/i18n.svelte";
   import type { DockSurfaceId } from "../lib/workspace.svelte";
   import type { DockSurfaceDescriptor } from "../lib/workspace-surfaces";
@@ -36,7 +36,6 @@
   let stripEl = $state<HTMLDivElement | null>(null);
   let addBtnEl = $state<HTMLButtonElement | null>(null);
   let menuOpen = $state(false);
-  let menuPos = $state({ x: 0, y: 0 });
   let draggingId = $state<DockSurfaceId | null>(null);
   let dragOverId = $state<DockSurfaceId | null>(null);
   let dragStartX = 0;
@@ -110,21 +109,6 @@
     onClose(id);
   }
 
-  function toggleAddMenu(): void {
-    if (menuOpen) {
-      menuOpen = false;
-      return;
-    }
-    const rect = addBtnEl?.getBoundingClientRect();
-    if (rect) {
-      menuPos = {
-        x: Math.max(8, Math.min(rect.left, window.innerWidth - 204)),
-        y: Math.min(rect.bottom + 6, window.innerHeight - 240),
-      };
-    }
-    menuOpen = true;
-  }
-
   function selectMenuSurface(id: DockSurfaceId): void {
     menuOpen = false;
     onAdd(id);
@@ -135,28 +119,6 @@
     if (!active || !stripEl) return;
     const node = stripEl.querySelector<HTMLElement>(`[data-dock-tab="${CSS.escape(active)}"]`);
     node?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  });
-
-  onMount(() => {
-    const onPointerDown = (event: PointerEvent): void => {
-      if (!menuOpen) return;
-      if ((event.target as HTMLElement | null)?.closest(".dock-add-wrap")) return;
-      menuOpen = false;
-    };
-    const onKeydown = (event: KeyboardEvent): void => {
-      if (menuOpen && event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        menuOpen = false;
-        addBtnEl?.focus();
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeydown, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeydown, true);
-    };
   });
 </script>
 
@@ -220,18 +182,20 @@
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         data-tooltip={t("Open a panel")}
-        onclick={toggleAddMenu}
+        onclick={() => menuOpen = !menuOpen}
       >
         <Icon name="plus" size={14} />
       </button>
 
       {#if menuOpen}
-        <div
-          class="dock-add-menu"
+        <FloatingMenu
+          anchor={addBtnEl}
           role="menu"
-          aria-label={t("Open a panel")}
-          style:left={`${menuPos.x}px`}
-          style:top={`${menuPos.y}px`}
+          label={t("Open a panel")}
+          width={212}
+          preferred="below"
+          class="dock-add-menu"
+          onClose={() => menuOpen = false}
         >
           {#each surfaces as item (item.id)}
             {@const opened = openTabs.includes(item.id)}
@@ -240,6 +204,7 @@
               class:is-open={opened}
               type="button"
               role="menuitem"
+              tabindex="-1"
               onclick={() => selectMenuSurface(item.id)}
             >
               {#if item.avatar !== undefined}
@@ -255,7 +220,7 @@
               {/if}
             </button>
           {/each}
-        </div>
+        </FloatingMenu>
       {/if}
     </div>
   </div>

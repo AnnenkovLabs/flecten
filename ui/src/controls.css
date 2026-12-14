@@ -1,4 +1,43 @@
 /* Shared controls for work surfaces, confirmations and settings. */
+
+/* Keep the hit target, label, focus ring and anchored menu still. A tone in the
+   button's own ink works on both filled and transparent controls. Drag handles,
+   color samples and embedded editors paint their own feedback. */
+:where(
+  button:not(.character-input, .prism-mascot-hit, .twin-perch-trigger, .cp-swatch, .ie-swatch, .monaco-editor *, .xterm *),
+  .st-switch-track
+) {
+  position: relative;
+
+  /* Compact hit areas and the composer's gradient already own ::before. */
+  &:not(.st-btn--sm, .st-icon-btn, .catalog, .composer-primary)::before,
+  &:is(.st-btn--sm, .st-icon-btn, .catalog, .composer-primary)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: currentColor;
+    opacity: var(--press-ink, 0);
+    transition: opacity var(--press-time, var(--t-release)) var(--ease);
+
+    @media (forced-colors: active) {
+      background: transparent;
+      border: 1px solid ButtonText;
+    }
+  }
+}
+
+button:enabled:active:not([aria-disabled="true"]),
+.st-switch:active input:enabled + .st-switch-track {
+  --press-ink: 0.09;
+  --press-time: var(--t-press);
+
+  @media (forced-colors: active) {
+    --press-ink: 1;
+  }
+}
+
   .st-btn {
     position: relative;
     display: inline-flex;
@@ -274,8 +313,7 @@
     box-shadow: inset 0 0 0 1px var(--line);
     transition:
       background var(--t-touch) var(--ease),
-      box-shadow var(--t-touch) var(--ease),
-      border-radius 460ms var(--ease-jelly);
+      box-shadow var(--t-touch) var(--ease);
   }
 
   .st-switch-track::after {
@@ -288,16 +326,9 @@
     border-radius: 50%;
     background: var(--muted);
     transition:
-      transform 460ms var(--ease-jelly),
-      width 260ms var(--ease-jelly),
-      border-radius 460ms var(--ease-jelly),
+      transform 180ms var(--ease),
       background var(--t-touch) var(--ease);
   }
-
-.st-switch:active .st-switch-track::after {
-  width: 18px;
-  border-radius: 8px;
-}
 
 .st-switch input:checked + .st-switch-track {
   background: rgba(240, 239, 237, 0.24);

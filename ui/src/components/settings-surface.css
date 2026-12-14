@@ -1,8 +1,6 @@
 /* Settings primitives shared by dialogs: .st-dialog, titles, details, status, confirm, empty. */
 
 .st-dialog, .st-dialog::backdrop {
-  --overlay-exit-ms: 140;
-  --overlay-exit-time: calc(var(--overlay-exit-ms) * 1ms);
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
@@ -15,60 +13,14 @@
   border: 0;
   color: var(--text);
   background: var(--bg);
-  opacity: 0;
-  translate: 0 5px;
-  scale: 0.99;
-  transition:
-    opacity var(--overlay-exit-time) var(--ease),
-    translate var(--overlay-exit-time) var(--ease),
-    scale var(--overlay-exit-time) var(--ease),
-    display var(--overlay-exit-time) allow-discrete,
-    overlay var(--overlay-exit-time) allow-discrete;
 }
 
 .st-dialog:not([open]) {
   display: none;
-  pointer-events: none;
-}
-
-.st-dialog[open] {
-  opacity: 1;
-  translate: 0 0;
-  scale: 1;
-  transition-duration: 200ms;
 }
 
 .st-dialog::backdrop {
-  background-color: rgba(8, 8, 8, 0);
-  transition:
-    background-color var(--overlay-exit-time) var(--ease),
-    display var(--overlay-exit-time) allow-discrete,
-    overlay var(--overlay-exit-time) allow-discrete;
-}
-
-.st-dialog:not([open])::backdrop {
-  pointer-events: none;
-}
-
-.st-dialog[open]::backdrop {
   background-color: rgba(8, 8, 8, 0.66);
-  transition-duration: 200ms;
-}
-
-@starting-style {
-  .st-dialog[open] {
-    opacity: 0;
-    translate: 0 10px;
-    scale: 0.985;
-  }
-
-  .st-dialog[open]::backdrop {
-    background-color: rgba(8, 8, 8, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .st-dialog, .st-dialog::backdrop { transition: none !important; }
 }
 
 .st-dialog:focus {
