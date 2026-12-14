@@ -246,7 +246,11 @@ test("jump and timeline follow real scroll room, including a clamped last tick a
     await ticks.first().click();
     await expect.poll(remaining).toBeGreaterThan(1);
     await expect(ticks.first()).toHaveAttribute("aria-current", "location");
-    await expect(jump).toBeVisible();
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => thread.evaluate((el) => el.scrollTop)).toBe(0);
+    await jump.focus();
+    await expect(jump).toBeFocused();
+    expect(await thread.evaluate((el) => el.scrollTop)).toBe(0);
     await page.screenshot({ path: test.info().outputPath("thread-reading.png") });
     await jump.click();
     await expect.poll(remaining).toBeLessThanOrEqual(1);

@@ -477,6 +477,7 @@
       {/if}
     {/if}
   </div>
+</div>
 
   {#if !following && viewport.navigation.below}
     <div class="jump-wrap inline-popover" transition:overlayPresence|global class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
@@ -489,7 +490,6 @@
       </button>
     </div>
   {/if}
-</div>
   {#if viewport.navigation.scrollable}
     <TimelineMinimap turns={minimapTurns} row={viewport.navigation.row} atEnd={!viewport.navigation.below} onSelect={jumpToMessage} />
   {/if}

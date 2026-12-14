@@ -41,13 +41,13 @@
 
 .thread-stage .jump-wrap {
   --overlay-offset: 0 4px;
-  position: sticky;
+  /* Focusing the jump must never scroll the transcript and dismiss the button. */
+  position: absolute;
+  inset-inline: 0;
   bottom: 12px;
   z-index: 4;
   display: flex;
-  align-items: flex-end;
   justify-content: center;
-  height: 0;
   pointer-events: none;
 }
 
