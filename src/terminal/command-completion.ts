@@ -25,7 +25,9 @@ export function commandWithCompletion(command: string, shell: string, marker: st
     case "nu":
       return `${command}\nprint $"\\n${marker}($env.LAST_EXIT_CODE? | default 0)\\n"\n`;
     default:
-      return `${command}\nprintf '\\n${marker}%s\\n' "$?"\n`;
+      // Parse the trailer with the command so a child reading stdin never receives it.
+      // A brace group keeps changes to this interactive shell (cwd, variables, functions).
+      return `{\n${command}\n}; printf '\\n${marker}%s\\n' "$?"\n`;
   }
 }
 

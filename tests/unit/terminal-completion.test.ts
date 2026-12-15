@@ -31,7 +31,7 @@ test("native shells receive their own completion protocol and preserve the raw c
   expect(powershell).toContain("if ($?) { 0 } else { 1 }");
   expect(powershell).not.toContain("LASTEXITCODE");
   expect(commandWithCompletion(raw, "/bin/bash", marker)).toBe(
-    `${raw}\nprintf '\\n${marker}%s\\n' "$?"\n`,
+    `{\n${raw}\n}; printf '\\n${marker}%s\\n' "$?"\n`,
   );
 });
 
