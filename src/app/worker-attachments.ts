@@ -131,7 +131,8 @@ export class WorkerAttachmentRelay {
         (item.resolved.endsWith(".bin") || !(await fileExists(item.resolved)));
       if (needsSavedMedia && ref && options.loadMedia) {
         const loaded = await options.loadMedia(this.parentId, [ref]);
-        savedParts.push(...loaded);
+        // The worker gets a new prompt. The parent's chip offsets and source paths do not belong to it.
+        for (const { inline: _inline, ...part } of loaded) savedParts.push(part);
       } else {
         diskPaths.push(item.path);
       }

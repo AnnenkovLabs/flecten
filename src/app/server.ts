@@ -281,6 +281,9 @@ async function main(): Promise<void> {
       // Fire-and-forget reads can still be resolving after the gateway has drained its requests.
       const deadline = performance.now() + 1_250;
       while ((recovering || inFlight) && performance.now() < deadline) await sleep(25);
+      // A background workspace is read from disk by the active one. Its live events
+      // can reach the shell before both the journal and derived index are durable.
+      if (input.syncSessions === true) await app.flushSessionIndex();
       const restartable =
         !recovering &&
         inFlight === 0 &&

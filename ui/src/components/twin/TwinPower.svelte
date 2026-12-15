@@ -8,7 +8,7 @@
     !twin.snapshot ? t("Loading Twin…")
       : twin.power.phase === "reviving" ? t("Twin is back with you")
       : twin.power.phase === "pleading" || twin.power.phase === "falling" ? t("Twin is saying goodbye…")
-      : enabled ? t("Twin is on") : t("Twin is off"),
+      : t("Use Twin in this project"),
   );
 </script>
 
@@ -26,19 +26,19 @@
 </div>
 
 <style>
-  .twin-power { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 32px 16px; padding: 16px 20px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 1px 0 var(--line); }
+  .twin-power { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--twin-gutter) 12px; padding: 12px 16px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 1px 0 var(--line); }
   .power-copy { min-width: 0; }
-  strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; }
-  p { margin: 4px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
-  .power-switch { display: flex; flex: none; align-items: center; gap: 12px; min-height: 48px; padding: 2px 0 2px 4px; border: 0; background: transparent; border-radius: 8px; color: var(--text); }
-  .power-track { position: relative; display: block; width: 76px; height: 42px; border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 150ms; }
-  .power-knob { position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; border-radius: 50%; background: var(--text-2); box-shadow: 0 1px 2px color-mix(in srgb, var(--sidebar) 70%, transparent); transition: transform 300ms var(--ease), background-color 150ms; }
+  strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; }
+  p { margin: 2px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
+  .power-switch { display: flex; flex: none; align-items: center; gap: 10px; min-width: 104px; min-height: 44px; padding: 4px 8px; border: 0; background: transparent; border-radius: 8px; color: var(--text); }
+  .power-track { position: relative; display: block; flex: none; width: 48px; height: 28px; border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 150ms; }
+  .power-knob { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); box-shadow: 0 1px 2px color-mix(in srgb, var(--sidebar) 70%, transparent); transition: transform 180ms var(--ease), background-color 150ms; }
   .power-switch[aria-checked="true"] .power-track { background: var(--primary); }
-  .power-switch[aria-checked="true"] .power-knob { transform: translateX(34px); background: var(--on-primary); }
-  .power-label { min-width: 11ch; text-align: start; font-size: 14px; font-weight: 600; }
+  .power-switch[aria-checked="true"] .power-knob { transform: translateX(20px); background: var(--on-primary); }
+  .power-label { min-width: 4ch; text-align: start; font-size: 13px; font-weight: 500; }
+  .power-switch:hover:not(:disabled) { background: var(--raised-hover); }
   .power-switch:disabled { opacity: .5; cursor: default; }
   .power-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
-  @media (max-width: 1240px) { .twin-power { margin-inline: 24px; padding: 12px 16px; } }
-  @media (max-width: 540px) { .twin-power { margin-inline: 16px; gap: 12px; } .power-switch { gap: 8px; } .power-track { width: 64px; height: 38px; } .power-knob { width: 26px; height: 26px; } .power-switch[aria-checked="true"] .power-knob { transform: translateX(26px); } }
+  @container (max-width: 480px) { .twin-power { padding: 10px 12px; gap: 8px; } }
   @media (prefers-reduced-motion: reduce) { .power-track, .power-knob { transition: none; } }
 </style>

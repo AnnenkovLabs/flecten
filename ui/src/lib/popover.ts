@@ -1,5 +1,6 @@
 interface Bounds {
   left: number;
+  right?: number;
   top: number;
   bottom: number;
 }
@@ -11,6 +12,7 @@ export function popoverPlacement(
   width: number,
   height: number,
   preferred: "above" | "below" = "above",
+  align: "start" | "end" = "start",
 ): { left: number; top: number; width: number; maxHeight: number } {
   const margin = 8;
   const leftEdge = viewport.left + margin;
@@ -29,10 +31,12 @@ export function popoverPlacement(
     Math.max(0, viewport.height - margin * 2),
   );
   const menuWidth = Math.min(width, Math.max(0, rightEdge - leftEdge));
+  const start =
+    align === "end" && anchor.right !== undefined ? anchor.right - menuWidth : anchor.left;
   return {
     width: menuWidth,
     maxHeight,
-    left: Math.max(leftEdge, Math.min(anchor.left, rightEdge - menuWidth)),
+    left: Math.max(leftEdge, Math.min(start, rightEdge - menuWidth)),
     top: Math.max(
       topEdge,
       Math.min(
@@ -41,4 +45,41 @@ export function popoverPlacement(
       ),
     ),
   };
+}
+
+export function visibleViewport() {
+  const visible = window.visualViewport;
+  return {
+    left: visible?.offsetLeft ?? 0,
+    top: visible?.offsetTop ?? 0,
+    width: visible?.width ?? window.innerWidth,
+    height: visible?.height ?? window.innerHeight,
+  };
+}
+
+/** Measure a native popover only once it is open; localized rows can wrap. */
+export function placeOpenMenu(
+  menu: HTMLElement,
+  anchor: Bounds,
+  align: "start" | "end" = "start",
+): void {
+  if (!menu.matches(":popover-open")) return;
+  const viewport = visibleViewport();
+  const available = Math.max(0, viewport.width - 16);
+  menu.style.maxHeight = "";
+  menu.style.minWidth = "";
+  menu.style.maxWidth = `${available}px`;
+  if (menu.offsetWidth > available) menu.style.minWidth = "0";
+  const placement = popoverPlacement(
+    anchor,
+    viewport,
+    menu.offsetWidth,
+    menu.offsetHeight,
+    "below",
+    align,
+  );
+  menu.style.left = `${placement.left}px`;
+  menu.style.top = `${placement.top}px`;
+  menu.style.maxHeight = `${placement.maxHeight}px`;
+  menu.style.setProperty("--overlay-offset", placement.top < anchor.top ? "0 4px" : "0 -4px");
 }

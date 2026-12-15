@@ -203,13 +203,11 @@
     overflow: hidden;
     min-width: 54px;
     height: 20px;
-    transition: scale var(--t-touch) var(--ease);
     font-weight: 650;
   }
   .place { display: grid; min-width: 1ch; }
   .place span { grid-area: 1 / 1; text-align: center; }
   .suffix { margin-left: 1px; }
-  .inspect:active .value { scale: .96; }
   .track {
     height: 4px;
     overflow: hidden;
@@ -226,7 +224,6 @@
   }
   .track .drifting { transition: transform 200ms linear; }
   @media (prefers-reduced-motion: reduce) {
-    .inspect:active .value { scale: 1; }
     .expanded { transform: none; }
   }
   @container (width < 390px) {

@@ -10,6 +10,7 @@
   }
 
   let { store }: Props = $props();
+  const uid = $props.id();
 
   let editingId = $state<string | null>(null);
   let draftTitle = $state("");
@@ -48,7 +49,14 @@
     });
   }
 
+  function focusTab(id: string): void {
+    void tick().then(() => railEl?.querySelector<HTMLButtonElement>(
+      `.term-tab-select[data-tab-id="${CSS.escape(id)}"]`,
+    )?.focus());
+  }
+
   function commitRename(tab: TerminalTabInfo): void {
+    if (editingId !== tab.id) return;
     const next = draftTitle.trim();
     editingId = null;
     if (next && next !== tab.title) {
@@ -78,17 +86,25 @@
 
   function onListKeydown(event: KeyboardEvent): void {
     if (editingId) return;
-    const all = store.tabs;
-    if (all.length === 0) return;
-    const index = all.findIndex((item) => item.id === store.activeId);
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.dataset.tabId) return;
+    const all = [...userTabs, ...agentTabs];
+    const index = all.findIndex((item) => item.id === target.dataset.tabId);
+    if (index < 0) return;
+    if (event.key === "F2") {
       event.preventDefault();
-      const next = all[(index + 1) % all.length];
-      if (next) store.select(next.id);
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      const prev = all[(index - 1 + all.length) % all.length];
-      if (prev) store.select(prev.id);
+      const tab = all[index];
+      if (tab) startRename(tab);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const delta = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+    const next = event.key === "Home" ? all[0] : event.key === "End" ? all.at(-1)
+      : all[(index + delta + all.length) % all.length];
+    if (next) {
+      store.select(next.id);
+      focusTab(next.id);
     }
   }
 </script>
@@ -116,9 +132,12 @@
           if (event.key === "Enter") {
             event.preventDefault();
             commitRename(tab);
+            focusTab(tab.id);
           } else if (event.key === "Escape") {
             event.preventDefault();
+            event.stopPropagation();
             cancelRename();
+            focusTab(tab.id);
           }
         }}
       />
@@ -128,6 +147,10 @@
         type="button"
         role="tab"
         aria-selected={active}
+        tabindex={active ? 0 : -1}
+        data-tab-id={tab.id}
+        aria-keyshortcuts="F2"
+        aria-describedby={`term-status-${uid}-${tab.id}`}
         data-tooltip={`${label} (${statusLabel(tab)})`}
         onclick={() => store.select(tab.id)}
         ondblclick={() => startRename(tab)}
@@ -138,8 +161,10 @@
         <span class="term-tab-label">{label}</span>
         <span class="term-tab-dot {statusDotClass(tab)}" aria-hidden="true"></span>
       </button>
+      <span hidden id={`term-status-${uid}-${tab.id}`}>{statusLabel(tab)}</span>
       <button
         class="term-tab-close"
+        tabindex={active ? 0 : -1}
         type="button"
         aria-label={t("Close terminal")}
         data-tooltip={t("Close terminal")}

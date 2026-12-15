@@ -120,7 +120,7 @@ html:root[data-theme="minimalism"] {
   .markdown .code-block,
   .markdown pre {
     border-radius: 8px;
-    background: #151515;
+    background: light-dark(var(--surface), #151515);
   }
 
   .markdown .code-block {

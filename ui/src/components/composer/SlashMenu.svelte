@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { t } from "../../lib/i18n.svelte";
   import { filterCommands, parseCommandQuery } from "../../lib/composer/commands";
   import type { CommandItem, SkillCommand } from "../../lib/composer/types";
@@ -63,7 +64,7 @@
   });
 </script>
 
-<div class="lh-menu lh-slash-menu" {id} role="listbox" aria-label={t("Commands and skills")}
+<div class="lh-menu lh-slash-menu inline-popover" transition:overlayPresence|global {id} role="listbox" aria-label={t("Commands and skills")}
   use:suggestionList={{ count: matches.length, active: activeIndex, onMove: (index) => active = index,
     onSelect: (index) => { const command = matches[index]; if (command) onSelect(command, parsed.args); }, onClose }}
 >
@@ -83,7 +84,7 @@
           aria-selected={row.index === activeIndex}
           tabindex="-1"
           onmousedown={(event) => event.preventDefault()}
-          onmouseenter={() => (active = row.index)}
+          onpointermove={() => (active = row.index)}
           onclick={() => onSelect(row.command, parsed.args)}
         >
           <span class="lh-command-head">

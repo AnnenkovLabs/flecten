@@ -22,6 +22,7 @@ export interface RunExtras {
   actor?: "user" | "twin";
   summaryWake?: true;
   contexts?: ContextReference[];
+  inlineImages?: import("../../../shared/inline-images").InlineImage[];
   attachmentSnapshot?: AttachmentSnapshot;
 }
 

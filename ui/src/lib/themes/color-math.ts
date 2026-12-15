@@ -37,6 +37,12 @@ export const MANAGED_THEME_CSS_VARS = [
   "--text-body",
   "--text-2",
   "--muted",
+  "--ink",
+  "--warning",
+  "--error",
+  "--success",
+  "--add",
+  "--del",
   "--line",
   "--line-strong",
   "--primary",
@@ -276,6 +282,23 @@ export function mixHex(first: string, second: string, weightFirst: number): stri
   });
 }
 
+/** Keep derived secondary ink readable without changing the chosen primary ink or surfaces. */
+function readableSecondary(candidate: string, surfaces: string[]): string {
+  const worst = (color: string): number =>
+    Math.min(...surfaces.map((background) => contrastRatio(color, background)));
+  if (worst(candidate) >= 4.5) return candidate;
+  const dark = "#101014";
+  const light = "#fafafb";
+  const target = worst(dark) >= worst(light) ? dark : light;
+  if (worst(target) < 4.5) return worst(candidate) > worst(target) ? candidate : target;
+
+  for (let step = 1; step <= 32; step++) {
+    const mixed = mixHex(candidate, target, 1 - step / 32);
+    if (worst(mixed) >= 4.5) return mixed;
+  }
+  return target;
+}
+
 export function deriveThemeVariables(
   theme: ThemeId,
   overrides: ThemeColorOverrides,
@@ -293,6 +316,9 @@ export function deriveThemeVariables(
   const effectiveSurface = surface ?? defaults.surface;
   const effectiveText = text ?? defaults.text;
   const light = relativeLuminance(effectiveBg) > 0.45;
+  const baseSurface = surface ?? (light ? mixHex(effectiveBg, "#ffffff", 0.4) : effectiveSurface);
+  const raised = mixHex(baseSurface, light ? "#000000" : "#ffffff", light ? 0.94 : 0.93);
+  const raisedHover = mixHex(baseSurface, light ? "#000000" : "#ffffff", light ? 0.88 : 0.86);
 
   const vars: Record<string, string> = {};
 
@@ -307,6 +333,14 @@ export function deriveThemeVariables(
 
   if (bg || surface || sidebar || text) {
     vars["color-scheme"] = light ? "light" : "dark";
+    if (light) {
+      vars["--ink"] = "24, 24, 27";
+      vars["--warning"] = "#784412";
+      vars["--error"] = "#a72535";
+      vars["--success"] = "#23634e";
+      vars["--add"] = "#226341";
+      vars["--del"] = "#a72535";
+    }
   }
 
   if (bg) {
@@ -320,22 +354,18 @@ export function deriveThemeVariables(
   }
 
   if (surface || bg) {
-    const baseSurface = surface ?? (light ? mixHex(effectiveBg, "#ffffff", 0.4) : effectiveSurface);
     vars["--surface"] = baseSurface;
-    vars["--raised"] = light
-      ? mixHex(baseSurface, "#000000", 0.94)
-      : mixHex(baseSurface, "#ffffff", 0.93);
-    vars["--raised-hover"] = light
-      ? mixHex(baseSurface, "#000000", 0.88)
-      : mixHex(baseSurface, "#ffffff", 0.86);
+    vars["--raised"] = raised;
+    vars["--raised-hover"] = raisedHover;
   }
 
   if (text || bg) {
     if (text) vars["--text"] = text;
     const ink = hexToRgb(effectiveText);
     vars["--text-body"] = `rgba(${ink.r}, ${ink.g}, ${ink.b}, 0.84)`;
-    vars["--text-2"] = mixHex(effectiveText, effectiveBg, 0.72);
-    vars["--muted"] = mixHex(effectiveText, effectiveBg, 0.54);
+    const surfaces = [effectiveBg, baseSurface, raised, raisedHover, sidebar ?? effectiveBg];
+    vars["--text-2"] = readableSecondary(mixHex(effectiveText, effectiveBg, 0.72), surfaces);
+    vars["--muted"] = readableSecondary(mixHex(effectiveText, effectiveBg, 0.54), surfaces);
     vars["--line"] = `rgba(${ink.r}, ${ink.g}, ${ink.b}, ${light ? "0.1" : "0.08"})`;
     vars["--line-strong"] = `rgba(${ink.r}, ${ink.g}, ${ink.b}, ${light ? "0.18" : "0.14"})`;
   }

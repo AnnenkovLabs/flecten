@@ -31,7 +31,13 @@ export async function dispatch(
       const snapshot =
         command.attachmentSnapshot ??
         (command.attachments?.length && options.saveMedia
-          ? (await sessionAttachments(command.attachments, sessionId, options)).snapshot
+          ? (
+              await sessionAttachments(command.attachments, sessionId, options, undefined, {
+                inlineSource: command.inlineImages
+                  ? { text: command.text, images: command.inlineImages }
+                  : undefined,
+              })
+            ).snapshot
           : undefined);
       const item = queue.add(
         command.text,
@@ -123,6 +129,9 @@ export async function dispatch(
       return options.checkpoints?.diff(command.id);
     case "checkpoint.restore": {
       const restored = await options.checkpoints?.restore(command.id, command.target ?? "before", {
+        ...(command.expectedSessionId !== undefined
+          ? { expectedSessionId: command.expectedSessionId }
+          : {}),
         ...(command.force ? { force: true } : {}),
         ...(command.includeProtected ? { includeProtected: true } : {}),
         ...(command.paths && command.paths.length > 0 ? { paths: command.paths } : {}),
@@ -231,6 +240,7 @@ export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
   return {
     ...(command.attachmentSnapshot ? { attachmentSnapshot: command.attachmentSnapshot } : {}),
     ...(command.contexts ? { contexts: command.contexts } : {}),
+    ...(command.inlineImages ? { inlineImages: command.inlineImages } : {}),
     ...(command.resumed ? { resumed: true } : {}),
     ...(command.continuation ? { continuation: true } : {}),
     ...(command.internal ? { internal: true } : {}),

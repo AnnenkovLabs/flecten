@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { basename, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { type DaemonRecord, readDaemonRecord } from "../../shared/daemon-protocol.cjs";
 import {
   cleanupDaemons,
@@ -15,6 +16,7 @@ type Message = Record<string, unknown>;
 interface Bridge {
   start(): void;
   send(command: Message): void;
+  park(): void;
   detach(): void;
   shutdown(): Promise<void>;
   active(): boolean;
@@ -144,6 +146,148 @@ describe("shell bridge", () => {
       const states = (await client.workspaces()).map((workspace) => workspace.state);
       return states.join() === "stopped,running";
     });
+  });
+
+  test("project navigation isolates background events, reuses a live workspace and releases idle ones", async () => {
+    const { client, profile } = await testDaemon({ retain: "clients" });
+    const first = await tempDirectory("flecten-bridge-first-");
+    const second = await tempDirectory("flecten-bridge-second-");
+    await Bun.write(join(first, "busy.flag"), "");
+    let selected = first;
+    const { bridge, messages, lost, reply } = bridgeTo(profile, () => selected);
+    bridge.send({ type: "hello", requestId: "start" });
+    await reply("start");
+    const [initial] = await client.workspaces();
+    if (!initial?.pid) throw new Error("Expected a live runtime");
+
+    selected = second;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "next" });
+    await reply("next");
+    await waitFor(() => messages.some((event) => event.type === "projects.changed"));
+    const [, current] = await client.workspaces();
+    if (!current?.pid) throw new Error("Expected second runtime");
+    // Broadcast into the original workspace while its chat is hidden.
+    await client.send(initial.id, { type: "run", fake: "emit", text: "hidden" });
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    selected = first;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "back" });
+    await reply("back");
+    await waitForState(client, current.id, "stopped");
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    expect(messages.some((event) => event.type === "message.delta")).toBe(false);
+    expect(
+      messages.filter((event) => event.type === "response").map((event) => event.requestId),
+    ).toEqual(["start", "next", "back"]);
+    // A superseded connection must not consume the next project's hello.
+    selected = second;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "superseded" });
+    selected = first;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "quick-return" });
+    await reply("quick-return");
+    expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
+    expect(messages.some((event) => event.requestId === "superseded")).toBe(false);
+    expect(lost).toEqual([]);
+    bridge.park();
+    await bridge.shutdown();
+    await waitForState(client, initial.id, "stopped");
+    expect(bridge.active()).toBe(false);
+  });
+
+  test("parked approvals and Worker questions send counts only, through timeout, stop and refocus", async () => {
+    const { client, profile } = await testDaemon({ retain: "clients" });
+    const first = await tempDirectory("flecten-waiting-");
+    const second = await tempDirectory("flecten-foreground-");
+    await Bun.write(join(first, "busy.flag"), "");
+    let selected = first;
+    const { bridge, messages, reply } = bridgeTo(profile, () => selected);
+    bridge.send({ type: "hello", requestId: "start" });
+    await reply("start");
+    const [initial] = await client.workspaces();
+    if (!initial) throw new Error("Expected a live runtime");
+    selected = second;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "other" });
+    await reply("other");
+    messages.length = 0;
+
+    const sessionId = "same";
+    const approval = { id: "private-id", target: "private-file", arguments: ["private-arg"] };
+    const question = { id: "private-id", questions: ["private-text"] };
+    const worker = (event: Message) => ({
+      type: "worker.event",
+      event: { ...event, sessionId: "private-worker" },
+    });
+    const emit = (...events: Message[]) =>
+      client.send(initial.id, {
+        type: "run",
+        fake: "events",
+        events: events.map((event) => ({ sessionId, ...event })),
+      });
+    const expectPending = async (approvals: number, questions: number) => {
+      const expected =
+        approvals || questions ? [{ cwd: first, sessionId, approvals, questions }] : [];
+      await waitFor(() =>
+        isDeepStrictEqual(messages.findLast((message) => "pending" in message)?.pending, expected),
+      );
+    };
+
+    await emit({ type: "approval.requested", approval });
+    await expectPending(1, 0);
+    const state = {
+      epoch: "e",
+      revision: 3,
+      approvals: [approval],
+      questions: [],
+      queue: ["private"],
+    };
+    await emit(
+      { type: "approval.requested", approval },
+      { type: "session.state", state },
+      worker({ type: "question.requested", question }),
+    );
+    await expectPending(1, 1);
+    expect(messages.filter((message) => "pending" in message)).toHaveLength(2);
+    await emit({ type: "approval.resolved", id: approval.id, by: "timeout" });
+    await expectPending(0, 1);
+    await emit(
+      { type: "session.state", state: { ...state, approvals: [], revision: 4 } },
+      { type: "session.state", state },
+      worker({ type: "question.resolved", resolution: { id: question.id, status: "dismissed" } }),
+    );
+    await expectPending(0, 0);
+    await emit({ type: "session.state", state: { ...state, revision: 5 } });
+    await expectPending(1, 0);
+    await emit({ type: "session.finished", result: { stopReason: "stopped" } });
+    await expectPending(0, 0);
+    const background = { ...question, background: true };
+    const earlier = messages.filter((message) => "pending" in message).length;
+    await emit(
+      { type: "session.state", state: { ...state, revision: 5 } },
+      { type: "question.requested", question: background },
+      { type: "session.finished", result: { stopReason: "done" } },
+      {
+        type: "status",
+        sessions: [
+          { sessionId, state: { ...state, revision: 6, approvals: [], questions: [background] } },
+        ],
+      },
+    );
+    await expectPending(0, 1);
+    expect(messages.filter((message) => "pending" in message)).toHaveLength(earlier + 1);
+    expect(messages.every((event) => event.type === "projects.changed")).toBe(true);
+    expect(JSON.stringify(messages)).not.toContain("private");
+
+    selected = first;
+    bridge.park();
+    bridge.send({ type: "hello", requestId: "back" });
+    await reply("back");
+    await expectPending(0, 0);
+    await emit({ type: "question.resolved", resolution: { id: question.id, status: "aborted" } });
+    await waitFor(() => messages.some((event) => event.type === "question.resolved"));
   });
 
   test("reports a lost core and connects again on the next command", async () => {

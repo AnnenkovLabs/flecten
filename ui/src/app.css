@@ -1,3 +1,6 @@
+@import "./overlay-motion.css";
+@import "./feedback.css";
+
 @font-face {
   font-family: "Manrope";
   src: url("./assets/fonts/manrope-cyrillic.woff2") format("woff2");
@@ -69,6 +72,13 @@
   --font: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --menu-enter-ms: 140;
+  --menu-exit-ms: 100;
+  --dialog-enter-ms: 180;
+  --dialog-exit-ms: 130;
+  --t-press: 70ms;
+  --t-release: 110ms;
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-panel: cubic-bezier(0.65, 0, 0.35, 1);
@@ -242,24 +252,6 @@ code,
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  button:active:not(:disabled) {
-    scale: 0.96;
-  }
-
-  button:is(
-    .action,
-    .group-line,
-    .reasoning-head,
-    .run-summary,
-    .task-row,
-    .project-select,
-    .side-action
-  ):active:not(:disabled) {
-    scale: none;
-  }
-}
-
 :where(button, input, textarea, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
@@ -324,9 +316,8 @@ code,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-property: opacity, color, background-color, border-color, box-shadow !important;
-    transition-duration: 160ms !important;
-    transition-delay: 0s !important;
+    animation-delay: 0s !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 

@@ -62,6 +62,8 @@ export interface RecordAfterOptions {
 
 export interface RestoreOptions {
   signal?: AbortSignal;
+  /** Automatic undo/redo may only use a finalized manifest from the selected task. */
+  expectedSessionId?: string;
   /** Overwrite files that were edited after the checkpoint. */
   force?: boolean;
   /** Also restore settings and secrets: flecten.config.json, .flecten/, .env files. */

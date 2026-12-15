@@ -93,4 +93,8 @@
     width: var(--control-h);
     padding: 0;
   }
+  @media (max-width: 720px) {
+    .st-row-copy, .scale-control { flex-basis: auto; }
+    .scale-control { width: 100%; }
+  }
 </style>

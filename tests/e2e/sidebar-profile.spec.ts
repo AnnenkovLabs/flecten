@@ -12,7 +12,7 @@ test("sidebar profile renames persistently and keeps settings separate", async (
     const avatar = profile.locator(".avatar");
     const name = profile.locator(".user-name");
     const settings = page.getByRole("button", { name: "Settings", exact: true });
-    const menu = page.getByRole("dialog", { name: "Profile", exact: true });
+    const menu = page.getByRole("menu", { name: "Profile", exact: true });
     const rename = page.getByRole("dialog", { name: "Change name", exact: true });
     let currentName = "Original user";
 
@@ -68,6 +68,7 @@ test("sidebar profile renames persistently and keeps settings separate", async (
 
       await avatar.click();
       await expect(menu).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "Change name" })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
       await expect(profile).toBeFocused();
@@ -75,7 +76,7 @@ test("sidebar profile renames persistently and keeps settings separate", async (
       await name.click();
       await expect(menu).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`profile-menu-${size.width}.png`) });
-      await menu.getByRole("button", { name: "Change name", exact: true }).click();
+      await menu.getByRole("menuitem", { name: "Change name", exact: true }).click();
       const input = rename.getByRole("textbox", { name: "Name", exact: true });
       await expect(input).toBeVisible();
       await expect(input).toBeFocused();
@@ -91,7 +92,7 @@ test("sidebar profile renames persistently and keeps settings separate", async (
 
       await profile.click({ position: { x: geometry.width - 6, y: geometry.height / 2 } });
       await expect(menu).toBeVisible();
-      await menu.getByRole("button", { name: "Change name", exact: true }).click();
+      await menu.getByRole("menuitem", { name: "Change name", exact: true }).click();
       const nextName = `Ірина ${size.width}`;
       await input.fill(`  ${nextName}  `);
       await page.screenshot({ path: test.info().outputPath(`profile-rename-${size.width}.png`) });

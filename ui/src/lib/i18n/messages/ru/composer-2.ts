@@ -18,6 +18,13 @@ export default {
     0,
     " символов).",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "Слишком много ссылок на изображения. Оставьте в сообщении не больше ",
+    0,
+    ".",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "Неверная ссылка на изображение. Удалите её и прикрепите изображение заново.",
   "Clipboard image format is not supported.":
     "Формат изображения из буфера обмена не поддерживается.",
 } as const;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeydown } from "../../lib/settings/navigation";
   import { t } from "../../lib/i18n.svelte";
   import { FEATURED_PROVIDERS } from "../../lib/onboarding-providers";
   import type { OnboardingStore } from "../../lib/onboarding.svelte";
@@ -31,7 +32,7 @@
 
 <section class="scene">
   <div class="copy">
-    <h1>{t("Connect a model")}</h1>
+    <h1 tabindex="-1">{t("Connect a model")}</h1>
     <p>{t("Your key stays on this device.")}</p>
   </div>
 
@@ -43,8 +44,10 @@
         class:is-on={selected}
         type="button"
         role="radio"
+        tabindex={selected ? 0 : -1}
+        onkeydown={radioKeydown}
         aria-checked={selected}
-        onclick={() => { store.mode = "catalog"; void store.selectProvider(provider.id); }}
+        onclick={() => { showKey = false; store.mode = "catalog"; void store.selectProvider(provider.id); }}
       >
         <ProviderGlyph id={provider.id} baseUrl={provider.baseUrl} title={provider.name} size={18} />
         <span>{provider.name}</span>
@@ -55,8 +58,10 @@
       class:is-on={store.mode === "custom"}
       type="button"
       role="radio"
+      tabindex={store.mode === "custom" ? 0 : -1}
+      onkeydown={radioKeydown}
       aria-checked={store.mode === "custom"}
-      onclick={() => { store.mode = "custom"; store.error = ""; }}
+      onclick={() => { showKey = false; store.mode = "custom"; store.error = ""; }}
     >
       <Icon name="server" size={14} />
       <span>{t("Custom API")}</span>
@@ -67,6 +72,7 @@
     <div class="fields">
       {#if !activeMeta.local}
         <div class="key-wrap" use:apiKeyPrivacy={showKey}>
+          <span class="key-label">{t("API key")}</span>
           <input
             class="ob-input key-input"
             aria-label={t("API key")}
@@ -228,6 +234,13 @@
     position: relative;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .key-label {
+    color: var(--text-2);
+    font-size: 13px;
   }
 
   .ob-input {
@@ -249,7 +262,7 @@
   }
 
   .ob-input::placeholder {
-    color: rgba(244, 243, 239, 0.36);
+    color: rgba(244, 243, 239, 0.56);
   }
 
   .ob-input:focus {
@@ -262,6 +275,7 @@
   .key-eye {
     position: absolute;
     right: 7px;
+    bottom: 7px;
     display: grid;
     place-items: center;
     width: 34px;
@@ -277,6 +291,7 @@
 
   .meta-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -299,13 +314,14 @@
 
   .quiet-action {
     flex: none;
-    color: rgba(244, 243, 239, 0.5);
+    min-height: var(--control-h);
+    color: rgba(244, 243, 239, 0.7);
     font-size: 13px;
     transition: color 140ms var(--ease);
   }
 
   .quiet-action:disabled {
-    opacity: 0.32;
+    opacity: 0.7;
   }
 
   .probe {
@@ -352,7 +368,7 @@
   .ob-ghost {
     height: 44px;
     padding: 0 4px;
-    color: rgba(244, 243, 239, 0.48);
+    color: rgba(244, 243, 239, 0.64);
     font-size: 14px;
     font-weight: 500;
     transition: color 140ms var(--ease);

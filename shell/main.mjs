@@ -164,10 +164,12 @@ const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { 
 function switchProject(path, sessionId) {
   agentCwd = selection.select(path);
   pendingSession = sessionId ?? null;
-  // Leaving a workspace on purpose lets the daemon stop its runtime right away.
-  bridge.detach();
-  if (mainWindow) bridge.start();
-  if (mainWindow) sendToRenderer({ type: "project.changed", cwd: agentCwd });
+  bridge.park();
+  if (mainWindow) {
+    sendToRenderer({ type: "project.changed", cwd: agentCwd });
+    // A live workspace has already emitted its boot status. Ask it for a fresh one.
+    bridge.send({ type: "hello" });
+  }
   return agentCwd;
 }
 

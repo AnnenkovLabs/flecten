@@ -126,8 +126,12 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 11px 0 9px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 10px;
+  overflow-wrap: anywhere;
+  text-align: start;
   border: 1px solid transparent;
   border-radius: 8px;
   background: var(--surface);
@@ -197,6 +201,7 @@
 
 .review-own-lens,
 .review-suggested-lens {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -205,8 +210,9 @@
 .review-key-side {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -236,19 +242,26 @@
 }
 
 /* Lens instructions are prose, not code. */
+.review-lens-form :is(.st-input, .st-textarea), .review-range {
+  background: var(--bg);
+  color: var(--text);
+}
+.review-lens-form :is(.st-input, .st-textarea)::placeholder, .review-range::placeholder {
+  color: var(--muted);
+}
+
 .review-lens-form .st-textarea {
   font-family: inherit;
 }
 
 /* Start, with depth and models one toggle away. */
 .review-start {
-  position: sticky;
-  bottom: 0;
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 8px;
   margin-top: auto;
-  padding: 12px 0 16px;
+  padding: 12px 20px 16px;
   background: var(--bg);
 }
 
@@ -338,9 +351,10 @@
   }
 }
 
-@media (max-width: 1040px) {
-  .review-start {
-    position: static;
+@media (prefers-reduced-motion: no-preference) {
+  .review-lens-form, .review-tune {
+    transition: opacity 140ms var(--ease);
+    @starting-style { opacity: 0; }
   }
 }
 

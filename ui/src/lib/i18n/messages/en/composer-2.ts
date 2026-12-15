@@ -17,5 +17,12 @@ export default {
     0,
     " characters).",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "Too many image references. Keep at most ",
+    0,
+    " in this message.",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "Invalid image reference. Remove it and attach the image again.",
   "Clipboard image format is not supported.": "Clipboard image format is not supported.",
 } as const;

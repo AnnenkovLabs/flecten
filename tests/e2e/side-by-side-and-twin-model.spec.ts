@@ -97,6 +97,18 @@ test("Twin model setting, side-by-side dock, and perched Twin render cleanly at 
     await page.getByRole("menuitem", { name: "Terminal" }).click();
     await expect(dockBar.locator('[data-dock-tab="terminal"]')).toBeVisible();
     await expect(dockBar.locator('[data-dock-tab="changes"]')).toBeVisible();
+    const terminalTab = dockBar.getByRole("tab", { name: "Terminal", exact: true });
+    const changesTab = dockBar.getByRole("tab", { name: "Changes" });
+    await expect(terminalTab).toBeFocused();
+    await terminalTab.press("Home");
+    await expect(changesTab).toBeFocused();
+    await expect(changesTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#pane-changes")).toHaveAttribute(
+      "aria-labelledby",
+      "dock-tab-changes",
+    );
+    await changesTab.press("End");
+    await expect(terminalTab).toBeFocused();
 
     // Capture Side-by-Side + perched Twin (resting) at 1480x940
     await page.screenshot({ path: test.info().outputPath("side-by-side-perched-1480.png") });

@@ -32,6 +32,9 @@
   let dragging: { mascot: MascotState; offsetX: number; moved: boolean } | null = null;
   let lastActivityAt = Date.now();
   let tickCount = 0;
+  let reducedMotion = $state(false);
+  let animating = $state(false);
+  let syncLoop = $state<(() => void) | undefined>();
 
   function pixelX(mascot: MascotState): number {
     const usable = Math.max(MASCOT_W, width - MASCOT_W - 20);
@@ -53,7 +56,7 @@
   }
 
   function render(): void {
-    if (!canvas) return;
+    if (!canvas || hidden || !host?.clientWidth || document.hidden) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -83,10 +86,10 @@
     lastActivityAt = Date.now();
     if (mascot.stackedOn) mascot.stackedOn = null;
     mascot.wanderTarget = null;
-    mascot.vy = -8.5;
-    mascot.jumpY = -1;
-    mascot.happyFrames = 14;
-    mascot.heartTimer = 12;
+    mascot.vy = reducedMotion ? 0 : -8.5;
+    mascot.jumpY = reducedMotion ? 0 : -1;
+    mascot.happyFrames = reducedMotion ? 1 : 14;
+    mascot.heartTimer = reducedMotion ? 0 : 12;
     mascot.petCount += 1;
     if (mascot.id === "octo" && mascot.petCount % 3 === 0) {
       mascot.aurora = !mascot.aurora;
@@ -147,22 +150,28 @@
     if (running) lastActivityAt = Date.now();
   });
 
+  $effect(() => {
+    hidden;
+    syncLoop?.();
+  });
+
   onMount(() => {
     const el = host;
     if (!el) return;
-    const updateSize = (): void => {
-      width = Math.max(160, el.clientWidth);
-      syncHitBoxes();
-      render();
-    };
-    const observer = new ResizeObserver(updateSize);
-    observer.observe(el);
-    updateSize();
-
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: ReturnType<typeof setInterval> | undefined;
-    const startLoop = (): void => {
-      if (timer || document.hidden || reduced.matches) return;
+    const stopLoop = (): void => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      animating = false;
+    };
+    const updateLoop = (): void => {
+      if (document.hidden || reduced.matches || hidden || !el.clientWidth) {
+        stopLoop();
+        return;
+      }
+      if (timer !== undefined) return;
+      animating = true;
       timer = setInterval(() => {
         tickCount += 1;
         const idleSeconds = (Date.now() - lastActivityAt) / 1000;
@@ -171,17 +180,32 @@
         render();
       }, 115);
     };
-    const stopLoop = (): void => {
-      if (!timer) return;
-      clearInterval(timer);
-      timer = undefined;
+    syncLoop = updateLoop;
+    const updateSize = (): void => {
+      updateLoop();
+      if (!el.clientWidth) return;
+      width = Math.max(160, el.clientWidth);
+      syncHitBoxes();
+      render();
     };
-    const onVisibility = (): void => {
-      if (document.hidden) stopLoop();
-      else startLoop();
+    const updateMotion = (): void => {
+      reducedMotion = reduced.matches;
+      if (reducedMotion) for (const mascot of mascots) {
+        mascot.jumpY = 0;
+        mascot.vy = 0;
+        mascot.heartTimer = 0;
+        mascot.lookX = 0;
+      }
+      updateLoop();
+      render();
     };
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    updateMotion();
+    updateSize();
 
     const onPointerTrack = (event: PointerEvent): void => {
+      if (hidden || reducedMotion || !el.clientWidth) return;
       const rect = el.getBoundingClientRect();
       const relX = event.clientX - rect.left;
       for (const mascot of mascots) {
@@ -196,19 +220,21 @@
 
     window.addEventListener("pointermove", onPointerTrack, { passive: true });
     window.addEventListener("pointerleave", onPointerOut, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
-    startLoop();
+    document.addEventListener("visibilitychange", updateSize);
+    reduced.addEventListener("change", updateMotion);
     return () => {
       stopLoop();
       observer.disconnect();
       window.removeEventListener("pointermove", onPointerTrack);
       window.removeEventListener("pointerleave", onPointerOut);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", updateSize);
+      reduced.removeEventListener("change", updateMotion);
+      syncLoop = undefined;
     };
   });
 </script>
 
-<div class="prism-companions" bind:this={host} class:is-hidden={hidden} aria-label={t("Pixel companions")}>
+<div class="prism-companions" bind:this={host} class:is-hidden={hidden} data-animating={animating} aria-label={t("Pixel companions")}>
   <canvas bind:this={canvas} class="prism-companions-canvas" aria-hidden="true"></canvas>
   {#each mascots as mascot (mascot.id)}
     {@const box = hitCoords[mascot.id]}

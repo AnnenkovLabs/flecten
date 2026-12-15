@@ -130,20 +130,17 @@
     flex-direction: column;
     align-items: flex-end;
     min-width: 0;
-    max-width: 82%;
+    max-width: min(100%, max(82%, 280px));
   }
 
   .bubble {
     position: relative;
     padding: 8px 14px 8px 15px;
     border-radius: 4px 14px 14px 4px;
-    background: linear-gradient(180deg, rgba(240, 239, 237, 0.048), rgba(240, 239, 237, 0.022));
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.07),
-      inset 2px 0 12px -6px color-mix(in srgb, var(--primary) 35%, transparent),
-      0 2px 10px rgba(0, 0, 0, 0.18);
+    background: color-mix(in srgb, var(--raised) 76%, var(--surface));
+    box-shadow: inset 0 0 0 1px var(--line);
     color: var(--text);
-    font-size: calc(14.5px * var(--text-scale, 1));
+    font-size: calc(15px * var(--text-scale, 1));
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -181,7 +178,7 @@
   }
 
   .twin-message-badge {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: rgba(226, 212, 255, 0.92);
@@ -204,7 +201,9 @@
     opacity: 1;
   }
 
-  @media (pointer: coarse) {
+  @media (prefers-reduced-motion: reduce) { .msg-meta { transition: none; } }
+
+  @media (hover: none), (pointer: coarse) {
     .msg-meta {
       opacity: 1;
     }
@@ -212,7 +211,7 @@
 
   .msg-time {
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
   }
@@ -226,8 +225,8 @@
   }
 
   .history-button {
-    width: 24px;
-    height: 24px;
+    width: max(28px, var(--control-sm-h));
+    height: max(28px, var(--control-sm-h));
   }
 
   .history-button:disabled {
@@ -244,7 +243,7 @@
     min-width: 3ch;
     color: var(--muted);
     text-align: center;
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
 </style>

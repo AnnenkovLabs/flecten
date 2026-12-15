@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { type Snippet, tick } from "svelte";
   import { REVIEW_MAX_MODELS, REVIEW_MODES, type ReviewMode } from "../../../../shared/review";
   import { t } from "../../lib/i18n.svelte";
   import { modeHint, modeLabel, startIssueLabel } from "../../lib/review/labels";
@@ -9,11 +10,12 @@
   import ReviewSegmented from "./ReviewSegmented.svelte";
 
   interface Props {
+    children: Snippet;
     review: ReviewStore;
     providers: ProviderInfo[];
   }
 
-  let { review, providers }: Props = $props();
+  let { children, review, providers }: Props = $props();
 
   const uid = $props.id();
   const BARS: Record<ReviewMode, number> = { single: 1, panel: 2, swarm: 3 };
@@ -28,20 +30,41 @@
       value: mode,
       label: modeLabel(mode),
       hint: modeHint(mode),
-      bars: BARS[mode],
     })),
   );
   /** Depth and models are rarely changed, so they open on request next to Start. */
   let tuning = $state(false);
+  let toggle = $state<HTMLButtonElement | null>(null);
+  let settings = $state<HTMLDivElement | null>(null);
+
+  async function toggleSettings(): Promise<void> {
+    tuning = !tuning;
+    await tick();
+    if (tuning) {
+      settings?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+      settings?.scrollIntoView({ block: "nearest" });
+    } else toggle?.focus();
+  }
+
+  function escapeSettings(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (!tuning || !(event.target instanceof Node) || !settings?.contains(event.target)) return;
+    if (document.querySelector('dialog[open], :popover-open:not([role="tooltip"])')) return;
+    event.preventDefault();
+    void toggleSettings();
+  }
 
   function openRunning(): void {
     if (review.runningId) void review.openRun(review.runningId);
   }
 </script>
 
-<div class="review-start">
-  {#if tuning}
-    <div class="review-tune" id={`review-tune-${uid}`}>
+<svelte:window onkeydown={escapeSettings} />
+
+<div class="review-options">
+  {@render children()}
+  {#if tuning && !review.runningId}
+    <div bind:this={settings} class="review-tune" id={`review-tune-${uid}`}>
       <span class="review-subtitle">{t("Review mode")}</span>
       <ReviewSegmented
         label={t("Review mode")}
@@ -93,6 +116,9 @@
     </div>
   {/if}
 
+</div>
+
+<div class="review-start">
   {#if review.runningId}
     <div class="review-start-row">
       <button type="button" class="st-btn st-btn--danger" onclick={() => void review.stop()}>
@@ -117,13 +143,14 @@
       </button>
       <button
         type="button"
+        bind:this={toggle}
         class="review-tune-toggle"
         class:is-open={tuning}
         aria-label={t("Review settings")}
         aria-expanded={tuning}
-        aria-controls={`review-tune-${uid}`}
+        aria-controls={tuning ? `review-tune-${uid}` : undefined}
         data-tooltip={`${t("Review settings")}: ${modeLabel(form.mode)}`}
-        onclick={() => (tuning = !tuning)}
+        onclick={() => void toggleSettings()}
       >
         <span class="rv-bars" aria-hidden="true">
           {#each [1, 2, 3] as bar (bar)}

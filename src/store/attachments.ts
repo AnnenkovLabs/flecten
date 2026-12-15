@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   type AttachmentReference,
   AttachmentReferencesSchema,
+  distinctImageLabels,
   MAX_ATTACHMENT_BYTES,
 } from "../core/attachment-reference";
 import type { ImagePart, Message } from "../core/types";
@@ -32,6 +33,7 @@ export async function saveSessionMedia(
         id: digest(bytes),
         mediaType: part.mediaType,
         bytes: bytes.length,
+        ...(part.inline ? { inline: part.inline } : {}),
         ...(part.name ? { name: part.name } : {}),
         ...(part.estimatedTokens ? { estimatedTokens: part.estimatedTokens } : {}),
       },
@@ -64,7 +66,7 @@ export async function loadSessionMedia(
   sessionId: string,
   values: readonly AttachmentReference[],
 ): Promise<ImagePart[]> {
-  const refs = AttachmentReferencesSchema.parse(values);
+  const refs = distinctImageLabels(AttachmentReferencesSchema.parse(values));
   return Promise.all(
     refs.map(async (ref) => {
       try {
@@ -81,6 +83,7 @@ export async function loadSessionMedia(
           mediaType: ref.mediaType,
           path,
           data: bytes.toString("base64"),
+          ...(ref.inline ? { inline: ref.inline } : {}),
           ...(ref.name ? { name: ref.name } : {}),
           ...(ref.estimatedTokens ? { estimatedTokens: ref.estimatedTokens } : {}),
         };

@@ -1,4 +1,43 @@
 /* Shared controls for work surfaces, confirmations and settings. */
+
+/* Keep the hit target, label, focus ring and anchored menu still. A tone in the
+   button's own ink works on both filled and transparent controls. Drag handles,
+   color samples and embedded editors paint their own feedback. */
+:where(
+  button:not(.character-input, .prism-mascot-hit, .twin-perch-trigger, .cp-swatch, .ie-swatch, .monaco-editor *, .xterm *),
+  .st-switch-track
+) {
+  position: relative;
+
+  /* Compact hit areas and the composer's gradient already own ::before. */
+  &:not(.st-btn--sm, .st-icon-btn, .catalog, .composer-primary)::before,
+  &:is(.st-btn--sm, .st-icon-btn, .catalog, .composer-primary)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: currentColor;
+    opacity: var(--press-ink, 0);
+    transition: opacity var(--press-time, var(--t-release)) var(--ease);
+
+    @media (forced-colors: active) {
+      background: transparent;
+      border: 1px solid ButtonText;
+    }
+  }
+}
+
+button:enabled:active:not([aria-disabled="true"]),
+.st-switch:active input:enabled + .st-switch-track {
+  --press-ink: 0.09;
+  --press-time: var(--t-press);
+
+  @media (forced-colors: active) {
+    --press-ink: 1;
+  }
+}
+
   .st-btn {
     position: relative;
     display: inline-flex;
@@ -121,7 +160,7 @@
   border: 0;
   border-radius: 7px;
   outline: 0;
-  background: #141414;
+  background: color-mix(in srgb, var(--bg) 75%, var(--panel));
   color: var(--text);
   font-size: 13px;
   box-shadow: inset 0 0 0 1px var(--line);
@@ -129,8 +168,10 @@
 }
 
 .st-input::placeholder,
-.st-textarea::placeholder {
-  color: rgba(153, 150, 147, 0.7);
+.st-textarea::placeholder,
+.st-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 .st-input:focus,
@@ -164,7 +205,7 @@
   flex: none;
   padding: 0 10px;
   border-radius: 7px;
-  background: #1b1b1b;
+  background: var(--surface);
   color: var(--muted);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -270,12 +311,11 @@
     height: 20px;
     flex: none;
     border-radius: 999px;
-    background: rgba(240, 239, 237, 0.1);
+    background: light-dark(color-mix(in srgb, var(--muted) 18%, var(--surface)), rgba(240, 239, 237, 0.1));
     box-shadow: inset 0 0 0 1px var(--line);
     transition:
       background var(--t-touch) var(--ease),
-      box-shadow var(--t-touch) var(--ease),
-      border-radius 460ms var(--ease-jelly);
+      box-shadow var(--t-touch) var(--ease);
   }
 
   .st-switch-track::after {
@@ -288,20 +328,13 @@
     border-radius: 50%;
     background: var(--muted);
     transition:
-      transform 460ms var(--ease-jelly),
-      width 260ms var(--ease-jelly),
-      border-radius 460ms var(--ease-jelly),
+      transform 180ms var(--ease),
       background var(--t-touch) var(--ease);
   }
 
-.st-switch:active .st-switch-track::after {
-  width: 18px;
-  border-radius: 8px;
-}
-
 .st-switch input:checked + .st-switch-track {
-  background: rgba(240, 239, 237, 0.24);
-  box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.16);
+  background: light-dark(color-mix(in srgb, var(--primary) 26%, var(--surface)), rgba(240, 239, 237, 0.24));
+  box-shadow: inset 0 0 0 1px light-dark(var(--line-strong), rgba(240, 239, 237, 0.16));
 }
 
 .st-switch input:checked + .st-switch-track::after {
@@ -403,4 +436,21 @@
   .st-textarea {
     font-size: 16px;
   }
+}
+
+@media (forced-colors: active) {
+  .st-input, .st-select, .st-textarea, .st-search { border: 1px solid ButtonText; }
+  .st-input:focus-visible, .st-select:focus-visible, .st-textarea:focus-visible,
+  .st-search:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+  .st-switch .st-switch-track {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas !important;
+    box-shadow: none !important;
+  }
+  .st-switch .st-switch-track::after { inset: 2px auto auto 2px; background: CanvasText; }
+  .st-switch input:checked + .st-switch-track { background: Highlight !important; border-color: Highlight; }
+  .st-switch input:checked + .st-switch-track::after { background: HighlightText; }
+  .st-switch input:disabled + .st-switch-track { border-color: GrayText; }
+  .st-switch input:focus-visible + .st-switch-track { outline-color: Highlight; }
 }

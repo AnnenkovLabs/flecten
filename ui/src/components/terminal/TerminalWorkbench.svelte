@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import FloatingMenu from "../FloatingMenu.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { modLabel } from "../../lib/platform";
   import type { TerminalStore } from "../../lib/terminal/store.svelte";
@@ -31,12 +31,23 @@
   }: Props = $props();
 
   let stageEl = $state<HTMLDivElement | null>(null);
-  let profileMenu = $state<{ x: number; y: number } | null>(null);
-  let findToken = $state(0);
+  let profileButton = $state<HTMLButtonElement | null>(null);
+  let profileMenu = $state(false);
+  let findRequest = $state<{ id: string; token: number } | null>(null);
+  let profileFocus = $state<"first" | "last">("first");
 
   const activeTab = $derived(store.activeTab);
   const hasCommands = $derived(commandLines.length > 0);
   const showingCommands = $derived(store.view === "commands" && hasCommands);
+
+  function modeKey(event: KeyboardEvent): void {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const commands = event.key === "End" || (event.key !== "Home" && !showingCommands);
+    const tabs = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
+    store.view = commands ? "commands" : "terminals";
+    tabs?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[commands ? 1 : 0]?.focus();
+  }
 
   function estimatedGrid(): { cols: number; rows: number } {
     const width = stageEl?.clientWidth ?? 800;
@@ -50,21 +61,9 @@
   }
 
   async function createTab(shell?: string): Promise<void> {
-    profileMenu = null;
+    profileMenu = false;
     const { cols, rows } = estimatedGrid();
     await store.create({ ...(shell ? { shell } : {}), cols, rows });
-  }
-
-  function toggleProfiles(event: MouseEvent): void {
-    event.stopPropagation();
-    if (profileMenu) {
-      profileMenu = null;
-      return;
-    }
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.max(8, Math.min(rect.right - 200, window.innerWidth - 216));
-    const y = Math.min(rect.bottom + 4, window.innerHeight - 200);
-    profileMenu = { x, y };
   }
 
   $effect(() => {
@@ -72,18 +71,6 @@
       const { cols, rows } = estimatedGrid();
       void store.ensureReady(cols, rows);
     }
-  });
-
-  onMount(() => {
-    const dismiss = (): void => {
-      profileMenu = null;
-    };
-    window.addEventListener("pointerdown", dismiss);
-    window.addEventListener("blur", dismiss);
-    return () => {
-      window.removeEventListener("pointerdown", dismiss);
-      window.removeEventListener("blur", dismiss);
-    };
   });
 </script>
 
@@ -96,6 +83,8 @@
             class="term-mode-tab"
             type="button"
             role="tab"
+            tabindex={showingCommands ? -1 : 0}
+            onkeydown={modeKey}
             aria-selected={!showingCommands}
             onclick={() => (store.view = "terminals")}
           >
@@ -109,6 +98,8 @@
             class="term-mode-tab"
             type="button"
             role="tab"
+            tabindex={showingCommands ? 0 : -1}
+            onkeydown={modeKey}
             aria-selected={showingCommands}
             onclick={() => (store.view = "commands")}
           >
@@ -150,8 +141,16 @@
             type="button"
             aria-label={t("Select shell profile")}
             data-tooltip={t("Select shell profile")}
-            aria-expanded={profileMenu !== null}
-            onclick={toggleProfiles}
+            bind:this={profileButton}
+            aria-haspopup="menu"
+            aria-expanded={profileMenu}
+            onclick={() => { profileFocus = "first"; profileMenu = !profileMenu; }}
+            onkeydown={(event) => {
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              profileFocus = event.key === "ArrowUp" ? "last" : "first";
+              profileMenu = true;
+            }}
           >
             <Icon name="chevron-down" size={12} />
           </button>
@@ -165,7 +164,7 @@
           type="button"
           aria-label={t("Find in terminal")}
           data-tooltip={t("Find in terminal ({0}+F)", [modLabel])}
-          onclick={() => (findToken += 1)}
+          onclick={() => findRequest = { id: activeTab.id, token: (findRequest?.token ?? 0) + 1 }}
         >
           <Icon name="search" size={14} />
         </button>
@@ -263,7 +262,7 @@
     <div class="term-body">
       <div class="term-stage" bind:this={stageEl}>
         {#if store.tabs.length === 0}
-          <div class="term-empty-state">
+          <div class="term-empty-state" role="status">
             <span>{store.loading ? t("Starting terminal…") : t("No open terminals")}</span>
             {#if !store.loading}
               <button class="term-empty-btn" type="button" onclick={() => void createTab()}>
@@ -277,7 +276,7 @@
               {store}
               {tab}
               active={visible && !showingCommands && tab.id === activeTab?.id}
-              {findToken}
+              findToken={findRequest?.id === tab.id ? findRequest.token : 0}
               {onOpenFile}
               onNewTab={() => void createTab()}
             />
@@ -291,21 +290,24 @@
     </div>
   {/if}
 
-  {#if profileMenu}
-    <div
-      class="term-menu"
+  {#if profileMenu && visible && profileButton}
+    <FloatingMenu
+      anchor={profileButton}
+      label={t("Select shell profile")}
       role="menu"
-      tabindex="-1"
-      aria-label={t("Select shell profile")}
-      style:left={`${profileMenu.x}px`}
-      style:top={`${profileMenu.y}px`}
-      onpointerdown={(event) => event.stopPropagation()}
+      class="term-profiles"
+      menuFocus={profileFocus}
+      width={240}
+      preferred="below"
+      align="end"
+      onClose={() => profileMenu = false}
     >
       {#each store.profiles as profile (profile.id)}
         <button
           class="term-menu-item"
           type="button"
           role="menuitem"
+          tabindex="-1"
           onclick={() => void createTab(profile.shell)}
         >
           <span>{profile.label}</span>
@@ -314,6 +316,6 @@
           {/if}
         </button>
       {/each}
-    </div>
+    </FloatingMenu>
   {/if}
 </div>

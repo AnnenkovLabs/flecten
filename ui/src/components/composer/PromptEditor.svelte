@@ -5,7 +5,8 @@
   import { Slice } from "@tiptap/pm/model";
   import { EditorState, TextSelection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
-  import type { MentionItem } from "../../lib/composer/types";
+  import type { Attachment, MentionItem } from "../../lib/composer/types";
+  import { pastedImageMentions } from "../../lib/composer/images";
   import type { HistoryDirection } from "../../lib/composer/prompt-history";
   import { PromptRoller } from "../../lib/composer/prompt-roll";
   import { SmoothCaretController } from "../../lib/composer/smooth-caret";
@@ -18,6 +19,7 @@
     id?: string;
     value: string;
     mentions: MentionSpan[];
+    attachments?: readonly Attachment[];
     placeholder: string;
     menu?: "mention" | "slash" | undefined;
     oninput: () => void;
@@ -32,7 +34,7 @@
   }
   let {
     id = "prompt",
-    value = $bindable(), mentions = $bindable(), placeholder, menu,
+    value = $bindable(), mentions = $bindable(), attachments = [], placeholder, menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
     onImageClick,
   }: Props = $props();
@@ -81,6 +83,7 @@
         attributes: {
           id, class: "prompt-editor", role: "textbox",
           "aria-label": t("Message the agent"), "aria-multiline": "true",
+          "aria-autocomplete": "list", "aria-haspopup": "listbox",
         },
         handleDOMEvents: {
           copy: (_view, event) => copySelection(event),
@@ -108,7 +111,12 @@
             const saved = readPromptClipboard(event.clipboardData.getData(PROMPT_CLIPBOARD_TYPE), text);
             event.preventDefault();
             if (saved) {
-              const doc = view.state.schema.nodeFromJSON(promptContent(saved.text, saved.mentions));
+              const { from, to } = view.state.selection;
+              const start = sourceOffset(from, mentions);
+              const end = sourceOffset(to, mentions);
+              const kept = mentions.filter((item) => item.end <= start || item.start >= end);
+              const pasted = pastedImageMentions(saved.mentions, kept, attachments);
+              const doc = view.state.schema.nodeFromJSON(promptContent(saved.text, pasted));
               if (doc.firstChild) view.dispatch(view.state.tr.replaceSelection(new Slice(doc.firstChild.content, 0, 0)));
             } else view.dispatch(view.state.tr.insertText(text));
             return true;
@@ -171,9 +179,13 @@
     }
     editor.view.dom.dataset.placeholder = placeholder;
     editor.view.dom.dataset.empty = String(value.length === 0);
-    editor.view.dom.setAttribute("aria-expanded", String(Boolean(menu)));
-    if (menu) editor.view.dom.setAttribute("aria-controls", `${menu}-menu`);
-    else editor.view.dom.removeAttribute("aria-controls");
+    if (menu) {
+      const list = host.closest(".composer, .kb-composer")?.querySelector(".lh-menu:not([inert])");
+      editor.view.dom.setAttribute("aria-controls", list?.id || `${menu}-menu`);
+    } else {
+      editor.view.dom.removeAttribute("aria-controls");
+      editor.view.dom.removeAttribute("aria-activedescendant");
+    }
   });
 
   export function insertNewline(): void {

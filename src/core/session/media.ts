@@ -1,6 +1,6 @@
 import { markdownData } from "../../util/markdown";
 import { type AttachmentSnapshot, AttachmentSnapshotSchema } from "../attachment-reference";
-import { loadAttachments } from "../attachments";
+import { type AttachmentOptions, loadAttachments } from "../attachments";
 import type { ImagePart, Message } from "../types";
 import type { SessionOptions } from "./options";
 
@@ -45,7 +45,7 @@ export async function sessionAttachments(
   sessionId: string,
   options: SessionOptions,
   snapshot?: AttachmentSnapshot,
-  input: { strict?: boolean } = {},
+  input: Pick<AttachmentOptions, "strict" | "inlineSource"> = {},
 ) {
   const describeImages = canDescribeImages(options);
   if (snapshot) {

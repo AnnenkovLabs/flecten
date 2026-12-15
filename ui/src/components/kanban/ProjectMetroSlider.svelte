@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigateChoice } from "../../lib/kanban/selection";
   import { t } from "../../lib/i18n.svelte";
 
   export interface MetroStation {
@@ -57,14 +58,6 @@
     dragging = false;
     if (rail?.hasPointerCapture(event.pointerId)) rail.releasePointerCapture(event.pointerId);
   }
-
-  function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const next = stations[Math.max(0, Math.min(stations.length - 1, activeIndex + delta))];
-    if (next) onChange(next.value);
-  }
 </script>
 
 <div class="kb-metro">
@@ -98,7 +91,7 @@
         tabindex={active ? 0 : -1}
         data-tooltip={station.tooltip ?? station.label}
         onclick={() => onChange(station.value)}
-        onkeydown={onKeydown}
+        onkeydown={navigateChoice}
       >
         <span class="kb-metro-node" aria-hidden="true">
           <span class="kb-metro-dot"></span>

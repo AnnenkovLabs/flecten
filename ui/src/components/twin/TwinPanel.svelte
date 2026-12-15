@@ -72,8 +72,13 @@
     </div>
   {:else}
   <header class="twin-header">
-    <div><div class="twin-title"><h1>Twin</h1><span class="twin-state">{snapshot && !twin.enabled ? t("Twin is off") : twin.training ? t("Learning…") : snapshot?.entries.length ? t("Ready to represent you") : t("Not trained")}</span></div><p>{t("Thinks like you. Speaks for you while you work.")} <span>{project}</span></p></div>
-    <button class="st-btn st-btn--quiet" type="button" onclick={closePanel}><Icon name="chevron-right" size={14} />{t("Back to task")}</button>
+    <div class="twin-title">
+      <h1>Twin</h1>
+      {#if project}<span data-tooltip={project}>{project}</span>{/if}
+    </div>
+    <button class="st-btn st-btn--quiet" type="button" onclick={closePanel}>
+      <Icon name="chevron-right" size={14} />{t("Back to task")}
+    </button>
   </header>
   <TwinPower {twin} />
   <div class="twin-toolbar">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigateChoice } from "../../lib/kanban/selection";
   import { t } from "../../lib/i18n.svelte";
   import {
     defaultColumns,
@@ -79,21 +80,22 @@
     columns = columns.filter((c) => c.id !== id);
   }
 
+  const canSave = $derived(
+    Boolean(name.trim()) && columns.length > 0 && columns.every((column) => column.title.trim()) &&
+    (scopeKind === "all" || (scopeKind === "project" ? Boolean(singlePath) : selectedPaths.length > 0)),
+  );
+
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     const cleanName = name.trim();
-    if (!cleanName) return;
+    if (!canSave) return;
     const scope: BoardScope =
       scopeKind === "project" && singlePath
         ? { kind: "project", path: singlePath }
         : scopeKind === "projects"
           ? { kind: "projects", paths: selectedPaths }
           : { kind: "all" };
-    const validColumns = columns
-      .map((c) => ({ ...c, title: c.title.trim() }))
-      .filter((c) => c.title.length > 0);
-    if (validColumns.length === 0) return;
-    onSave({ name: cleanName, scope, columns: validColumns });
+    onSave({ name: cleanName, scope, columns: columns.map((c) => ({ ...c, title: c.title.trim() })) });
   }
 </script>
 
@@ -116,6 +118,10 @@
         <button
           type="button"
           class="kb-scope-opt"
+          role="radio"
+          aria-checked={scopeKind === "all"}
+          tabindex={scopeKind === "all" ? 0 : -1}
+          onkeydown={navigateChoice}
           class:is-selected={scopeKind === "all"}
           onclick={() => (scopeKind = "all")}
         >
@@ -124,6 +130,10 @@
         <button
           type="button"
           class="kb-scope-opt"
+          role="radio"
+          aria-checked={scopeKind === "project"}
+          tabindex={scopeKind === "project" ? 0 : -1}
+          onkeydown={navigateChoice}
           class:is-selected={scopeKind === "project"}
           disabled={folderProjects.length === 0}
           onclick={() => (scopeKind = "project")}
@@ -133,6 +143,10 @@
         <button
           type="button"
           class="kb-scope-opt"
+          role="radio"
+          aria-checked={scopeKind === "projects"}
+          tabindex={scopeKind === "projects" ? 0 : -1}
+          onkeydown={navigateChoice}
           class:is-selected={scopeKind === "projects"}
           disabled={folderProjects.length === 0}
           onclick={() => (scopeKind = "projects")}
@@ -162,6 +176,7 @@
             class="kb-project-chip"
             class:is-selected={active}
             aria-pressed={active}
+            data-tooltip={project.path ?? project.name}
             onclick={() => togglePath(path)}
           >
             <span class="kb-project-chip-dot" aria-hidden="true"></span>
@@ -182,6 +197,7 @@
               bind:value={col.title}
               maxlength={60}
               aria-label={t("Column name")}
+              required
             />
             <button
               class="kb-icon-btn is-danger"
@@ -198,10 +214,11 @@
           <input
             class="st-input"
             bind:value={newColumnTitle}
+            aria-label={t("Add column")}
             placeholder={t("Add column")}
             maxlength={60}
             onkeydown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !e.isComposing) {
                 e.preventDefault();
                 addColumn();
               }
@@ -219,11 +236,11 @@
   {#snippet actions()}
     <div class="kb-modal-spacer">
       {#if board && canDelete && onDelete}
-        <button class="kb-btn kb-btn--danger" type="button" onclick={onDelete}>{t("Delete board")}</button>
+        <button class="kb-btn kb-btn--danger" type="button" aria-haspopup="dialog" onclick={onDelete}>{t("Delete board")}</button>
       {/if}
     </div>
     <button class="st-btn st-btn--quiet" type="button" onclick={onDismiss}>{t("Cancel")}</button>
-    <button class="st-btn st-btn--primary" type="submit" form={formId} disabled={!name.trim()}>
+    <button class="st-btn st-btn--primary" type="submit" form={formId} disabled={!canSave}>
       {board ? t("Save") : t("Create board")}
     </button>
   {/snippet}

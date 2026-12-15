@@ -37,6 +37,7 @@
 
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import { splitPath } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
   import { expandable } from "../lib/motion";
   import FileTypeBadge from "./FileTypeBadge.svelte";
@@ -47,7 +48,9 @@
   let collapsed = $state(false);
   let foldedHunks = $state<Record<number, boolean>>({});
 
-  const bodyId = $derived(`diff-body-${file.path.replace(/[^a-z0-9]+/gi, "-")}`);
+  const id = $props.id();
+  const bodyId = `${id}-body`;
+  const path = $derived(splitPath(file.path));
   const fileState = $derived(String(file.state));
   const stateLabel = $derived(
     fileState === "A"
@@ -74,8 +77,12 @@
 <article class="diff-file" class:is-collapsed={collapsed}>
   <header class="diff-head">
     <FileTypeBadge kind={file.kind} />
-    <span class="diff-path" data-tooltip={file.path}>{file.path}</span>
-    <span class="file-state {stateClass}" data-tooltip={stateLabel}>{fileState}</span>
+    <span {id} class="diff-path" data-tooltip={file.path}>
+      {#if path.dir}<span class="directory">{path.dir}</span>{/if}<span class="filename">{path.name}</span>
+    </span>
+    <span class="file-state {stateClass}" data-tooltip={stateLabel}>
+      <span aria-hidden="true">{fileState}</span><span class="sr-only">{stateLabel}</span>
+    </span>
     <span class="add">+{file.add}</span>
     {#if file.del}
       <span class="del">−{file.del}</span>
@@ -85,6 +92,7 @@
         class="head-btn"
         type="button"
         aria-label={t("Open file")}
+        aria-describedby={id}
         data-tooltip={t("Open file in the built-in viewer")}
         onclick={() => void fileViewer.open(file.path)}
       >
@@ -98,6 +106,7 @@
       aria-label={collapsed ? t("Expand file") : t("Collapse file")}
       aria-expanded={!collapsed}
       aria-controls={bodyId}
+      aria-describedby={id}
       data-tooltip={collapsed ? t("Expand file") : t("Collapse file")}
       onclick={() => (collapsed = !collapsed)}
     >
@@ -131,53 +140,67 @@
           </span>
           <span class="hunk-title" data-tooltip={hunk.header}>{hunk.header}</span>
           <span class="hunk-stat">
-            <span class="add">+{stat.add}</span>
-            <span class="del">−{stat.del}</span>
+            {#if stat.add}<span class="add">+{stat.add}</span>{/if}
+            {#if stat.del}<span class="del">−{stat.del}</span>{/if}
           </span>
         </button>
-        {#if !folded}
-          <div class="hunk-lines" id={`${bodyId}-hunk-${index}`}>
-            {#each hunk.lines as line, lineIndex (`${index}-${lineIndex}`)}
-              <div class="dl {line.kind}">
-                <span class="ln">{line.oldLine ?? ""}</span>
-                <span class="ln">{line.newLine ?? ""}</span>
-                <span class="mark" aria-hidden="true">
-                  {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
-                </span>
-                <span class="lt">{line.text}</span>
-              </div>
-            {/each}
-          </div>
-        {/if}
+        <div class="hunk-lines" id={`${bodyId}-hunk-${index}`} use:expandable={!folded}>
+          {#each hunk.lines as line, lineIndex (`${index}-${lineIndex}`)}
+            <div class="dl {line.kind}">
+              <span class="ln">{line.oldLine ?? ""}</span>
+              <span class="ln">{line.newLine ?? ""}</span>
+              <span class="mark" aria-hidden="true">
+                {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
+              </span>
+              <span class="lt">{line.text}</span>
+            </div>
+          {/each}
+        </div>
       {/each}
     {/if}
   </div>
 </article>
 
 <style>
+  .diff-file { container: diff / inline-size; }
+
   .diff-head {
     position: sticky;
     top: 0;
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 44px;
-    padding: 0 6px 0 16px;
+    gap: 6px;
+    min-height: max(44px, var(--control-h));
+    padding: 4px 8px 4px 16px;
+    font-variant-numeric: tabular-nums;
     background: var(--panel);
     color: var(--muted);
     font-size: 12px;
   }
 
   .diff-path {
+    display: flex;
     flex: 1;
     min-width: 0;
     overflow: hidden;
     color: var(--text-2);
     font-family: var(--mono);
-    font-size: 12.5px;
-    text-overflow: ellipsis;
+    font-size: 12px;
     white-space: nowrap;
+    user-select: text;
+  }
+
+  .directory, .filename {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .filename {
+    flex: none;
+    max-width: 100%;
+    color: var(--text);
+    font-weight: 500;
   }
 
   .file-state {
@@ -216,19 +239,19 @@
   .file-toggle {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--control-h);
+    height: var(--control-h);
     flex: none;
     border-radius: 7px;
     color: var(--muted);
     transition:
-      background 180ms var(--ease),
-      color 180ms var(--ease);
+      background-color var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
   }
 
   .head-btn:hover,
   .file-toggle:hover {
-    background: rgba(240, 239, 237, 0.06);
+    background: var(--raised-hover);
     color: var(--text-2);
   }
 
@@ -243,7 +266,7 @@
   .hunk-chevron {
     display: grid;
     place-items: center;
-    transition: transform 460ms var(--ease-jelly);
+    transition: transform 160ms var(--ease);
   }
 
   .file-chevron.is-collapsed,
@@ -262,18 +285,18 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: 30px;
+    min-height: max(32px, var(--control-h));
     padding: 4px 14px 4px 10px;
-    background: rgba(240, 239, 237, 0.035);
-    color: #8b8f94;
+    background: var(--surface);
+    color: var(--text-2);
     font-family: var(--mono);
     font-size: 12px;
     text-align: left;
-    transition: background 180ms var(--ease);
+    transition: background-color var(--t-touch) var(--ease);
   }
 
   .hunk-head:hover {
-    background: rgba(240, 239, 237, 0.06);
+    background: var(--raised-hover);
   }
 
   .hunk-title {
@@ -310,7 +333,7 @@
 
   .ln {
     padding-right: 9px;
-    color: #6f6c68;
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
     text-align: right;
     user-select: none;
@@ -334,7 +357,7 @@
   }
 
   .dl.add .lt {
-    color: #bacbb5;
+    color: var(--text);
   }
 
   .dl.add .mark {
@@ -347,7 +370,7 @@
   }
 
   .dl.del .lt {
-    color: #d6b4b4;
+    color: var(--text);
   }
 
   .dl.del .mark {
@@ -362,11 +385,20 @@
     line-height: 1.55;
   }
 
+  @container diff (max-width: 510px) {
+    .diff-head { flex-wrap: wrap; padding: 10px 10px 6px; }
+    .diff-path { flex-basis: calc(100% - 30px); }
+    .file-state { margin-inline-end: 2px; }
+    .diff-head .head-btn, .diff-head .del + :global(.copy-button) { margin-inline-start: auto; }
+    .dl { grid-template-columns: 34px 34px 16px max-content; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .file-chevron,
     .hunk-chevron,
     .head-btn,
-    .file-toggle {
+    .file-toggle,
+    .hunk-head {
       transition: none;
     }
 

@@ -2,18 +2,27 @@ import { expect, test } from "bun:test";
 import { suggestionList } from "../../ui/src/lib/composer/suggestion-list";
 
 test("command and context suggestions share keyboard navigation, composition and cleanup", async () => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "Node");
   const target = new EventTarget();
-  Object.defineProperty(globalThis, "window", { value: target, configurable: true });
+  const ownerDocument = new EventTarget();
+  let inPrompt = true;
+  Object.defineProperty(globalThis, "Node", { value: EventTarget, configurable: true });
+  const prompt = {
+    contains: (node: EventTarget) => inPrompt && node === target,
+    getAttribute: () => null,
+  };
+  const parentElement = Object.assign(target, {
+    querySelector: () => prompt,
+    classList: { contains: () => false },
+  });
   const moved: number[] = [];
   const selected: number[] = [];
-  const scrolled: number[] = [];
   let closed = 0;
   const node = {
-    querySelectorAll: () =>
-      Array.from({ length: 3 }, (_, index) => ({
-        scrollIntoView: () => scrolled.push(index),
-      })),
+    ownerDocument,
+    parentElement,
+    contains: () => false,
+    isConnected: false,
   } as unknown as Parameters<typeof suggestionList>[0];
   const options = {
     count: 3,
@@ -47,20 +56,25 @@ test("command and context suggestions share keyboard navigation, composition and
     expect(press("Enter", { isComposing: true })).toBe(false);
     expect(press("ArrowDown", { ctrlKey: true })).toBe(false);
     expect(press("x")).toBe(false);
+    inPrompt = false;
+    expect(press("Enter")).toBe(false);
+    expect(selected).toEqual([2]);
+    inPrompt = true;
     action.update({ ...options, count: 0 });
     expect(press("Enter")).toBe(false);
     press("ArrowDown");
     expect(moved).toHaveLength(3);
     press("Escape");
     expect(closed).toBe(1);
-    await Promise.resolve();
-    expect(scrolled).toEqual([1, 2, 1]);
+    ownerDocument.dispatchEvent(new Event("pointerdown"));
+    expect(closed).toBe(2);
     action.destroy();
     expect(press("Escape")).toBe(false);
-    expect(closed).toBe(1);
+    ownerDocument.dispatchEvent(new Event("pointerdown"));
+    expect(closed).toBe(2);
   } finally {
     action.destroy();
-    if (original) Object.defineProperty(globalThis, "window", original);
-    else Reflect.deleteProperty(globalThis, "window");
+    if (original) Object.defineProperty(globalThis, "Node", original);
+    else Reflect.deleteProperty(globalThis, "Node");
   }
 });

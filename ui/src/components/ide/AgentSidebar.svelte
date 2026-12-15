@@ -41,14 +41,14 @@
     <ApprovalDock items={run.view.thread.items} />
     <Composer running={run.busy} isTalker={run.view.isTalker} stopping={run.view.stopping} {focusToken} placeholder={t("Message the agent…")} context={run.contextView}
       editing={run.history.editing} editBlocked={run.history.blocked} onCancelEdit={() => run.history.cancel()}
-      onSaveEdit={(text, attachments, contexts, retained) => run.history.save(text, attachments, contexts, retained)}
+      onSaveEdit={(...args) => run.history.save(...args)}
       canContinue={run.controls.canContinue} controlCooldown={run.controls.coolingDown} onContinue={() => run.controls.continue()}
       commands={run.commands} providers={run.info?.providers ?? []} provider={run.provider} model={run.model}
       reasoning={run.reasoning} variant={run.variant} queued={run.view.queued} sendMode={run.sendMode}
       contexts={run.contextMentions} files={run.files} historyPrompts={userPrompts(run.history.items)} onRequestFiles={() => void run.loadFiles()} onPickAttachments={pickAttachments} onPasteImage={pasteImage}
       {onCommand} onCompact={(focus) => void run.task.compact(focus)} onModelSelect={(provider, model) => run.setModel(provider, model)}
       onReasoningChange={(value) => run.setReasoning(value)} onVariantChange={(value) => run.setVariant(value)}
-      onSend={(text, mode, attachments, contexts) => run.submit(text, mode, attachments, contexts)} onQueueSend={(id) => run.task.sendQueued(id)} onQueueEdit={(id, text) => run.task.editQueued(id, text)}
+      onSend={(...args) => run.submit(...args)} onQueueSend={(id) => run.task.sendQueued(id)} onQueueEdit={(id, text) => run.task.editQueued(id, text)}
       onQueueRemove={(id) => run.task.removeQueued(id)} onSendModeChange={(mode) => run.setSendMode(mode)} onStop={() => run.stop()} />
   </div>
 </aside>

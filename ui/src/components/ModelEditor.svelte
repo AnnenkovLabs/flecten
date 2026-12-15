@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
@@ -31,6 +31,12 @@
   );
 
   let confirmDelete = $state(false);
+  let cancelButton = $state<HTMLButtonElement>();
+  let deleteButton = $state<HTMLButtonElement>();
+  function showDelete(visible: boolean): void {
+    confirmDelete = visible;
+    void tick().then(() => (visible ? cancelButton : deleteButton)?.focus());
+  }
   let refreshing = $state(false);
   let metadataError = $state("");
   let mounted = true;
@@ -82,13 +88,14 @@
     aria-labelledby="model-sheet-title"
     oncancel={(event) => {
       event.preventDefault();
-      onClose();
+      if (confirmDelete) showDelete(false);
+      else onClose();
     }}
   >
     <header class="sheet-head">
       <div class="sheet-title">
-        <h2 id="model-sheet-title">{model.name || formatModelName(modelId)}</h2>
-        <span class="sheet-id st-mono">{modelId}</span>
+        <h2 id="model-sheet-title" data-tooltip={model.name || formatModelName(modelId)}>{model.name || formatModelName(modelId)}</h2>
+        <span class="sheet-id st-mono" data-tooltip={modelId}>{modelId}</span>
       </div>
       <div class="sheet-actions">
         {#if active}
@@ -221,13 +228,13 @@
 
     <footer class="sheet-foot">
       {#if confirmDelete}
-        <div class="delete-confirm">
+        <div class="delete-confirm" role="alert">
           <span>{t("Delete model “{0}” from the configuration?", [model.name || modelId])}</span>
           <div class="delete-actions">
             <button
               class="st-btn st-btn--quiet st-btn--sm"
               type="button"
-              onclick={() => (confirmDelete = false)}
+              bind:this={cancelButton} onclick={() => showDelete(false)}
             > {t("Cancel")} </button>
             <button class="st-btn st-btn--danger st-btn--sm" type="button" onclick={remove}> {t("Delete")} </button>
           </div>
@@ -238,7 +245,7 @@
           type="button"
           disabled={!canRemove}
           data-tooltip={canRemove ? undefined : t("Keep at least one model for this provider")}
-          onclick={() => (confirmDelete = true)}
+          bind:this={deleteButton} onclick={() => showDelete(true)}
         >
           <Icon name="trash" size={13} /> {t("Delete model")} </button>
         <div class="foot-end">
@@ -262,17 +269,7 @@
     box-shadow:
       -1px 0 0 rgba(240, 239, 237, 0.09),
       -24px 0 80px rgba(0, 0, 0, 0.48);
-    transform: translateX(26px);
-  }
-
-  .model-sheet.st-dialog[open] {
-    transform: translateX(0);
-  }
-
-  @starting-style {
-    .model-sheet.st-dialog[open] {
-      transform: translateX(26px);
-    }
+    --overlay-offset: 14px 0;
   }
 
   .model-sheet {
@@ -328,6 +325,8 @@
     gap: 24px;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
     padding: 24px 24px 28px;
   }
 
@@ -378,9 +377,10 @@
 
   .foot-end {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 12px;
-    flex: none;
+    flex: 0 1 auto;
   }
 
   .delete-confirm {
@@ -389,6 +389,9 @@
     justify-content: space-between;
     gap: 16px;
     width: 100%;
+    overflow-wrap: anywhere;
+    max-height: 30vh;
+    overflow-y: auto;
     color: var(--text-2);
     font-size: 13px;
   }
@@ -396,6 +399,11 @@
   .delete-actions {
     display: flex;
     gap: 6px;
+  }
+
+  @media (max-width: 460px) {
+    .delete-confirm, .sheet-head, .section-heading { flex-wrap: wrap; }
+    .sheet-actions, .delete-actions { margin-inline-start: auto; }
   }
 
   @media (max-height: 720px) {

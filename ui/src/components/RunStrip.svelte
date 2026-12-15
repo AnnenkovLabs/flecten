@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
-  import { formatDuration } from "../lib/agent";
+  import { formatLiveDuration } from "../lib/agent";
   import { budgetMeters, budgetTone } from "../lib/run/budget";
   import { stopJob } from "../lib/run/intents";
   import type { AgentBudget, AgentJob } from "../lib/types";
@@ -28,7 +28,7 @@
       <div class="job" data-tooltip={`${job.command}\n${job.cwd}`}>
         <span class="job-dot" aria-hidden="true"></span>
         <code class="job-command">{job.command}</code>
-        <span class="job-time">{formatDuration(Math.max(0, now - job.startedAt))}</span>
+        <span class="job-time">{formatLiveDuration(now - job.startedAt)}</span>
         <button
           class="job-stop"
           type="button"

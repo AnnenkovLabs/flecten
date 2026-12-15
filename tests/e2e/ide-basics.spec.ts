@@ -26,7 +26,11 @@ test("IDE supports everyday file, search, command, split and terminal workflows"
     });
     await page.reload();
     await page.getByRole("button", { name: "IDE", exact: true }).click();
-    await page.locator('.explorer .entry[data-tooltip="src"]').click();
+    const sourceFolder = page.locator('.explorer .entry[data-tooltip="src"]');
+    await sourceFolder.click();
+    await sourceFolder.hover();
+    // A visible folder tooltip must not cover the neighboring file row.
+    await expect(page.getByRole("tooltip", { name: "src", exact: true })).toBeVisible();
     await page.locator('.explorer .entry[data-tooltip="src/main.ts"]').click();
     const editor = page.locator(".editor-columns .monaco-editor:visible .view-lines").first();
     await expect(editor).toContainText("answer = 42");
@@ -107,7 +111,10 @@ test("IDE supports everyday file, search, command, split and terminal workflows"
     await expect.poll(() => git("diff", "--cached", "--name-only")).toBe("src/main.ts\n");
     await page.getByRole("button", { name: "Убрать из коммита src/main.ts", exact: true }).click();
     await expect.poll(() => git("diff", "--cached", "--name-only")).toBe("");
-    await page.getByRole("button", { name: "Открыть файл", exact: true }).click();
+    await page
+      .locator(".git-diff")
+      .getByRole("button", { name: "Открыть файл", exact: true })
+      .click();
     await page.getByRole("button", { name: "Разделить редактор", exact: true }).click();
     await expect(page.locator(".editor-columns .monaco-editor:visible .view-lines")).toHaveCount(2);
     await page.getByRole("tab", { name: "renamed.ts", exact: true }).click();

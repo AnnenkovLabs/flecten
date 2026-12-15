@@ -1,3 +1,4 @@
+import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
 import { isObject } from "../util/json";
 import {
@@ -57,13 +58,11 @@ export function convertAnthropicMessages(
     if (!message) break;
 
     if (message.role === "user") {
-      const images = (message.images ?? []).map(anthropicMedia);
-      const userBlocks: Record<string, unknown>[] = [
-        ...(message.content.length > 0 || images.length === 0
-          ? [{ type: "text", text: message.content }]
-          : []),
-        ...images,
-      ];
+      const userBlocks = userContentParts(
+        message,
+        (text) => ({ type: "text", text }),
+        anthropicMedia,
+      );
       pushUserBlocks(output, ephemeralFlags, userBlocks, message.ephemeral === true);
       index += 1;
       continue;

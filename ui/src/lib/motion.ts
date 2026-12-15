@@ -4,7 +4,8 @@ const DRAWER = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 export function prefersReducedMotion(): boolean {
   return (
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
   );
 }
 

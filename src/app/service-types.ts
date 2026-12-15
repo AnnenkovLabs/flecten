@@ -130,6 +130,7 @@ export interface AppService {
   saveSettings(input: SaveSettingsInput): Promise<AppInfo>;
   setAccessMode(mode: AccessMode): Promise<AppInfo>;
   setModel(input: ModelChoiceInput): Promise<AppInfo>;
+  flushSessionIndex(): Promise<void>;
   listSessions(options?: SessionListOptions): Promise<SessionSummary[]>;
   searchSessions(
     query: string,

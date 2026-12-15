@@ -16,15 +16,15 @@
   let { review, providers }: Props = $props();
 </script>
 
-<!-- Two questions only: what to review and what to look for. Depth sits next to Start. -->
-<section class="review-step">
-  <h3 class="review-step-title">{t("What to review")}</h3>
-  <ReviewScope {review} />
-</section>
+<!-- Sections and tuning scroll together; the action row stays reachable. -->
+<ReviewStart {review} {providers}>
+  <section class="review-step">
+    <h3 class="review-step-title">{t("What to review")}</h3>
+    <ReviewScope {review} />
+  </section>
 
-<section class="review-step">
-  <h3 class="review-step-title">{t("What to look for")}</h3>
-  <ReviewLenses {review} />
-</section>
-
-<ReviewStart {review} {providers} />
+  <section class="review-step">
+    <h3 class="review-step-title">{t("What to look for")}</h3>
+    <ReviewLenses {review} />
+  </section>
+</ReviewStart>

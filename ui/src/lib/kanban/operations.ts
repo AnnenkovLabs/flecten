@@ -89,7 +89,7 @@ export function buildNewCard(
     id: makeId("card"),
     columnId: input.columnId,
     title,
-    description: (input.description ?? "").trim(),
+    description: input.description ?? "",
     mentions: input.mentions ?? [],
     attachments: input.attachments ?? [],
     provider: input.provider ?? null,

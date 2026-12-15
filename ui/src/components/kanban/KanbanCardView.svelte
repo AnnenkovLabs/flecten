@@ -52,15 +52,17 @@
   class:is-drop-after={dropAfter}
   class:is-working={sessionStatus === "working"}
   data-card-id={lifted ? undefined : card.id}
+  aria-label={card.title}
 >
   <div class="kb-card-top">
-    <button class="kb-card-title" type="button" onclick={() => onEdit?.()}>
+    <button class="kb-card-title" type="button" aria-haspopup="dialog" onclick={() => onEdit?.()}>
       {card.title}
     </button>
     <button
       class="kb-icon-btn kb-card-hover-btn"
       type="button"
       aria-label={t("Edit task")}
+      aria-haspopup="dialog"
       data-tooltip={t("Edit task")}
       onclick={() => onEdit?.()}
     >
@@ -72,7 +74,7 @@
     <p class="kb-card-desc">{card.description}</p>
   {/if}
 
-  {#if showProject || card.priority !== "normal" || cardModelLabel || sessionStatus}
+  {#if (showProject && projectName) || card.priority !== "normal" || cardModelLabel || sessionStatus}
     <div class="kb-card-tags">
       {#if card.priority === "high"}
         <span class="kb-tag kb-tag--high">{t("High")}</span>
@@ -111,6 +113,7 @@
       class="kb-icon-btn kb-card-hover-btn is-danger"
       type="button"
       aria-label={t("Delete")}
+      aria-haspopup="dialog"
       data-tooltip={t("Delete")}
       onclick={() => onDelete?.()}
     >

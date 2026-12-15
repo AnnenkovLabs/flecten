@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDuration } from "../lib/agent";
+  import { formatLiveDuration } from "../lib/agent";
   import { countLabel } from "../lib/format";
   import { i18n, t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
@@ -18,7 +18,7 @@
     summary: RunSummary;
     searchActive?: boolean;
     searchFocus?: RunSearchFocus | undefined;
-    onOpenChanges: (path?: string) => void;
+    onOpenChanges?: (path?: string) => void;
   }
 
   let { id, summary, searchActive = false, searchFocus, onOpenChanges }: Props = $props();
@@ -42,22 +42,15 @@
   const summaryTooltip = $derived(
     `${expanded ? t("Hide actions") : t("Show actions")}${timeRange ? ` · ${timeRange}` : ""}`,
   );
+  const liveStart = $derived(summary.live ? summary.startedAt : undefined);
   const duration = $derived(
-    summary.live && summary.startedAt !== undefined
-      ? formatDuration(Math.max(0, now - summary.startedAt))
-      : summary.duration,
+    liveStart === undefined ? summary.duration : formatLiveDuration(now - liveStart),
   );
   $effect(() => {
-    const startedAt = summary.startedAt;
-    if (!summary.live || startedAt === undefined) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      now = Date.now();
-      const delay = now - startedAt >= 10_000 ? 1000 : 100;
-      timer = setTimeout(tick, delay);
-    };
-    tick();
-    return () => clearTimeout(timer);
+    if (liveStart === undefined) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1_000);
+    return () => clearInterval(timer);
   });
   const latest = $derived(summary.list.at(-1));
   const liveReasoning = $derived(
@@ -182,7 +175,7 @@
       {#if summary.files.length > 0}
         <div class="file-changes">
           {#each summary.files as file (file.path)}
-            <FileChangeChip {file} onOpen={() => onOpenChanges(file.path)} />
+            <FileChangeChip {file} onOpen={onOpenChanges ? () => onOpenChanges?.(file.path) : undefined} />
           {/each}
         </div>
       {/if}
@@ -195,13 +188,19 @@
 
   {#if summary.files.length > 0 && !expanded}
     <div class="run-files-row">
-      <button class="run-files" type="button" onclick={() => onOpenChanges(summary.files[0]?.path)}>
+      {#snippet filesSummary()}
         <Icon name="file" size={13} />
         <span>{countLabel(summary.files.length, "file")}</span>
         <span class="add">+{additions}</span>
         {#if deletions}<span class="del">−{deletions}</span>{/if}
-        <Icon name="chevron-right" size={12} />
-      </button>
+      {/snippet}
+      {#if onOpenChanges}
+        <button class="run-files" type="button" onclick={() => onOpenChanges?.(summary.files[0]?.path)}>
+          {@render filesSummary()}<Icon name="chevron-right" size={12} />
+        </button>
+      {:else}
+        <span class="run-files">{@render filesSummary()}</span>
+      {/if}
     </div>
   {/if}
 </div>
@@ -407,7 +406,7 @@
       box-shadow var(--t-touch) var(--ease);
   }
 
-  .run-files:hover {
+  button.run-files:hover {
     background: rgba(240, 239, 237, 0.045);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.12),

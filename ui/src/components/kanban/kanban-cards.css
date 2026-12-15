@@ -8,6 +8,8 @@ body.kb-is-dragging * {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: none;
+  min-width: 0;
   gap: 8px;
   padding: 10px 11px;
   border-radius: 10px;
@@ -15,10 +17,9 @@ body.kb-is-dragging * {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px var(--line);
   cursor: grab;
   transition:
-    background var(--t-touch) var(--ease),
+    background-color var(--t-touch) var(--ease),
     box-shadow var(--t-touch) var(--ease),
-    opacity var(--t-touch) var(--ease),
-    transform var(--t-touch) var(--ease);
+    opacity var(--t-touch) var(--ease);
 }
 
 .kb-card:hover {
@@ -28,7 +29,6 @@ body.kb-is-dragging * {
 
 .kb-card.is-dragging {
   opacity: 0.3;
-  transform: scale(0.985);
   outline: 1px dashed var(--line-strong);
   outline-offset: -1px;
   box-shadow: none;
@@ -49,8 +49,8 @@ body.kb-is-dragging * {
   cursor: grabbing;
   background: color-mix(in srgb, var(--raised) 82%, var(--surface));
   box-shadow:
-    var(--kb-shadow-x, 0px) var(--kb-shadow-y, 22px) var(--kb-shadow-blur, 38px) rgba(0, 0, 0, 0.46),
-    0 4px 12px rgba(0, 0, 0, 0.28),
+    var(--kb-shadow-x, 0px) var(--kb-shadow-y, 22px) var(--kb-shadow-blur, 38px) light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.46)),
+    0 4px 12px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.28)),
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     inset 0 0 0 1px color-mix(in srgb, var(--primary) 42%, var(--line-strong));
   overflow: hidden;
@@ -97,13 +97,14 @@ body.kb-is-dragging * {
 }
 
 .kb-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.kb-card-title { flex: 1; min-width: 0; color: var(--text); font-size: 13.5px; font-weight: 500; line-height: 1.38; text-align: left; overflow-wrap: anywhere; }
+.kb-card-title { flex: 1; min-height: max(28px, var(--control-sm-h)); border-radius: 5px; transition: color var(--t-touch) var(--ease); min-width: 0; color: var(--text); font-size: 13.5px; font-weight: 500; line-height: 1.38; text-align: left; overflow-wrap: anywhere; }
 .kb-card-title:hover { color: var(--primary-hover); }
 
 .kb-card-desc {
   color: var(--text-2);
   font-size: 12.5px;
   line-height: 1.48;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -120,15 +121,18 @@ body.kb-is-dragging * {
   height: 21px;
   padding: 0 7px;
   border-radius: 6px;
-  background: rgba(240, 239, 237, 0.055);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-2);
   font-size: 11.5px;
   font-weight: 500;
-  max-width: 155px;
+  max-width: min(100%, 190px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.kb-tag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-tag > .icon { flex: none; }
 
 .kb-tag--high { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
 .kb-tag--low { color: var(--muted); }
@@ -142,22 +146,23 @@ body.kb-is-dragging * {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 24px;
+  min-height: max(28px, var(--control-sm-h));
   padding: 0 8px;
   border-radius: 6px;
-  background: rgba(240, 239, 237, 0.055);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
-  transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
 
 .kb-chat-pill:hover { background: color-mix(in srgb, var(--primary) 18%, var(--raised)); color: var(--text); }
 
 @media (hover: hover) {
-  .kb-card-hover-btn { opacity: 0; transition: opacity var(--t-touch) var(--ease), background var(--t-touch) var(--ease), color var(--t-touch) var(--ease); }
+  .kb-card-hover-btn { opacity: 0; pointer-events: none; transition: opacity var(--t-touch) var(--ease), background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease); }
   .kb-card:hover .kb-card-hover-btn,
-  .kb-card:focus-within .kb-card-hover-btn { opacity: 1; }
+  .kb-card:focus-within .kb-card-hover-btn { opacity: 1; pointer-events: auto; }
+  .kb-card-hover-btn:focus-visible { transition: none; }
 }
 
 .kb-modal-form { display: flex; flex-direction: column; gap: 11px; width: 100%; min-width: 0; }
@@ -231,11 +236,11 @@ body.kb-is-dragging * {
   min-width: 0;
 }
 
-.kb-composer-left { flex: 1; flex-wrap: nowrap; overflow: hidden; }
+.kb-composer-left { flex: 1; flex-wrap: wrap; }
 
 .kb-composer-bar .model-picker .model-button,
 .kb-composer-bar .composer-select .select-button {
-  height: 28px;
+  height: max(28px, var(--control-sm-h));
   padding: 0 7px;
   border-radius: 7px;
   font-size: 12px;
@@ -244,32 +249,35 @@ body.kb-is-dragging * {
 .kb-composer-icon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: max(28px, var(--control-sm-h));
+  height: max(28px, var(--control-sm-h));
   flex: none;
   border-radius: 7px;
   color: var(--muted);
-  transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
 
-.kb-composer-icon:hover:not(:disabled) { background: rgba(240, 239, 237, 0.06); color: var(--text); }
+.kb-composer-icon:hover:not(:disabled) { background: var(--raised-hover); color: var(--text); }
 .kb-composer-icon:disabled { opacity: 0.35; }
 .kb-composer-icon.is-listening { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 
 .kb-scope-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 
 .kb-scope-opt {
-  height: 32px;
-  padding: 0 8px;
+  min-height: max(32px, var(--control-h));
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
   border-radius: 8px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 500;
-  transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
 
+.kb-scope-opt:disabled { opacity: .5; }
+.kb-scope-opt:hover:enabled:not(.is-selected) { background: var(--raised); color: var(--text); }
 .kb-scope-opt.is-selected {
   background: color-mix(in srgb, var(--primary) 16%, var(--raised));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
@@ -283,7 +291,7 @@ body.kb-is-dragging * {
   padding: 10px;
   border-radius: 10px;
   background: var(--sidebar);
-  box-shadow: inset 0 1px 5px rgba(0, 0, 0, 0.45), inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 1px 5px light-dark(transparent, rgba(0, 0, 0, 0.45)), inset 0 0 0 1px var(--line);
 }
 
 .kb-col-editor-row { display: flex; align-items: center; gap: 7px; }

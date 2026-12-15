@@ -46,7 +46,12 @@ test.describe("onboarding flows", () => {
       await expect(dialog.getByRole("heading", { name: "Подключите модель" })).toBeVisible();
 
       // Enter an API key for Anthropic and verify Continue activates.
-      await dialog.getByRole("radio", { name: /Anthropic/ }).click();
+      const provider = dialog.getByRole("radio", { name: /Anthropic/ });
+      await dialog.getByRole("radio").first().press("ArrowRight");
+      await expect(provider).toBeChecked();
+      await expect(provider).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(dialog.locator('input[type="password"]').first()).toBeFocused();
       const continueBtn = dialog.getByRole("button", { name: "Продолжить" });
       await expect(continueBtn).toBeDisabled();
       const keyInput = dialog.locator('input[type="password"]').first();
@@ -56,7 +61,10 @@ test.describe("onboarding flows", () => {
       // Advance to Step 2 (Theme).
       await continueBtn.click();
       await expect(dialog.getByRole("heading", { name: "Выберите тему" })).toBeVisible();
-      await dialog.locator('[data-theme-option="obsidian-prism"]').click();
+      await expect(dialog.getByRole("heading")).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(dialog.locator('[data-theme-option="default"]')).toBeFocused();
+      await page.keyboard.press("End");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian-prism");
       await dialog.getByRole("button", { name: "Продолжить" }).click();
 
@@ -65,6 +73,7 @@ test.describe("onboarding flows", () => {
         dialog.getByRole("heading", { name: "Помогите сделать Flecten лучше" }),
       ).toBeVisible();
 
+      await expect(dialog.getByRole("heading")).toBeFocused();
       const masterSwitch = dialog.getByLabel(/Делиться анонимной телеметрией/);
       const diagnosticsSwitch = dialog.getByLabel(/Ошибки и стабильность/);
       const usageSwitch = dialog.getByLabel(/Использование функций/);

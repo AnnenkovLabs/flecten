@@ -38,7 +38,6 @@
   const telemetryUsage = $derived(telemetryEnabled && (config?.telemetry?.usage ?? true));
   const telemetryInfo = $derived(settings.info?.telemetry);
   let bundlePath = $state("");
-  let copyError = $state("");
   let sendingTelemetry = $state(false);
   let telemetryNotice = $state("");
   let telemetryError = $state("");
@@ -247,7 +246,6 @@
       <div class="about-actions">
         <CopyButton text={reportText} label={t("Copy report")} caption={t("Copy report")} pendingLabel={t("Collecting report")} />
         {#if bundlePath}<span class="st-hint wrap">{t("Saved: {0}", [bundlePath])}</span>{/if}
-        {#if copyError}<span class="st-error" role="alert">{copyError}</span>{/if}
       </div>
     </div>
   </details>

@@ -11,6 +11,7 @@
   import ExtensionRequests from "./components/settings/ExtensionRequests.svelte";
   import ProjectNavigation from "./components/ProjectNavigation.svelte";
   import TitleBar from "./components/TitleBar.svelte";
+  import Toast from "./components/Toast.svelte";
   import SubagentPane from "./components/SubagentPane.svelte";
   import ModuleSurface from "./components/ModuleSurface.svelte";
   import ModuleApprovals from "./components/ModuleApprovals.svelte";
@@ -143,7 +144,6 @@
     if (mode === "ide") ideExplorerHidden = !ideExplorerHidden;
     else sidebarHidden = !sidebarHidden;
   }
-
   function selectSurface(surface: Parameters<Workspace["select"]>[0]): void {
     if (surface === "terminal") terminalDockOpen = false;
     workspace.select(surface, splitMode);
@@ -151,7 +151,6 @@
   let focusChangePath = $state<string | undefined>(undefined);
   const openPanel = (tab: TabId): void => selectSurface(tab);
   const openChanges = (path?: string): void => { focusChangePath = path; openPanel("changes"); };
-
   function handleTerminalShortcut(action: TerminalShortcutAction): void {
     if (splitMode) {
       terminalDockOpen = false;
@@ -167,7 +166,6 @@
     if (action === "toggle") terminalDockOpen = !terminalDockOpen;
     else { terminalDockOpen = true; void run.terminals.create(); }
   }
-
   function navigateSummary(destination: SummaryDestination): void {
     switch (destination.kind) {
       case "settings": void settings.openPanel(destination.section); break;
@@ -176,7 +174,6 @@
       case "models": window.dispatchEvent(new CustomEvent(MODEL_PICKER_EVENT, { detail: { query: "" } })); break;
     }
   }
-
   function newTask(): void {
     sidePanel = null;
     workspace.select("thread");
@@ -184,11 +181,15 @@
     focusToken += 1;
   }
 
+  const taskVisible = (origin: typeof mode = "agent") => origin === mode && sidePanel === null && !startScreen &&
+    (mode === "agent" ? showThread : !!document.getElementById("ide-agent")) && !showOnboarding &&
+    !fileViewer.current && !hasBlockingOverlay(document, settings.open, Boolean(run.migration.snapshot));
+  const threadTarget = (target: EventTarget | null) => target === document.body ||
+    (target instanceof Element && target.closest(".thread-surface:not([hidden]), .main-head"));
   function handleCommand(name: string, args: string): void {
     trackSlashCommand(name);
     switch (name) {
-      case "undo": void run.checkpoints.undo(); break;
-      case "redo": void run.checkpoints.redo(); break;
+      case "undo": case "redo": void run.checkpoints[name](taskVisible.bind(null, mode)); break;
       case "checkpoints": openPanel("history"); void run.checkpoints.refresh(); break;
       case "terminal": if (startScreen) terminalDockOpen = true; else openPanel("terminal"); break;
       case "new": case "clear": newTask(); break;
@@ -207,13 +208,11 @@
       default: runCustomCommand(name, args);
     }
   }
-
   function runCustomCommand(name: string, args: string): void {
     const command = run.commands.find((entry) => entry.name === name);
     if (!command) { toast.show(t("Command /{0} not found", [name])); return; }
     run.submit(`/${name}${args ? ` ${args}` : ""}`, run.sendMode, []);
   }
-
   function selectTask(id: string): void {
     sidePanel = null;
     workspace.select("thread");
@@ -222,7 +221,7 @@
 
   function onKeydown(event: KeyboardEvent): void {
     if (run.migration.snapshot || showOnboarding) return;
-    const termAction = mode === "agent" && !event.defaultPrevented ? terminalShortcut(event) : null;
+    const termAction = mode === "agent" && !kanbanOpen && !reviewOpen && !event.defaultPrevented ? terminalShortcut(event) : null;
     if (termAction) {
       if (hasBlockingOverlay(document, settings.open, Boolean(run.migration.snapshot))) return;
       event.preventDefault();
@@ -231,18 +230,24 @@
     }
     if (isTerminalFocused(event.target)) return;
     if (event.key === "Escape") {
-      if (event.defaultPrevented || mode === "ide" || document.querySelector("dialog[open], :popover-open")) return;
-      if (!settings.open && run.busy) { event.preventDefault(); if (!event.repeat) run.stop(); }
+      if (event.defaultPrevented || event.isComposing || event.repeat || mode === "ide" ||
+          sidePanel !== null || !showThread || settings.open || run.view.stopping ||
+          document.querySelector("dialog[open], :popover-open:not([role=tooltip])")) return;
+      if (threadTarget(event.target) && run.busy) { event.preventDefault(); run.stop(); }
       return;
     }
     if (mode === "ide" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (!isModifier(event)) return;
-    const key = event.key.toLowerCase();
-    const target = event.target;
-    const editing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+    const key = event.key.toLowerCase(), target = event.target;
+    const editing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable);
     if (key === "b") { event.preventDefault(); toggleSidebar(); }
     else if (key === "n") { event.preventDefault(); setMode("agent"); newTask(); }
-    else if (key === "z" && !editing) { event.preventDefault(); if (event.shiftKey) void run.checkpoints.redo(); else void run.checkpoints.undo(); }
+    else if (key === "z" && !editing && !event.altKey && !event.isComposing && !event.repeat &&
+        run.sessionId() && !run.openingTask && taskVisible() && threadTarget(target)) {
+      event.preventDefault();
+      const focused = () => taskVisible() && document.activeElement === target;
+      void run.checkpoints[event.shiftKey ? "redo" : "undo"](focused);
+    }
   }
 
   $effect(() => {
@@ -321,11 +326,9 @@
         onOpenSettings={() => settings.openPanel()}
       />
     </div>
-    <main class="workspace" data-harness-region="workspace" aria-label={t("Workspace")} aria-busy={run.openingTask !== null}>
-      {#if run.openingTask}
-        <div class="task-loading" role="status">{t("Opening task…")}</div>
-      {/if}
-      <div class="workspace-content" hidden={mode === "ide"} inert={run.openingTask !== null || mode === "ide"}>
+    <main class="workspace" data-harness-region="workspace" aria-label={t("Workspace")}>
+      <div class="task-loading" role="status" class:sr-only={!run.openingTask}>{run.openingTask ? t("Opening task…") : ""}</div>
+      <div class="workspace-content" aria-busy={run.openingTask !== null} hidden={mode === "ide"} inert={run.openingTask !== null || mode === "ide"}>
         <WorkspacePanels panel={sidePanel} {run} {kanban} {review} onClose={() => (sidePanel = null)} />
         <div class="task-workspace" hidden={sidePanel !== null} inert={sidePanel !== null}>
           {#if !startScreen && !splitMode}
@@ -370,7 +373,7 @@
                     onEditMessage={(id, text) => run.history.begin(id, text)}
                     editing={run.history.editing}
                     onCancelEdit={() => run.history.cancel()}
-                    onSaveEdit={(text, attachments, contexts, retained) => run.history.save(text, attachments, contexts, retained)}
+                    onSaveEdit={(...args) => run.history.save(...args)}
                     onSelectVersion={(id, variant) => run.history.select(id, variant)}
                     onModelSelect={(provider, model) => run.setModel(provider, model)}
                     onReasoningChange={(value) => run.setReasoning(value)}
@@ -386,7 +389,7 @@
                     onPickAttachments={pickAttachments}
                     onPasteImage={pasteImage}
                     onCompact={(focus) => void run.task.compact(focus)}
-                    onSend={(text, mode, attachments, contexts) => run.submit(text, mode, attachments, contexts)}
+                    onSend={(...args) => run.submit(...args)}
                     onSelectTask={selectTask}
                     onSelectProject={(path) => void switchProject(path)}
                     onChooseFolder={() => void switchProject("pick")}
@@ -410,7 +413,7 @@
               <InspectorPanel hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized}
                 openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} surfaces={dockSurfaces} sessionId={run.activeTask}
                 files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals}
-                onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} shellCheckpoints={run.info?.shellCheckpoints}
+                onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}
                 onRestoreCheckpoint={(id, target) => void run.checkpoints.restore(id, target)} onRefreshCheckpoints={() => void run.checkpoints.refresh()}
                 subagents={run.view.subagents.items} subagentAction={(agent) => run.view.subagents.action(agent)}
                 onStopSubagent={(id) => void run.task.stopSubagent(id)} moduleSurfaces={topModuleSurfaces} moduleHarness={harness}
@@ -427,6 +430,9 @@
         <IdePane {run} active={mode === "ide"} explorerHidden={ideExplorerHidden}
           onShowExplorer={() => (ideExplorerHidden = false)} onToggleExplorer={() => (ideExplorerHidden = !ideExplorerHidden)} onChooseProject={() => void switchProject("pick")}
           onShowAgent={() => { workspace.select("thread"); setMode("agent"); }} onCommand={handleCommand} />
+      {/if}
+      {#if mode === "agent" && (sidePanel !== null || selectedSubagent || selectedModule || !showThread)}
+        <Toast workspace />
       {/if}
     </main>
   </div>
@@ -481,7 +487,7 @@
   .workspace-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .task-workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .workspace-content[inert] { opacity: 0.45; }
-  .task-loading { position: absolute; z-index: 10; top: 16px; right: 24px; padding: 8px 12px; border-radius: 8px; background: var(--raised); color: var(--text); font-size: 13px; }
+  .task-loading:not(.sr-only) { position: absolute; z-index: 10; inset: 14px 16px auto auto; max-width: calc(100% - 32px); padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
   .work-area { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 0; min-height: 0; min-width: 0; }
   .work-area.is-split { grid-template-columns: minmax(0, 1fr) var(--panel-w); }
   .work-area.panel-only { grid-template-columns: 0 minmax(0, 1fr); }

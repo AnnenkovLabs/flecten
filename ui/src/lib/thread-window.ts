@@ -46,12 +46,12 @@ export function threadRevision(items: readonly ThreadItem[]): string {
     .join(",");
 }
 
-export function threadMinimapTurns(
-  items: readonly ThreadItem[],
-): Array<{ id: string; label: string }> {
-  return items
-    .filter((item): item is Extract<ThreadItem, { kind: "message" }> => item.kind === "message")
-    .map((item) => ({ id: item.id, label: item.text.trim().split("\n")[0]?.slice(0, 72) || "…" }));
+export function threadMinimapTurns(items: readonly ThreadItem[]) {
+  return items.flatMap((item, row) =>
+    item.kind === "message"
+      ? [{ row, id: item.id, label: item.text.trim().split("\n")[0]?.slice(0, 72) || "…" }]
+      : [],
+  );
 }
 
 /** A Fenwick index keeps measured, variable-height rows searchable without mounting them. */

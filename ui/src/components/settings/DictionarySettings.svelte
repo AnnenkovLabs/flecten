@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import type { DictionaryStore } from "../../lib/dictionary.svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
+  import SettingsSearch from "./SettingsSearch.svelte";
   import Icon from "../Icon.svelte";
   import DictionaryEditor from "./DictionaryEditor.svelte";
   import "./dictionary-settings.css";
@@ -102,10 +103,7 @@
       {/if}
 
       <div class="dictionary-filters">
-        <label class="st-search">
-          <Icon name="search" size={14} />
-          <input bind:value={dictionary.query} aria-label={t("Search dictionary")} placeholder={t("Search dictionary")} />
-        </label>
+        <SettingsSearch bind:value={dictionary.query} label={t("Search dictionary")} />
         <Select class="st-select" bind:value={dictionary.category} aria-label={t("Term category")}
           options={[{ value: "", label: t("All categories") }, ...dictionary.categories.map((category) => ({ value: category, label: category }))]} />
       </div>

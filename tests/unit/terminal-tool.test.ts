@@ -141,12 +141,28 @@ describe.skipIf(process.platform === "win32")("terminal tool", () => {
     managers.push(manager);
     const ctx = context(cwd, manager);
 
-    const started = await runTerminal({ op: "run", command: "cat", timeoutMs: 300 }, ctx);
+    const started = await runTerminal(
+      {
+        op: "run",
+        command:
+          "(stty -echo; printf 'PTY_%s\\n' READY; IFS= read -r input; sleep 0.2; printf 'got:%s\\n' \"$input\"; cat)",
+        timeoutMs: 300,
+      },
+      ctx,
+    );
     expect(started.ok).toBe(true);
     expect((started.data as { timedOut: boolean }).timedOut).toBe(true);
 
+    const session = manager.get("default");
+    expect(session).toBeDefined();
+    const readyBy = Date.now() + 3000;
+    while (!session?.snapshot().plainText.includes("PTY_READY") && Date.now() < readyBy) {
+      await Bun.sleep(15);
+    }
+    expect(session?.snapshot().plainText).toContain("PTY_READY");
+
     const written = await runTerminal({ op: "write", input: "hello\n" }, ctx);
-    expect(written.output).toContain("hello");
+    expect(written.output).toContain("got:hello");
 
     const killed = await runTerminal({ op: "kill" }, ctx);
     expect(killed.ok).toBe(true);

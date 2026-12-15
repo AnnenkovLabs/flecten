@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { tick } from "svelte";
+  import { moveInList } from "../lib/settings/navigation";
+  import SettingsSearch from "./settings/SettingsSearch.svelte";
   import type { HookRun } from "../../../shared/hooks";
   import type { DictionaryStore } from "../lib/dictionary.svelte";
   let { hookRuns = [], dictionary }: { hookRuns?: HookRun[]; dictionary: DictionaryStore } = $props();
@@ -42,6 +45,8 @@
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let scrollEl = $state<HTMLDivElement | null>(null);
+  let sectionNav = $state<HTMLElement>();
+  let discardOpener: HTMLElement | null = null;
   let showLoading = $state(false);
   let section = $state<SettingsSectionId>("general");
   let previousSection = $state<SettingsSectionId>("general");
@@ -73,6 +78,35 @@
     }
     pendingScrollRestore = null;
     section = next;
+    if (next === "providers") {
+      void tick().then(() => dialogEl?.querySelector<HTMLElement>(".provider-mode-tab.current")?.focus());
+    }
+  }
+
+  function openMatch(): void {
+    const first = matches[0];
+    if (!first) return;
+    selectSection(first.id);
+    settings.search = "";
+    if (first.id !== "providers") void tick().then(focusSection);
+  }
+
+  function focusSection(): void {
+    sectionNav?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+  }
+
+  function navigateSections(event: KeyboardEvent): void {
+    if (event.key === "ArrowRight" && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      const control = scrollEl?.querySelector<HTMLElement>(
+        'button:enabled, input:enabled, textarea:enabled, summary, a[href]',
+      );
+      if (control) {
+        event.preventDefault();
+        control.focus();
+      }
+      return;
+    }
+    moveInList(event, sectionNav ?? null, ".section-main");
   }
 
   function leaveProviders(): void {
@@ -80,6 +114,7 @@
       previousSection === "providers" ? "general" : previousSection;
     pendingScrollRestore = sectionScroll.get(target) ?? 0;
     section = target;
+    void tick().then(focusSection);
   }
 
   $effect(() => {
@@ -130,10 +165,25 @@
 
   function requestClose(): void {
     if (closeAction(settings.dirty) === "confirm") {
-      confirmDiscard = true;
+      if (!confirmDiscard) {
+        discardOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        confirmDiscard = true;
+      }
+      void tick().then(() => dialogEl?.querySelector<HTMLElement>(".discard-actions button")?.focus());
       return;
     }
     settings.close();
+  }
+
+  function stay(): void {
+    confirmDiscard = false;
+    void tick().then(() => {
+      const target = discardOpener?.isConnected
+        ? discardOpener
+        : dialogEl?.querySelector<HTMLElement>(".foot-actions button");
+      target?.focus({ preventScroll: true });
+      discardOpener = null;
+    });
   }
 
   function discardAndClose(): void {
@@ -182,7 +232,7 @@
     oncancel={(event) => {
       event.preventDefault();
       if (confirmDiscard) {
-        confirmDiscard = false;
+        stay();
         return;
       }
       requestClose();
@@ -207,45 +257,21 @@
         {#if section === "providers"}
           <ProvidersRail {backLabel} onBack={leaveProviders} />
         {:else}
-          <label class="st-search settings-search">
-            <Icon name="search" size={14} />
-            <input
-              bind:value={settings.search}
-              placeholder={t("Search settings")}
-              aria-label={t("Search sections and fields")}
-              onkeydown={(event) => {
-                if (event.isComposing || event.keyCode === 229) return;
-                if (event.key === "Escape" && settings.search.length > 0) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  settings.search = "";
-                  return;
-                }
-                if (event.key !== "Enter") return;
-                const first = matches[0];
-                if (!first) return;
-                event.preventDefault();
-                selectSection(first.id);
-                settings.search = "";
-              }}
-            />
-            {#if settings.search.length > 0}
-              <button
-                class="st-search-clear"
-                type="button"
-                aria-label={t("Clear search")}
-                onclick={() => (settings.search = "")}
-              >
-                <Icon name="x" size={12} />
-              </button>
-            {/if}
-          </label>
+          <SettingsSearch
+            class="settings-search"
+            bind:value={settings.search}
+            label={t("Search sections and fields")}
+            placeholder={t("Search settings")}
+            results={() => sectionNav}
+            onEnter={openMatch}
+          />
 
-          <nav class="section-nav">
+          <nav class="section-nav" bind:this={sectionNav} aria-label={t("Settings sections")}>
             {#each matches as entry (entry.id)}
               <div class="section-row" class:is-active={section === entry.id}>
                 <button
                   class="section-main"
+                  onkeydown={navigateSections}
                   type="button"
                   aria-current={section === entry.id ? "true" : undefined}
                   onclick={() => {
@@ -259,7 +285,7 @@
               </div>
             {/each}
             {#if matches.length === 0}
-              <div class="st-empty rail-empty">{t("No results found.")}</div>
+              <div class="st-empty rail-empty" role="status">{t("No results found.")}</div>
             {/if}
           </nav>
         {/if}
@@ -352,7 +378,7 @@
                 <button
                   class="st-btn st-btn--quiet st-btn--sm"
                   type="button"
-                  onclick={() => (confirmDiscard = false)}
+                  onclick={stay}
                 > {t("Stay")} </button>
                 <button class="st-btn st-btn--danger st-btn--sm" type="button" onclick={discardAndClose}> {t("Don't save")} </button>
               </div>

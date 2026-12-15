@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tabKeydown } from "../lib/settings/navigation";
+  import { settingsSection } from "../lib/motion";
   import { t } from "../lib/i18n.svelte";
   import { countLabel } from "../lib/format";
   import { formatModelName } from "../lib/model-name";
@@ -50,27 +52,14 @@
 
   function selectTab(next: TabId): void {
     tab = next;
-    document.querySelector<HTMLElement>(".main-scroll")?.scrollTo({ top: 0 });
+    editor?.closest(".main-scroll")?.scrollTo({ top: 0 });
   }
 
-  function onTabKeydown(event: KeyboardEvent, current: TabId): void {
-    const index = TABS.findIndex((entry) => entry.id === current);
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
-    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = TABS.length - 1;
-    if (nextIndex === null) return;
-    const next = TABS[nextIndex];
-    if (!next) return;
-    event.preventDefault();
-    selectTab(next.id);
-    queueMicrotask(() => document.getElementById(`provider-tab-${next.id}`)?.focus());
-  }
+  let editor = $state<HTMLElement>();
 </script>
 
 {#if provider}
-  <section class="provider-editor" aria-label={t("Provider settings")}>
+  <section bind:this={editor} class="provider-editor" aria-label={t("Provider settings")}>
     <header class="provider-head">
       <div class="provider-title">
         <input
@@ -109,14 +98,14 @@
           aria-controls={`provider-panel-${entry.id}`}
           tabindex={tab === entry.id ? 0 : -1}
           onclick={() => selectTab(entry.id)}
-          onkeydown={(event) => onTabKeydown(event, entry.id)}
+          onkeydown={tabKeydown}
         >
           {entry.label}
         </button>
       {/each}
     </div>
 
-    <div class="panels">
+    <div class="panels" use:settingsSection={tab}>
       <div
         class="panel"
         id="provider-panel-connection"
@@ -228,13 +217,15 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    padding-top: clamp(14px, 2.5vh, 24px);
   }
 
   .provider-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 20px;
+    gap: 12px;
+    flex-wrap: wrap;
   }
 
   .provider-title {
@@ -242,15 +233,18 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 190px;
   }
 
   .name-input {
     width: 100%;
     min-width: 0;
-    padding: 0;
+    min-height: var(--control-h);
+    padding-inline: 6px;
+    margin-inline-start: -6px;
+    border-radius: 6px;
     border: 0;
-    outline: 0;
+    transition: background-color var(--t-touch) var(--ease);
     background: none;
     color: var(--text);
     font-size: 20px;
@@ -259,11 +253,8 @@
     line-height: 1.2;
   }
 
-  .name-input:focus-visible {
-    outline: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
-    outline-offset: 3px;
-    border-radius: 3px;
-  }
+  .name-input:is(:hover, :focus) { background-color: var(--surface); }
+  .name-input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
   .provider-meta {
     display: flex;
@@ -278,12 +269,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: none;
+    flex-wrap: wrap;
   }
 
   .tabs {
     display: flex;
-    gap: 24px;
+    gap: 0 20px;
+    flex-wrap: wrap;
     border-bottom: 1px solid var(--line);
   }
 
@@ -321,9 +313,6 @@
     background: var(--primary);
   }
 
-  .panels {
-    padding-top: 20px;
-  }
 
   .section {
     display: flex;
@@ -344,6 +333,7 @@
 
   .danger-zone {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
@@ -361,7 +351,7 @@
   }
 
   .placeholder {
-    min-height: 320px;
+    min-height: min(320px, 60vh);
     justify-content: center;
     gap: 10px;
   }
@@ -373,10 +363,6 @@
 
     .tab {
       height: 40px;
-    }
-
-    .panels {
-      padding-top: 16px;
     }
 
     .section {

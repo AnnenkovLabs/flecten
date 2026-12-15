@@ -159,6 +159,40 @@ describe("kanban boards", () => {
     expect(recovered.activeBoardId).toBe(recovered.boards[0]?.id ?? null);
   });
 
+  test("preserves chip offsets across card title insertion, whitespace and legacy labels", async () => {
+    const fake = createFakeHost();
+    const store = new KanbanStore(fake.host);
+    const title = "Review 🔎";
+    const description = "  Compare @one.png and @two.png now";
+    const card = store.createCard(store.activeBoard.id, {
+      columnId: "backlog",
+      title,
+      description,
+      mentions: ["one.png", "two.png"].map((path, index) => {
+        const start = description.indexOf(`@${path}`);
+        return {
+          path,
+          kind: "image",
+          start,
+          end: start + 1 + path.length,
+          label: index ? "old filename.png" : "Image 1",
+        };
+      }),
+    });
+    if (!card) throw new Error("Missing card");
+    expect(await store.openInChat(store.activeBoard.id, card.id)).toBe(true);
+    const prompt = `${title}\n\n${description}`;
+    expect(fake.started[0]).toMatchObject({
+      prompt,
+      attachments: ["one.png", "two.png"],
+      inlineImages: [
+        { path: "one.png", start: prompt.indexOf("@one.png"), label: "Image 1" },
+        { path: "two.png", start: prompt.indexOf("@two.png") },
+      ],
+    });
+    expect(fake.started[0]?.inlineImages[1]?.label).toBeUndefined();
+  });
+
   test("opens or starts a real chat from a card and blocks cross-project switch when IDE is dirty", async () => {
     const fake = createFakeHost();
     const store = new KanbanStore(fake.host);
@@ -183,6 +217,7 @@ describe("kanban boards", () => {
         projectPath: "/work/alpha",
         prompt: "Build auth\n\nUse OAuth PKCE in @src/auth.ts",
         attachments: ["docs/spec.pdf", "src/auth.ts"],
+        inlineImages: [],
         contexts: [],
         provider: "anthropic",
         model: "claude-sonnet-4-5",

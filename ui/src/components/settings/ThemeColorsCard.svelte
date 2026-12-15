@@ -168,6 +168,7 @@
 <style>
   .theme-colors-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
@@ -192,7 +193,7 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 30px;
+    min-height: var(--control-h);
     padding: 0 10px 0 8px;
     border-radius: 8px;
     background: var(--surface);

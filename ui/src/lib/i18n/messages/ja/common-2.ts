@@ -1,5 +1,7 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
+  "Opening panel: {0}": [0, "を開いています…"],
+  "Could not open panel: {0}": [0, "を開けませんでした。"],
   stale: "古いリクエスト",
   "Allow once: {0}": ["今回のみ許可：", 0],
   "Allow once": "今回のみ許可",
@@ -90,6 +92,11 @@ export default {
   "Shell command snapshots are off": "シェルコマンドのスナップショットは無効です",
   "Shell command snapshots are unavailable": "シェルコマンドのスナップショットは利用できません",
   "Refresh history": "履歴を更新",
+  "Loading snapshots…": "スナップショットを読み込んでいます…",
+  "Could not load snapshots. Refresh history to try again.":
+    "スナップショットを読み込めませんでした。履歴を更新して再試行してください。",
+  "Snapshots let you restore files before or after an edit.":
+    "スナップショットを使って、編集前または編集後の状態にファイルを戻せます。",
   "No snapshots yet": "スナップショットはまだありません",
   "Not included in the snapshot: {0}, {1}": ["スナップショットに含まれない項目：", 0, "、", 1],
   "Restore files to before the action?": "ファイルをこの操作前の状態に戻しますか？",

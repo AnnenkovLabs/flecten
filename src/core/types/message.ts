@@ -6,6 +6,7 @@ import type { ToolCall } from "./tool";
 
 export interface ImagePart {
   mediaType: string;
+  inline?: NonNullable<AttachmentReference["inline"]>;
   /** Local source or durable artifact, never sent as an image URL. */
   path?: string;
   data: string;

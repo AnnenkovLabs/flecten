@@ -109,7 +109,7 @@ test("projectless entry, remembered folders and sessions survive navigation and 
       .locator(".project-select")
       .filter({ hasText: basename(first) })
       .click({ button: "right" });
-    await page.getByRole("button", { name: "Remove from sidebar", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove from sidebar", exact: true }).click();
     await expect(standaloneChat).toHaveAttribute("aria-current", "page");
     await expect(page.locator(".thread")).toContainText("Task without a project");
     await expect(sidebarOrder).toHaveText(mixedOrder.slice(2));
@@ -306,9 +306,17 @@ test("Agent folders cap their own chats and stay visible while reordered", async
       await expectOrder(["Atlas", "Beacon", "Cedar", "Garden", "Drift", "Ember", "Fern"]);
       await expect(page.locator(".thread")).toContainText("Garden notes");
 
-      await folder("Garden").hover();
-      await gardenOptions.click();
-      await page.getByRole("button", { name: "Move up", exact: true }).press("Enter");
+      await folder("Garden").click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "Actions: Garden", exact: true });
+      await expect(menu.getByRole("menuitem").first()).toBeFocused();
+      await page.keyboard.press("End");
+      await expect(menu.getByRole("menuitem", { name: "Remove from sidebar" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(folder("Garden")).toBeFocused();
+      await gardenOptions.press("ArrowUp");
+      await expect(menu.getByRole("menuitem").last()).toBeFocused();
+      await menu.getByRole("menuitem", { name: "Move up", exact: true }).press("Enter");
+      await expect(gardenOptions).toBeFocused();
       const moved = ["Atlas", "Beacon", "Garden", "Cedar", "Drift", "Ember", "Fern"];
       await expectOrder(moved);
       await page.reload();

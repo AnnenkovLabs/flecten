@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InlineImagesSchema } from "../../shared/inline-images";
 import type { MessageVersion } from "../../shared/message-branches";
 import { ContextReferencesSchema } from "../core/context-reference";
 import type { SessionOptions } from "../core/session/options";
@@ -12,6 +13,7 @@ import type { SessionStorage } from "./session-storage";
 export const MessageEditOptionsSchema = z.object({
   attachments: z.array(z.string().min(1).max(4096)).max(100).optional(),
   contexts: ContextReferencesSchema.optional(),
+  inlineImages: InlineImagesSchema.optional(),
   retainedAttachments: z.array(z.string().min(1).max(256)).max(130).optional(),
 });
 export type MessageEditOptions = z.infer<typeof MessageEditOptionsSchema>;
@@ -72,6 +74,7 @@ export function messageBranches(
           target,
           message.sequence,
           replacement,
+          text,
           id,
           currentOptions(id),
         );

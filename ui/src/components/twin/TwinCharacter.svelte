@@ -80,7 +80,7 @@
   img { position: absolute; inset: 0; }
   .compact { width: 24px; height: 24px; }
   button.character-input { position: absolute; inset: 8% 8% 5%; border: 0; border-radius: 12px; background: transparent; touch-action: none; cursor: grab; }
-  button.character-input:active { cursor: grabbing; scale: 1; }
+  button.character-input:active { cursor: grabbing; }
   button.character-input:disabled { cursor: default; }
   button.character-input:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 </style>

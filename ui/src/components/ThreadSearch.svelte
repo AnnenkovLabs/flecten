@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { tick } from "svelte";
+  import { overlayPresence } from "../lib/overlay-presence";
   import { t } from "../lib/i18n.svelte";
   import { macPlatform } from "../lib/platform";
   import Icon from "./Icon.svelte";
@@ -51,15 +52,13 @@
     }
   }
 
-  onMount(focusInput);
-
   $effect(() => {
     focusToken;
     focusInput();
   });
 </script>
 
-<div class="thread-search" role="search" aria-label={t("Search conversation")}>
+<div class="thread-search inline-popover" transition:overlayPresence|global role="search" aria-label={t("Search conversation")}>
   <span class="search-icon" aria-hidden="true">
     <Icon name="search" size={14} />
   </span>
@@ -121,41 +120,21 @@
 
 <style>
   .thread-search {
-    position: absolute;
-    top: 10px;
-    right: 18px;
-    z-index: 8;
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 2px;
-    width: min(372px, calc(100% - 28px));
-    height: calc(var(--control-sm-h, 28px) + 10px);
-    padding: 0 5px 0 10px;
+    gap: 3px;
+    width: min(var(--content-w), 100% - 32px);
+    min-height: calc(var(--control-sm-h) + 12px);
+    margin: 10px auto 0;
+    padding: 5px 6px 5px 12px;
     border-radius: 10px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 1px var(--line-strong),
-      0 10px 28px rgba(0, 0, 0, 0.44),
-      inset 0 1px 0 rgba(240, 239, 237, 0.06);
-    animation: search-enter 140ms var(--ease);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 
   .thread-search:focus-within {
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent),
-      0 10px 28px rgba(0, 0, 0, 0.48),
-      inset 0 1px 0 rgba(240, 239, 237, 0.07);
-  }
-
-  @keyframes search-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 65%, transparent);
   }
 
   .search-icon {
@@ -168,7 +147,7 @@
 
   .thread-search input {
     flex: 1;
-    min-width: 64px;
+    min-width: 0;
     height: var(--control-sm-h, 28px);
     padding: 0 4px 0 0;
     border: 0;
@@ -187,14 +166,14 @@
     flex: none;
     padding: 0 6px;
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
     white-space: nowrap;
   }
 
   .search-count.is-empty {
-    color: var(--error);
+    color: var(--text-2);
   }
 
   .search-divider {
@@ -214,19 +193,19 @@
     border-radius: 6px;
     color: var(--muted);
     transition:
-      background var(--t-touch) var(--ease),
+      background-color var(--t-touch) var(--ease),
       color var(--t-touch) var(--ease);
   }
 
   .search-btn.is-case {
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 500;
     letter-spacing: -0.02em;
   }
 
   .search-btn:hover:not(:disabled) {
-    background: rgba(240, 239, 237, 0.07);
+    background: var(--raised-hover);
     color: var(--text);
   }
 
@@ -246,8 +225,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .thread-search {
-      animation: none;
-    }
+    .search-btn { transition: none; }
   }
 </style>

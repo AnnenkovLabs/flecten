@@ -12,5 +12,12 @@ export default {
   "Stopping after the current step. Click again to stop it immediately.":
     "将在当前步骤完成后停止。再次点击将立即中断。",
   "Message is too long (maximum {0} characters).": ["消息过长（最多 ", 0, " 个字符）。"],
+  "Too many image references. Keep at most {0} in this message.": [
+    "图片引用过多。请将本条消息中的引用数量减少至 ",
+    0,
+    " 个以内。",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "图片引用无效。请将其移除后重新附加图片。",
   "Clipboard image format is not supported.": "不支持剪贴板中的图片格式。",
 } as const;

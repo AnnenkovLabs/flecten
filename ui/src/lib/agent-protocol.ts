@@ -3,7 +3,7 @@ import type { SessionState } from "../../../shared/session-state";
 import type { SubagentEnvelope } from "../../../shared/subagents";
 import type { TwinSnapshot } from "../../../shared/twin";
 import type { AccountingEvent } from "./accounting-protocol";
-import type { AgentMemoryContext, AgentNotice } from "./agent-types";
+import type { AgentCheckpointRestore, AgentMemoryContext, AgentNotice } from "./agent-types";
 import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
@@ -195,6 +195,7 @@ type AgentLeafEvent =
   | {
       type: "error";
       sessionId?: string;
+      clientId?: string;
       code: string;
       message: string;
       reason?: string;
@@ -274,8 +275,23 @@ type AgentLeafEvent =
   | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
   | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string }
-  | { type: "projects.changed" }
+  | import("./run/projects.svelte").ProjectsChanged
   | { type: "session.open"; id: string };
+
+type RunCommand = {
+  type: "run";
+  prompt: string;
+  reasoning?: ReasoningEffort;
+  sessionId?: string;
+  attachments?: string[];
+  contexts?: ContextReference[];
+  inlineImages?: import("../../../shared/inline-images").InlineImage[];
+  /** Id of this send; the same id twice starts one run. */
+  clientId?: string;
+  resumed?: boolean;
+  continuation?: boolean;
+  internal?: boolean;
+};
 
 export type AgentCommand =
   | (import("../../../shared/storage-migration").StorageMigrationCommand & { requestId: string })
@@ -343,19 +359,8 @@ export type AgentCommand =
       engine: "faster-whisper" | "vosk";
       local: import("./voice-settings").LocalVoiceOptions;
     }
-  | {
-      type: "run";
-      prompt: string;
-      reasoning?: ReasoningEffort;
-      sessionId?: string;
-      attachments?: string[];
-      contexts?: ContextReference[];
-      /** Id of this send; the same id twice starts one run. */
-      clientId?: string;
-      resumed?: boolean;
-      continuation?: boolean;
-      internal?: boolean;
-    }
+  | RunCommand
+  | (RunCommand & { requestId: string })
   | {
       type: "stop";
       requestId: string;
@@ -366,22 +371,14 @@ export type AgentCommand =
   | { type: "status" }
   | { type: "status"; requestId: string; sessionId: string }
   | {
-      type: "steer";
+      type: "steer" | "queue.add";
       requestId: string;
       sessionId?: string;
       id?: string;
       text: string;
       attachments?: string[];
       contexts?: ContextReference[];
-    }
-  | {
-      type: "queue.add";
-      requestId: string;
-      sessionId?: string;
-      id?: string;
-      text: string;
-      attachments?: string[];
-      contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
     }
   | { type: "queue.edit"; requestId: string; sessionId?: string; id: string; text: string }
   | { type: "queue.remove"; requestId: string; sessionId?: string; id: string }
@@ -446,17 +443,9 @@ export type AgentCommand =
   | { type: "commands.list"; requestId: string }
   | { type: "context.pull-request"; requestId: string; url: string }
   | { type: "context.compact"; requestId: string; sessionId?: string; focus?: string }
-  | { type: "checkpoint.list"; requestId: string }
+  | { type: "checkpoint.list"; requestId: string; sessionId?: string }
   | { type: "checkpoint.diff"; requestId: string; id: string }
-  | {
-      type: "checkpoint.restore";
-      requestId: string;
-      id: string;
-      target?: "before" | "after";
-      force?: boolean;
-      includeProtected?: boolean;
-      paths?: string[];
-    }
+  | AgentCheckpointRestore
   | { type: "hello" }
   | { type: "sessions.list"; requestId: string; query?: string; limit?: number; offset?: number }
   | { type: "sessions.search"; requestId: string; query: string; limit?: number; offset?: number }
@@ -470,6 +459,7 @@ export type AgentCommand =
       reasoning?: ReasoningEffort;
       attachments?: string[];
       contexts?: ContextReference[];
+      inlineImages?: import("../../../shared/inline-images").InlineImage[];
       retainedAttachments?: string[];
     }
   | { type: "sessions.branch"; requestId: string; id: string; messageId: string; variantId: string }

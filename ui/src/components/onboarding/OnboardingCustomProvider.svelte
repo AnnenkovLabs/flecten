@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cleanProviderBaseUrl } from "../../../../shared/provider-url";
   import { modelsCount } from "../../lib/format";
+  import { radioKeydown } from "../../lib/settings/navigation";
   import { t } from "../../lib/i18n.svelte";
   import type { OnboardingStore } from "../../lib/onboarding.svelte";
   import { apiKeyPrivacy } from "../../lib/twin/privacy.svelte";
@@ -66,6 +67,8 @@
       class:is-on={store.custom.protocol === "auto"}
       type="button"
       role="radio"
+      tabindex={store.custom.protocol === "auto" ? 0 : -1}
+      onkeydown={radioKeydown}
       aria-checked={store.custom.protocol === "auto"}
       disabled={store.custom.discovering}
       onclick={() => { store.custom.protocol = "auto"; }}
@@ -78,6 +81,8 @@
         class:is-on={store.custom.protocol === protocol.value}
         type="button"
         role="radio"
+        tabindex={store.custom.protocol === protocol.value ? 0 : -1}
+        onkeydown={radioKeydown}
         aria-checked={store.custom.protocol === protocol.value}
         disabled={store.custom.discovering}
         onclick={() => { store.custom.protocol = protocol.value; }}

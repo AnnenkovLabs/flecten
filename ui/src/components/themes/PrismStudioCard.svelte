@@ -94,6 +94,7 @@
   });
 </script>
 
+{#if tasks.length > 0}
 <div class="prism-studio">
   <div class="studio-bento">
     <div class="studio-left">
@@ -173,8 +174,7 @@
         </div>
       </div>
 
-      {#if visibleSessions.length > 0}
-        <div class="studio-list">
+      <div class="studio-list">
           {#each visibleSessions as task (task.id)}
             <button class="studio-task" type="button" onclick={() => onSelectTask(task.id)}>
               <span class="studio-dot" data-status={task.status} aria-hidden="true"></span>
@@ -182,13 +182,11 @@
               <span class="studio-task-age">{taskAge(task.updatedAt)}</span>
             </button>
           {/each}
-        </div>
-      {:else}
-        <p class="studio-empty">{t("Start a task below to light up your workspace activity.")}</p>
-      {/if}
+      </div>
     </div>
   </div>
 </div>
+{/if}
 
 <style>
   .prism-studio {
@@ -199,7 +197,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
     border-radius: 16px;
-    background: rgba(15, 17, 25, 0.82);
+    background: light-dark(var(--surface), rgba(15, 17, 25, 0.82));
     backdrop-filter: blur(18px);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.09),
@@ -424,11 +422,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .studio-empty {
-    margin: auto 0;
-    color: var(--muted);
-    font-size: 12.5px;
-    line-height: 1.5;
+  @media (max-height: 600px) {
+    .studio-left, .studio-right { gap: 7px; padding-block: 9px; }
+    .studio-list { max-block-size: 88px; overflow-y: auto; overscroll-behavior: contain; }
+    .studio-task { flex: none; }
   }
 
   @media (max-width: 720px) {

@@ -207,7 +207,16 @@ export class CheckpointStore {
       throw new CheckpointError("invalid_options", `Invalid restore target: ${target}`);
     }
     const manifest = await this.get(id);
-    if (target === "after" && manifest.finalizedAt === undefined) {
+    if (
+      options.expectedSessionId !== undefined &&
+      manifest.sessionId !== options.expectedSessionId
+    ) {
+      throw new CheckpointError("invalid_options", "Checkpoint does not belong to this task");
+    }
+    if (
+      (target === "after" || options.expectedSessionId !== undefined) &&
+      manifest.finalizedAt === undefined
+    ) {
       throw new CheckpointError("not_finalized", `Checkpoint ${id} has no after state`, {
         path: id,
       });

@@ -1,24 +1,22 @@
 <script lang="ts">
   import { cleanProviderBaseUrl } from "../../../shared/provider-url";
   import { t } from "../lib/i18n.svelte";
+  import SettingsSearch from "./settings/SettingsSearch.svelte";
+  import { moveInList, radioKeydown } from "../lib/settings/navigation";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
   import { modelsCount } from "../lib/format";
   import { settings } from "../lib/settings.svelte";
   import { PROTOCOLS, protocolShort } from "../lib/settings-utils";
   import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
-  import type { ProviderProtocol } from "../lib/types";
   import Icon from "./Icon.svelte";
   import ProviderGlyph from "./ProviderGlyph.svelte";
 
+  let catalogList = $state<HTMLDivElement>();
   let searchEl = $state<HTMLInputElement | null>(null);
   let showKey = $state(false);
 
   const cleanedUrl = $derived(cleanProviderBaseUrl(settings.custom.baseUrl));
-
-  function choose(protocol: ProviderProtocol | "auto"): void {
-    settings.custom.protocol = protocol;
-  }
 
   function normalizeInputUrl(): void {
     if (cleanedUrl.ok && cleanedUrl.changed) {
@@ -31,8 +29,6 @@
     showKey = false;
     settings.addOpen = false;
   }
-
-
 </script>
 
 {#if settings.addOpen}
@@ -85,25 +81,24 @@
 
     <div class="add-body">
       {#if settings.addMode === "ready"}
-        <label class="st-search">
-          <Icon name="search" size={14} />
-          <input
-            bind:this={searchEl}
-            bind:value={settings.catalogSearch}
-            placeholder={t("Provider name")}
-            aria-label={t("Search the provider catalog")}
-          />
-        </label>
+        <SettingsSearch
+          bind:input={searchEl}
+          bind:value={settings.catalogSearch}
+          placeholder={t("Provider name")}
+          label={t("Search the provider catalog")}
+          results={() => catalogList}
+        />
 
         {#if settings.catalogLoading}
           <div class="st-empty" role="status">
             <span>{t("Loading model catalog…")}</span>
           </div>
         {:else}
-          <div class="provider-list">
+          <div class="provider-list" bind:this={catalogList}>
             {#each settings.filteredCatalog as provider (provider.id)}
               <button
                 class="provider-row"
+                onkeydown={(event) => moveInList(event, catalogList ?? null, ".provider-row:enabled")}
                 type="button"
                 disabled={settings.discovering}
                 onclick={() => settings.addReady(provider.id)}
@@ -124,7 +119,7 @@
               </button>
             {/each}
             {#if settings.filteredCatalog.length === 0}
-              <div class="st-empty">
+              <div class="st-empty" role="status">
                 <span>{t("No results found.")}</span>
                 <span>{t("Change your search or switch to the “Custom server” tab.")}</span>
               </div>
@@ -182,9 +177,11 @@
               class:is-on={settings.custom.protocol === "auto"}
               type="button"
               role="radio"
+              tabindex={settings.custom.protocol === "auto" ? 0 : -1}
+              onkeydown={radioKeydown}
               aria-checked={settings.custom.protocol === "auto"}
               disabled={settings.discovering}
-              onclick={() => choose("auto")}
+              onclick={() => (settings.custom.protocol = "auto")}
             >
               <strong>{t("Auto")}</strong>
               <span>{t("Tests all endpoints and combines protocols under one provider.")}</span>
@@ -195,9 +192,11 @@
                 class:is-on={settings.custom.protocol === protocol.value}
                 type="button"
                 role="radio"
+                tabindex={settings.custom.protocol === protocol.value ? 0 : -1}
+                onkeydown={radioKeydown}
                 aria-checked={settings.custom.protocol === protocol.value}
                 disabled={settings.discovering}
-                onclick={() => choose(protocol.value)}
+                onclick={() => (settings.custom.protocol = protocol.value)}
               >
                 <strong>{protocol.short}</strong>
                 <span>{protocol.hint}</span>
@@ -322,6 +321,7 @@
     min-height: 0;
     overflow-y: auto;
     padding: 12px 24px 24px;
+    overscroll-behavior: contain;
   }
 
   .provider-list {
@@ -335,7 +335,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 66px;
+    min-height: 58px;
     padding: 8px 10px;
     border-radius: 8px;
     text-align: left;
@@ -355,7 +355,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    min-width: 0;
+    min-width: min(100%, 160px);
     flex: 1;
   }
 
@@ -377,7 +377,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    flex: none;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    max-width: 54%;
   }
 
   .add-icon {
@@ -487,7 +489,7 @@
   }
 
   @media (max-width: 720px) {
-    .provider-meta .st-badge:last-child {
+    .provider-meta .st-badge.st-mono {
       display: none;
     }
 

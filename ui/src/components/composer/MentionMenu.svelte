@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { t } from "../../lib/i18n.svelte";
   import { filterMentions } from "../../lib/composer/mentions";
   import type { MentionItem } from "../../lib/composer/types";
@@ -80,7 +81,7 @@
   }
 </script>
 
-<div class="lh-menu lh-mention-menu" {id} role="listbox" aria-label={t("Context")}
+<div class="lh-menu lh-mention-menu inline-popover" transition:overlayPresence|global {id} role="listbox" aria-label={t("Context")}
   use:suggestionList={{ count: matches.length, active: activeIndex, onMove: (index) => active = index,
     onSelect: (index) => { const item = matches[index]; if (item) onSelect(item); }, onClose }}
 >
@@ -100,7 +101,7 @@
           aria-selected={row.index === activeIndex}
           tabindex="-1"
           onmousedown={(event) => event.preventDefault()}
-          onmouseenter={() => (active = row.index)}
+          onpointermove={() => (active = row.index)}
           onclick={() => onSelect(row.item)}
         >
           <span class="lh-mention-icon">

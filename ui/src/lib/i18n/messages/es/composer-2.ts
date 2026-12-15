@@ -18,6 +18,13 @@ export default {
     0,
     " caracteres).",
   ],
+  "Too many image references. Keep at most {0} in this message.": [
+    "Hay demasiadas referencias a imágenes. Deja como máximo ",
+    0,
+    " en este mensaje.",
+  ],
+  "Invalid image reference. Remove it and attach the image again.":
+    "Referencia a imagen no válida. Elimínala y vuelve a adjuntar la imagen.",
   "Clipboard image format is not supported.":
     "El formato de imagen del portapapeles no es compatible.",
 } as const;

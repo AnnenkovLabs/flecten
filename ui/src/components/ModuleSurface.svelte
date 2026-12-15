@@ -6,11 +6,13 @@
   import type { ModuleHarness } from "../lib/modules/harness";
   import { moduleTransfer } from "../lib/modules/transport";
   import { MODULE_THEME_EVENT, moduleThemeTokens, setModuleStyles } from "../lib/modules/styles";
+  import Icon from "./Icon.svelte";
 
   let { surface, sessionId = "", harness }: { surface: ModuleSurface; sessionId?: string; harness?: ModuleHarness } = $props();
   let frame = $state<HTMLIFrameElement>();
   let html = $state("");
   let error = $state("");
+  let retry = $state(0);
   let pending = 0;
   let subscribed = false;
   const moduleName = $derived(surface.module);
@@ -22,6 +24,7 @@
     const name = moduleName;
     const id = surfaceId;
     const version = revision;
+    void retry;
     const session = placed ? "" : sessionId;
     let disposed = false;
     html = ""; error = "";
@@ -82,12 +85,59 @@
 </script>
 <svelte:window onmessage={receive} />
 <section class="module-surface" aria-label={surface.title}>
-  {#if error}<p role="alert">{error}</p>{:else if html}
+  {#if error}
+    <div class="module-state">
+      <div class="module-message feedback-surface" data-feedback="error">
+        <h2 role="alert">{t("Could not load module surface")}</h2>
+        <p class="module-name">{surface.title}</p>
+        <button class="st-btn" type="button" onclick={() => (retry += 1)}>
+          <Icon name="refresh" size={14} /> {t("Retry")}
+        </button>
+        <details class="feedback-details">
+          <summary><Icon name="chevron-right" size={13} />{t("Details")}</summary>
+          <pre>{error}</pre>
+        </details>
+      </div>
+    </div>
+  {:else if html}
     <iframe bind:this={frame} title={surface.title} sandbox="allow-scripts allow-forms" src="flecten-summary://module" referrerpolicy="no-referrer"></iframe>
-  {:else}<p role="status">{t("Loading module surface…")}</p>{/if}
+  {:else}
+    <div class="module-state">
+      <p class="module-loading" role="status"><Icon name="layers" size={18} />{t("Loading module surface…")}</p>
+    </div>
+  {/if}
 </section>
+
 <style>
-  .module-surface { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .module-surface {
+    flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  }
   iframe { width: 100%; flex: 1; border: 0; min-height: 0; background: var(--bg); }
-  p { padding: 24px; color: var(--muted); overflow-wrap: anywhere; }
+  .module-state {
+    display: grid;
+    place-items: safe center;
+    flex: 1;
+    overflow: auto;
+    padding: clamp(12px, 4vi, 28px);
+  }
+  .module-loading {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .module-message {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    width: min(100%, 420px);
+    padding: 14px;
+    overflow-wrap: anywhere;
+  }
+  h2 { margin: 0; font-size: 16px; text-wrap: balance; }
+  .module-name, pre { margin: 0; color: var(--text-2); font-size: 13px; }
+  details { inline-size: 100%; }
+  pre { max-block-size: 160px; overflow: auto; white-space: pre-wrap; }
 </style>

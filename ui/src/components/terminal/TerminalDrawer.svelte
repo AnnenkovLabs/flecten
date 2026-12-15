@@ -111,6 +111,8 @@
           onHide={onClose}
           {onOpenFile}
         />
+      {:else}
+        <div class="drawer-loading" role="status">{t("Starting terminal…")}</div>
       {/if}
     </div>
   </section>
@@ -136,5 +138,13 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+  .drawer-loading { margin: auto; color: var(--muted); font-size: 13px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .terminal-drawer-surface {
+      transition: opacity 140ms var(--ease);
+      @starting-style { opacity: 0; }
+    }
   }
 </style>

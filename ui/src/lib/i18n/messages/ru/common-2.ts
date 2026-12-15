@@ -1,5 +1,7 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
+  "Opening panel: {0}": ["Открытие панели «", 0, "»…"],
+  "Could not open panel: {0}": ["Не удалось открыть панель «", 0, "»."],
   stale: "устарело",
   "Allow once: {0}": ["Разрешить один раз: ", 0],
   "Allow once": "Разрешить один раз",
@@ -80,6 +82,11 @@ export default {
   "Shell command snapshots are off": "Снимки для команд терминала отключены",
   "Shell command snapshots are unavailable": "Снимки для команд терминала недоступны",
   "Refresh history": "Обновить историю",
+  "Loading snapshots…": "Загружаем снимки…",
+  "Could not load snapshots. Refresh history to try again.":
+    "Не удалось загрузить снимки. Обновите историю, чтобы повторить попытку.",
+  "Snapshots let you restore files before or after an edit.":
+    "По снимку можно вернуть файлы к состоянию до или после правки.",
   "No snapshots yet": "Снимков пока нет",
   "Not included in the snapshot: {0}, {1}": ["Не вошло в снимок: ", 0, ", ", 1],
   "Restore files to before the action?": "Вернуть файлы к состоянию до действия?",

@@ -20,7 +20,7 @@
   }
 </script>
 
-<div class="error-card" class:is-warn={card.tone === "warn"} data-error-kind={card.kind} role="alert">
+<div class="error-card feedback-surface" data-feedback={card.tone === "warn" ? "warn" : "error"} data-error-kind={card.kind} role="alert">
   <div class="error-layout">
     <ErrorMascot kind={card.kind} />
     <div class="error-body">
@@ -60,8 +60,8 @@
           </button>
         {/if}
       </div>
-      <details>
-        <summary>{t("Details")}</summary>
+      <details class="feedback-details">
+        <summary><Icon name="chevron-right" size={13} />{t("Details")}</summary>
         <pre>{item.text || t("No details")}</pre>
       </details>
     </div>
@@ -73,18 +73,11 @@
     max-width: none;
     margin-top: 16px;
     padding: 12px 14px;
-    border-radius: 10px;
-    background: rgba(226, 162, 162, 0.06);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.04),
-      0 0 0 1px rgba(226, 162, 162, 0.16);
+    container-type: inline-size;
   }
 
-  .error-card.is-warn {
-    background: rgba(211, 189, 145, 0.06);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 239, 237, 0.04),
-      0 0 0 1px rgba(211, 189, 145, 0.18);
+  @container (width < 290px) {
+    .error-layout > :global(.error-mascot) { display: none; }
   }
 
   .error-layout {
@@ -111,6 +104,7 @@
     font-size: 14.5px;
     font-weight: 600;
     line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 
   .error-badge {
@@ -131,6 +125,7 @@
     font-size: 13px;
     line-height: 1.5;
     text-wrap: pretty;
+    overflow-wrap: anywhere;
   }
 
   .error-actions {
@@ -140,6 +135,8 @@
     gap: 8px;
     margin-top: 10px;
   }
+
+  .error-actions:empty { display: none; }
 
   .error-action {
     display: inline-flex;
@@ -163,13 +160,13 @@
   }
 
   .error-action.is-primary {
-    background: rgba(183, 161, 232, 0.14);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
     color: var(--text);
-    box-shadow: inset 0 0 0 1px rgba(183, 161, 232, 0.24);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 24%, transparent);
   }
 
   .error-action.is-primary:hover {
-    background: rgba(183, 161, 232, 0.22);
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
   }
 
   .error-card details {
@@ -179,12 +176,8 @@
   }
 
   .error-card summary {
-    display: flex;
-    align-items: center;
-    min-height: 32px;
-    padding: 4px 0;
+    padding: 4px 3px;
     color: var(--muted);
-    cursor: pointer;
   }
 
   .error-card summary:hover {

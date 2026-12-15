@@ -33,14 +33,6 @@ html:root[data-theme="minimalism"] {
     background: var(--fill-2);
   }
 
-  .titlebar .tb-btn:hover .icon,
-  .titlebar .win-btn:hover .icon,
-  .titlebar .win-btn:hover .win-min,
-  .titlebar .win-btn:hover .win-max {
-    border-radius: 2px;
-    transform: none;
-  }
-
   .titlebar .tb-update {
     height: 24px;
     border-radius: 6px;
@@ -78,6 +70,12 @@ html:root[data-theme="minimalism"] {
     font-size: 12px;
     font-weight: 500;
     transition: color 150ms var(--ease);
+  }
+
+  @media (pointer: coarse) {
+    .app { --titlebar-h: 48px; }
+    .titlebar .tb-btn { width: 44px; height: 44px; }
+    .mode-switch { --control-h: 44px; }
   }
 
   /* Sidebar: flat rows on the frame, no recessed wells. */
@@ -152,7 +150,7 @@ html:root[data-theme="minimalism"] {
   }
 
   .side-search input::placeholder {
-    color: var(--faint);
+    color: var(--muted);
   }
 
   .side-projects {
@@ -188,14 +186,13 @@ html:root[data-theme="minimalism"] {
     border-radius: 6px;
     background: rgba(var(--ink), 0.08);
     box-shadow: none;
-    transition: translate 180ms var(--ease), width 180ms var(--ease), height 180ms var(--ease);
+    transition: translate 180ms var(--ease);
   }
 
   /* Task header and dock tabs. */
   .main-head {
-    height: 40px;
-    min-height: 40px;
-    padding: 0 12px 0 16px;
+    min-height: max(40px, var(--control-h));
+    padding-inline: 16px 12px;
   }
 
   .main-head .title-line h1 {

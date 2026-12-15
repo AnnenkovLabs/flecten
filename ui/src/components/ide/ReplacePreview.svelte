@@ -1,12 +1,13 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { modal } from "../../lib/modal";
+  import { overlayPresence } from "../../lib/overlay-presence";
   import type { IdeSearch } from "../../lib/ide/search.svelte";
   let { search, onApply }: { search: IdeSearch; onApply: () => Promise<void> } = $props();
   let cancel: HTMLButtonElement;
   const count = $derived(search.plan?.files.reduce((total, file) => total + file.count, 0) ?? 0);
 </script>
-<dialog use:modal={() => cancel} aria-label="{t("Replacement preview")}" oncancel={(event) => { event.preventDefault(); if (!search.busy) search.plan = null; }}>
+<dialog transition:overlayPresence|global use:modal={() => cancel} aria-label="{t("Replacement preview")}" oncancel={(event) => { event.preventDefault(); if (!search.busy) search.plan = null; }}>
   <h2>{t("Replace in project")}</h2><p><code>{search.plan?.query}</code> → <code>{search.plan?.replacement || t("(delete)")}</code></p><p>{t("Matches: {0}. Files: {1}.", [count, search.plan?.files.length ?? 0])}</p>
   <ul>{#each search.plan?.files ?? [] as file (file.path)}<li><span>{file.path}</span><small>{file.count}</small></li>{/each}</ul>
   {#if search.error}<p class="error" role="alert">{search.error}</p>{/if}

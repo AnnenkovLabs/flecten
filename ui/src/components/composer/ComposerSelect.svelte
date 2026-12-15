@@ -68,7 +68,7 @@
   bind:this={trigger}
   type="button"
   aria-label={`${label}: ${selected?.label ?? value}`}
-  data-tooltip={selected?.description ?? `${label}: ${selected?.label ?? value}`}
+  data-tooltip={open ? undefined : selected?.description ?? `${label}: ${selected?.label ?? value}`}
   aria-haspopup="listbox"
   aria-expanded={open}
   aria-controls={open ? id : undefined}
@@ -116,8 +116,8 @@
     color: var(--muted);
     font-size: 12.5px;
     transition:
-      background 120ms var(--ease),
-      color 120ms var(--ease);
+      background-color var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease);
   }
   .composer-select > span:not(.caret) {
     overflow: hidden;
@@ -127,9 +127,9 @@
   .composer-select.is-icon-only { flex: none; justify-content: center; width: 32px; padding: 0; }
   .composer-select:hover, .composer-select.is-open { background: var(--raised); color: var(--text-2); }
   .composer-select:disabled { opacity: 0.45; }
-  .caret { display: flex; flex: none; transition: rotate 120ms var(--ease); }
+  .caret { display: flex; flex: none; transition: rotate var(--t-touch) var(--ease); }
   .composer-select.is-open .caret { rotate: 180deg; }
-  .select-list { padding: 4px; overflow-y: auto; }
+  .select-list { padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
   .select-list button {
     display: flex;
     align-items: center;
@@ -141,20 +141,23 @@
     border-radius: 6px;
     color: var(--text-2);
     font-size: 13px;
-    text-align: left;
+    text-align: start;
+    transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
   }
   .select-list button:hover, .select-list button:focus-visible { background: var(--raised); }
   .select-list button[aria-selected="true"] { color: var(--text); }
-  .option-copy { display: grid; gap: 2px; min-width: 0; }
+  .option-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
   .option-description { color: var(--muted); font-size: 12px; line-height: 1.4; }
   .option-icon, .option-check { display: grid; place-items: center; flex: none; width: 18px; }
   .is-descriptive button { align-items: start; min-height: 52px; padding-block: 8px; }
   .is-descriptive .option-copy { flex: 1; }
   .is-descriptive .option-copy > span:first-child { font-weight: 500; }
   .is-descriptive .option-icon, .is-descriptive .option-check { min-height: 18px; }
-  @media (prefers-reduced-motion: reduce) { .caret { transition: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .caret, .composer-select, .select-list button { transition: none; }
+  }
   @media (pointer: coarse) {
-    .composer-select { height: 40px; }
-    .select-list button { min-height: 40px; }
+    .composer-select { min-width: 44px; min-height: 44px; }
+    .select-list:not(.is-descriptive) button { min-height: 44px; }
   }
 </style>

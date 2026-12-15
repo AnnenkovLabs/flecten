@@ -32,6 +32,8 @@ export default {
   "Close editor {0}": ["Закрити редактор ", 0],
   "Collapse folders": "Згорнути папки",
   "No files found. Change the filter.": "Файлів не знайдено. Змініть фільтр.",
+  "Only part of this folder is shown. Open a subfolder to see more files.":
+    "Показано лише частину папки. Відкрийте підпапку, щоб побачити більше файлів.",
   "This project has no files yet. Create your first file with the + button.":
     "У проєкті ще немає файлів. Створіть перший файл кнопкою +.",
   "Rename / move": "Перейменувати / перемістити",

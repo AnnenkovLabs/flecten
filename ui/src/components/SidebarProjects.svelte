@@ -36,6 +36,7 @@
   const canReorder = $derived(!searching && folders.length > 1);
   const standaloneId = $props.id();
   const standaloneExpanded = $derived(searching || !prefs.standaloneCollapsed);
+  const waiting = $derived(!standaloneExpanded && standalone.some((task) => task.status === "waiting"));
 
   function toggleStandalone(): void {
     prefs.standaloneCollapsed = !prefs.standaloneCollapsed;
@@ -178,6 +179,8 @@
       <div class="standalone-section" class:after-folders={visible.length > 0}>
         <button
           class="standalone-toggle"
+          class:waiting
+          aria-label={waiting ? `${t("Separate chats")}, ${t("Awaiting a decision")}` : undefined}
           type="button"
           aria-expanded={standaloneExpanded}
           aria-controls={standaloneId}
@@ -185,7 +188,7 @@
           onclick={toggleStandalone}
         >
           <span>{t("Separate chats")}</span>
-          <Icon name={standaloneExpanded ? "chevron-down" : "chevron-right"} size={14} />
+          <Icon name={waiting ? "key" : "chevron-right"} size={14} />
         </button>
         <SidebarChatDrawer id={standaloneId} open={standaloneExpanded} {searching}>
           <div class="standalone-tasks">
@@ -243,7 +246,7 @@
     justify-content: space-between;
     gap: var(--space-2);
     width: 100%;
-    min-height: var(--control-h);
+    min-height: max(var(--side-row-h), var(--control-h));
     padding-inline: var(--space-2);
     border-radius: 6px;
     color: var(--text-2);
@@ -254,8 +257,14 @@
 
   .standalone-toggle:enabled:hover { background: var(--raised); color: var(--text); }
   .standalone-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .standalone-toggle :global(.icon) { flex: none; color: var(--muted); }
-  .standalone-tasks { --task-row-height: var(--side-row-h, 30px); }
+  .standalone-toggle :global(.icon) {
+    flex: none;
+    color: var(--muted);
+    transition: rotate var(--t-touch) var(--ease);
+  }
+  .standalone-toggle.waiting :global(.icon) { color: var(--warning); }
+  .standalone-toggle[aria-expanded="true"] :global(.icon) { rotate: 90deg; }
+  .standalone-tasks { --task-row-height: max(var(--side-row-h), var(--control-sm-h)); }
 
   .task-goo {
     position: absolute;
@@ -290,16 +299,10 @@
     translate: var(--goo-left) var(--goo-top);
     border-radius: 7px;
     background: var(--raised);
-    transition:
-      translate 440ms var(--ease-jelly),
-      width 440ms var(--ease-jelly),
-      height 440ms var(--ease-jelly);
+    transition: translate 200ms var(--ease);
   }
 
   .task-goo-trail {
-    transition:
-      translate 660ms var(--ease-goo),
-      width 660ms var(--ease-goo),
-      height 660ms var(--ease-goo);
+    transition: translate 260ms var(--ease);
   }
 </style>

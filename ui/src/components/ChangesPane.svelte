@@ -4,7 +4,8 @@
   import { t } from "../lib/i18n.svelte";
   import type { DiffFile as DiffFileType } from "../lib/types";
   import DiffFile from "./DiffFile.svelte";
-  import Icon from "./Icon.svelte";
+  import { prefersReducedMotion } from "../lib/motion";
+  import WorkspaceEmpty from "./WorkspaceEmpty.svelte";
 
   let { files, focusPath }: { files: DiffFileType[]; focusPath?: string | undefined } = $props();
 
@@ -18,19 +19,15 @@
     if (!path || !container) return;
     void tick().then(() => {
       const slot = container?.querySelector<HTMLElement>(`[data-diff-path="${CSS.escape(path)}"]`);
-      slot?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      slot?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     });
   });
 </script>
 
 <div bind:this={container}>
 {#if files.length === 0}
-  <div class="empty">
-    <Icon name="branch" size={24} />
-    <h2>{t("No changes yet")}</h2>
-    <p>{t("Files and edits made by the agent in this task will appear here.")}</p>
-    <span>{t("Continue working in the Conversation tab.")}</span>
-  </div>
+  <WorkspaceEmpty icon="branch" title={t("No changes yet")}
+    description={t("Files and edits made by the agent in this task will appear here.")} />
 {:else}
   <div class="pane-meta">
     <span>{fileLabel}</span>
@@ -59,6 +56,7 @@
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    font-weight: 500;
   }
 
   .diff-slot + .diff-slot {
@@ -69,19 +67,5 @@
     border-radius: 10px;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
   }
-
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 48px 24px;
-    color: var(--muted);
-    text-align: center;
-  }
-
-  .empty h2 { color: var(--text); font-size: 18px; font-weight: 500; }
-  .empty p { max-width: 38ch; color: var(--text-2); font-size: 14px; }
-  .empty span { font-size: 12px; }
 
 </style>

@@ -26,7 +26,20 @@
   min-width: 0;
 }
 
+.review-head-title {
+  flex: 1;
+}
+.review-head-title .st-badge {
+  min-width: 0;
+}
+.review-head-title .st-badge > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .review-head-title h2 {
+  flex: none;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
@@ -37,6 +50,9 @@
   padding: 8px 20px;
   border-bottom: 1px solid var(--line);
   color: var(--error);
+  overflow-wrap: anywhere;
+  max-height: 25%;
+  overflow: auto;
   font-size: 13px;
   line-height: 1.4;
 }
@@ -48,7 +64,7 @@
   min-height: 0;
 }
 
-.review-setup,
+.review-options,
 .review-main {
   display: flex;
   flex-direction: column;
@@ -60,8 +76,23 @@
 }
 
 .review-setup {
-  padding-bottom: 0;
-  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-inline-end: 1px solid var(--line);
+}
+.review-options, .review-start {
+  scrollbar-gutter: stable;
+}
+.review-start { overflow: hidden; }
+.review-options {
+  flex: 1;
+  padding-block-end: 12px;
+  scroll-padding-block: 12px;
+}
+.review-options > * {
+  flex: none;
 }
 
 .review-section {
@@ -143,9 +174,7 @@
 }
 
 .review-choice-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .review-choice-detail {
@@ -203,6 +232,7 @@
 }
 
 .review-model {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -217,6 +247,12 @@
   gap: 8px;
   color: var(--muted);
   text-align: center;
+}
+
+.review-empty p:not(.st-hint) {
+  font-weight: 500;
+  color: var(--text-2);
+  text-wrap: balance;
 }
 
 .review-empty p {
@@ -247,13 +283,13 @@
 
   /* Stacked sections keep their own height: the body scrolls, nothing overlaps. */
   .review-setup,
+  .review-options,
   .review-main {
     flex: none;
     overflow-y: visible;
   }
 
   .review-setup {
-    padding-bottom: 16px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }

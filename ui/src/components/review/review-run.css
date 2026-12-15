@@ -136,6 +136,7 @@
 }
 
 .review-fold {
+  min-height: 30px;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -180,6 +181,7 @@
 }
 
 .review-link {
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -277,5 +279,21 @@
 
   .review-link:hover {
     text-decoration: underline;
+  }
+}
+
+
+.review-fold[aria-expanded="true"] .icon { rotate: 90deg; }
+.review-job, .review-files, .review-summary, .review-run-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-fold .icon { transition: rotate 140ms var(--ease); }
+  .review-coverage-body, .review-run {
+    transition: opacity 140ms var(--ease);
+    @starting-style { opacity: 0; }
   }
 }

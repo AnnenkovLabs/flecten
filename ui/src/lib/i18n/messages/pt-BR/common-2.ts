@@ -1,5 +1,7 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
+  "Opening panel: {0}": ["Abrindo ", 0, "…"],
+  "Could not open panel: {0}": ["Não foi possível abrir ", 0, "."],
   stale: "desatualizada",
   "Allow once: {0}": ["Permitir uma vez: ", 0],
   "Allow once": "Permitir uma vez",
@@ -89,6 +91,11 @@ export default {
   "Shell command snapshots are unavailable":
     "Cópias do estado dos arquivos para comandos do shell indisponíveis",
   "Refresh history": "Atualizar histórico",
+  "Loading snapshots…": "Carregando instantâneos…",
+  "Could not load snapshots. Refresh history to try again.":
+    "Não foi possível carregar os instantâneos. Atualize o histórico para tentar novamente.",
+  "Snapshots let you restore files before or after an edit.":
+    "Os instantâneos permitem restaurar os arquivos ao estado anterior ou posterior a uma edição.",
   "No snapshots yet": "Ainda não há cópias do estado dos arquivos",
   "Not included in the snapshot: {0}, {1}": ["Não incluído na cópia: ", 0, ", ", 1],
   "Restore files to before the action?": "Restaurar os arquivos para antes da ação?",

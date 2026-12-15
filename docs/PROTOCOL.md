@@ -19,7 +19,7 @@ A workspace runtime, the sidecar (`dist/flecten-agent`, or `src/app/server.ts` i
 
 - Commands arrive on `stdin`, events and responses write to `stdout`, and diagnostics write to `stderr`.
 - Any command may carry a string `requestId`. When present, the sidecar replies with a `response` carrying the same `requestId`: `ok: true` plus the fields listed under **Response**, or `ok: false` and `error`.
-- Without `requestId`, no `response` envelope is sent; validation failures emit an `error` event with code `invalid_input`.
+- Without `requestId`, no `response` envelope is sent. Validation failures emit `invalid_input`, except for `run` payloads with a validated `sessionId` or `clientId`: these emit `run_failed` with those IDs so clients can identify the rejected send.
 - `run` and `hello` stream their results as events (`session.started` onward, or `status`). With a `requestId` they are acknowledged with a bare `ok: true` as soon as the command is accepted, so a correlated command always gets exactly one `response`. `stop` with `requestId` also acknowledges the command and returns canonical session `state`.
 - Error messages pass through `redact` so API keys and tokens never reach the window or logs.
 
@@ -62,7 +62,9 @@ Multiple tasks can run concurrently up to `sessions.maxConcurrent` (default `4`)
 
 `sessions.get` returns visible events alongside `messageVersions` ordered by user turns (`messageId`, 1-based `current` index, and opaque `variants` IDs). `sessions.edit` preserves the prior continuation branch, keeps the history prefix before the edited message, and starts a new run with updated `text`, replying once `session.started` is persisted so clients refresh from journal + live replay without issuing a second `run`. `sessions.branch` switches to a saved variant along with its latest nested continuation.
 
-`messageVersions.attachments` lists stored attachment metadata (`id`, `name`, `kind`, `size`). On `sessions.edit`, `retainedAttachments` selects which prior attachments and context references carry over before appending new `attachments` and `contexts` (`[]` drops all prior attachments; omitting `retainedAttachments` replaces only the arrays explicitly passed). IDs and newly attached files are validated and persisted before branching; `model.set` commits model changes prior to editing, and `reasoning` sets the new run's level. Legacy unindexed snapshots appear as a single grouped attachment.
+`messageVersions.attachments` lists stored attachment metadata (`id`, `name`, `kind`, `size`, optional `inlineImageLabels`). The editor reserves the labels of retained images when adding new ones. Legacy unindexed snapshots appear as a single grouped attachment and may carry several labels. On `sessions.edit`, `retainedAttachments` selects which prior attachments and context references carry over before appending new `attachments` and `contexts` (`[]` drops all prior attachments; omitting `retainedAttachments` replaces only the arrays explicitly passed). IDs and newly attached files are validated and persisted before branching; `model.set` commits model changes prior to editing, and `reasoning` sets the new run's level.
+
+`run`, `queue.add`, `steer` and `sessions.edit` accept an optional `inlineImages` array of up to 100 entries `{ start, path, label? }`. The zero-based UTF-16 offset points at the atomic `@path` in the original prompt or text. The chip must match an independently supplied image in `attachments`; a position alone never loads a file. Only the model view replaces a bound chip with its label (for example `Image 2`) and image or vision description. Saved media retain placements. Unpositioned attachments and those whose tokens no longer resolve follow the text as before.
 
 History edits and branch switches are rejected while the agent is running or when queued messages, pending approvals, background jobs, or active subagents exist. `history.edited` and `history.selected` persist in the durable journal without appearing in visible UI event projections, and switching conversation branches does not revert workspace files.
 
@@ -131,11 +133,11 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
-| `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `contexts?`, `resumed?`, `continuation?` | no `response`; streams task events |
+| `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?` | acknowledges `requestId` if present; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
-| `steer` | yes | `text`, `attachments?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
-| `queue.add` | yes | `text`, `attachments?`, `contexts?`, `id?` | `result`; enqueues message for next run |
+| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
+| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
 | `queue.remove` | yes | `id` | `result` |
 | `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
@@ -150,13 +152,13 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `jobs.stop` | yes | `id` | `job` |
 | `checkpoint.list` | yes | none | `checkpoints` |
 | `checkpoint.diff` | yes | `id` | `diff` |
-| `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?` | `restore` |
+| `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?`, `currentTaskOnly?` | `restore` |
 | `context.compact` | yes | `focus?` | compaction result: `pruned`, `before`, `after`, `summary` |
 | `events.replay` | yes | `sessionId` | `replay` |
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id` | `events`, `messageVersions` for the active branch |
-| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `attachments?`, `contexts?`, `retainedAttachments?` | `events`, `messageVersions`; launches the edited branch automatically |
+| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?` | `events`, `messageVersions`; launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId` | `events`, `messageVersions`; activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |
@@ -209,8 +211,9 @@ Field semantics:
 - `decision`: `allow_once`, `allow_session`, `allow_always`, or `deny`. On `external_path`, `allow_once` covers the prepared call, `allow_session` authorizes that directory tree in session memory, and `allow_always` writes an `external_path` + `pathPrefix` rule to config; other actions scope session/always grants to exact arguments, `cwd`, and target resources. Human checkpoints permit `allow_once` only. `feedback` forwards user guidance to the model.
 - `access.set.mode`: `agent`, `confirm`, or `full`. Updates baseline permissions and sandbox settings while preserving providers, custom rules, checkpoints, and other config fields. `info.accessMode` and `status` report `agent | confirm | full | custom` (`custom` is computed when baseline fields diverge and is not accepted as an input mode).
 - `target`: `before` (default pre-turn state) or `after`. `force` overwrites files modified manually since the checkpoint; `includeProtected` includes protected paths.
+- Automatic Undo and Redo set `currentTaskOnly: true` and require an explicit `sessionId`. The store rejects unfinished snapshots and snapshots not owned by that task, even on forced retries. A confirmed manual restore from project History can also select other snapshots within that workspace.
 - `protocol`: `openai-chat`, `openai-responses`, `anthropic-messages`, or `gemini`.
-- `clientId` correlates a pre-session `run_failed` error back to an unsaved UI draft.
+- `clientId` correlates a pre-session `run_failed` error back to the originating send. The desktop uses the same value for `requestId` so it can also handle a negative command response before the run starts. A late refusal never cancels a newer send.
 - `resumed` marks a run continuing an interrupted task after a crash or restart.
 - `continuation` marks a user-triggered Continue run that resumes the active work silently without adding a user message to the thread.
 - `review.start`: targets, review types (`lenses`), modes, and the finding contract are defined in [REVIEW.md](REVIEW.md). Reviewers are read-only subagents, a run never streams events (clients poll `review.get`), and results persist under `.flecten/reviews/`.
@@ -312,7 +315,7 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
 | `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
 | `project.changed` | shell | `cwd` |
-| `projects.changed` | shell | workspace list changed; refresh via `projects.list` |
+| `projects.changed` | shell | Without `pending`, refresh the workspace list via `projects.list`. With `pending`, replace parked waits with the complete array of `{cwd, sessionId, approvals, questions}` counts, including an empty array when cleared. Never includes request ids, tools, arguments or chat content. |
 | `session.open` | shell | `id`; open target session once workspace is ready |
 
 `status` carries `projectRoot: string | null` (`null` when running without an open project) and `trustState: "unknown" | "trusted" | "untrusted"`.

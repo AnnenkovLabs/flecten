@@ -9,6 +9,7 @@ import { resolveToolPath } from "../util/paths";
 import { prepareScratch, scratchEnvironment } from "../util/scratch";
 import type { TerminalArgs } from "./schema";
 import { streamTerminal } from "./stream";
+import { waitForWriteOutput } from "./write-output";
 
 const sessionBoundaries = new WeakMap<TerminalSession, string>();
 
@@ -220,8 +221,7 @@ export async function runTerminal(args: TerminalArgs, context: ToolContext): Pro
     if (args.input === undefined) {
       return { ok: false, output: "", error: "write needs input" };
     }
-    session.write(args.input);
-    await Bun.sleep(80);
+    await waitForWriteOutput(session, args.input, context.signal);
     const snapshot = session.snapshot();
     return {
       ok: true,

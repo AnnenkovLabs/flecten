@@ -61,7 +61,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: 28px;
   padding-inline: 10px;
   border-radius: 5px;
   background: var(--raised);
@@ -77,12 +77,13 @@
 .term-find {
   position: absolute;
   top: 8px;
-  right: 14px;
+  inset-inline-end: 8px;
+  max-width: calc(100% - 16px);
   z-index: 12;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 6px;
+  padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--raised);
@@ -90,8 +91,10 @@
 }
 
 .term-find input {
-  width: 180px;
-  height: 26px;
+  width: 186px;
+  min-width: 0;
+  flex: 1 1 186px;
+  height: 28px;
   padding-inline: 8px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -106,7 +109,8 @@
 }
 
 .term-find-count {
-  min-width: 48px;
+  min-width: 38px;
+  flex: none;
   padding-inline: 4px;
   text-align: center;
   font-size: 11px;
@@ -117,8 +121,8 @@
 .term-find-btn {
   display: inline-grid;
   place-items: center;
-  min-width: 26px;
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
   padding-inline: 4px;
   border-radius: 4px;
   color: var(--muted);
@@ -132,7 +136,8 @@
 }
 
 .term-find-btn[aria-pressed="true"] {
-  background: rgba(183, 161, 232, 0.18);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  box-shadow: inset 0 -2px var(--primary);
   color: var(--primary);
 }
 
@@ -140,18 +145,10 @@
   opacity: 0.35;
 }
 
-.term-menu {
-  position: fixed;
-  z-index: 40;
-  min-width: 180px;
-  max-width: 260px;
+.floating-menu.term-menu:popover-open,
+.floating-menu.term-profiles:popover-open {
   padding: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
   background: var(--raised);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
-  color: var(--text-2);
-  font-size: 12.5px;
 }
 
 .term-menu-item {
@@ -159,15 +156,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex: none;
   width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: 5px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
   text-align: start;
   color: var(--text-2);
 }
 
-.term-menu-item:hover:not(:disabled) {
+.term-menu-item:is(:hover, :focus-visible):not(:disabled) {
   background: var(--raised-hover);
   color: var(--text);
 }
@@ -177,12 +177,28 @@
 }
 
 .term-menu-item kbd {
+  flex: none;
   font-size: 11px;
   color: var(--muted);
 }
 
 .term-menu-divider {
+  flex: none;
   height: 1px;
   margin: 4px 6px;
   background: var(--line);
+}
+
+.term-menu-item.term-close:not(:disabled) {
+  color: var(--error);
+}
+.term-menu-item.term-close:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+@container term-box (max-width: 440px) {
+  .term-status-bar { flex-wrap: wrap; gap: 4px 8px; padding: 4px 8px; }
+  .term-status-bar span { flex-basis: 100%; }
+}
+@media (pointer: coarse) {
+  .term-menu-item, .term-find-btn, .term-status-action { min-height: 44px; }
 }

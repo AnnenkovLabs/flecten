@@ -57,8 +57,17 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
     const inset = 8;
     const below = bounds.bottom + gap;
     const above = bounds.top - gap - height;
-    const top = below + height <= window.innerHeight - inset || above < inset ? below : above;
-    layer.style.left = `${Math.max(inset, Math.min(bounds.left + (bounds.width - width) / 2, window.innerWidth - width - inset))}px`;
+    let top = below + height <= window.innerHeight - inset || above < inset ? below : above;
+    let left = bounds.left + (bounds.width - width) / 2;
+    if (anchor.dataset.tooltipSide === "right") {
+      const right = bounds.right + gap;
+      const opposite = bounds.left - gap - width;
+      if (right + width <= window.innerWidth - inset || opposite >= inset) {
+        left = right + width <= window.innerWidth - inset ? right : opposite;
+        top = bounds.top + (bounds.height - height) / 2;
+      }
+    }
+    layer.style.left = `${Math.max(inset, Math.min(left, window.innerWidth - width - inset))}px`;
     layer.style.top = `${Math.max(inset, Math.min(top, window.innerHeight - height - inset))}px`;
   }
 

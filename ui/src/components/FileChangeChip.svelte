@@ -5,29 +5,34 @@
 
   interface Props {
     file: FileChange;
-    onOpen: () => void;
+    onOpen?: (() => void) | undefined;
   }
 
   let { file, onOpen }: Props = $props();
 </script>
 
-<button
-  class="file-change"
-  type="button"
-  data-tooltip={t("Open changes for {0}", [file.path])}
-  onclick={onOpen}
->
+{#snippet content()}
   <FileTypeBadge kind={file.kind} />
-  <span>{file.path}</span>
+  <span class="file-path">{file.path}</span>
   <span class="add">+{file.add}</span>
-  {#if file.del}
-    <span class="del">−{file.del}</span>
-  {/if}
-</button>
+  {#if file.del}<span class="del">−{file.del}</span>{/if}
+{/snippet}
+
+{#if onOpen}
+  <button class="file-change" type="button" data-tooltip={t("Open changes for {0}", [file.path])} onclick={onOpen}>
+    {@render content()}
+  </button>
+{:else}
+  <span class="file-change" data-tooltip={file.path}>
+    {@render content()}
+  </span>
+{/if}
 
 <style>
   .file-change {
     display: inline-flex;
+    max-inline-size: 100%;
+    min-inline-size: 0;
     align-items: center;
     gap: 6px;
     height: 26px;
@@ -45,7 +50,10 @@
       box-shadow var(--t-touch) var(--ease);
   }
 
-  .file-change:hover {
+  .file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .add, .del { flex: none; }
+
+  button.file-change:hover {
     background: rgba(240, 239, 237, 0.045);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.12),

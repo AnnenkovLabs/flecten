@@ -1,3 +1,4 @@
+import type { InlineImage } from "../../../shared/inline-images";
 import type { CustomCommandInfo } from "./agent-protocol";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
@@ -10,6 +11,7 @@ import {
   setComposerProject,
   setComposerTask,
 } from "./composer/drafts.svelte";
+import { promptAttachments } from "./composer/images";
 import type { SendMode } from "./composer/types";
 import type { ContextView } from "./context-meter.svelte";
 import { bindAgentGate, onAgentEvent, requestAgent, sendAgent } from "./desktop";
@@ -18,7 +20,7 @@ import { t } from "./i18n.svelte";
 import { IdeWorkspace } from "./ide.svelte";
 import { ModuleStore } from "./modules/store.svelte";
 import { applyPreferences, preferences } from "./preferences.svelte";
-import { rejectOversizedPrompt } from "./prompt-limit";
+import { rejectInvalidPrompt } from "./prompt-limit";
 import { TaskActivity } from "./run/activity.svelte";
 import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
@@ -100,6 +102,7 @@ export class RunStore implements TaskHost, ModelHost {
   readonly task = new TaskCommands(this.view, () => this.#sessionId);
   readonly checkpoints = new Checkpoints({
     sessionId: () => this.#sessionId,
+    ready: () => this.connection === "ready" && !this.openingTask && !this.directories.switching,
     onRestored: () => this.view.thread.clearFiles(),
   });
   #sessionId: string | null = null;
@@ -107,7 +110,6 @@ export class RunStore implements TaskHost, ModelHost {
   #loadSequence = 0;
   #configErrorShown = false;
   #projectSequence = 0;
-  #filesLoaded = false;
   #attached = false;
   readonly #reconnect = new Reconnect();
   get title(): string {
@@ -184,7 +186,9 @@ export class RunStore implements TaskHost, ModelHost {
         this.migration.handle(event);
         return;
       case "projects.changed":
-        void this.directories.refresh();
+        if (event.pending) this.directories.waiting(event.pending, this.info?.cwd);
+        else if (this.connection === "ready" && !this.migration.snapshot)
+          void this.directories.refresh();
         return;
       case "session.open":
         void this.selectTask(event.id).catch((error: unknown) =>
@@ -196,6 +200,10 @@ export class RunStore implements TaskHost, ModelHost {
         return;
       case "terminal.event":
         this.terminals.handle(event.event);
+        return;
+      case "response":
+        if (!event.ok && event.requestId)
+          this.view.failed(event.error ?? t("Could not send"), "run_rejected", event.requestId);
         return;
       case "error":
         if (event.code === "project_locked") this.#reconnect.hold();
@@ -218,23 +226,18 @@ export class RunStore implements TaskHost, ModelHost {
     mode: SendMode = this.sendMode,
     attachments: string[] = [],
     contexts: ContextReference[] = [],
+    inlineImages: InlineImage[] = [],
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
-    if (rejectOversizedPrompt(text)) return false;
     const sessionId = this.#sessionId;
     if (serviceRecovery.blocked || this.history.changing) return false;
-    if (!this.view.busy || !sessionId) return this.start(text, attachments, contexts);
+    if (!this.view.busy || !sessionId)
+      return this.start(text, attachments, contexts, false, inlineImages);
+    if (rejectInvalidPrompt(text, inlineImages)) return false;
     const generation = this.view.generation;
-    const id = uniqueId("q");
-    const extra = {
-      ...(attachments.length > 0 ? { attachments } : {}),
-      ...(contexts.length > 0 ? { contexts } : {}),
-    };
-    const command =
-      mode === "steer"
-        ? ({ type: "steer", sessionId, id, text, ...extra } as const)
-        : ({ type: "queue.add", sessionId, id, text, ...extra } as const);
-    requestAgent(command, 10_000)
+    const type = mode === "steer" ? "steer" : "queue.add";
+    const extra = promptAttachments(attachments, contexts, inlineImages);
+    requestAgent({ type, sessionId, id: uniqueId("q"), text, ...extra }, 10_000)
       .then((response) => {
         if (this.#sessionId === sessionId && this.view.generation === generation)
           this.view.attach(response.state);
@@ -248,12 +251,12 @@ export class RunStore implements TaskHost, ModelHost {
     attachments: string[] = [],
     contexts: ContextReference[] = [],
     continuation = false,
+    inlineImages: InlineImage[] = [],
   ): boolean {
     if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
-    if (rejectOversizedPrompt(text)) return false;
+    if (rejectInvalidPrompt(text, inlineImages)) return false;
     const sessionId = this.ensureSession();
-    if (continuation) this.view.beginContinuation();
-    else this.view.begin(text);
+    const clientId = continuation ? this.view.beginContinuation() : this.view.begin(text);
     this.sessions = startedSessions(this.sessions, sessionId, continuation ? "" : text);
     const project = this.#projectSequence;
     const dispatch = (): boolean => {
@@ -263,20 +266,19 @@ export class RunStore implements TaskHost, ModelHost {
         type: "run",
         prompt: text,
         sessionId,
-        clientId: uniqueId("c"),
+        clientId,
+        requestId: clientId,
         ...(continuation ? { continuation: true } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
-        ...(attachments.length > 0 ? { attachments } : {}),
-        ...(contexts.length > 0 ? { contexts } : {}),
+        ...promptAttachments(attachments, contexts, inlineImages),
       });
-      if (!sent) {
+      if (!sent)
         this.view.failed(
           t("The core is only available in the app. Open the Electron window."),
           "bridge",
+          clientId,
         );
-        return false;
-      }
-      return true;
+      return sent;
     };
     if (this.#models.pending(sessionId)) void this.modelChange.then(dispatch);
     else if (!dispatch()) return false;
@@ -302,23 +304,22 @@ export class RunStore implements TaskHost, ModelHost {
     else if (this.#reconnect.held) sendAgent({ type: "hello" });
   }
   newTask(): void {
+    this.#cancelOpen();
+    this.#show(null);
+  }
+  #cancelOpen(): void {
     this.#loadSequence += 1;
     this.#buffer = null;
     this.openingTask = null;
-    this.#show(null);
   }
-  async selectTask(id: string): Promise<void> {
-    if (id === this.activeTask) {
-      this.#loadSequence += 1;
-      this.#buffer = null;
-      this.openingTask = null;
-      return;
-    }
-    await this.#open(id);
-  }
-  refreshSessions(): Promise<void> {
-    if (this.connection !== "ready" || this.migration.snapshot) return Promise.resolve();
-    return Promise.all([refreshTasks(this), this.directories.refresh()]).then(() => undefined);
+  selectTask = async (id: string): Promise<void> =>
+    id === this.activeTask ? this.#cancelOpen() : this.#open(id);
+  async refreshSessions(): Promise<void> {
+    if (this.connection !== "ready" || this.migration.snapshot) return;
+    const project = this.#projectSequence;
+    const current = () => project === this.#projectSequence;
+    await Promise.all([refreshTasks(this, current), this.directories.refresh()]);
+    if (current()) this.directories.switching = false;
   }
   async loadCommands(): Promise<void> {
     if (this.connection !== "ready" || this.migration.snapshot) return;
@@ -330,11 +331,10 @@ export class RunStore implements TaskHost, ModelHost {
     }
   }
   async loadFiles(): Promise<void> {
-    if (this.#filesLoaded && this.files.length > 0) return;
+    if (this.files.length > 0) return;
     try {
       const response = await requestAgent({ type: "files.list" }, 15_000);
       this.files = response.files ?? [];
-      this.#filesLoaded = true;
     } catch {}
   }
   setSendMode = (mode: SendMode): void => {
@@ -353,6 +353,8 @@ export class RunStore implements TaskHost, ModelHost {
     this.modules.reset();
     this.view.reset(id ? this.#titleOf(id) : "");
     this.#sessionId = id;
+    this.checkpoints.reset();
+    if (id) void this.checkpoints.refresh();
     this.activeTask = id ?? "current";
     setComposerTask(this.activeTask);
     this.#models.focus(id);
@@ -364,6 +366,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.openingTask = id;
     try {
       const stored = await requestAgent({ type: "sessions.get", id });
+      if (ticket !== this.#loadSequence) return;
       const [replay, status] = await Promise.all([
         requestAgent({ type: "events.replay", sessionId: id })
           .then((response) => response.replay)
@@ -476,15 +479,12 @@ export class RunStore implements TaskHost, ModelHost {
     this.twin.reset();
     this.ide.reset();
     this.terminals.reset();
-    this.#loadSequence += 1;
-    this.#buffer = null;
     this.#attached = false;
+    this.directories.leave(this.info, this.sessions, (id) => this.isRunning(id));
     this.sessions = [];
     this.files = [];
-    this.#filesLoaded = false;
     this.activity.clear();
-    this.checkpoints.reset();
-    this.#show(null);
+    this.newTask();
     this.info = null;
     this.connection = "connecting";
     this.migration.waitForRuntime();

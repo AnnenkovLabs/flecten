@@ -166,14 +166,13 @@
 
 <style>
   .model-default-stack {
+    container-type: inline-size;
     display: grid;
     gap: 8px;
     width: 100%;
     min-width: 0;
   }
-  .model-default-stack.is-disabled {
-    opacity: 0.62;
-  }
+  .model-default-stack.is-disabled .model-default-label { color: var(--text-2); }
   .model-default-controls {
     display: grid;
     grid-template-columns: minmax(220px, 1.35fr) minmax(180px, 1fr);
@@ -196,7 +195,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 20px;
+    min-height: 24px;
     min-width: 0;
   }
   .model-default-label {
@@ -204,7 +203,7 @@
     font-size: 12px;
     font-weight: 500;
     line-height: 1.3;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .model-default-hint {
     margin: 0;
@@ -236,7 +235,9 @@
     background: var(--raised);
   }
   .model-default-controls :global(.model-picker .model-button:disabled) {
-    opacity: 0.42;
+    opacity: 1;
+    background: transparent;
+    color: var(--muted);
     cursor: default;
   }
   .model-default-controls :global(.st-input) {
@@ -245,13 +246,26 @@
     height: var(--control-h);
     min-height: var(--control-h);
   }
+  .model-default-controls :global(.custom-select.st-input:disabled) {
+    height: auto;
+    padding-block: 5px;
+    background: transparent;
+    color: var(--muted);
+    opacity: 1;
+  }
+  .model-default-controls :global(.custom-select:disabled .custom-select-value) {
+    white-space: normal;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .model-default-controls :global(.custom-select:disabled .custom-select-caret) { display: none; }
   .model-default-reset {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
-    height: 20px;
-    padding: 0 6px;
+    min-height: 24px;
+    padding: 2px 6px;
     margin-right: -6px;
     border-radius: 5px;
     color: var(--muted);
@@ -274,7 +288,7 @@
   .model-default-reset:disabled {
     opacity: 0.45;
   }
-  @media (max-width: 720px) {
+  @container (max-width: 565px) {
     .model-default-controls,
     .model-default-controls.has-variant {
       grid-template-columns: minmax(0, 1fr);

@@ -67,6 +67,17 @@ export function formatDuration(ms: number): string {
   if (ms < 1000) return t("{0} ms", [Math.max(1, Math.round(ms))]);
   const seconds = Math.round(ms / 100) / 10;
   if (seconds < 60) return t("{0} sec", [seconds.toFixed(seconds < 10 ? 1 : 0)]);
+  return formatMinutes(seconds);
+}
+
+/** Live counters tick once per second. Only completed measurements show fractions. */
+export function formatLiveDuration(ms: number): string {
+  if (!Number.isFinite(ms)) return "";
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60 ? t("{0} sec", [seconds]) : formatMinutes(seconds);
+}
+
+function formatMinutes(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = Math.round(seconds - minutes * 60);
   return t("{0} min{1}", [minutes, rest > 0 ? t(" {0} s", [rest]) : ""]);

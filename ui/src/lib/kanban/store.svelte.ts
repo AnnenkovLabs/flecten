@@ -1,4 +1,5 @@
 import type { ContextReference } from "../composer/context-types";
+import { inlineImageMentions } from "../composer/images";
 import { t } from "../i18n.svelte";
 import { errorMessage } from "../run-errors";
 import { toast } from "../toast.svelte";
@@ -26,6 +27,7 @@ export interface StartChatPayload {
   projectPath: string | null;
   prompt: string;
   attachments: string[];
+  inlineImages: ReturnType<typeof inlineImageMentions>;
   contexts: ContextReference[];
   provider: string | null;
   model: string | null;
@@ -159,6 +161,7 @@ export class KanbanStore {
         projectPath: card.projectPath,
         prompt,
         attachments,
+        inlineImages: inlineImageMentions(card.mentions, prompt.length - card.description.length),
         contexts,
         provider: card.provider,
         model: card.model,

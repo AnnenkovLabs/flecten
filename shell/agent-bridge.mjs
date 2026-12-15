@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { stopChildProcessGracefully } from "./agent-process.mjs";
 import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon } from "./daemon-client.mjs";
-import { connectWorkspace } from "./daemon-link.mjs";
+import { workspaceLease } from "./workspace-lease.mjs";
 
 /**
  * The shell's side of the core: finds the daemon of the profile or starts one that belongs to
@@ -25,10 +25,17 @@ export function createAgentBridge({
   const queued = [];
   let daemon = null;
   let link = null;
+  const background = new Map();
   let generation = 0;
   let connecting = false;
   let ensuring = null;
   let restarting = null;
+
+  // A complete snapshot survives renderer reloads and rapid changes of workspace.
+  function waiting({ replay = false } = {}) {
+    const pending = [...background.values()].flatMap((client) => client.pending());
+    if (!replay || pending.length) message({ type: "projects.changed", pending });
+  }
 
   /** One lookup or start at a time, however fast the selected project changes. */
   function ensureDaemon(target) {
@@ -78,11 +85,28 @@ export function createAgentBridge({
 
   async function connect(current) {
     const target = workspace();
+    const parked = background.get(target.cwd);
+    if (parked) {
+      background.delete(target.cwd);
+      link = parked;
+      link.focus();
+      for (const command of queued.splice(0)) link.send(command);
+      return;
+    }
     const { record } = await ensureDaemon(target);
     if (current !== generation) return;
     const { id: workspaceId, from } = await openWorkspace(record, target, deps);
     if (current !== generation) return;
-    link = connectWorkspace({
+    const client = workspaceLease({
+      cwd: target.cwd,
+      release: () => {
+        if (background.get(target.cwd) !== client) return;
+        background.delete(target.cwd);
+        if (client.pending().length) waiting();
+        client.close();
+      },
+      changed: () => message({ type: "projects.changed" }),
+      waiting,
       record,
       workspaceId,
       clientId,
@@ -91,7 +115,7 @@ export function createAgentBridge({
       onInvalid: invalid,
       onGap: () => lost("the connection to the core was interrupted"),
       onLost: (reason, replacing) => {
-        if (current !== generation) return;
+        if (link !== client) return;
         if (replacing && !restarting) trackRestart(observeRestart(profile, record, deps));
         link = null;
         forgetDeadDaemon();
@@ -100,6 +124,7 @@ export function createAgentBridge({
       log,
       ...(deps.WebSocketImpl ? { WebSocketImpl: deps.WebSocketImpl } : {}),
     });
+    link = client;
     for (const command of queued.splice(0)) link.send(command);
   }
 
@@ -132,6 +157,7 @@ export function createAgentBridge({
     start,
     /** Sends a command, connecting first when there is no core yet. */
     send(command) {
+      if (command.type === "hello" && background.size) waiting({ replay: true });
       if (link) {
         link.send(command);
         return;
@@ -145,17 +171,27 @@ export function createAgentBridge({
       if (!daemon?.record) return Promise.resolve("failed");
       return trackRestart(restartDaemon(profile, daemon.record, deps));
     },
-    /** Leaves the current workspace, for example before another project opens. */
+    /** Navigation is not Stop. Keep a busy runtime attached until it reports idle. */
+    park() {
+      if (link) {
+        background.set(link.cwd, link);
+        link.park();
+        link = null;
+      }
+      detach();
+    },
     detach,
     /** Leaves the workspace and stops the daemon when this app started it. */
     async shutdown() {
       detach();
+      for (const client of background.values()) client.close();
+      background.clear();
       const child = daemon?.child ?? null;
       daemon = null;
       if (child) await stopChildProcessGracefully(child);
     },
     active() {
-      return link !== null || connecting || Boolean(daemon?.child);
+      return link !== null || connecting || background.size > 0 || Boolean(daemon?.child);
     },
   };
 }

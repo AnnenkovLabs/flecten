@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { Terminal } from "@xterm/xterm";
   import { FitAddon } from "@xterm/addon-fit";
   import "@xterm/xterm/css/xterm.css";
@@ -45,7 +45,12 @@
   let findCase = $state(false);
   let matches = $state<TerminalMatch[]>([]);
   let matchIndex = $state(0);
-  let contextMenu = $state<{ x: number; y: number } | null>(null);
+  let focusRequest = $state(0);
+  let contextMenu = $state<{
+    anchor: HTMLElement;
+    opener: HTMLElement | undefined;
+    point?: { x: number; y: number };
+  } | null>(null);
   let lastFindToken = 0;
 
   const errorText = $derived(store.errors[tab.id] ?? null);
@@ -79,6 +84,7 @@
     matches = searchTerminalBuffer(terminal, findQuery, findCase);
     if (matches.length === 0) {
       matchIndex = 0;
+      if (jump) terminal.clearSelection();
       return;
     }
     matchIndex = matches.length - 1;
@@ -87,12 +93,13 @@
   }
 
   function openFind(): void {
-    findOpen = true;
+    focusRequest += 1;
     contextMenu = null;
-    if (terminal?.hasSelection()) {
+    if (!findOpen && terminal?.hasSelection()) {
       const selected = terminal.getSelection().trim();
       if (selected && !selected.includes("\n")) findQuery = selected;
     }
+    findOpen = true;
     runFind(false);
   }
 
@@ -112,8 +119,8 @@
   function openContextMenu(event: MouseEvent): void {
     event.preventDefault();
     contextMenu = {
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 210)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 240)),
+      anchor: host, opener: terminal?.textarea,
+      point: { x: event.clientX, y: event.clientY },
     };
   }
 
@@ -132,6 +139,11 @@
     if (anyMod && !event.shiftKey && !event.altKey && code === "Backquote") return false;
     if (mod && event.shiftKey && !event.altKey && code === "KeyP") return false;
     if (event.key === "F1") return false;
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      contextMenu = { anchor: host, opener: term.textarea };
+      return false;
+    }
 
     if (anyMod && event.shiftKey && !event.altKey && code === "Backquote") {
       event.preventDefault();
@@ -281,19 +293,11 @@
     const dismissMenu = (): void => {
       contextMenu = null;
     };
-    window.addEventListener("pointerdown", dismissMenu);
     window.addEventListener("blur", dismissMenu);
-    if (active) {
-      requestAnimationFrame(() => {
-        fitAndResize();
-        term.focus();
-      });
-    }
 
     return () => {
       alive = false;
       if (fitFrame !== null) cancelAnimationFrame(fitFrame);
-      window.removeEventListener("pointerdown", dismissMenu);
       window.removeEventListener("blur", dismissMenu);
       observer.disconnect();
       unsubscribe();
@@ -328,18 +332,23 @@
   });
 
   $effect(() => {
-    if (active && terminal) {
-      requestAnimationFrame(() => {
-        fitAndResize();
-        if (!findOpen) terminal?.focus();
-      });
+    if (!active) {
+      contextMenu = null;
+      return;
     }
+    const frame = requestAnimationFrame(() => {
+      fitAndResize();
+      // A keyboard user must be able to keep moving across the rail without shell focus stealing arrows.
+      const navigating = host.closest(".term-workbench")?.querySelector('[role="tab"]:focus-visible');
+      if (!navigating && !findOpen && !contextMenu) terminal?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   $effect(() => {
     if (active && findToken !== lastFindToken) {
       lastFindToken = findToken;
-      if (findToken > 0) openFind();
+      if (findToken > 0) untrack(openFind);
     }
   });
 </script>
@@ -348,6 +357,8 @@
   <TerminalOverlays
     {tab}
     {findOpen}
+    {focusRequest}
+    onDismiss={() => contextMenu = null}
     {findQuery}
     {findCase}
     matchCount={matches.length}
@@ -376,6 +387,7 @@
     onSelectAll={() => {
       terminal?.selectAll();
       contextMenu = null;
+      terminal?.focus();
     }}
     onOpenFind={openFind}
     onClear={() => {
@@ -403,7 +415,7 @@
 
   {#if errorText}
     <div class="term-status-bar is-error" role="alert">
-      <span>{errorText}</span>
+      <span data-tooltip={errorText}>{errorText}</span>
       {#if tab.owner === "user"}
         <button class="term-status-action" type="button" onclick={() => void store.restart(tab.id)}>
           <Icon name="refresh" size={13} /> {t("Restart terminal")}

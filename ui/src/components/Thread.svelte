@@ -20,13 +20,10 @@
     scrollRectIntoThreadView,
     syncThreadHighlights,
   } from "../lib/thread-search-dom";
-  import {
-    focusComposer,
-    THREAD_SEARCH_EVENT,
-    type ThreadSearchDetail,
-  } from "../lib/ui-polish";
+  import { focusComposer, THREAD_SEARCH_EVENT, type ThreadSearchDetail } from "../lib/ui-polish";
   import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import { overlayPresence } from "../lib/overlay-presence";
   import Icon from "./Icon.svelte";
   import LiveRun from "./LiveRun.svelte";
   import ThreadItemView from "./ThreadItemView.svelte";
@@ -78,7 +75,7 @@
     ),
   );
   let now = $state(Date.now());
-  let atBottom = $state(true);
+  let following = $state(true);
   let unread = $state(0);
   let seenMessages = 0;
   let currentTask = "";
@@ -106,22 +103,26 @@
   const hitIds = $derived(new Set(matches.map((match) => match.itemId)));
   const activeId = $derived(activeMatch?.itemId ?? "");
   const minimapTurns = $derived(threadMinimapTurns(items));
-  const minimapActiveId = $derived(
-    visible.find((item) => item.kind === "message")?.id ?? minimapTurns.at(-1)?.id ?? "",
-  );
   const jumpLabel = $derived(
     unread > 0 ? t("Scroll down, new messages: {0}", [unread]) : t("Scroll to latest message"),
   );
   function jumpToMessage(id: string): void {
-    atBottom = false;
     const key = rowIds[items.findIndex((item) => item.id === id)];
-    if (key) viewport.reveal(key);
+    if (!key || !viewport.navigation.scrollable) return;
+    releaseFollow();
+    const selector = `[data-thread-id="${CSS.escape(id)}"]`;
+    if (!threadInner.querySelector(selector)) viewport.reveal(key);
     void tick().then(() => {
-      const target = threadInner?.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(id)}"]`);
+      const target = threadInner?.querySelector<HTMLElement>(selector);
       if (!target || !scroller) return;
       const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;
-      const instant = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const remaining = distanceToEnd() - delta;
+      if (remaining <= 1) return jumpToBottom();
+      // Virtual row compensation and the near-end follow zone can interrupt a smooth jump.
+      const instant = window.before > 0 || window.after > 0 || remaining <= NEAR_BOTTOM ||
+        globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
       scroller.scrollBy({ top: delta, behavior: instant ? "auto" : "smooth" });
+      if (instant) lastTop = scroller.scrollTop;
       viewport.scroll();
     });
   }
@@ -130,8 +131,8 @@
     return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   }
   function releaseFollow(): void {
-    if (!atBottom) return;
-    atBottom = false;
+    if (!following) return;
+    following = false;
     seenMessages = messageCount;
   }
   function followEnd(): void {
@@ -158,13 +159,13 @@
     lastTop = scroller.scrollTop;
     const distance = distanceToEnd();
     if (!movedUp && (distance <= 1 || (movedDown && distance <= NEAR_BOTTOM))) {
-      atBottom = true;
+      following = true;
       unread = 0;
       seenMessages = messageCount;
     }
     rememberPosition(false);
     clearTimeout(anchorTimer);
-    if (!atBottom) anchorTimer = setTimeout(() => rememberPosition(true), 150);
+    if (!following) anchorTimer = setTimeout(() => rememberPosition(true), 150);
   }
   function rememberPosition(withAnchor = true): void {
     if (!currentTask) return;
@@ -172,16 +173,16 @@
       viewport.scroll();
       lastTop = scroller.scrollTop;
     }
-    const anchor = withAnchor && !atBottom ? viewport.anchor() : undefined;
+    const anchor = withAnchor && !following ? viewport.anchor() : undefined;
     saveThreadPosition(currentTask, {
       top: lastTop,
-      atEnd: atBottom,
+      atEnd: following,
       seenMessages,
       ...(anchor ? { anchor } : {}),
     });
   }
   function jumpToBottom(): void {
-    atBottom = true;
+    following = true;
     unread = 0;
     seenMessages = messageCount;
     rememberPosition(false);
@@ -242,6 +243,7 @@
     if (!searchOpen) return;
     lastQuery = query;
     searchOpen = false;
+    if (distanceToEnd() <= 1) following = true;
     searchIndex = 0;
     shouldScrollMatch = false;
     clearThreadHighlights();
@@ -262,7 +264,7 @@
     });
     currentTask = nextTask;
     const saved = threadPosition(nextTask);
-    atBottom = saved?.atEnd ?? true;
+    following = saved?.atEnd ?? true;
     seenMessages = saved?.seenMessages ?? messageCount;
     unread = Math.max(0, messageCount - seenMessages);
     searchOpen = false;
@@ -294,7 +296,7 @@
       seenMessages = messageCount;
       return;
     }
-    if (atBottom) {
+    if (following) {
       seenMessages = messageCount;
       unread = 0;
       untrack(() => followEnd());
@@ -320,8 +322,12 @@
     const detach = viewport.attach(
       element,
       threadInner,
-      () => atBottom && !searchOpen,
-      () => { if (!restoring && atBottom && !searchOpen) followEnd(); },
+      () => following && !searchOpen,
+      () => {
+        if (restoring || searchOpen) return;
+        if (following) followEnd();
+        else if (!viewport.navigation.below) onScroll();
+      },
       (top) => { lastTop = top; },
       threadHeader,
     );
@@ -352,7 +358,7 @@
     void [matches.length, window.start, window.end];
 
     if (currentMatch) {
-      atBottom = false;
+      following = false;
       const key = rowIds[items.findIndex((item) => item.id === currentMatch.itemId)];
       if (key) untrack(() => viewport.reveal(key));
     }
@@ -427,8 +433,6 @@
   aria-busy={busy ? "true" : undefined}
   onscroll={onScroll}
 >
-  <TimelineMinimap turns={minimapTurns} activeId={minimapActiveId} onSelect={jumpToMessage} />
-
   <div class="thread-inner" bind:this={threadInner}>
     <div class="thread-header" bind:this={threadHeader}>{@render header?.()}</div>
     {#if window.before > 0}<div class="thread-spacer" aria-hidden="true" style:height={`${window.before}px`}></div>{/if}
@@ -473,10 +477,11 @@
       {/if}
     {/if}
   </div>
+</div>
 
-  {#if !atBottom}
-    <div class="jump-wrap" class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
-      <button class="jump" type="button" aria-label={jumpLabel} data-tooltip={jumpLabel} onclick={jumpToBottom}>
+  {#if !following && viewport.navigation.below}
+    <div class="jump-wrap inline-popover" transition:overlayPresence|global class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
+      <button class="jump" type="button" aria-label={jumpLabel} onclick={jumpToBottom}>
         <span>{t("Scroll down")}</span>
         {#if unread > 0}
           <span class="jump-count" aria-hidden="true">{unread}</span>
@@ -485,5 +490,7 @@
       </button>
     </div>
   {/if}
-</div>
+  {#if viewport.navigation.scrollable}
+    <TimelineMinimap turns={minimapTurns} row={viewport.navigation.row} atEnd={!viewport.navigation.below} onSelect={jumpToMessage} />
+  {/if}
 </div>

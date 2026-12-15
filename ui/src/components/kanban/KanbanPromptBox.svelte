@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import { addAttachments, mentionEntries, type PickedFile } from "../../lib/composer/attachments";
   import { pullRequestMention, resolveMention } from "../../lib/composer/context-mentions";
+  import { imageMentions } from "../../lib/composer/images";
   import { findMentionTrigger } from "../../lib/composer/mention-query";
   import type { MentionSpan } from "../../lib/composer/prompt-document";
   import type { Attachment, MentionItem } from "../../lib/composer/types";
@@ -126,13 +127,8 @@
   ]);
 
   function attachPicked(picked: PickedFile[]): void {
-    const images = picked.filter((f) => f.kind === "image");
+    editor?.insertImages(imageMentions(picked, mentions));
     const rest = picked.filter((f) => f.kind !== "image");
-    if (images.length > 0) {
-      editor?.insertImages(
-        images.map((f) => ({ path: f.path, kind: "image" as const, label: f.name })),
-      );
-    }
     if (rest.length > 0) {
       attachments = addAttachments(attachments, rest);
       attachmentPaths = attachments

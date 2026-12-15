@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayPresence } from "../../lib/overlay-presence";
   import { onMount } from "svelte";
   import type { TwinActivity } from "../../../../shared/twin-activity";
   import { i18n, t } from "../../lib/i18n.svelte";
@@ -19,6 +20,8 @@
 
   let { view, enabled = false, hidden = false, onOpenTwin, onOpenModels }: Props = $props();
 
+  const popoverId = $props.id();
+  let popover = $state<HTMLDivElement | undefined>();
   let open = $state(false);
   let hovered = $state(false);
   let rootEl = $state<HTMLDivElement | null>(null);
@@ -121,6 +124,10 @@
   });
 
   $effect(() => {
+    if (open) popover?.focus({ preventScroll: true });
+  });
+
+  $effect(() => {
     if (!open || !dialogueEl) return;
     void view.items.length;
     dialogueEl.scrollTop = dialogueEl.scrollHeight;
@@ -142,7 +149,7 @@
       hovered = false;
       character?.resetLook();
     };
-    const onPointerDown = (event: PointerEvent): void => {
+    const onOutside = (event: Event): void => {
       if (!open || !rootEl) return;
       if (event.target instanceof Node && rootEl.contains(event.target)) return;
       closePopover(false);
@@ -156,13 +163,15 @@
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("mouseout", onPointerOut, { passive: true });
     window.addEventListener("blur", onBlur);
-    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerdown", onOutside, true);
+    window.addEventListener("focusin", onOutside, true);
     window.addEventListener("keydown", onKeydown, true);
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("mouseout", onPointerOut);
       window.removeEventListener("blur", onBlur);
-      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerdown", onOutside, true);
+      window.removeEventListener("focusin", onOutside, true);
       window.removeEventListener("keydown", onKeydown, true);
     };
   });
@@ -179,7 +188,10 @@
   >
     {#if open}
       <div
-        class="twin-popover"
+        class="twin-popover inline-popover" transition:overlayPresence
+        id={popoverId}
+        bind:this={popover}
+        tabindex="-1"
         role="dialog"
         aria-label={t("Twin details")}
         data-testid="twin-popover"
@@ -306,6 +318,7 @@
       aria-label={tooltipText}
       aria-haspopup="dialog"
       aria-expanded={open}
+      aria-controls={open ? popoverId : undefined}
       data-tooltip={open ? undefined : tooltipText}
       onpointerenter={() => (hovered = true)}
       onpointerleave={() => (hovered = false)}

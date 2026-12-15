@@ -172,6 +172,8 @@ Retention decides how long a runtime lives, per daemon (`--retain`):
 - `always` (default for `flecten host start`): a runtime works until its workspace is closed or the daemon stops, with or without clients. A runtime that exits on its own is started again after 1, 2, 4, 8 and 15 seconds; 30 seconds of stable operation resets the sequence, and after the last attempt the runtime stays down until a command asks for it.
 - `clients` (default for a daemon owned by the desktop app): a runtime stops when its last client lets go. A client that closes its WebSocket with code `1000` lets go on purpose and the runtime stops at once; a connection that just drops has 10 seconds to come back.
 
+Switching folders or opening a separate chat is not a stop request. The desktop keeps its existing connection to a busy workspace in the background. It checks the runtime's idle state before releasing that connection, so ordinary navigation never cancels a running chat, approval, job or review. The sidebar refreshes after the old workspace has written its index. Returning to a live workspace requests fresh status and reattaches to the original run without submitting the prompt again. Closing the app still releases its connections.
+
 In both modes a stopped runtime starts again on the next command, and its clients learn about an unexpected exit from `agent.exit`. A project locked by another Flecten process (`project_locked`) is not retried in a loop: it starts again only on `hello`, `run` or a new `POST /v1/workspaces`, and other commands are refused with the lock message.
 
 A daemon started with `--owned` belongs to the process that started it: it stops when that process closes the daemon's stdin, so a crash of the owner never leaves a core behind. The desktop app starts its daemon this way.
@@ -212,7 +214,7 @@ Refusals are RFC 9457 problem details with `content-type: application/problem+js
 
 ## Desktop app
 
-The Electron shell (`shell/agent-bridge.mjs`) reads the discovery record of its profile. With a live daemon it attaches to it; without one it starts `flecten-agent host start --owned --profile <userData> --open <folder>` and waits for `daemon.ready`. It then opens the selected folder, connects one WebSocket with the token as a subprotocol, and passes commands and messages between the window and the daemon. If the socket drops while the daemon lives, the shell reconnects once from its last cursor; when the stream cannot continue it reports `agent.exit` and the window reconnects as it does after a core restart. Restart uses a separate trusted IPC action. The renderer never receives the discovery token.
+The Electron shell (`shell/agent-bridge.mjs`) reads the discovery record of its profile. With a live daemon it attaches to it; without one it starts `flecten-agent host start --owned --profile <userData> --open <folder>` and waits for `daemon.ready`. It then opens the selected folder, uses one WebSocket per attached workspace with the token as a subprotocol, and passes foreground commands and messages between the window and the daemon. If the socket drops while the daemon lives, the shell reconnects once from its last cursor; when the stream cannot continue it reports `agent.exit` and the window reconnects as it does after a core restart. Restart uses a separate trusted IPC action. The renderer never receives the discovery token.
 
 ## Interrupted tasks
 

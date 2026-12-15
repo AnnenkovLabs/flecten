@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
 import { getSchema } from "@tiptap/core";
+import { HistoryAttachmentSchema } from "../../shared/message-branches";
 import { hasVision } from "../../shared/vision";
+import { historyAttachmentMetadata } from "../../src/app/message-attachments";
 import { visionOptions, visionTarget } from "../../src/app/vision";
 import { HarnessConfigSchema } from "../../src/config/schema";
 import { imageMediaType } from "../../src/core/image";
 import { readTool } from "../../src/tools/read/tool";
-import { appendImageMentions, imageMentions } from "../../ui/src/lib/composer/images";
+import {
+  appendImageMentions,
+  imageMentions,
+  pastedImageMentions,
+} from "../../ui/src/lib/composer/images";
 import {
   PROMPT_CLIPBOARD_TYPE,
   readPromptClipboard,
@@ -182,6 +188,45 @@ test("image chips survive document and clipboard round trips and remain tied to 
   expect(second[0]?.label).toBe("Image 2");
   expect(imageMediaType(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe("image/png");
   expect(imageMediaType(Buffer.from("a text file.png"))).toBeUndefined();
+});
+
+test("editing legacy grouped images reserves each label without reopening source paths", () => {
+  const attachments = ["Image 1", "Image 1", "Image 3"].map((label, index) => ({
+    id: "a".repeat(64),
+    bytes: 10,
+    mediaType: "image/png" as const,
+    inline: { path: `old-${index}.png`, start: index * 12, label },
+  }));
+  const saved = HistoryAttachmentSchema.array().parse(
+    historyAttachmentMetadata({ attachments }, 5),
+  );
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.inlineImageLabels).toEqual(["Image 1", "Image 2", "Image 3"]);
+  expect(JSON.stringify(saved)).not.toContain("old-");
+  expect(attachments[1]?.inline.label).toBe("Image 1");
+  const files = [{ path: "new.png", name: "new.png", kind: "image", size: 10 }];
+  expect(imageMentions(files, [], saved)[0]?.label).toBe("Image 4");
+  expect(imageMentions(files, [], [])[0]?.label).toBe("Image 1");
+});
+
+test("pasting a copied prompt preserves free labels and shifts only collisions", () => {
+  const saved = [
+    {
+      id: "saved",
+      name: "old.png",
+      size: 10,
+      kind: "image" as const,
+      inlineImageLabels: ["Image 1"],
+    },
+  ];
+  const pasted = [
+    { path: "a.png", kind: "image" as const, start: 0, end: 6, label: "Image 1" },
+    { path: "b.png", kind: "image" as const, start: 7, end: 13, label: "Image 2" },
+  ];
+  const unique = pastedImageMentions(pasted, [], saved);
+  expect(unique.map((item) => item.label)).toEqual(["Image 3", "Image 2"]);
+  expect(pastedImageMentions(pasted, unique, saved)).toEqual(unique);
+  expect(pasted[0]?.label).toBe("Image 1");
 });
 
 test("cancelled image inspection never starts a provider request", async () => {

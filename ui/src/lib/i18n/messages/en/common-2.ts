@@ -1,5 +1,7 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
+  "Opening panel: {0}": ["Opening ", 0, "…"],
+  "Could not open panel: {0}": ["Could not open ", 0, "."],
   stale: "stale",
   "Allow once: {0}": ["Allow once: ", 0],
   "Allow once": "Allow once",
@@ -86,6 +88,11 @@ export default {
   "Shell command snapshots are off": "Shell command snapshots are off",
   "Shell command snapshots are unavailable": "Shell command snapshots are unavailable",
   "Refresh history": "Refresh history",
+  "Loading snapshots…": "Loading snapshots…",
+  "Could not load snapshots. Refresh history to try again.":
+    "Could not load snapshots. Refresh history to try again.",
+  "Snapshots let you restore files before or after an edit.":
+    "Snapshots let you restore files before or after an edit.",
   "No snapshots yet": "No snapshots yet",
   "Not included in the snapshot: {0}, {1}": ["Not included in the snapshot: ", 0, ", ", 1],
   "Restore files to before the action?": "Restore files to before the action?",

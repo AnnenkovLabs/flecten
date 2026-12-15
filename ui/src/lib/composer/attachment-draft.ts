@@ -15,7 +15,7 @@ export function attachDraftFiles(
 ): Attachment[] {
   const existing = current?.attachments ?? composerDrafts.attachments[task] ?? [];
   const snapshot = current ?? composerDrafts.documents[task] ?? { text: "", mentions: [] };
-  const images = imageMentions(files, snapshot.mentions);
+  const images = imageMentions(files, snapshot.mentions, existing);
   if (current) current.insertImages(images);
   else if (images.length) {
     const updated = appendImageMentions(snapshot, images);

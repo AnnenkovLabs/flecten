@@ -4,6 +4,7 @@
   import "./kanban-controls.css";
   import { tick } from "svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
+  import { navigateChoice } from "../../lib/kanban/selection";
   import { boardPan } from "../../lib/kanban/board-pan";
   import {
     animateCardLanding,
@@ -22,6 +23,8 @@
   import type { RunStore } from "../../lib/run.svelte";
   import type { TaskStatusKind } from "../../lib/types";
   import Icon from "../Icon.svelte";
+  import Dialog from "../Dialog.svelte";
+  import KanbanQuickAdd from "./KanbanQuickAdd.svelte";
   import KanbanBoardModal from "./KanbanBoardModal.svelte";
   import KanbanCardModal from "./KanbanCardModal.svelte";
   import KanbanCardView from "./KanbanCardView.svelte";
@@ -41,8 +44,10 @@
     columnId: "",
     card: null,
   });
-  let quickAddCol = $state<string | null>(null);
-  let quickTitle = $state("");
+  const panelId = $props.id();
+  let searchInput: HTMLInputElement;
+  let tabs: HTMLDivElement;
+  let pendingDelete = $state<{ kind: "card"; card: KanbanCard } | { kind: "board" } | null>(null);
   let dragSession = $state<{ cardId: string; width: number } | null>(null);
   let dragGhostStyle = $state("");
   let dropTarget = $state<CardDropTarget | null>(null);
@@ -76,26 +81,45 @@
     return null;
   }
 
-  function cardsIn(columnId: string): KanbanCard[] {
-    return board.cards.filter((card) => {
-      if (card.columnId !== columnId) return false;
-      if (!needle) return true;
-      return (
-        card.title.toLocaleLowerCase(i18n.locale).includes(needle) ||
-        card.description.toLocaleLowerCase(i18n.locale).includes(needle)
-      );
-    });
+  const filtered = $derived(!needle ? board.cards : board.cards.filter((card) =>
+    card.title.toLocaleLowerCase(i18n.locale).includes(needle) ||
+    card.description.toLocaleLowerCase(i18n.locale).includes(needle),
+  ));
+  const noResults = $derived(Boolean(needle && !filtered.length));
+
+  function clearSearch(): void {
+    query = "";
+    searchInput.focus();
   }
 
-  function submitQuickAdd(columnId: string): void {
-    const clean = quickTitle.trim();
-    if (!clean) {
-      quickAddCol = null;
-      return;
+  function activateBoard(id: string): void {
+    if (id === board.id) return;
+    query = "";
+    kanban.selectBoard(id);
+  }
+
+  async function confirmDelete(): Promise<void> {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    pendingDelete = null;
+    if (target.kind === "board") {
+      kanban.deleteBoard(board.id);
+      boardModal = { open: false, board: null };
+      query = "";
+    } else {
+      kanban.deleteCard(board.id, target.card.id);
+      cardModal = { open: false, columnId: "", card: null };
     }
-    kanban.createCard(board.id, { columnId, title: clean });
-    quickTitle = "";
-    quickAddCol = null;
+    await tick();
+    if (target.kind === "board") {
+      tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    } else if (noResults) {
+      searchInput.focus();
+    } else {
+      const column = [...(boardScrollEl?.querySelectorAll<HTMLElement>("[data-col-id]") ?? [])]
+        .find((node) => node.dataset.colId === target.card.columnId);
+      column?.querySelector<HTMLElement>(".kb-add-trigger, .kb-quick-input")?.focus();
+    }
   }
 
   function startCardDrag(session: CardDragStart): void {
@@ -119,23 +143,31 @@
 <section class="kb-shell" aria-label={t("Kanban")}>
   <header class="kb-head">
     <div class="kb-head-left">
-      <div class="kb-boards" role="tablist" aria-label={t("Kanban boards")}>
-        {#each kanban.boards as entry (entry.id)}
-          <button
-            class="kb-board-tab"
-            class:is-active={entry.id === board.id}
-            role="tab"
-            aria-selected={entry.id === board.id}
-            type="button"
-            onclick={() => kanban.selectBoard(entry.id)}
-          >
-            <span>{entry.name}</span>
-            <span class="kb-board-count">{entry.cards.length}</span>
-          </button>
-        {/each}
+      <div class="kb-boards-rail">
+        <div class="kb-boards" bind:this={tabs} role="tablist" aria-label={t("Kanban boards")}>
+          {#each kanban.boards as entry (entry.id)}
+            <button
+              class="kb-board-tab"
+              class:is-active={entry.id === board.id}
+              role="tab"
+              id={`${panelId}-${entry.id}`}
+              aria-controls={panelId}
+              data-tooltip={entry.name}
+              tabindex={entry.id === board.id ? 0 : -1}
+              onkeydown={navigateChoice}
+              aria-selected={entry.id === board.id}
+              type="button"
+              onclick={() => activateBoard(entry.id)}
+            >
+              <span>{entry.name}</span>
+              <span class="kb-board-count">{entry.cards.length}</span>
+            </button>
+          {/each}
+        </div>
         <button
           class="kb-board-add"
           type="button"
+          aria-haspopup="dialog"
           aria-label={t("New Kanban board")}
           data-tooltip={t("New Kanban board")}
           onclick={() => (boardModal = { open: true, board: null })}
@@ -147,7 +179,9 @@
       <button
         class="kb-scope-pill"
         type="button"
-        data-tooltip={t("Board settings")}
+        data-tooltip={scopeLabel(board)}
+        aria-label={`${t("Board settings")}: ${scopeLabel(board)}`}
+        aria-haspopup="dialog"
         onclick={() => (boardModal = { open: true, board })}
       >
         <Icon name="folder" size={13} />
@@ -159,7 +193,15 @@
       <div class="kb-search">
         <Icon name="search" size={13} />
         <input
+          bind:this={searchInput}
           bind:value={query}
+          onkeydown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            if (event.isComposing) return;
+            event.preventDefault();
+            clearSearch();
+          }}
           type="text"
           placeholder={t("Filter tasks")}
           aria-label={t("Filter tasks")}
@@ -169,7 +211,7 @@
             class="kb-icon-btn"
             type="button"
             aria-label={t("Clear search")}
-            onclick={() => (query = "")}
+            onclick={clearSearch}
           >
             <Icon name="x" size={12} />
           </button>
@@ -178,6 +220,7 @@
 
       <button
         class="kb-btn kb-btn--primary"
+        aria-haspopup="dialog"
         type="button"
         onclick={() => (cardModal = { open: true, columnId: firstColumnId, card: null })}
       >
@@ -188,6 +231,7 @@
       <button
         class="kb-icon-btn"
         type="button"
+        aria-haspopup="dialog"
         aria-label={t("Board settings")}
         data-tooltip={t("Board settings")}
         onclick={() => (boardModal = { open: true, board })}
@@ -207,9 +251,17 @@
     </div>
   </header>
 
-  <div class="kb-board-scroll" bind:this={boardScrollEl} use:boardPan>
+  <div class="kb-board-scroll" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${board.id}`}
+    bind:this={boardScrollEl} use:boardPan>
+    {#if noResults}
+      <div class="kb-no-results">
+        <p role="status">{t("No results")}</p>
+        <button type="button" class="st-btn st-btn--quiet" onclick={clearSearch}>{t("Clear search")}</button>
+      </div>
+    {/if}
     <div
       class="kb-columns"
+      hidden={noResults}
       use:kanbanCardDrag={{
         getScrollContainer: () => boardScrollEl,
         onStart: startCardDrag,
@@ -225,10 +277,11 @@
       }}
     >
       {#each board.columns as column (column.id)}
-        {@const cards = cardsIn(column.id)}
+        {@const cards = filtered.filter((card) => card.columnId === column.id)}
         {@const lastDropId = cards.filter((entry) => entry.id !== dragCardId).at(-1)?.id}
         <div
           class="kb-col"
+          class:is-empty={cards.length === 0}
           class:is-drop-target={dropTarget?.columnId === column.id && !dropTarget.beforeCardId}
           data-col-id={column.id}
           role="region"
@@ -237,101 +290,51 @@
           <div class="kb-col-head">
             <div class="kb-col-title-wrap">
               <span class="kb-col-dot role-{column.role}" aria-hidden="true"></span>
-              <h2 class="kb-col-title">{column.title}</h2>
+              <h2 class="kb-col-title" data-tooltip={column.title}>{column.title}</h2>
               <span class="kb-col-count">{cards.length}</span>
             </div>
             <button
               class="kb-icon-btn"
               type="button"
-              aria-label={t("Add task")}
-              data-tooltip={t("Add task")}
+              aria-label={`${t("New task")}: ${column.title}`}
+              aria-haspopup="dialog"
+              data-tooltip={t("New task")}
               onclick={() => (cardModal = { open: true, columnId: column.id, card: null })}
             >
-              <Icon name="plus" size={14} />
+              <Icon name="edit" size={14} />
             </button>
           </div>
 
           <div class="kb-col-list">
-            {#if cards.length === 0}
-              <p class="kb-col-empty">{t("Drop a task here or add one below")}</p>
-            {:else}
-              {#each cards as card (card.id)}
-                <KanbanCardView
-                  {card}
-                  projects={run.projects}
-                  providers={run.info?.providers ?? []}
-                  showProject={showProjectOnCards}
-                  sessionStatus={statusForCard(card)}
-                  dragging={dragCardId === card.id}
-                  dropBefore={
-                    dropTarget?.columnId === column.id && dropTarget.beforeCardId === card.id
-                  }
-                  dropAfter={
-                    dropTarget?.columnId === column.id &&
-                    !dropTarget.beforeCardId &&
-                    lastDropId === card.id
-                  }
-                  onEdit={() => (cardModal = { open: true, columnId: column.id, card })}
-                  onOpenChat={() => void kanban.openInChat(board.id, card.id)}
-                  onDelete={() => kanban.deleteCard(board.id, card.id)}
-                />
-              {/each}
-            {/if}
+            {#each cards as card (card.id)}
+              <KanbanCardView
+                {card}
+                projects={run.projects}
+                providers={run.info?.providers ?? []}
+                showProject={showProjectOnCards}
+                sessionStatus={statusForCard(card)}
+                dragging={dragCardId === card.id}
+                dropBefore={
+                  dropTarget?.columnId === column.id && dropTarget.beforeCardId === card.id
+                }
+                dropAfter={
+                  dropTarget?.columnId === column.id &&
+                  !dropTarget.beforeCardId &&
+                  lastDropId === card.id
+                }
+                onEdit={() => (cardModal = { open: true, columnId: column.id, card })}
+                onOpenChat={() => void kanban.openInChat(board.id, card.id)}
+                onDelete={() => pendingDelete = { kind: "card", card }}
+              />
+            {/each}
           </div>
 
-          <div class="kb-add-box">
-            {#if quickAddCol === column.id}
-              <form
-                class="kb-quick-form"
-                onsubmit={(e) => {
-                  e.preventDefault();
-                  submitQuickAdd(column.id);
-                }}
-              >
-                <input
-                  class="kb-quick-input"
-                  bind:value={quickTitle}
-                  placeholder={t("Task title...")}
-                  maxlength={160}
-                  onkeydown={(e) => {
-                    if (e.key === "Escape") {
-                      e.stopPropagation();
-                      quickAddCol = null;
-                      quickTitle = "";
-                    }
-                  }}
-                />
-                <div class="kb-quick-actions">
-                  <button class="kb-btn kb-btn--primary" type="submit" disabled={!quickTitle.trim()}>
-                    {t("Add")}
-                  </button>
-                  <button
-                    class="kb-icon-btn"
-                    type="button"
-                    aria-label={t("Cancel")}
-                    onclick={() => {
-                      quickAddCol = null;
-                      quickTitle = "";
-                    }}
-                  >
-                    <Icon name="x" size={13} />
-                  </button>
-                </div>
-              </form>
-            {:else}
-              <button
-                class="kb-add-trigger"
-                type="button"
-                onclick={() => {
-                  quickAddCol = column.id;
-                  quickTitle = "";
-                }}
-              >
-                <Icon name="plus" size={14} />
-                <span>{t("Add task")}</span>
-              </button>
-            {/if}
-          </div>
+          {#key board.id}
+            <KanbanQuickAdd onAdd={(title) => {
+              kanban.createCard(board.id, { columnId: column.id, title });
+              query = "";
+            }} />
+          {/key}
         </div>
       {/each}
     </div>
@@ -363,15 +366,14 @@
     canDelete={kanban.boards.length > 1}
     onSave={(data) => {
       if (boardModal.board) kanban.updateBoard(boardModal.board.id, data);
-      else kanban.createBoard(data);
+      else {
+        kanban.createBoard(data);
+        query = "";
+        void tick().then(() => tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+      }
       boardModal = { open: false, board: null };
     }}
-    onDelete={boardModal.board
-      ? () => {
-          kanban.deleteBoard(boardModal.board!.id);
-          boardModal = { open: false, board: null };
-        }
-      : undefined}
+    onDelete={boardModal.board ? () => pendingDelete = { kind: "board" } : undefined}
     onDismiss={() => (boardModal = { open: false, board: null })}
   />
 {/if}
@@ -393,15 +395,25 @@
     onRequestFiles={() => void run.loadFiles()}
     onSave={(data) => {
       if (cardModal.card) kanban.updateCard(board.id, cardModal.card.id, data);
-      else kanban.createCard(board.id, data);
+      else { kanban.createCard(board.id, data); query = ""; }
       cardModal = { open: false, columnId: "", card: null };
     }}
-    onDelete={cardModal.card
-      ? () => {
-          kanban.deleteCard(board.id, cardModal.card!.id);
-          cardModal = { open: false, columnId: "", card: null };
-        }
-      : undefined}
+    onDelete={cardModal.card ? () => pendingDelete = { kind: "card", card: cardModal.card! } : undefined}
     onDismiss={() => (cardModal = { open: false, columnId: "", card: null })}
   />
+{/if}
+
+{#if pendingDelete}
+  <Dialog
+    title={pendingDelete.kind === "board" ? t("Delete “{0}”?", [board.name]) : t("Delete task?")}
+    description={pendingDelete.kind === "board" ? `${t("Tasks")}: ${board.cards.length.toLocaleString(i18n.locale)}` : pendingDelete.card.title}
+    onDismiss={() => pendingDelete = null}
+  >
+    {#snippet actions()}
+      <button class="st-btn st-btn--quiet" type="button" onclick={() => pendingDelete = null}>{t("Cancel")}</button>
+      <button class="st-btn st-btn--danger" type="button" onclick={confirmDelete}>
+        {pendingDelete?.kind === "board" ? t("Delete board") : t("Delete")}
+      </button>
+    {/snippet}
+  </Dialog>
 {/if}

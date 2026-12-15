@@ -130,9 +130,8 @@
     gap: 12px;
     flex: none;
     min-width: 0;
-    height: 44px;
-    min-height: 44px;
-    padding: 0 16px 0 20px;
+    min-height: max(44px, var(--control-h));
+    padding-inline: 20px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
@@ -164,7 +163,7 @@
     max-width: 150px;
     padding: 2px 7px;
     border-radius: 6px;
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.05);
     color: var(--muted);
     font-family: var(--mono);
@@ -193,8 +192,8 @@
   .dock-toggle {
     display: grid;
     place-items: center;
-    width: var(--control-sm-h);
-    height: var(--control-sm-h);
+    width: max(28px, var(--control-sm-h));
+    height: max(28px, var(--control-sm-h));
     flex: none;
     border-radius: 6px;
     color: var(--muted);
@@ -214,7 +213,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: var(--control-sm-h);
+    height: max(28px, var(--control-sm-h));
     padding: 0 9px;
     flex: none;
     border-radius: 6px;
@@ -234,7 +233,6 @@
 
   @media (max-width: 900px) {
     .main-head {
-      height: auto;
       flex-wrap: wrap;
       gap: 4px 12px;
       padding: 8px 16px 6px;

@@ -1,6 +1,6 @@
 .provider-mode-tabs {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
@@ -15,8 +15,8 @@
   flex: 1 1 auto;
   gap: 5px;
   min-width: 0;
-  height: 30px;
-  padding: 0 7px;
+  min-height: var(--control-h);
+  padding: 4px 6px;
   border-radius: 6px;
   color: var(--muted);
   font-size: 12px;
@@ -27,9 +27,8 @@
 }
 
 .provider-mode-tab > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .provider-mode-tab:hover {
@@ -70,13 +69,15 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding-top: clamp(14px, 2.5vh, 24px);
 }
 
 .ws-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .ws-head-main {
@@ -141,7 +142,8 @@
 
 .ws-tabs {
   display: flex;
-  gap: 24px;
+  gap: 0 20px;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
 }
 

@@ -1,5 +1,11 @@
+import {
+  type InlineImage,
+  InlineImageSchema,
+  imageLabelAllocator,
+} from "../../../../shared/inline-images";
 import type { ImageTarget } from "../image-editor/types";
 import type { PickedFile } from "./attachments";
+import type { ContextReference } from "./context-types";
 import type { MentionSpan, PromptSnapshot } from "./prompt-document";
 import type { Attachment, MentionItem } from "./types";
 
@@ -35,25 +41,50 @@ export function replaceImageAttachment(
   );
 }
 
+function imageLabels(existing: readonly MentionSpan[], attachments: readonly Attachment[]) {
+  return [
+    ...attachments.flatMap((attachment) => attachment.inlineImageLabels ?? []),
+    ...existing.filter((item) => item.kind === "image").map((item) => item.label),
+  ];
+}
+
 export function imageMentions(
   files: readonly PickedFile[],
   existing: readonly MentionSpan[],
+  attachments: readonly Attachment[] = [],
 ): MentionItem[] {
   const paths = new Set(existing.filter((item) => item.kind === "image").map((item) => item.path));
-  const labels = new Set(
-    existing.filter((item) => item.kind === "image").map((item) => item.label),
-  );
+  const nextLabel = imageLabelAllocator(imageLabels(existing, attachments));
   const result: MentionItem[] = [];
-  let index = 1;
   for (const file of files) {
     if (file.kind !== "image" || paths.has(file.path)) continue;
-    while (labels.has(`Image ${index}`)) index++;
-    const label = `Image ${index++}`;
-    result.push({ kind: "image", path: file.path, label });
-    labels.add(label);
+    result.push({ kind: "image", path: file.path, label: nextLabel() });
     paths.add(file.path);
   }
   return result;
+}
+
+/** A copied prompt can carry image labels from a different draft. */
+export function pastedImageMentions(
+  pasted: readonly MentionSpan[],
+  existing: readonly MentionSpan[],
+  attachments: readonly Attachment[],
+): MentionSpan[] {
+  const claim = imageLabelAllocator(imageLabels(existing, attachments), imageLabels(pasted, []));
+  const byPath = new Map(
+    existing.filter((item) => item.kind === "image").map((item) => [item.path, item.label]),
+  );
+  return pasted.map((item) => {
+    if (
+      item.kind !== "image" ||
+      !item.label ||
+      !InlineImageSchema.shape.label.safeParse(item.label).success
+    )
+      return item;
+    const label = byPath.get(item.path) ?? claim(item.label);
+    byPath.set(item.path, label);
+    return { ...item, label };
+  });
 }
 
 /** An asynchronous paste still belongs to its originating task after navigation. */
@@ -71,4 +102,32 @@ export function appendImageMentions(
     text += " ";
   }
   return { text, mentions };
+}
+
+/** Snapshot just the atom metadata, never the binary or an editor/DOM position. */
+export function inlineImageMentions(mentions: readonly MentionSpan[], offset = 0): InlineImage[] {
+  return mentions.flatMap(({ start, path, kind, label }) => {
+    if (kind !== "image") return [];
+    // Older cards used arbitrary file names as chip labels. Never insert those as prompt text.
+    const visible = InlineImageSchema.shape.label.safeParse(label);
+    return [
+      {
+        start: start + offset,
+        path,
+        ...(visible.success && visible.data ? { label: visible.data } : {}),
+      },
+    ];
+  });
+}
+
+export function promptAttachments(
+  attachments: string[],
+  contexts: ContextReference[],
+  inlineImages: InlineImage[],
+) {
+  return {
+    ...(attachments.length ? { attachments } : {}),
+    ...(contexts.length ? { contexts } : {}),
+    ...(inlineImages.length ? { inlineImages } : {}),
+  };
 }
