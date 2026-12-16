@@ -68,15 +68,17 @@ export function validateSourceArtifact(value, run) {
   return artifact;
 }
 
-export async function findCandidate(sha) {
+export async function findCandidate(sha, request = api) {
   const workflow = z
     .object({ id: z.number().int().positive() })
-    .parse(api("actions/workflows/ci.yml"));
+    .parse(request("actions/workflows/ci.yml"));
+  // GitHub can omit successful reruns from status-filtered listings.
+  // Check the actual status and conclusion in runSchema below.
   const response = z
     .object({ workflow_runs: z.array(z.unknown()) })
     .parse(
-      api(
-        `actions/workflows/${workflow.id}/runs?head_sha=${encodeURIComponent(sha)}&branch=main&status=success&per_page=100`,
+      request(
+        `actions/workflows/${workflow.id}/runs?head_sha=${encodeURIComponent(sha)}&branch=main&per_page=100`,
       ),
     );
   for (const value of response.workflow_runs) {
@@ -86,7 +88,7 @@ export async function findCandidate(sha) {
     const run = validateSourceRun(value, sha, workflow.id);
     const artifacts = z
       .object({ artifacts: z.array(z.unknown()) })
-      .parse(api(`actions/runs/${run.id}/artifacts?per_page=100`));
+      .parse(request(`actions/runs/${run.id}/artifacts?per_page=100`));
     const matches = artifacts.artifacts.filter(
       (item) => item?.name === `release-candidate-${run.run_attempt}`,
     );
@@ -94,7 +96,7 @@ export async function findCandidate(sha) {
     const artifact = validateSourceArtifact(matches[0], run);
     const jobs = z
       .object({ jobs: z.array(z.unknown()), total_count: z.number().int() })
-      .parse(api(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`));
+      .parse(request(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`));
     // Refuse truncated API responses before validating the required gates.
     if (jobs.jobs.length !== jobs.total_count)
       throw new Error("Candidate job response is incomplete.");

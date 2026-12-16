@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 const {
   REQUIRED_JOBS,
+  findCandidate,
   validateGates,
   validateSourceRun,
   validateSourceArtifact,
@@ -45,6 +46,31 @@ test("promotion accepts only the trusted main workflow for the exact source comm
     { conclusion: "failure" },
   ])
     expect(() => validateSourceRun({ ...run, ...change }, sha, 456)).toThrow();
+});
+
+test("finds a successful rerun without relying on GitHub's status filter", async () => {
+  const jobs = REQUIRED_JOBS.map((name: string) => ({ name, conclusion: "success" }));
+  const request = (path: string) => {
+    switch (path) {
+      case "actions/workflows/ci.yml":
+        return { id: run.workflow_id };
+      case `actions/workflows/${run.workflow_id}/runs?head_sha=${sha}&branch=main&per_page=100`:
+        return {
+          workflow_runs: [
+            { ...run, id: 121, status: "in_progress", conclusion: null },
+            { ...run, id: 122, conclusion: "failure" },
+            run,
+          ],
+        };
+      case `actions/runs/${run.id}/artifacts?per_page=100`:
+        return { artifacts: [artifact] };
+      case `actions/runs/${run.id}/jobs?filter=latest&per_page=100`:
+        return { jobs, total_count: jobs.length };
+      default:
+        throw new Error(`Unexpected request: ${path}`);
+    }
+  };
+  expect(await findCandidate(sha, request)).toEqual({ run, artifact });
 });
 
 test("every required gate must succeed; skipped and missing jobs block promotion", () => {
