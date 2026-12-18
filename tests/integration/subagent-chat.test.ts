@@ -16,6 +16,7 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import type { TaskToolContext } from "../../src/tools/task/run";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
+import { abortable } from "../../src/util/abort";
 import { scriptedProvider } from "../helpers/fake-provider";
 import { tempProject } from "../helpers/review";
 
@@ -149,18 +150,47 @@ test("real parent and child exchange messages while waiting, log selected lines 
 
 test("pause gates real model turns, queued chat reaches resume, delete unblocks paused runs", async () => {
   const f = await fixture([finished]);
+  // The registry writes the background result to disk. A fast scripted child can
+  // finish before that write returns, so hold startup until pause is acknowledged.
+  async function startPaused(id: string) {
+    const start = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
+    const deadline = AbortSignal.timeout(10_000);
+    f.context.subagentRunnerFactory = (context) => {
+      const invocation = f.runtime.factory(context);
+      return {
+        ...invocation,
+        async runChild(request) {
+          await abortable(start.promise, AbortSignal.any([deadline, request.signal]));
+          return invocation.runChild(request);
+        },
+      };
+    };
+    const launched = await f.task({ agent: "explore", prompt: "Check", background: true });
+    expect(launched.output).toContain(id);
+    const inbox = f.subagents.get(id)?.inbox;
+    if (!inbox) throw new Error("Missing child inbox");
+    const checkpoint = inbox.checkpoint.bind(inbox);
+    inbox.checkpoint = (signal) => {
+      const pending = checkpoint(signal);
+      waiting.resolve();
+      return pending;
+    };
+    const paused = await f.task({ operation: "pause", id });
+    expect(paused.output).toContain("paused");
+    start.resolve();
+    await abortable(waiting.promise, deadline);
+    expect(inbox.paused).toBe(true);
+  }
   try {
-    const start = await f.task({ agent: "explore", prompt: "Check", background: true });
-    expect(start.output).toContain("Milo");
-    expect((await f.task({ operation: "pause", id: "Milo" })).output).toContain("paused");
+    await startPaused("Milo");
     await f.task({ operation: "send", id: "Milo", message: "new evidence" });
     expect((await f.task({ operation: "wait", id: "Milo" })).output).toContain("paused");
     expect(f.provider.requests).toHaveLength(0);
     await f.task({ operation: "resume", id: "Milo" });
     expect((await f.task({ operation: "wait", id: "Milo" })).ok).toBe(true);
     expect(JSON.stringify(f.provider.requests[0]?.messages)).toContain("new evidence");
-    await f.task({ agent: "explore", prompt: "Check again", background: true });
-    await f.task({ operation: "pause", id: "Lumi" });
+    await startPaused("Lumi");
     expect((await f.task({ operation: "delete", id: "Lumi" })).ok).toBe(true);
     expect(f.subagents.running).toBe(0);
     expect(f.subagents.get("Lumi")).toBeUndefined();
