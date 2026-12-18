@@ -124,6 +124,8 @@ export interface SessionOptions {
   /** Input modalities of the active model, used to decide how attachments reach it. */
   modalities?: readonly string[] | undefined;
   subagentRunnerFactory?: SubagentRunnerFactory;
+  childInbox?: import("../subagents/chat").Mailbox;
+  readJournal?(id: string): Promise<readonly Event[]>;
   /** Saves compaction pages of a session as pages/N.md. */
   pages?(sessionId: SessionId, historySessionId?: SessionId): PageSink;
   /** Expands slash commands; the thread keeps what the user typed. */

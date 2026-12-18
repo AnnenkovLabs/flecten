@@ -1,110 +1,84 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { isBusy, phaseLabel, type Phase } from "../lib/run-machine";
+  import TaskStatusIcon from "./TaskStatusIcon.svelte";
 
   interface Props {
     phase: Phase;
+    busy: boolean;
+    stopping: boolean;
+    coolingDown: boolean;
+    onStop: () => void;
   }
 
-  let { phase }: Props = $props();
+  let { phase, busy, stopping, coolingDown, onStop }: Props = $props();
 
-  const label = $derived(phaseLabel(phase));
-  const running = $derived(isBusy(phase));
-  const stopped = $derived(phase === "stopped");
-  const failed = $derived(phase === "failed");
+  const status = $derived(busy ? "working" : phase === "failed" ? "error" : phase === "stopped" ? "stopped" : "done");
+  const label = $derived(stopping ? t("Waiting for the step to finish") : phaseLabel(busy && !isBusy(phase) ? "running" : phase));
+  const action = $derived(stopping ? t("Force stop agent") : t("Stop after the current step"));
 </script>
 
-<span
-  class="state"
-  class:is-running={running}
-  class:is-stopped={stopped}
-  class:is-failed={failed}
-  class:is-done={phase === "idle"}
-  aria-live="polite"
->
-  <span class="state-dot" aria-hidden="true"></span>
-  <span class="state-label">{label}</span>
-</span>
+<div class="session-indicator {status}" data-status={status}>
+  <span role="status" class="sr-only">{label}</span>
+  {#if busy}
+    <button
+      type="button"
+      aria-label={action}
+      data-tooltip={stopping ? t("Waiting for the current step to finish. Click again to stop immediately") : t("Stop after the current response or command")}
+      class:stopping
+      disabled={coolingDown}
+      onclick={onStop}
+    >
+      {#if !stopping}<TaskStatusIcon status="working" size={16} />{/if}
+      <span class="stop-square" aria-hidden="true"></span>
+    </button>
+  {:else}
+    <span class="result" data-tooltip={label}>
+      <TaskStatusIcon {status} size={16} />
+    </span>
+  {/if}
+</div>
 
 <style>
-  .state {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-2);
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
-  .state.is-done {
+  .session-indicator {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 28px;
     color: var(--success);
   }
 
-  .state.is-stopped {
-    color: var(--warning);
+  .error { color: var(--error); }
+  .stopped { color: var(--warning); }
+  .result { display: grid; place-items: center; height: 100%; }
+  button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-inline: -6px;
+    border-radius: 7px;
+    color: var(--text);
+    transition: background-color var(--t-touch) var(--ease);
   }
-
-  .state.is-failed {
-    color: var(--error);
+  button:is(:hover, :focus-visible) { background-color: var(--raised); }
+  button.stopping { color: var(--error); }
+  .stop-square, button :global(.task-wave) {
+    grid-area: 1 / 1;
+    transition: opacity var(--t-touch) var(--ease);
   }
-
-  .state-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--success);
-    transition:
-      background 700ms var(--ease),
-      border-radius 900ms var(--ease-jelly);
+  .stop-square {
+    width: 10px;
+    height: 10px;
+    border-radius: 2.5px;
+    background: currentColor;
+    opacity: 0;
   }
-
-  .state.is-running .state-dot {
-    background: var(--primary);
-    animation:
-      state-pulse 3.2s ease-in-out infinite,
-      state-morph 4.4s var(--ease-jelly) infinite;
-  }
-
-  .state.is-stopped .state-dot {
-    background: var(--warning);
-  }
-
-  .state.is-failed .state-dot {
-    background: var(--error);
-  }
-
-  .state-label {
-    display: inline-block;
-  }
-
-  @keyframes state-pulse {
-    0%,
-    100% {
-      opacity: 0.4;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-
-  @keyframes state-morph {
-    0%,
-    100% {
-      border-radius: 50%;
-      transform: scale(1);
-    }
-    38% {
-      border-radius: 62% 38% 54% 46%;
-      transform: scale(1.18);
-    }
-    68% {
-      border-radius: 44% 56% 40% 60%;
-      transform: scale(0.92);
-    }
-  }
+  button:is(:hover, :focus-visible) :global(.task-wave) { opacity: 0; }
+  button:is(:hover, :focus-visible, .stopping) .stop-square { opacity: 1; }
 
   @media (prefers-reduced-motion: reduce) {
-    .state-dot {
-      animation: none;
-    }
+    button, .stop-square, button :global(.task-wave) { transition: none; }
   }
 </style>

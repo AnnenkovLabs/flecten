@@ -52,6 +52,15 @@ export function sessionToolOptions(options: SessionOptions, sessionId: string) {
     services: options.modules?.services?.(sessionId),
     cwd: options.cwd,
     logDir: options.logDir(sessionId),
+    ...(options.childInbox ? { childInbox: options.childInbox } : {}),
+    ...(options.readJournal
+      ? {
+          subagentJournal: options.readJournal.bind(
+            options,
+            options.approvalSessionId ?? sessionId,
+          ),
+        }
+      : {}),
     scratchDir: join(options.cwd, ".flecten-scratch", sessionId),
     limits: options.limits,
     ...(options.permissions ? { permissions: options.permissions } : {}),

@@ -241,6 +241,7 @@ async function fixture(currentVersion = "1.0.0") {
   const controller = (
     settings: Partial<typeof MANUAL_SETTINGS> = MANUAL_SETTINGS,
     key = publicPem,
+    fetcher?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>,
   ) =>
     createUpdater(
       {
@@ -248,7 +249,7 @@ async function fixture(currentVersion = "1.0.0") {
         emit: () => undefined,
         settings,
       },
-      { updater, publicKey: key, githubApiRoot: base },
+      { updater, publicKey: key, githubApiRoot: base, ...(fetcher ? { fetch: fetcher } : {}) },
     );
   return {
     paths,
@@ -463,19 +464,31 @@ describe("GitHub releases update source", () => {
     expect(result.message).toContain(f.stableChannel);
   });
 
-  test("no published stable releases and API rate limits report clear errors", async () => {
+  test("no published stable releases settles idle while API rate limits report an error", async () => {
     const f = await fixture();
     f.state.releases = f.state.releases.filter(
       (release) => release.prerelease === true || release.draft === true,
     );
     const app = f.controller();
     const missing = await app.check();
-    expect(missing.state).toBe("error");
-    expect(missing.message).toContain("No published");
+    expect(missing.state).toBe("idle");
+    expect(f.paths.some((path) => path.endsWith(".AppImage"))).toBe(false);
     f.state.rateLimited = true;
     const limited = await app.check();
     expect(limited.state).toBe("error");
     expect(limited.message).toContain("rate limit");
+    app.dispose();
+  });
+
+  test("github updater forwards custom fetch dependency for API and manifest requests", async () => {
+    const f = await fixture();
+    let seenUrls = 0;
+    const app = f.controller(MANUAL_SETTINGS, undefined, (input, init) => {
+      seenUrls += 1;
+      return fetch(input, init);
+    });
+    expect((await app.check()).state).toBe("available");
+    expect(seenUrls).toBeGreaterThanOrEqual(3);
     app.dispose();
   });
 });

@@ -1,38 +1,23 @@
 import { z } from "zod";
 import description from "../../../prompts/tool-description-done.md" with { type: "text" };
-import { MemoryCandidateSchema } from "../../core/memory/command";
+import { MemoryCandidateParameterSchema, MemoryCandidateSchema } from "../../core/memory/command";
 
 export const doneWithoutMemoryParametersSchema = z
   .object({
-    summary: z.string(),
-    evidence: z.array(z.string()),
+    summary: z.string().min(1),
+    evidence: z.array(z.string().min(1)).min(1),
   })
   .strict();
 
-const DoneMemoryCandidateSchema = z
-  .object({
-    key: z.string(),
-    kind: z.string(),
-    summary: z.string(),
-    content: z.string(),
-    reason: z.string(),
-    cues: z.array(z.string()).optional(),
-    priority: z.enum(["normal", "critical"]),
-    expectedRevision: z.number(),
-    evidence: z.array(
-      z
-        .object({
-          role: z.enum(["user", "tool"]),
-          quote: z.string(),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+const DoneMemoryCandidateSchema = MemoryCandidateParameterSchema.required({
+  kind: true,
+  priority: true,
+  expectedRevision: true,
+});
 
 export const doneParametersSchema = doneWithoutMemoryParametersSchema
   .extend({
-    memoryCandidates: DoneMemoryCandidateSchema.array().optional(),
+    memoryCandidates: DoneMemoryCandidateSchema.array().max(3).optional(),
   })
   .strict();
 

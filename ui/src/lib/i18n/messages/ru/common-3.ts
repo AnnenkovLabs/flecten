@@ -75,7 +75,7 @@ export default {
   "## Work": "## Работа",
   "> Error: {0}": ["> Ошибка: ", 0],
   "Conversation saved as Markdown": "Диалог сохранён в Markdown",
-  "Enter text after /search": "Введите текст после /search",
+  "Open a chat to search it.": "Для поиска откройте чат.",
   "Search is available in the app": "Поиск доступен только в настольном приложении",
   "“{0}” not found in the conversation": ["«", 0, "» в диалоге не найдено"],
   "Matches found: {0}. Press Esc to clear highlighting": [
@@ -83,7 +83,6 @@ export default {
     0,
     ". Esc уберёт подсветку",
   ],
-  "Command /{0} not found": ["Команда /", 0, " не найдена"],
   Workspace: "Рабочая область",
   "Opening task…": "Открытие задачи…",
   "Interface language": "Язык интерфейса",

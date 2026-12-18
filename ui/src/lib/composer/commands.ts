@@ -1,110 +1,53 @@
+import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
-import { fuzzyScore } from "./mentions";
 import type { CommandItem, SkillCommand } from "./types";
 
-export const BUILTIN_COMMANDS: readonly CommandItem[] = [
-  {
+type Builtin = Extract<CommandItem, { source: "builtin" }>;
+
+function builtin(
+  name: string,
+  label: MessageKey,
+  aliases: string[] = [],
+  hint?: MessageKey,
+): Builtin {
+  return {
     source: "builtin",
-    name: "continue",
+    name,
+    aliases,
     get description() {
-      return t("Continue the task where it stopped without starting over");
+      return t(label);
     },
     get hint() {
-      return t("[clarification]");
+      return hint ? t(hint) : undefined;
     },
-  },
-  {
-    source: "builtin",
-    name: "undo",
-    get description() {
-      return t("Undo the last action and restore files");
-    },
-  },
-  {
-    source: "builtin",
-    name: "redo",
-    get description() {
-      return t("Redo changes reverted by the undo command");
-    },
-  },
-  {
-    source: "builtin",
-    name: "checkpoints",
-    get description() {
-      return t("Change history with files and sizes");
-    },
-    get hint() {
-      return t("[number]");
-    },
-  },
-  {
-    source: "builtin",
-    name: "compact",
-    get description() {
-      return t("Compact context to the page boundary");
-    },
-    get hint() {
-      return t("[topic]");
-    },
-  },
-  {
-    source: "builtin",
-    name: "clear",
-    get description() {
-      return t("Clear the conversation and start over");
-    },
-  },
-  {
-    source: "builtin",
-    name: "model",
-    get description() {
-      return t("Switch provider and model for future turns");
-    },
-    get hint() {
-      return t("[model]");
-    },
-  },
-  {
-    source: "builtin",
-    name: "permissions",
-    get description() {
-      return t("Open read, write, and shell permissions");
-    },
-  },
-  {
-    source: "builtin",
-    name: "terminal",
-    get description() {
-      return t("Open the project terminal");
-    },
-  },
-  {
-    source: "builtin",
-    name: "new",
-    get description() {
-      return t("Create a new task in the current project");
-    },
-  },
-  {
-    source: "builtin",
-    name: "search",
-    get description() {
-      return t("Find text or a file in the current session");
-    },
-    get hint() {
-      return t("[query]");
-    },
-  },
-  {
-    source: "builtin",
-    name: "export",
-    get description() {
-      return t("Save the conversation as Markdown");
-    },
-    get hint() {
-      return t("[file]");
-    },
-  },
+  };
+}
+
+// Aliases participate in lookup, never as additional rows. See docs/SLASH-COMMANDS.md.
+export const BUILTIN_COMMANDS: readonly Builtin[] = [
+  builtin("new", "Start a new chat", ["clear", "reset", "newtask", "new-chat", "newchat"]),
+  builtin("model", "Switch model", ["models", "m"], "[model]"),
+  builtin("compact", "Compact context", ["compress", "summarize", "summarise", "smol"], "[topic]"),
+  builtin("continue", "Continue this task", [], "[clarification]"),
+  builtin("find", "Search conversation", ["search"], "[query]"),
+  builtin("terminal", "Open terminal", ["term", "shell", "sh"]),
+  builtin("permissions", "Manage permissions", [
+    "permission",
+    "perms",
+    "approvals",
+    "allowed-tools",
+  ]),
+  builtin("undo", "Undo last file change"),
+  builtin("redo", "Redo file change"),
+  builtin("rewind", "Browse file checkpoints", [
+    "checkpoints",
+    "checkpoint",
+    "restore",
+    "rollback",
+    "revert",
+    "rewind-conversation",
+  ]),
+  builtin("export", "Save as Markdown", ["save", "export-md", "export-session"]),
 ];
 
 export interface ParsedCommand {
@@ -128,49 +71,74 @@ export function parseCommandQuery(value: string): ParsedCommand {
   return { name: value.slice(start, end), args: value.slice(argsStart) };
 }
 
-function compareText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
+/** Canonical names are reserved, except for the overridable /continue prompt.
+ * Project commands take precedence over skills, and both precede hidden aliases. */
+function catalog(entries: readonly SkillCommand[]) {
+  const named = new Map<string, CommandItem>(BUILTIN_COMMANDS.map((item) => [item.name, item]));
+  for (const entry of entries) {
+    const name = entry.name.toLowerCase();
+    const source = entry.source ?? "skill";
+    const current = named.get(name);
+    if (current && (source === "skill" || (current.source === "builtin" && name !== "continue")))
+      continue;
+    named.set(name, {
+      ...entry,
+      source,
+      description: entry.description ?? (source === "skill" ? t("Project skill") : t("Commands")),
+    });
+  }
+  const lookup = new Map(named);
+  for (const item of BUILTIN_COMMANDS) {
+    for (const alias of item.aliases) {
+      if (!lookup.has(alias)) lookup.set(alias, item);
+    }
+  }
+  return { named, lookup };
 }
 
-function rank(items: readonly CommandItem[], needle: string, limit: number): CommandItem[] {
-  if (needle.length === 0) return items.slice(0, limit);
-
-  const scored: { item: CommandItem; score: number }[] = [];
-
-  for (const item of items) {
-    const nameScore = fuzzyScore(needle, item.name);
-    const descriptionScore = fuzzyScore(needle, item.description);
-    if (nameScore === null && descriptionScore === null) continue;
-
-    const score = (nameScore ?? 0) * 3 + (descriptionScore ?? 0);
-    scored.push({ item, score });
-  }
-
-  scored.sort(
-    (left, right) => right.score - left.score || compareText(left.item.name, right.item.name),
-  );
-
-  return scored.slice(0, limit).map((entry) => entry.item);
+/** Submit buttons, restored drafts and modified Enter never execute partial matches. */
+export function resolveCommand(
+  text: string,
+  entries: readonly SkillCommand[] = [],
+  selected?: CommandItem,
+) {
+  if (!text.startsWith("/") || text.includes("\n")) return;
+  const { name, args } = parseCommandQuery(text);
+  const command = selected ?? catalog(entries).lookup.get(name.toLowerCase());
+  if (!command) return;
+  // Complete the name only. Preserve all spacing and arguments in the submitted prompt.
+  const prompt = name === command.name ? text : `/${command.name}${text.slice(name.length + 1)}`;
+  return { command, args, prompt };
 }
 
 export function filterCommands(
   query: string,
-  skills: readonly SkillCommand[] = [],
+  entries: readonly SkillCommand[] = [],
   limitPerGroup = 12,
 ): CommandItem[] {
-  const { name } = parseCommandQuery(query);
+  const { name, args } = parseCommandQuery(query);
   const needle = name.toLowerCase();
+  const { named, lookup } = catalog(entries);
+  const exact = lookup.get(needle);
+  if (limitPerGroup <= 0) return [];
+  if (exact && args) return [exact];
 
-  const skillItems: CommandItem[] = skills.map((skill) => ({
-    source: "skill",
-    name: skill.name,
-    description: skill.description ?? t("Project skill"),
-  }));
-
-  return [
-    ...rank(BUILTIN_COMMANDS, needle, limitPerGroup),
-    ...rank(skillItems, needle, limitPerGroup),
-  ];
+  const matches = new Set<CommandItem>();
+  if (exact) matches.add(exact);
+  for (const [key, item] of lookup) {
+    if (key.startsWith(needle)) matches.add(item);
+  }
+  if (!exact && needle) {
+    for (const [key, item] of named) {
+      if (key.includes(needle) || item.description.toLowerCase().includes(needle))
+        matches.add(item);
+    }
+  }
+  const groups = new Map<CommandItem["source"], CommandItem[]>();
+  for (const item of matches) {
+    const group = groups.get(item.source) ?? [];
+    if (group.length < limitPerGroup) group.push(item);
+    groups.set(item.source, group);
+  }
+  return [...groups.values()].flat();
 }

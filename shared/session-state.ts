@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InlineImageSchema } from "./inline-images";
 import { PendingQuestionSchema, QuestionResolutionSchema } from "./question";
 
 export const SessionPhaseSchema = z.enum(["idle", "running", "writing", "stopped", "failed"]);
@@ -10,6 +11,13 @@ const contextSchema = z.object({
   label: z.string(),
   text: z.string(),
 });
+const queueImageSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{64}$/),
+  mediaType: z.string(),
+  bytes: z.number().int().positive(),
+  name: z.string().optional(),
+  inline: InlineImageSchema.extend({ adjacent: z.string().length(1).optional() }).optional(),
+});
 const queueSchema = z.object({
   id: z.string(),
   text: z.string(),
@@ -18,6 +26,7 @@ const queueSchema = z.object({
   state: z.enum(["pending", "sending", "sent", "cancelled"]),
   dispatchedAt: z.number().int().nonnegative().optional(),
   attachments: z.array(z.string()).optional(),
+  images: z.array(queueImageSchema).optional(),
   contexts: z.array(contextSchema).optional(),
 });
 const approvalSchema = z.object({

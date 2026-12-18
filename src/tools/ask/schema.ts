@@ -65,23 +65,13 @@ function fallbackHeader(question: unknown, index: number): string {
 
 function normalizeQuestion(entry: unknown, index: number): unknown {
   if (!isObject(entry)) return entry;
-  const options = Array.isArray(entry.options) ? entry.options.map(normalizeOption) : [];
+  const options = Array.isArray(entry.options) ? entry.options.map(normalizeOption) : entry.options;
   const header =
     typeof entry.header === "string" && entry.header.trim().length > 0
       ? entry.header.trim().slice(0, 40)
       : fallbackHeader(entry.question, index);
-  const multiple =
-    typeof entry.multiple === "boolean"
-      ? entry.multiple
-      : typeof entry.isMultiSelect === "boolean"
-        ? entry.isMultiSelect
-        : undefined;
-  const allowCustom =
-    typeof entry.allowCustom === "boolean"
-      ? entry.allowCustom
-      : typeof entry.isOther === "boolean"
-        ? entry.isOther
-        : undefined;
+  const multiple = entry.multiple ?? entry.isMultiSelect;
+  const allowCustom = entry.allowCustom ?? entry.isOther;
   return {
     ...(typeof entry.id === "string" && entry.id.trim().length > 0 ? { id: entry.id.trim() } : {}),
     header,
@@ -95,14 +85,7 @@ function normalizeQuestion(entry: unknown, index: number): unknown {
 /** Accepts `{ questions: [...] }` as well as legacy single-question `{ question, options }` calls. */
 const askRuntimeSchema = z.preprocess((raw) => {
   if (!isObject(raw)) return raw;
-  const background =
-    typeof raw.background === "boolean"
-      ? raw.background
-      : typeof raw.nonBlocking === "boolean"
-        ? raw.nonBlocking
-        : typeof raw.async === "boolean"
-          ? raw.async
-          : undefined;
+  const background = raw.background ?? raw.nonBlocking ?? raw.async;
   const extra = background === undefined ? {} : { background };
   if (Array.isArray(raw.questions)) {
     return { questions: raw.questions.map(normalizeQuestion), ...extra };

@@ -12,6 +12,7 @@ const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string 
   move: { label: "Move file", icon: "edit", field: "to" },
   git: { label: "Git", icon: "branch", field: "operation" },
   todo: { label: "Update checklist", icon: "tasks" },
+  agent_chat: { label: "Agent chat", icon: "brain", field: "id" },
   task: { label: "Subagent", icon: "brain", field: "prompt" },
   grep: { label: "Search file contents", icon: "search", field: "pattern" },
   glob: { label: "Find files", icon: "search", field: "pattern" },

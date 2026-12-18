@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const positionOperations = new Set(["definition", "implementation", "references", "hover"]);
+
 export const lspOperations = [
   "definition",
   "references",
@@ -40,7 +42,15 @@ export const lspSpec = {
         .optional()
         .describe("diagnostics: include warnings (default true)"),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (args) =>
+        !positionOperations.has(args.op) || args.line !== undefined || args.symbol !== undefined,
+      {
+        path: ["line"],
+        message: "Provide a 1-based line or a symbol for this operation.",
+      },
+    ),
 };
 
 export type LspArgs = z.infer<typeof lspSpec.schema>;

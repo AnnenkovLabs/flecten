@@ -158,11 +158,12 @@ test("image inspections forward their own reasoning and variant and cache each e
     });
 
     selected.vision = { provider: "", model: "" };
+    model.output = 16_000;
     await inspect();
     expect(requests).toHaveLength(5);
     expect(requests[4]).not.toHaveProperty("reasoning_effort");
     expect(requests[4]).not.toHaveProperty("marker");
-    expect(requests[4]).toMatchObject({ thinking: { type: "disabled" } });
+    expect(requests[4]).toMatchObject({ thinking: { type: "disabled" }, max_tokens: 16_000 });
     selected.vision.variant = "missing";
     await expect(inspect()).rejects.toThrow("Choose a variant");
     expect(requests).toHaveLength(5);

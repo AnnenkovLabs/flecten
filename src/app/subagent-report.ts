@@ -26,7 +26,8 @@ export async function formatSubagentReport(input: {
   const { request, result } = input;
   const validation = parseSubagentResult(request.spec, result.text);
   if (result.error || validation.ok) return result;
-  const remaining = request.budget.maxTokens - result.usage.input - result.usage.output;
+  const remaining =
+    (request.budget.maxTokens ?? Infinity) - result.usage.input - result.usage.output;
   const schema = z.toJSONSchema(request.spec.resultSchema);
   const messages: Message[] = [...input.history, { role: "user", content: validation.error }];
   const inputTokens =
@@ -40,7 +41,7 @@ export async function formatSubagentReport(input: {
   if (
     request.taskBudget?.exhausted() ||
     request.signal.aborted ||
-    (result.turns ?? 0) >= request.budget.maxTurns ||
+    (result.turns ?? 0) >= (request.budget.maxTurns ?? Infinity) ||
     remaining <= 0 ||
     outputTokens < 1 ||
     (request.budget.maxCost !== undefined &&

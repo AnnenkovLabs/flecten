@@ -33,12 +33,18 @@ const end: ModelEvent[] = [
 ];
 
 /** A pool whose n-th new task gets the n-th script; bash always asks for approval. */
-async function pool(scripts: ModelEvent[][][], maxActive = 4, secrets: readonly string[] = []) {
+async function pool(
+  scripts: ModelEvent[][][],
+  maxActive = 4,
+  secrets: readonly string[] = [],
+  beforeRun?: () => Promise<void>,
+) {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-pool-"));
   const providers: ScriptedProvider[] = [];
   const sessions = new SessionPool({
     maxActive: () => maxActive,
     secrets: () => secrets,
+    ...(beforeRun ? { beforeRun } : {}),
     create: async (sessionId) => {
       const provider = scriptedProvider(scripts[providers.length] ?? [end]);
       providers.push(provider);
@@ -90,6 +96,25 @@ function toolOutput(provider: ScriptedProvider | undefined): string {
 }
 
 describe("session pool", () => {
+  test("a status request cannot release a chat still preparing a run under cache pressure", async () => {
+    const ready = Promise.withResolvers<void>();
+    const { sessions } = await pool([], 4, [], () => ready.promise);
+    const sessionId = "s_pending";
+    const run = sessions.send({ type: "run", sessionId, prompt: "test" });
+    try {
+      await sessions.send({ type: "status", sessionId });
+      for (let i = 0; i < 9; i++) {
+        await sessions.send({ type: "status", sessionId: `s_other_${i}` });
+      }
+      expect(sessions.activity().map((entry) => entry.sessionId)).toContain(sessionId);
+    } finally {
+      ready.reject(new Error("preparation failed"));
+      await expect(run).rejects.toThrow("preparation failed");
+    }
+    expect(sessions.activity()).toHaveLength(8);
+    expect(sessions.activity().map((entry) => entry.sessionId)).not.toContain(sessionId);
+  });
+
   test("a pending run is busy before catalog preparation even creates its handle", async () => {
     const ready = Promise.withResolvers<void>();
     const sessions = new SessionPool({

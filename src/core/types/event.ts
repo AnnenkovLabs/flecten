@@ -26,6 +26,11 @@ export type Event =
   | { type: "worker.event"; sessionId: SessionId; event: SessionEvent };
 export type SessionEvent = LeafSessionEvent | SubagentEnvelope<LeafSessionEvent>;
 export type LeafSessionEvent =
+  | {
+      type: "subagent.update";
+      sessionId: string;
+      update: import("../../../shared/subagents").SubagentUpdate;
+    }
   | { type: "task.progress"; sessionId: SessionId; progress: TaskProgress }
   | { type: "guard.stuck"; sessionId: SessionId }
   | { type: "verification.finished"; sessionId: SessionId; exitCode: number | null }

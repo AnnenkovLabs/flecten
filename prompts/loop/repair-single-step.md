@@ -1,0 +1,1 @@
+Change approach. Choose one small step that will resolve the immediate obstacle. Make at most one tool call, with only the necessary arguments. If no action is needed, provide the requested result using verified evidence.

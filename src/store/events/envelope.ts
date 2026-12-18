@@ -62,6 +62,7 @@ const KNOWN_EVENTS: Record<EventType, true> = {
   "worker.event": true,
   "subagent.started": true,
   "subagent.event": true,
+  "subagent.update": true,
   "subagent.finished": true,
   "tool.finished": true,
   "steer.applied": true,

@@ -1,4 +1,4 @@
-import { isObject, parseToolArgs } from "../../util/json";
+import { isObject, parseToolArgs, unwrapToolObject } from "../../util/json";
 import type { Tool } from "../types";
 import { PATH_KEYS, PRIMARY_FIELD, resolveToolAlias } from "./aliases";
 import {
@@ -69,7 +69,7 @@ function repairPath(
       return;
     }
     if (typeof value === "string" && value.trim().startsWith("[")) {
-      const parsed = parseToolArgs(value);
+      const parsed = parseToolArgs(value, { allowTruncated: false });
       if (Array.isArray(parsed)) {
         setValue(root, path, parsed);
         note(notes, `Parsed JSON-stringified array \`${field}\`.`);
@@ -85,7 +85,7 @@ function repairPath(
 
   if (type === "object") {
     if (typeof value === "string" && value.trim().startsWith("{")) {
-      const parsed = parseToolArgs(value);
+      const parsed = parseToolArgs(value, { allowTruncated: false });
       if (isObject(parsed)) {
         setValue(root, path, parsed);
         note(notes, `Parsed JSON-stringified object \`${field}\`.`);
@@ -146,7 +146,7 @@ function formatCorrection(
   return lines.join("\n");
 }
 
-function sortIssuesForRepair(issues: ToolIssue[]): ToolIssue[] {
+function sortIssuesForRepair<T extends ToolIssue>(issues: T[]): T[] {
   return [...issues].sort((left, right) => {
     const leftLast = left.path.at(-1);
     const rightLast = right.path.at(-1);
@@ -191,7 +191,8 @@ export function repairToolInput(tool: Tool, raw: unknown): RepairedInput {
   const parsed = parseToolArgs(raw, { allowTruncated: !tool.mutating });
   const primary = PRIMARY_FIELD[tool.name];
 
-  let inputValue = parsed;
+  let inputValue = unwrapToolObject(parsed);
+  if (inputValue !== parsed) note(notes, "Unwrapped a single argument object.");
   if (typeof inputValue === "string" && primary) {
     inputValue = { [primary]: inputValue };
     note(notes, `Wrapped a bare string as \`{ ${primary}: "..." }\` for "${tool.name}".`);
@@ -211,19 +212,22 @@ export function repairToolInput(tool: Tool, raw: unknown): RepairedInput {
 
   stripOptionalNulls(input, schema, notes);
   applyAliases(input, schema, tool.name, notes);
-  dropUnknown(input, schema, tool.name, notes);
-  applyPathLinks(input, schema, notes);
-
-  let issues: ToolIssue[] = [];
+  // MCP validates its JSON schema separately. Native tools may support more
+  // inputs than their compact provider schema advertises.
+  if (tool.source === "mcp") dropUnknown(input, schema, tool.name, notes);
   for (let pass = 0; pass < 3; pass += 1) {
+    applyPathLinks(input, schema, notes);
     const result = tool.schema.safeParse(input);
     if (result.success) return { input, notes };
-    issues = result.error.issues as ToolIssue[];
-    for (const issue of sortIssuesForRepair(issues.slice(0, 20))) {
-      repairPath(input, issue.path as PathSegment[], schema, notes);
+    for (const issue of sortIssuesForRepair(result.error.issues.slice(0, 20))) {
+      const path = issue.path as PathSegment[];
+      if (issue.code === "unrecognized_keys") {
+        const node = schemaAt(schema, path);
+        if (node) dropUnknown(navigate(input, path), node, tool.name, notes, issue.keys);
+      } else repairPath(input, path, schema, notes);
     }
+    stripOptionalNulls(input, schema, notes);
     applyAliases(input, schema, tool.name, notes);
-    dropUnknown(input, schema, tool.name, notes);
   }
 
   const final = tool.schema.safeParse(input);
@@ -232,6 +236,6 @@ export function repairToolInput(tool: Tool, raw: unknown): RepairedInput {
   return {
     input,
     notes,
-    correction: formatCorrection(tool, final.error.issues as ToolIssue[], notes, original),
+    correction: formatCorrection(tool, final.error.issues, notes, original),
   };
 }

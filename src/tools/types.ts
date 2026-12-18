@@ -8,6 +8,7 @@ import type { SandboxPolicy } from "../security/sandbox";
 import type { ApprovalGate } from "../security/types";
 import type { CheckpointStore, ShellCheckpoints } from "../store/checkpoints";
 import type { TerminalManager } from "../terminal/manager";
+import { flattenRootObject } from "../util/schema-flatten";
 import type { ReadTracker } from "./util/read-tracker";
 
 export type ToolSource = "builtin" | "mcp" | "skill" | "module";
@@ -77,6 +78,8 @@ export interface ToolContext {
   listTools?(): string[];
   callId?: string;
   subagents?: SubagentTasks;
+  childInbox?: import("../core/subagents/chat").Mailbox;
+  subagentJournal?(): Promise<readonly import("../core/types").Event[]>;
   waitSignal?: AbortSignal;
   memory?: MemoryRuntime;
   /** Blocks on user answers when `ask` requests interactive input. */
@@ -130,7 +133,7 @@ export interface Tool {
   mutating: boolean;
   /** Host descriptor from a revision-trusted module manifest, never an MCP annotation. */
   permissionSafety?: "read-only";
-  timeoutMs?(args: unknown): number;
+  timeoutMs?(args: unknown, context?: ToolContext): number;
   /** Set for tools whose output the outside world wrote; the model sees it as untrusted data. */
   provenance?(args: unknown): Provenance;
   execute(args: unknown, context: ToolContext): Promise<ToolResult>;
@@ -144,17 +147,17 @@ export interface ToolDefinition<T> {
   parametersSchema?: z.ZodType<unknown>;
   source?: ToolSource;
   mutating?: boolean;
-  timeoutMs?: (args: T) => number;
+  timeoutMs?: (args: T, context?: ToolContext) => number;
   provenance?: (args: T) => Provenance;
   execute(args: T, context: ToolContext): Promise<ToolResult>;
 }
 
 export function defineTool<T>(definition: ToolDefinition<T>): Tool {
-  const generated = z.toJSONSchema(definition.parametersSchema ?? definition.schema) as Record<
-    string,
-    unknown
-  >;
-  const { $schema: _schema, ...parameters } = generated;
+  // Publish accepted input, not the output with every default already filled.
+  const generated = z.toJSONSchema(definition.parametersSchema ?? definition.schema, {
+    io: "input",
+  });
+  const { $schema: _schema, ...parameters } = flattenRootObject(generated);
   const provenance = definition.provenance;
   return {
     name: definition.name,
@@ -164,7 +167,10 @@ export function defineTool<T>(definition: ToolDefinition<T>): Tool {
     source: definition.source ?? "builtin",
     mutating: definition.mutating ?? false,
     ...(definition.timeoutMs
-      ? { timeoutMs: (args: unknown) => definition.timeoutMs?.(args as T) ?? 0 }
+      ? {
+          timeoutMs: (args: unknown, context?: ToolContext) =>
+            definition.timeoutMs?.(args as T, context) ?? 0,
+        }
       : {}),
     ...(provenance ? { provenance: (args: unknown) => provenance(args as T) } : {}),
     execute: (args, context) => definition.execute(args as T, context),

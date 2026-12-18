@@ -73,8 +73,10 @@ function oneLine(text: string, limit = MAX_LINE_CHARS): string {
 
 export function stripJsonFence(text: string): string {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("```")) return trimmed;
-  const firstNewline = trimmed.indexOf("\n");
+  const fenceStart = trimmed.startsWith("```") ? 0 : trimmed.indexOf("\n```");
+  if (fenceStart < 0) return trimmed;
+  const start = fenceStart === 0 ? 0 : fenceStart + 1;
+  const firstNewline = trimmed.indexOf("\n", start);
   if (firstNewline < 0) return trimmed;
   const body = trimmed.slice(firstNewline + 1);
   const closing = body.lastIndexOf("```");

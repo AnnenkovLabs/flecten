@@ -3,6 +3,7 @@ import { type ModelConfig, ModelConfigSchema, type Protocol } from "../config/sc
 import { HarnessError } from "../errors";
 import { dashSlug, withoutPrefix } from "../util/text";
 import {
+  type CatalogProvider,
   findModel,
   formatModelName,
   loadAgentOne,
@@ -279,6 +280,22 @@ async function discoverGemini(
   throw discoveryFailure(input.baseUrl, lastError, lastStatus);
 }
 
+function matchCatalogProvider(
+  catalog: Record<string, CatalogProvider>,
+  resolvedBaseUrl: string,
+): CatalogProvider | undefined {
+  const target = normalizeBaseUrl(resolvedBaseUrl);
+  const providers = Object.values(catalog);
+  const exact = providers.find(
+    (provider) =>
+      normalizeBaseUrl(provider.baseUrl) === target ||
+      Object.values(provider.protocolBaseUrls ?? {}).some(
+        (url) => url !== undefined && normalizeBaseUrl(url) === target,
+      ),
+  );
+  return exact;
+}
+
 export async function discoverProvider(cwd: string, input: DiscoverInput): Promise<DiscoverResult> {
   const requested = input.protocol ?? "auto";
   const [catalog, fallback] = await Promise.all([
@@ -392,13 +409,25 @@ export async function discoverProvider(cwd: string, input: DiscoverInput): Promi
       );
     }
   }
-  const knownProvider = Object.values(catalog).find((provider) => {
-    try {
-      return new URL(provider.baseUrl).host === new URL(resolvedBaseUrl).host;
-    } catch {
-      return false;
+  const knownProvider = matchCatalogProvider(catalog, resolvedBaseUrl);
+  if (knownProvider?.protocolBaseUrls) {
+    const usedProtocols = new Set<Protocol>([resolvedProtocol]);
+    for (const model of Object.values(models)) {
+      if (model.protocol) usedProtocols.add(model.protocol);
     }
-  });
+    if (usedProtocols.size > 1) {
+      const mergedUrls: Partial<Record<Protocol, string>> = {
+        [resolvedProtocol]: resolvedBaseUrl,
+        ...protocolBaseUrls,
+      };
+      for (const protocol of usedProtocols) {
+        const knownUrl = knownProvider.protocolBaseUrls[protocol];
+        if (!mergedUrls[protocol] && knownUrl) mergedUrls[protocol] = knownUrl;
+      }
+      protocolBaseUrls = mergedUrls;
+      detectedProtocols = [...usedProtocols];
+    }
+  }
   const providerName = knownProvider?.name ?? providerNameFromUrl(resolvedBaseUrl);
   return {
     providerId: slug(providerName),

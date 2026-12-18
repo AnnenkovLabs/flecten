@@ -48,21 +48,36 @@ export const WorkerAssignmentSchema = z
   });
 export type WorkerAssignment = z.infer<typeof WorkerAssignmentSchema>;
 
-export const CriterionReportSchema = z.object({
-  criterionId: z.string().min(1).max(80),
-  status: z.enum(["open", "met", "blocked"]),
-  evidence: z
-    .discriminatedUnion("kind", [
-      z.object({
-        kind: z.literal("tool_result"),
-        callId: z.string().min(1).max(200),
-        statement: text,
-      }),
-      z.object({ kind: z.literal("model_assertion"), statement: text }),
-    ])
-    .optional(),
-  reason: text.optional(),
-});
+export const CriterionReportSchema = z
+  .object({
+    criterionId: z.string().min(1).max(80),
+    status: z.enum(["open", "met", "blocked"]),
+    evidence: z
+      .discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("tool_result"),
+          callId: z.string().min(1).max(200),
+          statement: text,
+        }),
+        z.object({ kind: z.literal("model_assertion"), statement: text }),
+      ])
+      .optional(),
+    reason: text.optional(),
+  })
+  .superRefine((report, context) => {
+    if (report.status === "met" && !report.evidence)
+      context.addIssue({
+        code: "custom",
+        path: ["evidence"],
+        message: "A met criterion needs evidence.",
+      });
+    if (report.status === "blocked" && !report.reason?.trim())
+      context.addIssue({
+        code: "custom",
+        path: ["reason"],
+        message: "Describe the blocker and next necessary action.",
+      });
+  });
 export type CriterionReport = z.infer<typeof CriterionReportSchema>;
 
 export const WorkerAcceptanceSchema = z

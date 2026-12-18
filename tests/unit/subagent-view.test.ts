@@ -177,3 +177,33 @@ test("nested child streams redact split secrets independently and retain sibling
   expect(JSON.stringify(emitted)).not.toContain("secret-123456");
   expect(JSON.stringify(journal.replay("parent"))).toContain("sibling progress");
 });
+
+test("peer restrictions and pause replay into a child tab, then deletion removes its target", () => {
+  const view = new TaskView({ checkpointSaved() {} });
+  const sessionId = "team";
+  const info = {
+    id: "sa-test",
+    callId: "spawn",
+    name: "Lumi",
+    avatar: 1,
+    agent: "explore",
+    prompt: "Check",
+  };
+  const update = (update: import("../../shared/subagents").SubagentUpdate): AgentEvent => ({
+    type: "subagent.event",
+    sessionId,
+    id: info.id,
+    event: { type: "subagent.update", sessionId, update },
+  });
+  view.restore([
+    { type: "subagent.started", sessionId, subagent: info },
+    update({ kind: "peers", allowed: false }),
+    update({ kind: "pause", paused: true }),
+  ]);
+  expect(view.subagents.byId(info.id)).toMatchObject({ allowPeers: false, status: "paused" });
+  view.restore([update({ kind: "pause", paused: false })]);
+  expect(view.subagents.byId(info.id)?.status).toBe("running");
+  view.restore([update({ kind: "delete" })]);
+  expect(view.subagents.byId(info.id)).toBeUndefined();
+  expect(view.subagents.items).toHaveLength(0);
+});

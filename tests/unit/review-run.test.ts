@@ -119,8 +119,8 @@ describe("review runs", () => {
     if (!reviewer) throw new Error("expected the first reviewer");
     expect(reviewer.systemPrompt).toContain("# Mode: specialist on a panel");
     expect(reviewer.systemPrompt).toContain("## User note\n\nMoney paths matter most.");
-    expect(reviewer.systemPrompt).toContain("at most 48 turns");
-    expect(reviewer.budget).toEqual({ maxTurns: 48, maxTokens: 2_000_000 });
+    expect(reviewer.systemPrompt).not.toContain("at most 48 turns");
+    expect(reviewer.budget).toEqual({ maxTokens: 2_000_000 });
     expect([...reviewer.allowedTools]).toEqual(["read", "grep", "glob", "lsp"]);
     expect([...reviewer.permissions]).toContainEqual({ action: "write", policy: "deny" });
     expect(reviewer.spec.model).toBe("gpt-5");

@@ -1,4 +1,5 @@
 import type { QuestionAnswer } from "../../../../shared/question";
+import type { ChatPost } from "../../../../shared/subagents";
 import type { SummaryInteraction } from "../../../../shared/summary-interaction";
 import type { AgentEvent } from "../agent-protocol";
 import { requestAgent, sendAgent } from "../desktop";
@@ -33,6 +34,12 @@ export class TaskCommands {
   ): void => {
     if (taskId !== this.#sessionId()) return;
     sendAgent({ type: "summary.interaction", sessionId: taskId, summaryId, interaction });
+  };
+
+  postMessage = async (message: ChatPost): Promise<void> => {
+    const sessionId = this.#sessionId();
+    if (!sessionId) throw new Error(t("Chat unavailable"));
+    await requestAgent({ type: "subagent.message", sessionId, message }, 10_000);
   };
 
   async stopSubagent(id: string): Promise<void> {

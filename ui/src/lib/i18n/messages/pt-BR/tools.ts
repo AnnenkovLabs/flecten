@@ -1,4 +1,23 @@
 export default {
+  Chats: "Conversas",
+  "Team chat": "Conversa da equipe",
+  You: "Você",
+  Reply: "Responder",
+  "Write a message": "Escreva uma mensagem",
+  "No messages yet": "Ainda não há mensagens",
+  "Search chats": "Buscar conversas",
+  "No chats found": "Nenhuma conversa encontrada",
+  "Chat unavailable": "Conversa indisponível",
+  "Could not send the message. Try again.": "Não foi possível enviar a mensagem. Tente novamente.",
+  "Both agents will receive your message.": "Os dois agentes receberão a mensagem.",
+  "Everyone listed here will receive your message.":
+    "Todos os participantes da lista receberão sua mensagem.",
+  Paused: "Em pausa",
+  "Main agent": "Agente principal",
+  "Agent chat": "Chat dos agentes",
+  "Only the main agent can exchange messages with this agent.":
+    "Somente o agente principal pode trocar mensagens com este agente.",
+
   "Write file": "Gravar arquivo",
   "Apply changes": "Aplicar alterações",
   "Delete file": "Excluir arquivo",

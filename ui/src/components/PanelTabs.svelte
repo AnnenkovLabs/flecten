@@ -7,7 +7,7 @@
     count?: number;
     avatar?: number;
     status?: string;
-    state?: "running" | "succeeded" | "failed" | "stopped" | "interrupted";
+    state?: "paused" | "running" | "succeeded" | "failed" | "stopped" | "interrupted";
   }
 </script>
 

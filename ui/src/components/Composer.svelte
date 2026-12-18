@@ -6,7 +6,9 @@
   import { preferences } from "../lib/preferences.svelte";
   import { mentionedPaths, mentionEntries, type PickedFile } from "../lib/composer/attachments";
   import ComposerThemeChrome from "./themes/ComposerThemeChrome.svelte";
-  import type { Attachment, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
+  import { resolveCommand } from "../lib/composer/commands";
+  import { trackSlashCommand } from "../lib/telemetry";
+  import type { Attachment, CommandItem, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { attachDraftFiles } from "../lib/composer/attachment-draft";
   import { inlineImageMentions, imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
   import type { ImageTarget } from "../lib/image-editor/types";
@@ -208,15 +210,10 @@
     writeComposerAttachments(draftTask, attachments);
   });
 
-  $effect(() => {
-    if (focusToken > 0) editor?.focus();
-  });
+  $effect(() => { if (focusToken > 0) editor?.focus(); });
 
   function focusTextarea(): void {
-    if (editor) {
-      editor.focus();
-      return;
-    }
+    if (editor) return editor.focus();
     requestAnimationFrame(() => editor?.focus());
   }
 
@@ -247,24 +244,35 @@
     };
   });
 
-  $effect(() => {
-    if (running) voice.cancel();
-  });
+  $effect(() => { if (running) voice.cancel(); });
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    if (editing) { void saveEdit(); return; }
-    if (!running && !voice.active && text.trim().length === 0 && attachments.length === 0) {
+    if (!editing && !running && !voice.active && text.trim().length === 0 && attachments.length === 0) {
       if (canContinue && !controlCooldown) onContinue();
       return;
     }
     sendDraft(running ? sendMode : "queue");
   }
 
-  function sendDraft(mode: SendMode): void {
+  function sendDraft(mode: SendMode, selection?: CommandItem): void {
     if (editing) { void saveEdit(); return; }
-    if (voice.active || providers.length === 0) return;
-    if (text.trim().length === 0 && attachments.length === 0) return;
+    if (voice.active || (!text.trim() && !attachments.length)) return;
+    const slash = resolveCommand(text, commands, selection);
+    if (slash) {
+      const { command, args, prompt } = slash;
+      slashOpen = false;
+      if (command.source === "builtin" && !(command.name === "continue" && (args || running))) {
+        text = "";
+        mentions = [];
+        writeComposerDraft("", [], draftTask);
+        onCommand(command.name, args);
+        return;
+      }
+      trackSlashCommand(command.source === "builtin" ? command.name : "custom");
+      text = prompt;
+    }
+    if (providers.length === 0) return;
     const images = inlineImageMentions(mentions);
     if (rejectInvalidPrompt(text, images)) return;
     const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);
@@ -350,14 +358,6 @@
     editor.replaceWithRoll(next.snapshot.text, next.snapshot.mentions, next.direction);
     if (activeDraft === draftTask) writeComposerDraft(text, mentions, draftTask);
     return true;
-  }
-
-  function selectSlash(command: { name: string }, args: string): void {
-    onCommand(command.name, args);
-    slashOpen = false;
-    text = "";
-    mentions = [];
-    void tick().then(() => editor?.focus());
   }
 
   function updateMention(): void {
@@ -448,7 +448,7 @@
       <MentionMenu items={mentionItems} query={mentionQuery} onSelect={selectMention} onClose={closeMention} />
     {/if}
     {#if slashOpen}
-      <SlashMenu query={text} skills={commands} onSelect={selectSlash} onClose={() => (slashOpen = false)} />
+      <SlashMenu query={text} {commands} onSelect={(item) => sendDraft(sendMode, item)} onClose={() => (slashOpen = false)} />
     {/if}
     {#if voice.active}
       <span class="sr-only voice-status" role="status">{voice.status}</span>

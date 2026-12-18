@@ -52,6 +52,7 @@ export interface BuildPromptOptions {
   /** Null explicitly disables project instruction discovery, independently of tool cwd. */
   readonly projectRoot?: string | null;
   readonly role?: "talker" | "worker";
+  readonly readOnlyMemory?: boolean;
   readonly sections?: readonly PromptSectionInput[];
   readonly tools?: readonly {
     name: string;
@@ -308,7 +309,7 @@ export async function buildPrompt(
       workingLanguage: "en",
     });
   }
-  if (options.tools?.some((tool) => tool.name === "memory")) {
+  if (!options.readOnlyMemory && options.tools?.some((tool) => tool.name === "memory")) {
     parts.push({ id: "memory", text: memoryPrompt.trim(), required: true, workingLanguage: "en" });
   }
   if (options.tools?.some((tool) => tool.name === "context")) {

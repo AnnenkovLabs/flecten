@@ -19,7 +19,7 @@ const SILENT_TOOLS = new Set([
   "worker",
 ]);
 /** The loop stopped a repetition or gave up on a goal that stopped moving. */
-const LOOP_REASONS = new Set(["repetition_loop", "goal_no_progress"]);
+const LOOP_REASONS = new Set(["repetition_loop", "goal_no_progress", "tool_error_loop"]);
 /** A completion attempt was sent back: by the critic or by open acceptance criteria. */
 const REPAIR_REASONS = new Set(["critic_repair", "completion_deferred"]);
 

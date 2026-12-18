@@ -13,6 +13,7 @@ export interface StuckDetection {
   readonly kind: StuckKind;
   readonly escalation: StuckEscalation;
   readonly notice: string;
+  readonly abort?: boolean;
 }
 
 const LADDER: readonly StuckEscalation[] = ["raise_reasoning", "fresh_hypothesis"];
@@ -45,7 +46,7 @@ export class StuckDetector {
 
   observe(call: ToolCall, result: ToolResult): StuckDetection | undefined {
     const hit = this.#repeats.observe(call, result);
-    return hit ? this.#escalate(hit.kind, hit.notice) : undefined;
+    return hit ? this.#escalate(hit.kind, hit.notice, hit.abort) : undefined;
   }
 
   /** Record the content a successful file mutation left behind. */
@@ -67,12 +68,12 @@ export class StuckDetector {
     return this.#escalate("edit_ping_pong", PING_PONG.replaceAll("{{path}}", key));
   }
 
-  #escalate(kind: StuckKind, notice: string): StuckDetection {
+  #escalate(kind: StuckKind, notice: string, abort?: boolean): StuckDetection {
     const severe = kind === "oscillating_cycle" || kind === "edit_ping_pong";
     const step = Math.min(LADDER.length - 1, this.#detections + (severe ? 1 : 0));
     this.#detections += 1;
     const escalation = LADDER[step] ?? "fresh_hypothesis";
     const text = escalation === "raise_reasoning" ? notice : `${notice}\n\n${FRESH_HYPOTHESIS}`;
-    return { kind, escalation, notice: text };
+    return { kind, escalation, notice: text, ...(abort ? { abort: true } : {}) };
   }
 }

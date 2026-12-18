@@ -57,6 +57,26 @@ describe("sidecar command handlers", () => {
     expect(sent[1]).toEqual({ type: "context.compact" });
   });
 
+  test("chat posts preserve text and reject forged authors and invalid audiences", async () => {
+    const sent: Command[] = [];
+    const send = createHandlers(fakeApp(sent), () => undefined)["subagent.message"];
+    const command = { type: "subagent.message", sessionId: "work" } as const;
+    const message: import("../../shared/subagents").ChatPost = {
+      text: "  Keep this line.\n",
+      target: { kind: "direct", ids: ["parent", "sa_one"] },
+    };
+    for (const bad of [
+      { ...message, from: { id: "parent" } },
+      { ...message, target: { kind: "direct", ids: ["a", "b", "c"] } },
+      { ...message, text: " " },
+      { ...message, text: "x".repeat(4001) },
+    ])
+      expect(() => send({ ...command, message: bad })).toThrow();
+    expect(sent).toHaveLength(0);
+    await send({ ...command, message });
+    expect(sent[0]).toEqual({ ...command, message });
+  });
+
   test("commands.list returns slash entries", async () => {
     const handlers = createHandlers(fakeApp([]), () => undefined);
     expect(await handlers["commands.list"]({ type: "commands.list" })).toEqual({

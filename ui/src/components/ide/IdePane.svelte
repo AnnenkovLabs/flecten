@@ -257,7 +257,7 @@
   {#if agentOpen && active}
     <div class="ide-agent" in:revealDockFromRight>
       <ResizeHandle value={prefs.agentWidth} min={300} max={600} initial={360} label={t("Agent pane width")} reverse edge="start" onChange={(nextWidth) => ide.layout.set({ agentWidth: nextWidth })} />
-      <AgentSidebar {run} focusToken={agentFocus} onClose={() => (agentOpen = false)} {onShowAgent} onOpenChanges={() => { leftTab = "changes"; showLeft = true; onShowExplorer(); }} onCommand={(name, args) => { if (name === "terminal") { outputOpen = true; } else { onCommand(name, args); if (["new", "clear", "checkpoints"].includes(name)) onShowAgent(); } }} />
+      <AgentSidebar {run} focusToken={agentFocus} onClose={() => (agentOpen = false)} {onShowAgent} onOpenChanges={() => { leftTab = "changes"; showLeft = true; onShowExplorer(); }} onCommand={(name, args) => { if (name === "terminal") { outputOpen = true; } else { if (name === "new" || name === "rewind") onShowAgent(); onCommand(name, args); } }} />
     </div>
   {/if}
 </section>

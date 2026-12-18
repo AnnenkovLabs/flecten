@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { ModelConfig } from "../config/schema";
 
 const DISCOVERED_MODEL_KEYS: Array<keyof ModelConfig> = [
+  "protocol",
   "context",
   "input",
   "output",

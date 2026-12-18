@@ -24,6 +24,28 @@ import { pageTranscript, splitSummaryChunks } from "./transcript";
 const MAX_SUMMARY_TOKENS = 4000;
 const MODEL_FAILURE_LIMIT = 3;
 const CHARS_PER_TOKEN = 3.5;
+const REASONING_SUMMARY_HEADROOM: Record<ReasoningEffort, number> = {
+  none: 0,
+  minimal: 1_024,
+  low: 2_048,
+  medium: 8_192,
+  high: 16_384,
+  xhigh: 24_576,
+  max: 32_768,
+};
+
+/** Keeps plain summaries compact while reserving output headroom when reasoning shares maxTokens. */
+export function summaryOutputTokens(
+  maxOutputTokens = MAX_SUMMARY_TOKENS,
+  reasoning?: ReasoningEffort,
+  availableWindow?: number,
+): number {
+  const target = MAX_SUMMARY_TOKENS + (reasoning ? REASONING_SUMMARY_HEADROOM[reasoning] : 0);
+  const bounded = Math.min(target, maxOutputTokens);
+  const withinWindow =
+    availableWindow === undefined ? bounded : Math.min(bounded, Math.max(512, availableWindow));
+  return Math.max(512, withinWindow);
+}
 
 export interface PageSink {
   /** Saves pages/N.md and returns its path, or undefined when the session has no directory. */
@@ -182,7 +204,11 @@ export class PageWriter {
     context: SummarizeContext,
     focus?: string,
   ): Promise<PageSummary | undefined> {
-    const outputTokens = Math.max(512, Math.min(MAX_SUMMARY_TOKENS, this.#options.maxOutputTokens));
+    const outputTokens = summaryOutputTokens(
+      this.#options.maxOutputTokens,
+      this.#options.reasoning,
+      Math.floor(this.#options.contextWindow / 2),
+    );
     const inputTokens = Math.max(
       2000,
       Math.min(32_000, this.#options.contextWindow - outputTokens - 2000),
@@ -244,10 +270,7 @@ export class PageWriter {
         })
       : PageSummaryResponseSchema;
     const memoryInstructions = checkpoint ? `\n\n${checkpoint.instructions}` : "";
-    const signal = AbortSignal.any([
-      context.signal ?? new AbortController().signal,
-      AbortSignal.timeout(120_000),
-    ]);
+    const signal = context.signal ?? new AbortController().signal;
     let text = "";
     let usageReported = false;
     let responseReported = false;

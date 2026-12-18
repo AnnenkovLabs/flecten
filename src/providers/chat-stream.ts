@@ -1,4 +1,4 @@
-import { isObject } from "../util/json";
+import { isObject, unwrapToolObject } from "../util/json";
 import { type ChatChunk, ChatChunkSchema } from "./chat-stream-schema";
 import { apiModel, isOpenRouter, modelConfig } from "./compat";
 import { type ProviderResponse, ProviderResponseError, responseLabel } from "./response";
@@ -337,7 +337,8 @@ export async function* streamChatResponse(
       const rawArgs =
         call.arguments.trim().length === 0 && call.id && call.name ? "{}" : call.arguments;
       try {
-        args = JSON.parse(rawArgs);
+        const parsed = JSON.parse(rawArgs);
+        args = unwrapToolObject(typeof parsed === "string" ? JSON.parse(parsed) : parsed);
       } catch {
         if (reason === "max_tokens") continue;
         fail("incomplete_tool_arguments");

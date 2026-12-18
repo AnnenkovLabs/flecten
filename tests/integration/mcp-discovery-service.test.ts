@@ -132,7 +132,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
   try {
     f.replies.push(
       { name: "tool_catalog", args: { operation: "list" } },
-      { name: "tool_catalog", args: { operation: "activate", names: [external] } },
+      { name: "tool_catalog", args: { op: "activate", names: external } },
       { name: external, args: { text: "observed ".repeat(500) } },
     );
     f.finish();
@@ -157,7 +157,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
     await f.service.extensions.reconnect("local");
     await f.service.setModel({ sessionId: first.sessionId, provider: "test", model: "second" });
     const refreshIndex = f.requests.length;
-    f.replies.push({ name: external, args: { text: "after refresh" } });
+    f.replies.push({ name: external, args: [{ text: "after refresh" }] });
     f.finish();
     expect(
       await f.service.session.send({
@@ -168,14 +168,25 @@ test("the app discovers MCP tools per chat and preserves activation through refr
     ).toMatchObject({ stopReason: "done" });
     expect(f.requests[refreshIndex]?.model).toBe("second");
     expect(f.names(refreshIndex)).toContain(external);
+    expect(f.requests).toHaveLength(refreshIndex + 2);
+    expect(f.executed.at(-1)).toBe("after refresh");
     expect(f.replies).toHaveLength(0);
 
     const newIndex = f.requests.length;
-    f.replies.push({ name: external, args: { text: "must stay inactive" } });
+    // Neither the initial attempt nor either correction may activate a hidden tool.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      f.replies.push({ name: external, args: { text: "must stay inactive" } });
+    }
     expect(await f.service.session.send({ type: "run", prompt: "A new chat." })).toMatchObject({
       stopReason: "error",
     });
-    expect(f.names(newIndex)).not.toContain(external);
+    expect(f.requests).toHaveLength(newIndex + 3);
+    for (let i = newIndex; i < f.requests.length; i++) expect(f.names(i)).not.toContain(external);
+    expect(
+      f.events.filter(
+        (event) => event.type === "provider.retry" && event.reason === "unknown_tool_call",
+      ),
+    ).toHaveLength(2);
     expect(f.executed).toHaveLength(2);
     expect(f.replies).toHaveLength(0);
 

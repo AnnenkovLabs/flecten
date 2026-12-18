@@ -1,4 +1,5 @@
 import type { HookRun } from "../../../../shared/hooks";
+import type { InlineImage } from "../../../../shared/inline-images";
 import {
   newerSessionState,
   type SessionState,
@@ -24,16 +25,8 @@ import { SubagentsView } from "./subagents.svelte";
 import { ThreadView } from "./thread.svelte";
 import { conversationUsage, emptyTokenUsage, tokenUsageEvent } from "./token-usage";
 import { TwinView } from "./twin-view.svelte";
-import {
-  applySessionFinished,
-  applySessionStarted,
-  applySubagentEvent,
-  applyWorkerEvent,
-  attachViewInfo,
-  resetTaskView,
-} from "./view-worker-event";
+import * as viewEvents from "./view-worker-event";
 import { WorkerView } from "./worker.svelte";
-
 export type SessionEvent = Extract<AgentEvent, { sessionId: string }>;
 export type ErrorEvent = Extract<AgentEvent, { type: "error" }>;
 export interface ViewHooks {
@@ -130,7 +123,7 @@ export class TaskView {
   }
   reset(title = ""): void {
     this.#deltas.clear();
-    resetTaskView(this, title);
+    viewEvents.resetTaskView(this, title);
     this.#retiredEpochs.clear();
     this.#deliveredQueueIds.clear();
     this.#disconnected = false;
@@ -138,12 +131,8 @@ export class TaskView {
     this.#localStart = null;
     this.#usage = emptyTokenUsage();
   }
-  begin(prompt: string): string {
-    this.progress.dismiss();
-    this.thread.beginRun(prompt, nowIso());
-    this.lastPrompt = prompt;
-    this.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
-    return this.#begin(this.thread.items.at(-1)?.id);
+  begin(prompt: string, inlineImages?: readonly InlineImage[]): string {
+    return this.#begin(viewEvents.beginTaskPrompt(this, prompt, inlineImages));
   }
   beginContinuation(): string {
     this.thread.continueRun(Date.now(), true);
@@ -190,7 +179,7 @@ export class TaskView {
   }
   /** The core's view of the task after a rebuild: queue, jobs, budget and live approvals. */
   attach(info: AgentInfo | undefined): void {
-    attachViewInfo(this, info);
+    viewEvents.attachViewInfo(this, info);
   }
 
   applyState(input: SessionState): void {
@@ -225,6 +214,7 @@ export class TaskView {
     this.liveLabel = "Core restarting";
   }
   error(event: ErrorEvent): void {
+    if (event.code === "protocol" && !event.sessionId && !event.clientId) return;
     this.#deltas.flush();
     if (event.code === "run_failed" && event.clientId && this.#localStart) {
       this.failed(event.message, event.code, event.clientId);
@@ -273,7 +263,7 @@ export class TaskView {
       case "subagent.started":
       case "subagent.event":
       case "subagent.finished":
-        applySubagentEvent(
+        viewEvents.applySubagentEvent(
           { subagents: this.subagents, syncSubagents: (ids) => this.#syncSubagents(ids) },
           event,
           event,
@@ -292,8 +282,7 @@ export class TaskView {
         this.#started(event);
         return;
       case "steer.applied":
-        if (event.queueId) this.#deliverQueue(event.queueId);
-        this.thread.push(notices.steerMessageItem(event.text, event.actor));
+        viewEvents.applySteerApplied(this.thread, (id) => this.#deliverQueue(id), event);
         return;
       case "notice.applied":
         if (this.isTalker || event.internal) return;
@@ -442,12 +431,14 @@ export class TaskView {
         this.liveLabel = "Interrupted";
         return;
       case "session.finished":
-        applySessionFinished(this, event.result, event.timestamp, () => this.#syncSubagents());
+        viewEvents.applySessionFinished(this, event.result, event.timestamp, () =>
+          this.#syncSubagents(),
+        );
         return;
     }
   }
   #workerEvent(event: Extract<SessionEvent, { type: "worker.event" }>, restoring: boolean): void {
-    applyWorkerEvent(
+    viewEvents.applyWorkerEvent(
       {
         deltas: this.#deltas,
         worker: this.worker,
@@ -471,13 +462,17 @@ export class TaskView {
     );
   }
   #started(event: Extract<SessionEvent, { type: "session.started" }>): void {
-    applySessionStarted(this, event, {
+    const consumeLocalStart = (hasQueueId: boolean) => {
+      const current = this.#localStart;
+      this.#localStart = null;
+      return {
+        local: Boolean(current) && !hasQueueId && !this.thread.restoring,
+        messageId: current?.messageId,
+      };
+    };
+    viewEvents.applySessionStarted(this, event, {
       deliverQueue: (id) => this.#deliverQueue(id),
-      consumeLocalStart: (hasQueueId) => {
-        const local = this.#localStart !== null && !hasQueueId && !this.thread.restoring;
-        this.#localStart = null;
-        return local;
-      },
+      consumeLocalStart,
     });
   }
   #deliverQueue(id: string): void {

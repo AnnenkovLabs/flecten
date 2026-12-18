@@ -25,6 +25,7 @@ export const MODEL_LOGO_IDS: ReadonlySet<string> = new Set([
   "dbrx",
   "deepcogito",
   "deepseek",
+  "deepseek-angry",
   "dolphin",
   "doubao",
   "elevenlabs",
@@ -44,6 +45,7 @@ export const MODEL_LOGO_IDS: ReadonlySet<string> = new Set([
   "inflection",
   "internlm",
   "kimi",
+  "kimi-angry",
   "kling",
   "kolors",
   "kwaikat",
@@ -99,5 +101,6 @@ export const MODEL_LOGO_IDS: ReadonlySet<string> = new Set([
   "yandex",
   "yi",
   "zai",
+  "zai-angry",
   "zhipu",
 ]);

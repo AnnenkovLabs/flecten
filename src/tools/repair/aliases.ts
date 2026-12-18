@@ -140,7 +140,10 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
   todo: {
     items: ["todos", "tasks", "plan", "steps"],
   },
+  tool_catalog: { operation: ["op", "action"] },
+  agent_chat: { operation: ["op", "action"] },
   lsp: {
+    column: ["character"],
     op: ["operation", "action"],
     path: ["file", "file_path", "filePath"],
   },
@@ -173,6 +176,7 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
     operation: ["op", "action"],
   },
   task: {
+    operation: ["op", "action"],
     agent: ["subagent", "role", "type", "typeName"],
     prompt: ["task", "instructions", "description"],
   },
@@ -201,17 +205,8 @@ export function fieldAliasesFor(
   return base;
 }
 
-export function resolveToolAlias(
-  name: string,
-  known: ReadonlySet<string>,
-): { name: string; note?: string } {
+export function resolveToolAlias(name: string, known: ReadonlySet<string>): { name: string } {
   if (known.has(name)) return { name };
   const alias = NAME_ALIASES[name] ?? NAME_ALIASES[name.toLowerCase()];
-  if (alias && known.has(alias)) {
-    return {
-      name: alias,
-      note: `The tool \`${name}\` is called \`${alias}\` here; this call ran as ${alias}. Call \`${alias}\` directly next time.`,
-    };
-  }
-  return { name };
+  return { name: alias && known.has(alias) ? alias : name };
 }

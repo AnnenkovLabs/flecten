@@ -25,6 +25,9 @@ export function buildDockSurfaces(input: {
     { id: "changes", label: t("Changes"), icon: "edit", count: input.changes },
     { id: "history", label: t("History"), icon: "refresh", count: input.checkpoints },
     { id: "terminal", label: t("Terminal"), icon: "terminal" },
+    ...(input.subagents.length
+      ? [{ id: "chats" as const, label: t("Chats"), icon: "chat" as const }]
+      : []),
     ...input.subagents.map((agent) => ({
       id: `subagent:${agent.id}` as const,
       label: agent.name,

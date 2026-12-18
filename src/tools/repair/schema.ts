@@ -175,6 +175,7 @@ export function dropUnknown(
   schema: JsonSchemaNode,
   toolName: string,
   notes: string[],
+  rejectedKeys?: string[],
 ): void {
   if (Array.isArray(value)) {
     if (schema.items) {
@@ -185,8 +186,9 @@ export function dropUnknown(
   if (!isObject(value) || !schema.properties) return;
 
   const aliases = fieldAliasesFor(toolName, value);
-  for (const key of Object.keys(value)) {
+  for (const key of rejectedKeys ?? Object.keys(value)) {
     if (key in schema.properties) {
+      if (rejectedKeys) continue;
       dropUnknown(value[key], schema.properties[key] ?? {}, toolName, notes);
       continue;
     }

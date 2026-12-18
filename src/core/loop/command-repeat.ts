@@ -5,6 +5,7 @@ import { isObject } from "../../util/json";
 import type { ToolCall, ToolResult } from "../types";
 
 const REPEAT_THRESHOLD = 3;
+export const HARD_FAILURE_REPEAT_LIMIT = 12;
 const READ_REPEAT_THRESHOLD = 3;
 const POLL_REPEAT_THRESHOLD = 4;
 const CYCLE_WINDOW = 6;
@@ -23,6 +24,7 @@ export interface RepeatedCommandHit {
   readonly count: number;
   readonly exitCode: number;
   readonly notice: string;
+  readonly abort?: boolean;
 }
 
 function renderNotice(count: number, exitCode: number): string {
@@ -135,6 +137,7 @@ export class CommandRepeatTracker {
             count: this.#shellCount,
             exitCode,
             notice: renderNotice(this.#shellCount, exitCode),
+            ...(this.#shellCount >= HARD_FAILURE_REPEAT_LIMIT ? { abort: true } : {}),
           };
         }
       }
@@ -190,6 +193,7 @@ export class CommandRepeatTracker {
           count: this.#failCount,
           exitCode: 1,
           notice: `<system-reminder>Tool "${call.name}" has failed identically ${this.#failCount} times in a row. Step back, inspect the root cause, and change your approach instead of retrying the same arguments.</system-reminder>`,
+          ...(this.#failCount >= HARD_FAILURE_REPEAT_LIMIT ? { abort: true } : {}),
         };
       }
     } else if (result.ok) {

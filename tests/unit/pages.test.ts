@@ -63,6 +63,10 @@ describe("page summaries", () => {
     expect(parsePageSummary(JSON.stringify(missing))).toBeUndefined();
     expect(parsePageSummary(FIELDS.replace("none", "  "))).toBeUndefined();
     expect(parsePageSummary(`Summary:\n${FIELDS}`)).toBeUndefined();
+    expect(parsePageSummary(`Here is the summary:\n\`\`\`json\n${FIELDS}\n\`\`\``)).toMatchObject({
+      changed: "edited src/a.ts",
+      next: "run tests",
+    });
   });
 
   test("the worker model writes the page, it lands on disk and the context points to it", async () => {
@@ -299,5 +303,58 @@ describe("manual compaction", () => {
     };
     expect(reply.compacted).toBe(false);
     expect(reply.reason).toBe("no_reduction");
+  });
+
+  test("warm compaction retries with a cache-preserving tail append when the first stream emits a tool call", async () => {
+    const cwd = await workspace();
+    const long = Array.from(
+      { length: 80 },
+      (_, idx) =>
+        `Subsystem ${idx + 1} processes state transitions and verifies persistence contracts.`,
+    ).join(" ");
+    const providerData = { kind: "anthropic", blocks: [{ type: "tool_use", id: "tc1" }] };
+    const toolOnlyTurn: ModelEvent[] = [
+      { type: "tool_call", id: "tc1", name: "read", args: { path: "README.md" } },
+      { type: "provider_data", data: providerData },
+      { type: "done", reason: "tool_use" },
+    ];
+    const provider = scriptedProvider([answer(long), answer(long), toolOnlyTurn, answer(FIELDS)]);
+    const session = createSession({
+      cwd,
+      provider,
+      providerId: "scripted",
+      model: "scripted-1",
+      tools: new ToolRegistry(builtinTools(), { limits }),
+      system: "test system",
+      limits,
+      maxOutputTokens: 1000,
+      context: { window: 100_000, reserve: 1000 },
+      loop: { maxTurns: 4, continuations: 0, parallelTools: true },
+      pages: (sessionId) => pageSink(sessionPaths(cwd, sessionId)),
+      logDir: (sessionId) => sessionPaths(cwd, sessionId).logs,
+    });
+
+    const first = (await session.send({ type: "run", prompt: "Explain the repo" })) as {
+      sessionId: string;
+    };
+    await session.send({ type: "run", prompt: "And the tests?", sessionId: first.sessionId });
+    const reply = (await session.send({ type: "context.compact" })) as { compacted: boolean };
+
+    expect(reply.compacted).toBe(true);
+    expect(provider.requests).toHaveLength(4);
+    expect(provider.requests[3]?.tools).toEqual(provider.requests[2]?.tools);
+    expect(provider.requests[3]?.messages.slice(0, -2)).toEqual(provider.requests[2]?.messages);
+    expect(provider.requests[3]?.messages.at(-2)).toMatchObject({
+      role: "assistant",
+      toolCalls: [{ id: "tc1", name: "read", args: { path: "README.md" } }],
+      providerData,
+    });
+    expect(provider.requests[3]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      toolCallId: "tc1",
+      name: "read",
+      isError: true,
+    });
+    await session.dispose();
   });
 });

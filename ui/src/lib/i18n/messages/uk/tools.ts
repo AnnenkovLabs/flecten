@@ -1,4 +1,23 @@
 export default {
+  Chats: "Чати",
+  "Team chat": "Спільний чат",
+  You: "Ви",
+  Reply: "Відповісти",
+  "Write a message": "Напишіть повідомлення",
+  "No messages yet": "Поки немає повідомлень",
+  "Search chats": "Пошук у чатах",
+  "No chats found": "Чатів не знайдено",
+  "Chat unavailable": "Чат недоступний",
+  "Could not send the message. Try again.": "Не вдалося надіслати повідомлення. Спробуйте ще раз.",
+  "Both agents will receive your message.": "Повідомлення отримають обидва агенти.",
+  "Everyone listed here will receive your message.":
+    "Повідомлення отримають усі учасники зі списку.",
+  Paused: "На паузі",
+  "Main agent": "Основний агент",
+  "Agent chat": "Листування агентів",
+  "Only the main agent can exchange messages with this agent.":
+    "Листування доступне лише з основним агентом.",
+
   "Write file": "Запис файлу",
   "Apply changes": "Внесення змін",
   "Delete file": "Видалення файлу",

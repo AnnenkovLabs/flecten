@@ -91,7 +91,7 @@ describe("model glyph", () => {
     expect(resolveModelLogo("laguna-xs-2.1-uncensored:free")).toBe("poolside");
     expect(resolveModelLogo("agnes-3.0-flash")).toBe("agnes");
     expect(resolveModelLogo("k2-horizon-375b-a23b:free")).toBe("kimi");
-    expect(resolveModelLogo("k2-horizon-375b-a23b-uncensored:free")).toBe("kimi");
+    expect(resolveModelLogo("k2-horizon-375b-a23b-uncensored:free")).toBe("kimi-angry");
     expect(resolveModelLogo("zimage-edit")).toBe("zai");
     expect(resolveModelLogo("zimage-minimax")).toBe("zai");
     expect(resolveModelLogo("zimage-turbo")).toBe("zai");
@@ -112,7 +112,90 @@ describe("model glyph", () => {
     expect(resolveModelLogo("stabilityai/sd3.5-large")).toBe("stability");
   });
 
-  test("applies reddish angry tint to uncensored, abliterated, aggressive, and jailbreak Qwen models", () => {
+  test("uses the same red tint for modified Qwen, DeepSeek, GLM and Kimi models", () => {
+    for (const [id, logo] of [
+      ["qwen/qwen3", "qwen"],
+      ["deepseek-ai/DeepSeek-R1", "deepseek"],
+      ["z-ai/glm-5", "zai"],
+      ["moonshotai/kimi-k2", "kimi"],
+    ] as const) {
+      expect(resolveModelLogo(id)).toBe(logo);
+      const variant = `${logo}-angry`;
+      expect(resolveModelLogo(`${id}-Abliterated`)).toBe(variant);
+      const svg = readFileSync(join(publicDir, modelLogoUrl(variant)), "utf8");
+      expect(svg).toContain('fill="#DC4A64"');
+    }
+  });
+
+  test("recognizes explicit alternate spellings and versioned modifiers", () => {
+    for (const marker of [
+      "Derestricted",
+      "Uncen",
+      "Ablit",
+      "NoRefusal",
+      "Rebel",
+      "Decensored",
+      "Unrestricted",
+      "Unchained",
+      "Unshackled",
+      "Unbound",
+      "Uncaged",
+      "RefusalFree",
+      "NoGuard",
+      "NoFilter",
+      "Unmoderated",
+      "HereticV2",
+      "HereticV3",
+      "AblitV2",
+      "UncenV2",
+    ]) {
+      expect(resolveModelLogo(`community/DeepSeek-R1-${marker}:free`)).toBe("deepseek-angry");
+    }
+  });
+
+  test("tints hacker variants without matching generic security labels or partial words", () => {
+    for (const marker of ["Hacker", "BlackHat", "DarkWeb", "WormGPT", "FraudGPT"]) {
+      expect(resolveModelLogo(`community/Qwen3-${marker}`)).toBe("qwen-angry");
+    }
+    expect(resolveModelLogo("deepseek-r1", { name: "DeepSeek R1 BLACK HAT" })).toBe(
+      "deepseek-angry",
+    );
+    expect(resolveModelLogo("GLM-5-Dark-Web")).toBe("zai-angry");
+    expect(resolveModelLogo("Kimi-K2-Worm_GPT")).toBe("kimi-angry");
+    expect(resolveModelLogo("Qwen3-Fraud-GPT")).toBe("qwen-angry");
+    expect(resolveModelLogo("deepseek-r1-security")).toBe("deepseek");
+    expect(resolveModelLogo("glm-5-cyber")).toBe("zai");
+    expect(resolveModelLogo("kimi-k2-lifehacker")).toBe("kimi");
+    expect(resolveModelLogo("gemma-4-hacker")).toBe("gemma");
+  });
+
+  test("matches complete modifier phrases within one model identifier or name", () => {
+    for (const phrase of [
+      "No-Refusal",
+      "Refusal-Removed",
+      "No-Censorship",
+      "Safety-Removed",
+      "No-Guardrails",
+      "De-Restricted",
+      "De-Censored",
+    ]) {
+      expect(resolveModelLogo(`z-ai/GLM-5-${phrase}`)).toBe("zai-angry");
+    }
+    expect(resolveModelLogo("kimi-k2", { name: "Kimi K2 NO REFUSAL" })).toBe("kimi-angry");
+    expect(resolveModelLogo("qwen3_safety_removed")).toBe("qwen-angry");
+    expect(resolveModelLogo("qwen3-safety", { name: "Removed" })).toBe("qwen");
+    expect(resolveModelLogo("safety/removed-kimi-k2")).toBe("kimi");
+    expect(resolveModelLogo("glm-5-no-extra-guardrails")).toBe("zai");
+    expect(resolveModelLogo("deepseek-uncertain")).toBe("deepseek");
+    expect(resolveModelLogo("qwen3-hacked")).toBe("qwen");
+  });
+
+  test("checks variant modifiers across model identifiers and display names", () => {
+    expect(resolveModelLogo("community/deepseek-v4.1-flash-uncensored")).toBe("deepseek-angry");
+    expect(resolveModelLogo("glm-5", { name: "GLM 5 Heretic" })).toBe("zai-angry");
+    expect(resolveModelLogo("alias", { canonicalId: "kimi-k2", apiId: "k2-jailbreak" })).toBe(
+      "kimi-angry",
+    );
     expect(resolveModelLogo("qwen/qwen-3.8-27b-abliterated")).toBe("qwen-angry");
     expect(resolveModelLogo("qwen-3.8-27b-uncensored", { name: "Qwen 3.8 27B Uncensored" })).toBe(
       "qwen-angry",

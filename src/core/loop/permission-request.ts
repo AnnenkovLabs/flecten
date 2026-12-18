@@ -18,7 +18,7 @@ const FILE_ACTIONS: Record<string, PermissionAction> = {
   edit: "write",
   apply_patch: "write",
 };
-const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "todo"]);
+const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "agent_chat", "todo"]);
 const TERMINAL_READ = new Set(["read", "list"]);
 const JOBS_READ = new Set(["list", "status", "output", "wait"]);
 const BASH_READ = new Set(["list", "read", "status", "output", "wait"]);

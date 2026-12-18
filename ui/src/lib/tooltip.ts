@@ -82,6 +82,9 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
   function show(element: HTMLElement): void {
     hide();
     if (!element.isConnected || !element.dataset.tooltip?.trim()) return;
+    // Hover timers can fire after the editor has opened its suggestion list.
+    const suggestions = document.querySelector(".lh-slash-menu:not([inert])");
+    if (suggestions && !suggestions.contains(element)) return;
     anchor = element;
     layer.textContent = element.dataset.tooltip ?? "";
     // A tooltip opened from a modal must remain inside that dialog's inert boundary.
@@ -161,6 +164,11 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
     }
   }
 
+  // A stationary pointer can leave a thread tooltip over the editor's new suggestions.
+  function input(event: Event): void {
+    if (event.target instanceof HTMLElement && event.target.isContentEditable) hide();
+  }
+
   function scroll(event: Event): void {
     if (!(event.target instanceof Node) || !layer.contains(event.target)) hide();
   }
@@ -175,6 +183,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
   document.addEventListener("focusin", focusIn);
   document.addEventListener("focusout", focusOut);
   document.addEventListener("keydown", keydown, true);
+  document.addEventListener("input", input, true);
   document.addEventListener("scroll", scroll, true);
   window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
@@ -188,6 +197,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
       document.removeEventListener("focusin", focusIn);
       document.removeEventListener("focusout", focusOut);
       document.removeEventListener("keydown", keydown, true);
+      document.removeEventListener("input", input, true);
       document.removeEventListener("scroll", scroll, true);
       window.removeEventListener("resize", hide);
       window.removeEventListener("blur", hide);

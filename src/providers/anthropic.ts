@@ -1,5 +1,5 @@
 import type { ToolCall } from "../core/types";
-import { isObject, parseToolArgs } from "../util/json";
+import { isObject } from "../util/json";
 import { anthropicThinkingConfig, buildAnthropicBody } from "./anthropic-body";
 import {
   apiModel,
@@ -10,6 +10,7 @@ import {
   requestHeaders,
 } from "./compat";
 import { endpoint, postStream } from "./http";
+import { ModelOutputError, toolArgumentObject } from "./output-issue";
 import { structuredOutputFormat } from "./schema";
 import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
@@ -84,12 +85,12 @@ function rawBlock(block: StreamBlock): Record<string, unknown> | undefined {
     return block.text.length > 0 ? { type: "text", text: block.text } : undefined;
   }
   if (!block.stopped) return undefined;
-  const parsed = block.partialJson.trim().length > 0 ? parseToolArgs(block.partialJson) : {};
+  const parsed = toolArgumentObject(block.partialJson.trim() || "{}");
   return {
     type: "tool_use",
     id: block.id,
     name: block.name,
-    input: isObject(parsed) ? parsed : {},
+    input: parsed,
   };
 }
 
@@ -152,7 +153,8 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
           ? {}
           : { retries: runtime.config.transport.retries }),
       });
-      if (!response.body) throw new Error("provider returned an empty body");
+      if (!response.body)
+        throw new ModelOutputError("empty_body", "provider returned an empty body");
 
       const events = new StreamEvents();
       const blocks = new Map<number, StreamBlock>();
@@ -240,7 +242,8 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
               });
             } else if (block.type === "tool_use") {
               const initial =
-                isObject(block.input) && Object.keys(block.input).length > 0
+                block.input != null &&
+                (!isObject(block.input) || Object.keys(block.input).length > 0)
                   ? JSON.stringify(block.input)
                   : "";
               const name = typeof block.name === "string" ? block.name : "";
@@ -292,7 +295,7 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
               calls.push({
                 id: block.id,
                 name: block.name,
-                args: parseToolArgs(block.partialJson || "{}"),
+                args: toolArgumentObject(block.partialJson.trim() || "{}"),
               });
             }
             continue;
@@ -334,7 +337,7 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
             }
           }
           block.stopped = true;
-          calls.push({ id: block.id, name: block.name, args: isObject(args) ? args : {} });
+          calls.push({ id: block.id, name: block.name, args: toolArgumentObject(args) });
         }
       }
       for (const call of calls) {

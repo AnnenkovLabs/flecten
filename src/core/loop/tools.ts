@@ -37,6 +37,7 @@ export type ToolExecutionOptions = Pick<
   | "goal"
 > &
   Partial<Pick<LoopOptions, "provider" | "userSource">> & {
+    rejectedInputs?: WeakSet<ToolResult>;
     permissionReviewTimeoutMs?: number;
     speculative?: SpeculativeReadDispatcher | undefined;
     shadowVerifier?: ShadowVerifier | undefined;
@@ -50,6 +51,7 @@ interface PreparedCall {
   request?: PermissionRequest;
   context: ToolContext;
   denied?: ToolResult;
+  invalidInput?: boolean;
   revision?: string;
   feedback?: string;
   review?: PermissionReview;
@@ -72,7 +74,15 @@ export async function executeCalls(
   const fail = (error: string): ToolResult => ({ ok: false, output: "", error });
   if (pageGuard) {
     options.speculative?.cancelAll();
-    failBatch(calls, () => fail(pageGuard), emit, results);
+    const invalid = calls.some(
+      (call, i) => inputs[i]?.error && options.tools.canonicalName(call.name) === "context",
+    );
+    const reject = (): ToolResult => {
+      const result = fail(pageGuard);
+      if (invalid) options.rejectedInputs?.add(result);
+      return result;
+    };
+    failBatch(calls, reject, emit, results);
     return;
   }
   const pathLocks = options.sharedPathLocks ?? new PathMutexPool();
@@ -176,7 +186,13 @@ export async function executeCalls(
     if (options.stopSignal?.aborted || callContext.signal.aborted)
       return { call, hookInput, context: callContext, denied: stopped() };
     if (normalized.error)
-      return { call, hookInput, context: callContext, denied: normalized.error };
+      return {
+        call,
+        hookInput,
+        context: callContext,
+        denied: normalized.error,
+        invalidInput: true,
+      };
     const pre = await runHook("preToolUse", hookInput, callContext.signal);
     if (pre?.blocked) {
       const blocked: ToolResult = {
@@ -268,8 +284,9 @@ export async function executeCalls(
           `Cannot finish while work remains:\n${remaining.map((c) => `- ${c}`).join("\n")}`,
         );
     }
-    const isSubagent = canonical === "task";
     const args = isObject(prepared.call.args) ? prepared.call.args : {};
+    const isSubagent =
+      canonical === "task" && (args.operation === undefined || args.operation === "run");
     const agent = typeof args.agent === "string" ? args.agent : "unknown";
     if (isSubagent) {
       const before = await runHook(
@@ -288,6 +305,8 @@ export async function executeCalls(
     }
     const task = async (): Promise<ToolResult> => {
       if (options.stopSignal?.aborted || prepared.context.signal.aborted) return stopped();
+      if (prepared.context.childInbox)
+        await prepared.context.childInbox.checkpoint(prepared.context.signal);
       const latest = withExternalAccess({ ...prepared.context, ...prepared.context.security?.() });
       const tool = options.tools.get(prepared.call.name);
       // Resolve paths again after waiting: a symlink may have changed while approval was open.
@@ -421,6 +440,7 @@ export async function executeCalls(
       const final = current.providerProtection
         ? current.providerProtection.vault.protect(reviewed)
         : reviewed;
+      if (prepared.invalidInput && reviewed === prepared.denied) options.rejectedInputs?.add(final);
       emit({ type: "tool.finished", call: shown, result: final });
       return final;
     } finally {

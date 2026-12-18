@@ -6,6 +6,7 @@ import {
   terminalData,
   terminalLines,
 } from "../agent";
+import { answerBody } from "../markdown/answer-body";
 import { splitAnswerStream } from "../markdown/summary-stream";
 import { nextId, nowIso } from "../run-helpers";
 import type {
@@ -101,6 +102,10 @@ export function settleMainAnswer(
   summary: string | undefined,
   push: (item: ThreadItem) => void,
 ): void {
+  const body = answerBody(text);
+  if (body !== text && !tracker.finished) resetStreamingAnswer(items, tracker);
+  text = body;
+  if (summary !== undefined && answerBody(summary) !== summary) summary = undefined;
   if (text.length > 0 || summary !== undefined) {
     const item = ensureAnswerItem(items, tracker, push);
     tracker.raw = applyAnswerText(item, text, summary);
@@ -185,7 +190,7 @@ export function applyAnswerText(
 /** Appends a text chunk to an in-flight answer stream and updates the item in place. */
 export function applyAnswerChunk(item: AnswerItem, raw: string): void {
   const split = splitAnswerStream(raw);
-  item.text = split.text;
+  item.text = answerBody(split.text, true);
   if (split.started) {
     item.summaryHtml = split.summary;
     item.summaryVariant = split.variant ?? "summary";

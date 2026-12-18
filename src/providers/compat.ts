@@ -1,4 +1,8 @@
+import { randomUUID } from "node:crypto";
+import packageJson from "../../package.json";
 import type { ModelConfig } from "../config/schema";
+
+const CLIENT_USER_AGENT = `flecten/${packageJson.version}`;
 
 export {
   anthropicBudgetFor,
@@ -33,13 +37,44 @@ export function variantOf(
   return request.variant ? model?.variants?.[request.variant] : undefined;
 }
 
+export function isOpenCode(runtime: { providerId?: string; baseUrl?: string }): boolean {
+  if (runtime.providerId === "opencode" || runtime.providerId === "opencode-go") return true;
+  if (!runtime.baseUrl) return false;
+  try {
+    const host = new URL(runtime.baseUrl).hostname.toLowerCase();
+    return host === "opencode.ai" || host.endsWith(".opencode.ai");
+  } catch {
+    return false;
+  }
+}
+
 export function requestHeaders(
-  runtime: { headers: Record<string, string> },
+  runtime: {
+    headers: Record<string, string>;
+    providerId?: string;
+    baseUrl?: string;
+    config?: { promptCacheKey?: string | undefined };
+  },
   model: ModelConfig | undefined,
-  request: { variant?: string },
+  request: { variant?: string; promptCacheKey?: string | undefined },
 ): Record<string, string> {
   const variant = variantOf(model, request);
-  return { ...runtime.headers, ...model?.headers, ...variant?.headers };
+  const headers: Record<string, string> = {
+    ...runtime.headers,
+    ...model?.headers,
+    ...variant?.headers,
+  };
+  if (isOpenCode(runtime)) {
+    // OpenCode Go rejects inference requests without a per-conversation session ID and client User-Agent.
+    if (!hasHeader(headers, "x-opencode-session")) {
+      headers["x-opencode-session"] =
+        request.promptCacheKey || runtime.config?.promptCacheKey || `flecten:${randomUUID()}`;
+    }
+    if (!hasHeader(headers, "user-agent")) {
+      headers["user-agent"] = CLIENT_USER_AGENT;
+    }
+  }
+  return headers;
 }
 
 export function hasHeader(headers: Record<string, string>, name: string): boolean {

@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+import packageJson from "../../package.json";
 import type { AppService } from "../app/service";
 import { isObject } from "../util/json";
 
@@ -99,7 +100,7 @@ export async function runAcpBridge(service: AppService, cwd: string): Promise<vo
             result: {
               protocolVersion: 1,
               agentCapabilities: { loadSession: true },
-              agentInfo: { name: "flecten", version: "0.2.4" },
+              agentInfo: { name: "flecten", version: packageJson.version },
             },
           });
         }

@@ -3,6 +3,7 @@ import {
   BUILTIN_COMMANDS,
   filterCommands,
   parseCommandQuery,
+  resolveCommand,
 } from "../../ui/src/lib/composer/commands";
 import { filterMentions, fuzzyScore } from "../../ui/src/lib/composer/mentions";
 import {
@@ -90,20 +91,68 @@ describe("filterMentions", () => {
 describe("filterCommands", () => {
   it("exposes every built-in command", () => {
     expect(BUILTIN_COMMANDS.map((command) => command.name)).toEqual([
+      "new",
+      "model",
+      "compact",
       "continue",
+      "find",
+      "terminal",
+      "permissions",
       "undo",
       "redo",
-      "checkpoints",
-      "compact",
-      "clear",
-      "model",
-      "permissions",
-      "terminal",
-      "new",
-      "search",
+      "rewind",
       "export",
     ]);
     expect(BUILTIN_COMMANDS.every((command) => command.source === "builtin")).toBe(true);
+  });
+
+  it("resolves every unique alias to one visible row, including with arguments", () => {
+    const names = new Set(BUILTIN_COMMANDS.map(({ name }) => name));
+    expect(filterCommands("/")).toEqual([...BUILTIN_COMMANDS]);
+    for (const item of BUILTIN_COMMANDS) {
+      for (const alias of item.aliases) {
+        expect(names.has(alias)).toBe(false);
+        names.add(alias);
+        const query = `/${alias.toUpperCase()}   X y  Z`;
+        const matches = filterCommands(query);
+        expect(matches[0]).toBe(item);
+        expect(matches.filter((match) => match === item)).toHaveLength(1);
+        expect(matches.some((match) => match.name === alias)).toBe(false);
+        expect(resolveCommand(query)).toMatchObject({ command: item, args: "X y  Z" });
+      }
+    }
+  });
+
+  it("keeps prefixes in suggestions only and ignores paths and multiline messages on submit", () => {
+    expect(filterCommands("/cle")[0]?.name).toBe("new");
+    expect(resolveCommand("/clear")?.command.name).toBe("new");
+    expect(resolveCommand("/models")?.command.name).toBe("model");
+    expect(resolveCommand("/search")?.command.name).toBe("find");
+    expect(resolveCommand("/checkpoints")?.command.name).toBe("rewind");
+    expect(resolveCommand("/rollback")?.command.name).toBe("rewind");
+    expect(filterCommands("/summ")[0]?.name).toBe("compact");
+    for (const text of ["/cle", "/usr/bin/env", "//clear", "/undo\nmore", "clear", "/unknown"]) {
+      expect(resolveCommand(text)).toBeUndefined();
+    }
+  });
+
+  it("respects command and skill ownership before aliases and preserves raw arguments", () => {
+    const entries = [
+      { name: "models", source: "skill" as const },
+      { name: "models", source: "command" as const, hint: "<target>" },
+      { name: "continue", source: "command" as const },
+      { name: "clear", source: "skill" as const },
+      { name: "model", source: "skill" as const },
+    ];
+    expect(filterCommands("/models", entries)).toEqual([
+      expect.objectContaining({ name: "models", source: "command", hint: "<target>" }),
+    ]);
+    expect(resolveCommand("/models  X y  ", entries)?.prompt).toBe("/models  X y  ");
+    expect(resolveCommand("/continue", entries)?.command.source).toBe("command");
+    expect(resolveCommand("/clear", entries)?.command.source).toBe("skill");
+    expect(resolveCommand("/model", entries)?.command.source).toBe("builtin");
+    const selection = filterCommands("/mod", entries).find(({ name }) => name === "models");
+    expect(resolveCommand("/mod   X", entries, selection)?.prompt).toBe("/models   X");
   });
 
   it("filters built-ins by name and description", () => {
@@ -117,6 +166,12 @@ describe("filterCommands", () => {
 
     expect(review?.source).toBe("skill");
     expect(filterCommands("rev", skills)[0]?.source).toBe("skill");
+  });
+
+  it("keeps unrelated skills out of exact matches and locks the choice while typing arguments", () => {
+    const entries = [{ name: "compare", description: "Compare models" }, { name: "model-helper" }];
+    expect(filterCommands("/models", entries).map((item) => item.name)).toEqual(["model"]);
+    expect(filterCommands("/model gpt", entries).map((item) => item.name)).toEqual(["model"]);
   });
 
   it("ignores the argument part when filtering", () => {

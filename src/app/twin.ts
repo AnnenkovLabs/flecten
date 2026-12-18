@@ -166,11 +166,7 @@ export async function projectTwin(options: TwinOptions) {
     samples = [];
     trace = [];
     operation = controller;
-    const signal = AbortSignal.any([
-      controller.signal,
-      lifetime.signal,
-      AbortSignal.timeout(600_000),
-    ]);
+    const signal = AbortSignal.any([controller.signal, lifetime.signal]);
     const execute = async () => {
       let usage = idleTraining().usage;
       try {
@@ -441,7 +437,7 @@ export async function projectTwin(options: TwinOptions) {
     async delegate(input: TwinDelegateInput, signal: AbortSignal) {
       const parsed = TwinDelegateInputSchema.parse(redactKnown(input, options.secrets()));
       if (!state.enabled) throw new Error("Twin is disabled");
-      const timeout = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(10 * 60_000)]);
+      const timeout = AbortSignal.any([signal, lifetime.signal]);
       const decision = await delegate(options.target(), parsed, state.entries, timeout, {
         cwd: options.cwd,
         secrets: options.secrets(),
@@ -471,11 +467,7 @@ export async function projectTwin(options: TwinOptions) {
         [built.message],
         [...state.entries, ...state.candidates],
         options.secrets(),
-        AbortSignal.any([
-          ...(signal ? [signal] : []),
-          lifetime.signal,
-          AbortSignal.timeout(30_000),
-        ]),
+        signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,
       ).catch(() => undefined);
       if (!result) return undefined;
       return mutex.run(async () => {

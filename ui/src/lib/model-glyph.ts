@@ -1,5 +1,6 @@
 import {
   ANGRY_MODIFIERS,
+  ANGRY_PHRASES,
   ANGRY_PREFIXES,
   FIRST_PARTY_PROVIDER_LOGOS,
   NAMESPACE_LOGOS,
@@ -103,9 +104,14 @@ function matchIdentifier(raw: string): string | undefined {
 function hasAngryModifier(candidates: readonly (string | undefined)[]): boolean {
   for (const candidate of candidates) {
     if (typeof candidate !== "string" || candidate.trim().length === 0) continue;
-    for (const token of tokenize(cleanCandidate(candidate))) {
-      if (ANGRY_MODIFIERS.has(token)) return true;
-      if (ANGRY_PREFIXES.some((prefix) => token.startsWith(prefix))) return true;
+    for (const segment of cleanCandidate(candidate).split("/")) {
+      let previous: string | undefined;
+      for (const token of tokenize(segment)) {
+        if (ANGRY_MODIFIERS.has(token)) return true;
+        if (previous !== undefined && ANGRY_PHRASES.has(`${previous} ${token}`)) return true;
+        if (ANGRY_PREFIXES.some((prefix) => token.startsWith(prefix))) return true;
+        previous = token;
+      }
     }
   }
   return false;
@@ -132,10 +138,9 @@ export function resolveModelLogo(
       resolved = verified(FIRST_PARTY_PROVIDER_LOGOS[providerLogo]);
     }
   }
-  if (resolved === "qwen" && hasAngryModifier(candidates)) {
-    return verified("qwen-angry") ?? resolved;
-  }
-  return resolved;
+  if (resolved === undefined) return undefined;
+  const tinted = verified(`${resolved}-angry`);
+  return tinted !== undefined && hasAngryModifier(candidates) ? tinted : resolved;
 }
 
 export function modelLogoUrl(logo: string): string {

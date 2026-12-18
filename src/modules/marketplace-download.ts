@@ -34,7 +34,12 @@ export async function marketplaceJson(
   } finally {
     await reader.cancel();
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const raw = Buffer.concat(chunks).toString("utf8");
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error("Catalog response is not valid JSON. Check the catalog URL.");
+  }
 }
 
 const BundleSchema = z

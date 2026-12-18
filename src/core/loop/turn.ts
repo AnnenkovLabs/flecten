@@ -4,17 +4,14 @@ import continueLength from "../../../prompts/loop/continue-length.md" with { typ
 import continueProtocol from "../../../prompts/loop/continue-protocol.md" with { type: "text" };
 import repetitionLoopNotice from "../../../prompts/loop/repetition-loop.md" with { type: "text" };
 import truncatedCall from "../../../prompts/loop/truncated-call.md" with { type: "text" };
-import { LimitError } from "../../errors";
 import { isObject } from "../../util/json";
 import { parseCompletionSignal } from "../goal/completion";
 import type { GoalState } from "../goal/state";
-import type { CompletionSignal, GoalTodo, RetryDecision, RetryFailure } from "../goal/types";
-import { deliverModules } from "../modules/delivery";
-import type { AssistantMessage, Message, ToolResult, Usage } from "../types";
-import { compactContextIfNeeded } from "./context";
+import type { CompletionSignal, GoalTodo } from "../goal/types";
+import type { AssistantMessage, Message, ToolResult } from "../types";
 import { formatRepetitionLoop } from "./repetition";
-import { type StreamedTurn, streamAssistant } from "./stream";
-import type { LoopEvent, LoopOptions } from "./types";
+import type { StreamedTurn } from "./stream";
+import type { LoopOptions } from "./types";
 
 export const CONTINUE_LENGTH = continueLength.trim();
 export const CONTINUE_EMPTY = continueEmpty.trim();
@@ -99,129 +96,32 @@ export function blockGoal(goal: GoalState | undefined, reason: string): void {
   if (goal?.status === "active") goal.markBlocked(reason);
 }
 
-function budgetAllowsWait(goal: GoalState | undefined, delayMs: number): boolean {
-  if (goal?.budget.maxDurationMs === undefined) return true;
-  return goal.elapsedMs() + delayMs <= goal.budget.maxDurationMs;
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
-      return;
-    }
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener("abort", abort);
-        resolve();
-      },
-      Math.max(0, ms),
-    );
-    const abort = (): void => {
-      clearTimeout(timer);
-      reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
-    };
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-/** Deltas reached the UI, so a retry has to clear the partial answer first. */
-function streamed(event: LoopEvent): boolean {
-  return (
-    event.type === "message.delta" ||
-    event.type === "reasoning.delta" ||
-    event.type === "tool_call.progress"
-  );
-}
-
-const LIMIT_OF: Partial<Record<RetryFailure["kind"], LimitError["limit"]>> = {
-  rate_limit: "rate",
-  quota_5h: "five_hour",
-  quota_weekly: "weekly",
-  model_quota: "model_quota",
-  billing: "billing",
-};
-
-/** A limit that ends the run carries its kind and reset time to the UI. */
-function finalError(error: unknown, failure: RetryFailure, decision: RetryDecision): unknown {
-  const limit = LIMIT_OF[failure.kind];
-  if (!limit) return error;
-  const resetAt =
-    decision.delayMs > 0 && limit !== "billing" ? Date.now() + decision.delayMs : undefined;
-  const message = error instanceof Error ? error.message : String(error);
-  return new LimitError(message, limit, resetAt, { cause: error });
-}
-
-/**
- * One provider request with recovery. A broken stream restarts the answer from scratch, limits
- * wait for the reset the provider reported (the UI shows a countdown), and a context overflow
- * compacts once before the retry. Completed turns stay in history either way.
- */
-export async function streamWithRetry(
-  messages: Message[],
-  options: LoopOptions,
-  usage: Usage,
-): Promise<StreamedTurn> {
-  for (let attempt = 0; ; attempt += 1) {
-    let partial = false;
-    const emit = (event: LoopEvent): void => {
-      if (streamed(event)) partial = true;
-      options.emit(event);
-    };
-    try {
-      const turn = await streamAssistant(messages, options, usage, emit);
-      options.retryPolicy?.recordSuccess();
-      return turn;
-    } catch (error) {
-      if (!options.retryPolicy || options.signal.aborted || options.stopSignal?.aborted)
-        throw error;
-      if (options.goal?.isBudgetExhausted()) {
-        options.goal.markBlocked("goal budget is exhausted");
-        throw error;
-      }
-      const policy = options.retryPolicy;
-      const failure = policy.classify(error);
-      const decision = policy.decide(failure, attempt);
-      if (!decision.retry) {
-        blockGoal(options.goal, `provider retry stopped: ${decision.reason}`);
-        throw finalError(error, failure, decision);
-      }
-      if (!budgetAllowsWait(options.goal, decision.delayMs)) {
-        blockGoal(options.goal, "goal budget is exhausted");
-        throw finalError(error, failure, decision);
-      }
-      if (partial) {
-        options.emit({ type: "message.reset", reason: decision.reason });
-      }
-      options.emit({
-        type: "provider.retry",
-        kind: decision.kind,
-        attempt: attempt + 1,
-        delayMs: decision.delayMs,
-        until: Date.now() + decision.delayMs,
-        reason: decision.reason,
-      });
-      if (decision.compact) {
-        const reason =
-          decision.compact === "deep" ? "context_overflow_deep" : "context_overflow_half";
-        await compactContextIfNeeded(messages, {
-          ...options,
-          takeCompactionRequest: () => ({ reason }),
-        });
-        await deliverModules(messages, options);
-      }
-      await sleep(
-        decision.delayMs,
-        options.stopSignal ? AbortSignal.any([options.signal, options.stopSignal]) : options.signal,
-      );
-    }
-  }
+export function initialMessage(prompt: string, options: LoopOptions): Message {
+  return {
+    role: "user",
+    content: prompt,
+    ...(options.syntheticPrompt ? { synthetic: true } : {}),
+    ...(options.userSource === undefined ? {} : { memorySource: options.userSource }),
+    ...(options.language
+      ? { workingLanguage: "en" as const, sourceLanguage: options.language.language }
+      : {}),
+    ...(options.attachments && options.attachments.length > 0
+      ? { images: options.attachments }
+      : {}),
+  };
 }
 
 export function parseTurnCompletion(
   message: AssistantMessage,
   stopReason: string,
+  options: LoopOptions,
 ): CompletionSignal | undefined {
+  if (
+    options.responseFormat === "structured" ||
+    options.responseFormat === "plain" ||
+    options.toolContext.subagents?.inbox.pending
+  )
+    return undefined;
   if (message.toolCalls.length > 0 || stopReason === "max_tokens") return undefined;
   return parseCompletionSignal(message.content);
 }
@@ -345,6 +245,11 @@ export function handleRepetitionLoop(
 
 export async function takeSteering(messages: Message[], options: LoopOptions): Promise<boolean> {
   const steered = (await options.takeSteering?.()) ?? [];
+  const inbox = options.toolContext.childInbox ?? options.toolContext.subagents?.inbox;
+  if (options.toolContext.childInbox)
+    await options.toolContext.childInbox.checkpoint(options.signal);
+  const incoming = inbox?.notices();
+  if (incoming) pushSyntheticNotice(messages, incoming, options);
   for (const steer of steered) {
     const input = options.language ? await options.language.input(steer.text) : steer.text;
     messages.push({
@@ -388,5 +293,15 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       ...(steer.contexts?.length ? { contexts: steer.contexts } : {}),
     });
   }
-  return steered.length > 0;
+  return !!incoming || steered.length > 0;
+}
+
+/** Messages queued during a final stream get a turn before the report is sealed. */
+export async function deferChildCompletion(options: LoopOptions): Promise<boolean> {
+  const inbox = options.toolContext.childInbox;
+  if (!inbox) return false;
+  await inbox.checkpoint(options.signal);
+  if (inbox.pending || inbox.updates.size) return true;
+  inbox.closed = true;
+  return false;
 }

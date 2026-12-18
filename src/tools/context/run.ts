@@ -1,12 +1,13 @@
 import description from "../../../prompts/tool-description-context.md" with { type: "text" };
-import { PageToolSchema } from "../../core/pages/control";
+import { PageInputSchema, PageToolSchema } from "../../core/pages/control";
 import { defineTool } from "../types";
 import { canReadSearchPath } from "../util/read-permission";
 
 export const contextTool = defineTool({
   name: "context",
   description: description.trim(),
-  schema: PageToolSchema,
+  schema: PageInputSchema,
+  parametersSchema: PageToolSchema,
   mutating: true,
   execute: async (args, context) =>
     context.contextPages

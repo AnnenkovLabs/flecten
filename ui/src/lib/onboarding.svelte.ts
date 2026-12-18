@@ -60,7 +60,7 @@ export class OnboardingStore {
 
   get stepIndex(): number {
     const index = this.steps.indexOf(this.step);
-    return index >= 0 ? index : 0;
+    return Math.max(index, 0);
   }
 
   get hasMultipleSteps(): boolean {
@@ -412,6 +412,7 @@ export class OnboardingStore {
   #buildSelectedProvider(): ProviderSettings | null {
     const meta = this.activeProviderMeta;
     if (!meta.baseUrl) return null;
+    const catalogProvider = this.#catalogDetails[meta.id];
     const configured = this.config?.providers[meta.id];
     const base = configured
       ? clone(configured)
@@ -420,6 +421,12 @@ export class OnboardingStore {
           name: meta.name,
           ...(meta.apiKeyEnv ? { apiKeyEnv: meta.apiKeyEnv } : {}),
         };
+    if (
+      catalogProvider?.protocolBaseUrls &&
+      Object.keys(catalogProvider.protocolBaseUrls).length > 0
+    ) {
+      base.protocolBaseUrls = { ...catalogProvider.protocolBaseUrls, ...base.protocolBaseUrls };
+    }
     const models = this.#modelsOf(meta.id);
     if (Object.keys(models).length > 0 && Object.keys(base.models).length === 0) {
       base.models = clone(models);

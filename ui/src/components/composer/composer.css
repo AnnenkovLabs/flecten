@@ -103,53 +103,91 @@
   white-space: nowrap;
 }
 
-.lh-slash-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  min-height: 40px;
-  padding: 5px 8px;
+.lh-slash-menu {
+  container-type: inline-size;
+  max-height: min(250px, var(--suggestion-room, calc(100dvh - 180px)));
+  background: var(--raised);
+  scroll-padding-block: 6px;
 }
-.lh-command-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
+
+.lh-slash-menu .lh-menu-empty {
+  color: var(--text-2);
 }
-.lh-command-name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.35;
-}
-.lh-command-hint {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lh-command-source {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-  white-space: nowrap;
-}
-.lh-command-desc {
-  overflow: hidden;
+.lh-slash-section {
+  padding: 12px 10px 4px;
   color: var(--text-2);
   font-size: 12px;
-  line-height: 1.4;
+  font-weight: 500;
+}
+.lh-slash-section:first-child {
+  padding-top: 4px;
+}
+.lh-slash-row {
+  position: relative;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  min-height: 34px;
+  padding-block: 6px;
+  padding-inline: 10px 30px;
+  line-height: 1.45;
+  font-size: 13px;
+  text-align: start;
+}
+.lh-slash-row.is-active {
+  box-shadow: none;
+}
+.lh-command-name {
+  font-family: var(--mono);
+  color: var(--text);
   overflow-wrap: anywhere;
+}
+.lh-command-desc {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.lh-slash-row.is-active .lh-command-desc {
+  color: var(--text-body);
+}
+.lh-command-enter {
+  position: absolute;
+  inset-inline-end: 10px;
+  color: color-mix(in srgb, var(--primary) 80%, var(--text));
+  font: 16px/1 var(--mono);
+}
+.lh-command-hint {
+  max-width: 12ch;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.lh-slash-row:has(.lh-command-hint) {
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+}
+.lh-slash-row.is-extension {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.lh-slash-row.is-extension .lh-command-desc {
+  grid-area: 2 / 1 / 3 / -1;
+  font-size: 12px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@container (width < 330px) {
+  .lh-slash-menu .lh-slash-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lh-slash-menu .lh-slash-row .lh-command-desc {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+@media (forced-colors: active) {
+  .lh-slash-row.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .lh-queue {

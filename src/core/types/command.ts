@@ -69,6 +69,7 @@ export type Command =
       paths?: string[];
     }
   | { type: "tool.cancel"; callId: string }
+  | { type: "subagent.message"; message: import("../../../shared/subagents").ChatPost }
   | { type: "subagent.stop"; id: string }
   | { type: "jobs.list" }
   | { type: "jobs.stop"; id: string }

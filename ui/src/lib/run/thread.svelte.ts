@@ -1,4 +1,5 @@
 import { doneData, toolAction } from "../agent";
+import type { MessageImage } from "../message-types";
 import { nextId, nowIso } from "../run-helpers";
 import { applyToolExplanation } from "../tool-presentation";
 import type {
@@ -108,26 +109,26 @@ export class ThreadView {
     this.changeFiles = [];
   }
 
-  /** A new run with the user's message; `null` for a run without one, as a resume. */
   beginRun(
     prompt: string | null,
     at?: string,
     timestamp = Date.now(),
     actor?: "user" | "twin",
     preserveWorkerSegment = false,
+    images?: MessageImage[],
   ): void {
     this.resetRun(prompt === null, preserveWorkerSegment);
     this.#runStarted = timestamp;
-    if (prompt !== null) {
-      this.#currentPrompt = prompt;
-      this.push({
-        kind: "message",
-        id: nextId("msg"),
-        text: prompt,
-        ...(actor ? { actor } : {}),
-        ...(at ? { at } : {}),
-      });
-    }
+    if (prompt === null) return;
+    this.#currentPrompt = prompt;
+    this.push({
+      kind: "message",
+      id: nextId("msg"),
+      text: prompt,
+      ...(actor ? { actor } : {}),
+      ...(at ? { at } : {}),
+      ...(images?.length ? { images } : {}),
+    });
   }
 
   /** Continues the active run seamlessly without adding a user message to the thread. */
@@ -494,7 +495,6 @@ export class ThreadView {
   }
 
   #refresh(segment: RunSegment, timestamp?: number): void {
-    if (this.restoring) return;
-    seg.refreshSegment(segment, segment.item.summary.live ?? true, timestamp);
+    if (!this.restoring) seg.refreshSegment(segment, segment.item.summary.live ?? true, timestamp);
   }
 }

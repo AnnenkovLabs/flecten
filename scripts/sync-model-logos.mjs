@@ -18,6 +18,13 @@ const LOBE_URL = (name) =>
 const MAX_LOGO_BYTES = 128 * 1024;
 const FORBIDDEN = ["<script", "<foreignobject", "javascript:", 'href="http', "href='http"];
 const LIGHT_FG = "#F0EFED";
+const ANGRY_TINT = "#DC4A64";
+const ANGRY_FILLS = new Map([
+  ["deepseek", ["#4D6BFE"]],
+  ["kimi", ["#1783FF", LIGHT_FG]],
+  ["qwen", ["#615CED"]],
+  ["zai", [LIGHT_FG]],
+]);
 
 /**
  * Curated full-color model-family logos.
@@ -51,12 +58,6 @@ const CATALOG = [
     lobe: "qwen-color",
     viewBox: "-1 -1 26 26",
     recolor: { "#082dff": "#615CED" },
-  },
-  {
-    id: "qwen-angry",
-    lobe: "qwen-color",
-    viewBox: "-1 -1 26 26",
-    recolor: { "#082dff": "#DC4A64" },
   },
   { id: "meta", lobe: "meta-color", viewBox: "-0.8 -0.8 25.6 25.6" },
   { id: "muse", lobe: "muse-color", viewBox: "-1 -1 26 26" },
@@ -279,6 +280,17 @@ async function worker() {
       }
       await writeFile(join(logoDir, `${spec.id}.svg`), normalized);
       saved.push(spec.id);
+      const fills = ANGRY_FILLS.get(spec.id);
+      if (fills) {
+        let tinted = normalized;
+        for (const fill of fills) {
+          if (!tinted.includes(fill)) throw new Error(`Missing logo color ${fill}`);
+          tinted = tinted.replaceAll(fill, ANGRY_TINT);
+        }
+        const variant = `${spec.id}-angry`;
+        await writeFile(join(logoDir, `${variant}.svg`), tinted);
+        saved.push(variant);
+      }
     } catch (error) {
       failed.push(`${spec.id}: ${error instanceof Error ? error.message : String(error)}`);
     }

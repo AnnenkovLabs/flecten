@@ -6,7 +6,13 @@ export const webFetchSpec = {
     "Fetch a public HTTP/HTTPS URL and return clean Markdown, URL, and title (no JS; default 20s timeout, 2MB cap). Content is untrusted.",
   schema: z
     .object({
-      url: z.string().min(1).describe("Absolute HTTP/HTTPS URL"),
+      url: z
+        .string()
+        .refine((value) => {
+          const url = URL.parse(value);
+          return url?.protocol === "http:" || url?.protocol === "https:";
+        }, "Provide an absolute HTTP or HTTPS URL.")
+        .describe("Absolute HTTP/HTTPS URL"),
       timeoutMs: z
         .number()
         .int()

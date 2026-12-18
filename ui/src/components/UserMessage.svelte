@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
-  import type { MessageVersions } from "../lib/message-types";
+  import { splitMessageImages } from "../lib/message-images";
+  import type { MessageImage, MessageVersions } from "../lib/message-types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
   import Icon from "./Icon.svelte";
   import TwinBlob from "./twin/TwinBlob.svelte";
@@ -8,6 +9,7 @@
 
   interface Props {
     text: string;
+    images?: readonly MessageImage[] | undefined;
     actor?: "user" | "twin" | undefined;
     at?: string | undefined;
     now?: number;
@@ -15,9 +17,21 @@
     disabled?: boolean;
     onEdit?: ((text: string) => void) | undefined;
     onSelectVersion?: ((variantId: string) => Promise<boolean>) | undefined;
+    onOpenImage?: ((images: readonly MessageImage[], index: number) => void) | undefined;
   }
 
-  let { text, actor, at, now = Date.now(), versions, disabled = false, onEdit, onSelectVersion }: Props = $props();
+  let {
+    text,
+    images,
+    actor,
+    at,
+    now = Date.now(),
+    versions,
+    disabled = false,
+    onEdit,
+    onSelectVersion,
+    onOpenImage,
+  }: Props = $props();
   let pending = $state(false);
   let error = $state("");
   const locked = $derived(disabled || pending);
@@ -26,6 +40,7 @@
   const hasMeta = $derived(
     Boolean(at) || (actor !== "twin" && (Boolean(onEdit) || hasVersions)),
   );
+  const parsed = $derived(splitMessageImages(text, images));
 
   $effect(() => {
     text;
@@ -48,6 +63,46 @@
   }
 </script>
 
+{#snippet messageBody()}
+  {#each parsed.segments as segment, idx (idx)}
+    {#if segment.kind === "text"}
+      {segment.text}
+    {:else}
+      <button
+        class="msg-image-chip"
+        type="button"
+        data-image-label={segment.image.label}
+        data-tooltip={segment.image.name && segment.image.name !== segment.image.label
+          ? `${segment.image.name} · ${t("Click to inspect")}`
+          : t("Click to inspect")}
+        aria-label={t("Inspect {0}", [segment.image.label])}
+        onclick={() => onOpenImage?.(parsed.gallery, segment.index)}
+      >
+        <Icon name="image" size={13} />
+        <span class="msg-image-label">{segment.image.label}</span>
+      </button>
+    {/if}
+  {/each}{#if parsed.trailing.length > 0}
+    <span class="msg-image-strip" class:is-standalone={parsed.segments.length === 0}>
+      {#each parsed.trailing as entry (entry.index)}
+        <button
+          class="msg-image-chip"
+          type="button"
+          data-image-label={entry.image.label}
+          data-tooltip={entry.image.name && entry.image.name !== entry.image.label
+            ? `${entry.image.name} · ${t("Click to inspect")}`
+            : t("Click to inspect")}
+          aria-label={t("Inspect {0}", [entry.image.label])}
+          onclick={() => onOpenImage?.(parsed.gallery, entry.index)}
+        >
+          <Icon name="image" size={13} />
+          <span class="msg-image-label">{entry.image.label}</span>
+        </button>
+      {/each}
+    </span>
+  {/if}
+{/snippet}
+
 <div class="msg user" class:is-twin={actor === "twin"} data-actor={actor ?? "user"}>
   <div class="message-content">
     {#if actor === "twin"}
@@ -56,10 +111,10 @@
           <TwinCharacter state="ready" compact size={20} />
           <span class="twin-message-badge">{t("Your Twin")}</span>
         </div>
-        <div class="bubble is-twin-bubble">{text}</div>
+        <div class="bubble is-twin-bubble">{@render messageBody()}</div>
       </TwinBlob>
     {:else}
-      <div class="bubble">{text}</div>
+      <div class="bubble">{@render messageBody()}</div>
     {/if}
     {#if hasMeta}
       <div class="msg-meta" class:is-pinned={hasVersions}>
@@ -168,6 +223,84 @@
 
   .bubble.is-twin-bubble::before {
     display: none;
+  }
+
+  .msg-image-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: min(240px, 100%);
+    margin: 1px 2px;
+    padding: 1px 8px 1px 6px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--primary) 11%, var(--raised));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, var(--line-strong));
+    color: var(--text);
+    font-size: 0.875em;
+    font-weight: 500;
+    line-height: 1.45;
+    vertical-align: baseline;
+    cursor: pointer;
+    transition:
+      background var(--t-touch) var(--ease),
+      box-shadow var(--t-touch) var(--ease),
+      transform var(--t-touch) var(--ease);
+  }
+
+  .msg-image-chip :global(svg) {
+    flex: none;
+    color: var(--primary);
+  }
+
+  .msg-image-chip:hover {
+    background: color-mix(in srgb, var(--primary) 20%, var(--raised-hover));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 54%, var(--line-strong));
+  }
+
+  .msg-image-chip:active {
+    transform: scale(0.96);
+  }
+
+  .msg-image-chip:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .bubble.is-twin-bubble .msg-image-chip {
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    color: rgba(255, 255, 255, 0.98);
+  }
+
+  .bubble.is-twin-bubble .msg-image-chip :global(svg) {
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .bubble.is-twin-bubble .msg-image-chip:hover {
+    background: rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  }
+
+  .msg-image-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .msg-image-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .msg-image-strip.is-standalone {
+    margin-top: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .msg-image-chip { transition: none; }
+    .msg-image-chip:active { transform: none; }
   }
 
   .twin-message-head {

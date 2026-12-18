@@ -31,9 +31,7 @@ import { runWrite } from "./write/run";
 import { writeSpec } from "./write/schema";
 
 export function builtinTools(imageFocus = false): Tool[] {
-  const byName = new Map<string, Tool>();
-  const resolveTool = (name: string): Tool | undefined => byName.get(name);
-  const tools: Tool[] = [
+  return [
     batchExecTool,
     memoryTool,
     readTool(imageFocus),
@@ -67,12 +65,13 @@ export function builtinTools(imageFocus = false): Tool[] {
     defineTool({
       ...bashSpec,
       mutating: true,
-      timeoutMs: (args) =>
+      timeoutMs: (args, context) =>
         args.op === "wait"
-          ? (args.timeoutMs ?? 600_000) + 10_000
+          ? (args.timeoutMs ?? context?.terminals?.settings.timeouts.jobWaitMs ?? 1_800_000) +
+            10_000
           : args.timeoutMs
             ? args.timeoutMs + 10_000
-            : 600_000,
+            : Math.max(600_000, context?.limits.bashTimeoutMs ?? 0) + 10_000,
       provenance: (args) => ({
         source: "shell",
         ref: args.command ?? `${args.op ?? "run"} ${args.id ?? "default"}`,
@@ -81,7 +80,8 @@ export function builtinTools(imageFocus = false): Tool[] {
     }),
     defineTool({
       ...jobsSpec,
-      timeoutMs: (args) => (args.timeoutMs ?? 600_000) + 10_000,
+      timeoutMs: (args, context) =>
+        (args.timeoutMs ?? context?.terminals?.settings.timeouts.jobWaitMs ?? 1_800_000) + 10_000,
       provenance: (args) => ({ source: "shell", ref: `job ${args.id ?? args.op}` }),
       execute: runJobs,
     }),
@@ -100,6 +100,4 @@ export function builtinTools(imageFocus = false): Tool[] {
       schema: doneExecutionSchema,
     },
   ];
-  for (const tool of tools) byName.set(tool.name, tool);
-  return tools;
 }

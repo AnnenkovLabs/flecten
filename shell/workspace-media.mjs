@@ -1,9 +1,12 @@
 import { createReadStream } from "node:fs";
-import { open, realpath, stat } from "node:fs/promises";
-import { extname, isAbsolute, relative, resolve } from "node:path";
+import { lstat, open, realpath, stat } from "node:fs/promises";
+import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 
 const PROTECTED_ROOTS = new Set([".git", ".flecten", ".liquid", ".flecten-migration"]);
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
+const ATTACHMENT_ID_RE = /^[a-f0-9]{64}$/;
+const MAX_SESSION_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const MEDIA_MIME = {
   ".png": "image/png",
@@ -75,6 +78,13 @@ async function detectFallbackMime(target) {
     ) {
       return "image/webp";
     }
+    if (
+      bytesRead >= 12 &&
+      buffer.subarray(4, 8).toString("ascii") === "ftyp" &&
+      ["avif", "avis"].includes(buffer.subarray(8, 12).toString("ascii"))
+    ) {
+      return "image/avif";
+    }
     return null;
   } catch {
     return null;
@@ -106,6 +116,63 @@ function parseByteRange(header, size) {
   return { invalid: false, start, end: Math.min(end, size - 1) };
 }
 
+async function handleSessionMedia(method, url, getWorkspaceRoot) {
+  const sessionId = url.searchParams.get("sessionId") ?? "";
+  const id = url.searchParams.get("id") ?? "";
+  if (!SESSION_ID_RE.test(sessionId) || !ATTACHMENT_ID_RE.test(id)) {
+    return new Response("Bad request", { status: 400 });
+  }
+  const cwd = typeof getWorkspaceRoot === "function" ? getWorkspaceRoot() : getWorkspaceRoot;
+  if (!cwd) return new Response("Not found", { status: 404 });
+
+  const stateEnv = process.env.FLECTEN_STATE_DIR?.trim();
+  const stateRoot = stateEnv ? resolve(stateEnv) : join(cwd, ".flecten");
+  const attachmentsDir = join(stateRoot, "sessions", sessionId, "attachments");
+  const candidate = join(attachmentsDir, `${id}.bin`);
+
+  let linkInfo;
+  try {
+    linkInfo = await lstat(candidate);
+  } catch {
+    return new Response("Not found", { status: 404 });
+  }
+  if (
+    linkInfo.isSymbolicLink() ||
+    !linkInfo.isFile() ||
+    linkInfo.size === 0 ||
+    linkInfo.size > MAX_SESSION_IMAGE_BYTES
+  ) {
+    return new Response("Not found", { status: 404 });
+  }
+
+  let dirReal;
+  let targetReal;
+  try {
+    dirReal = await realpath(attachmentsDir);
+    targetReal = await realpath(candidate);
+  } catch {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!isInsideRoot(dirReal, targetReal)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  const mime = await detectFallbackMime(targetReal);
+  if (!mime || !mime.startsWith("image/")) {
+    return new Response("Unsupported media type", { status: 415 });
+  }
+
+  const headers = {
+    "content-type": mime,
+    "cache-control": "private, max-age=3600",
+    "x-content-type-options": "nosniff",
+    "access-control-allow-origin": "*",
+    "content-length": String(linkInfo.size),
+  };
+  const body = method === "HEAD" ? null : Readable.toWeb(createReadStream(targetReal));
+  return new Response(body, { status: 200, headers });
+}
+
 /**
  * Streams validated workspace media (images, SVG, PDF, video, audio) with HTTP Range support
  * so the IDE can play videos, render PDFs natively, and zoom photos without IPC base64 overhead.
@@ -116,6 +183,9 @@ export async function handleWorkspaceMedia(request, getWorkspaceRoot) {
     return new Response("Method not allowed", { status: 405 });
   }
   const url = new URL(request.url);
+  if (url.host === "session") {
+    return handleSessionMedia(method, url, getWorkspaceRoot);
+  }
   if (url.host !== "workspace") {
     return new Response("Not found", { status: 404 });
   }

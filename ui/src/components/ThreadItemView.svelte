@@ -2,6 +2,7 @@
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { copyText } from "../lib/clipboard.svelte";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import type { MessageImage } from "../lib/message-types";
   import { runSearchFocus, type ThreadMatch } from "../lib/thread-search";
   import type { RunAction, ThreadItem } from "../lib/types";
   import Answer from "./Answer.svelte";
@@ -29,6 +30,7 @@
     onRepeat?: ((prompt?: string) => void) | undefined;
     onEditMessage?: ((messageId: string, text: string) => void) | undefined;
     onSelectVersion?: ((messageId: string, variantId: string) => Promise<boolean>) | undefined;
+    onOpenImage?: ((images: readonly MessageImage[], index: number) => void) | undefined;
     onNavigateSummary?: ((destination: SummaryDestination) => void) | undefined;
     onSummaryInteraction?:
       | ((taskId: string, summaryId: string, interaction: SummaryInteraction) => void)
@@ -53,6 +55,7 @@
     onRepeat,
     onEditMessage,
     onSelectVersion,
+    onOpenImage,
     onNavigateSummary,
     onSummaryInteraction,
     onFindRect,
@@ -69,6 +72,7 @@
   {#if item.kind === "message"}
     <UserMessage
       text={item.text}
+      images={item.images}
       actor={item.actor}
       versions={item.versions}
       at={item.at}
@@ -76,6 +80,7 @@
       disabled={historyDisabled}
       onEdit={item.versions && onEditMessage ? (text) => { if (item.versions) onEditMessage(item.versions.messageId, text); } : undefined}
       onSelectVersion={item.versions && onSelectVersion ? (variant) => item.versions ? onSelectVersion(item.versions.messageId, variant) : Promise.resolve(false) : undefined}
+      {onOpenImage}
     />
   {:else if item.kind === "run"}
     <RunGroup

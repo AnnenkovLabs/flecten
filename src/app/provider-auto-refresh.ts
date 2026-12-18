@@ -88,6 +88,9 @@ export function providerAutoRefresh(context: RefreshContext) {
         return current;
       const next = structuredClone(current);
       const target = next.providers[id] as ProviderConfig;
+      if (result.protocolBaseUrls && Object.keys(result.protocolBaseUrls).length > 0) {
+        target.protocolBaseUrls = { ...target.protocolBaseUrls, ...result.protocolBaseUrls };
+      }
       const refreshed = actualizeModels(started.models, result.models, {
         ...(started.modelMetadataBaseline ? { baseline: started.modelMetadataBaseline } : {}),
         overwriteManual: target.modelAutoRefresh?.overwriteManual ?? false,

@@ -22,8 +22,8 @@ const permissionSchema = z
 
 const budgetSchema = z
   .object({
-    maxTurns: z.number().int().positive(),
-    maxTokens: z.number().int().positive(),
+    maxTurns: z.number().int().nonnegative().optional(),
+    maxTokens: z.number().int().nonnegative().optional(),
     maxCost: z.number().positive().optional(),
   })
   .strict();
@@ -36,7 +36,7 @@ const bodySchema = z
     provider: z.string().trim().min(1).optional(),
     allowedTools: z.array(z.string().trim().min(1)).min(1),
     permissions: z.array(permissionSchema),
-    budget: budgetSchema,
+    budget: budgetSchema.optional(),
     isolation: z.literal("worktree").optional(),
   })
   .strict();
@@ -49,7 +49,7 @@ const markdownSchema = z
     provider: z.string().trim().min(1).optional(),
     "allowed-tools": z.array(z.string().trim().min(1)).min(1),
     permissions: z.array(permissionSchema),
-    budget: budgetSchema,
+    budget: budgetSchema.optional(),
     isolation: z.literal("worktree").optional(),
   })
   .strict();
@@ -129,8 +129,8 @@ function permissionOf(rule: z.infer<typeof permissionSchema>): PermissionRule {
 
 function budgetOf(budget: z.infer<typeof budgetSchema>): SubagentSpec["budget"] {
   return {
-    maxTurns: budget.maxTurns,
-    maxTokens: budget.maxTokens,
+    maxTurns: budget.maxTurns || undefined,
+    maxTokens: budget.maxTokens || undefined,
     ...(budget.maxCost === undefined ? {} : { maxCost: budget.maxCost }),
   };
 }
@@ -150,7 +150,7 @@ function toSpec(
     ...(data.model === undefined ? {} : { model: data.model }),
     ...(data.provider === undefined ? {} : { provider: data.provider }),
     permissions: data.permissions.map(permissionOf),
-    budget: budgetOf(data.budget),
+    budget: data.budget ? budgetOf(data.budget) : {},
     resultSchema: genericSubagentResultSchema,
     ...(data.isolation === undefined ? {} : { isolation: data.isolation }),
     source: "definition",

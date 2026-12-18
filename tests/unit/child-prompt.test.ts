@@ -9,6 +9,7 @@ import { exploreSubagent, implementSubagent } from "../../src/core/subagents/bui
 import { createSubagentRuntime } from "../../src/core/subagents/factory";
 import { PermissionEngine } from "../../src/security/permissions";
 import { CheckpointStore } from "../../src/store/checkpoints";
+import { MemoryStore } from "../../src/store/memory";
 import { builtinTools } from "../../src/tools/builtin";
 import { hasAvailableLanguageServer } from "../../src/tools/diagnostics/availability";
 import { ToolRegistry } from "../../src/tools/registry";
@@ -50,6 +51,7 @@ test("a plain Ready response is formatted without replaying the assignment", asy
   const run = subagentChildRunner({
     cwd,
     config: () => config,
+    memory: new MemoryStore({ cwd }),
     provider: () => provider,
     tools: () => tools,
     trusted: () => false,
@@ -62,7 +64,7 @@ test("a plain Ready response is formatted without replaying the assignment", asy
     spec: exploreSubagent,
     systemPrompt: exploreSubagent.systemPrompt,
     messages: [{ role: "user", content: "Reply when ready. Do not inspect or change files." }],
-    allowedTools: exploreSubagent.allowedTools,
+    allowedTools: [...exploreSubagent.allowedTools, "memory"],
     permissions: exploreSubagent.permissions,
     budget: exploreSubagent.budget,
     signal: new AbortController().signal,
@@ -75,6 +77,11 @@ test("a plain Ready response is formatted without replaying the assignment", asy
     openQuestions: [],
   });
   expect(provider.requests).toHaveLength(2);
+  const memory = provider.requests[0]?.tools.find((tool) => tool.name === "memory");
+  expect(memory?.parameters.properties).toMatchObject({
+    operation: { enum: ["topics", "list", "read", "sources"] },
+  });
+  expect(provider.requests[0]?.system).not.toContain("# Durable memory");
   expect(provider.requests[1]?.tools.map((tool) => tool.name)).toEqual(["submit_report"]);
   expect(provider.requests[1]?.toolChoice).toBe("required");
   expect(result.usage.input).toBe(22);
@@ -281,3 +288,59 @@ test.each(["deny", "ask", "skill"] as const)(
     ).toBe(true);
   },
 );
+
+test("a real child runs past previous turn counts without hitting a max_turns ceiling", async () => {
+  const cwd = await workspace();
+  const config = defaultConfig();
+  const turns = 20;
+  for (let index = 0; index < turns - 1; index += 1) {
+    await writeFile(join(cwd, `entry-${index}.ts`), `export const port = ${8000 + index};\n`);
+  }
+  const provider = scriptedProvider([
+    ...Array.from({ length: turns - 1 }, (_, index) => [
+      {
+        type: "tool_call" as const,
+        id: `read-${index}`,
+        name: "read",
+        args: { path: `entry-${index}.ts` },
+      },
+      { type: "done" as const, reason: "tool_use" as const },
+    ]),
+    [
+      {
+        type: "text",
+        delta: JSON.stringify({
+          summary: "Completed many turns",
+          files: ["entry-0.ts"],
+          findings: ["inspected all entries"],
+          openQuestions: [],
+        }),
+      },
+      { type: "done", reason: "end" },
+    ],
+  ]);
+  const tools = new ToolRegistry(builtinTools(), { limits: config.tools });
+  const run = subagentChildRunner({
+    cwd,
+    config: () => config,
+    provider: () => provider,
+    tools: () => tools,
+    trusted: () => false,
+    checkpoints: new CheckpointStore({ cwd }),
+    shellCheckpoints: () => undefined,
+    sandbox: () => undefined,
+    osSandbox: () => undefined,
+  });
+  const result = await run({
+    spec: exploreSubagent,
+    systemPrompt: exploreSubagent.systemPrompt,
+    messages: [{ role: "user", content: "Inspect entry.ts repeatedly" }],
+    allowedTools: exploreSubagent.allowedTools,
+    permissions: exploreSubagent.permissions,
+    budget: exploreSubagent.budget,
+    signal: new AbortController().signal,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.turns).toBe(turns);
+  expect(JSON.parse(result.text).summary).toBe("Completed many turns");
+});

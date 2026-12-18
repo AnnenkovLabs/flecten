@@ -21,7 +21,7 @@ export interface ToolResult {
   /** Data the tool produced. With `provenance` the model receives it wrapped as untrusted data. */
   output: string;
   provenance?: Provenance;
-  /** Harness lines shown to the model before the data, for example input repair notes. */
+  /** Tool or harness notices shown to the model before the data. */
   notice?: string;
   /** Harness lines shown to the model after the data: exit code, duration, full log path. */
   trailer?: string;
@@ -29,6 +29,7 @@ export interface ToolResult {
   fullOutputPath?: string;
   durationMs?: number;
   attempts?: number;
+  /** Diagnostic flag only. Successful argument repairs are silent in model context. */
   repaired?: boolean;
   terminate?: boolean;
   data?: unknown;

@@ -68,7 +68,7 @@ describe("agent session", () => {
     }
   });
 
-  test("repairs a tool call and terminates on done", async () => {
+  test("repairs a tool call silently and terminates on done", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "flecten-session-"));
     try {
       await writeFile(join(cwd, "a.ts"), "export const value = 1;\n");
@@ -108,8 +108,17 @@ describe("agent session", () => {
       expect(first?.type).toBe("tool.finished");
       if (first?.type === "tool.finished") {
         expect(first.result.ok).toBe(true);
-        expect(first.result.notice).toContain("Input repair:");
+        expect(first.result.repaired).toBe(true);
         expect(first.result.output).toContain("value");
+        expect(provider.requests).toHaveLength(2);
+        const messages = provider.requests[1]?.messages;
+        expect(messages?.find((message) => message.role === "assistant")).toMatchObject({
+          toolCalls: [{ id: "call-1", name: "read", args: { path: "a.ts" } }],
+        });
+        expect(messages?.find((message) => message.role === "tool")).toMatchObject({
+          toolCallId: "call-1",
+          content: first.result.output,
+        });
       }
     } finally {
       await rm(cwd, { recursive: true, force: true });

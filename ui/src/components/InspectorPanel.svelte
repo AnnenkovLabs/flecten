@@ -62,6 +62,7 @@
     shellCheckpoints?: AgentInfo["shellCheckpoints"];
     onRestoreCheckpoint: (id: string, target: "before" | "after") => void;
     onRefreshCheckpoints: () => void;
+    chats: import("svelte").Snippet;
     subagents?: readonly SubagentView[];
     subagentAction?: (agent: SubagentView) => RunAction;
     onStopSubagent?: (id: string) => void;
@@ -95,6 +96,7 @@
     shellCheckpoints,
     onRestoreCheckpoint,
     onRefreshCheckpoints,
+    chats,
     subagents = [],
     subagentAction,
     onStopSubagent,
@@ -391,7 +393,9 @@
       {/if}
     </div>
 
-    {#if split && activeSubagent && subagentAction}
+    {#if activeTab === "chats"}
+      {@render chats()}
+    {:else if split && activeSubagent && subagentAction}
       <div class="panel-pane embedded-pane">
         <SubagentPane
           agent={activeSubagent}

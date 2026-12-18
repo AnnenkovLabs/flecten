@@ -4,12 +4,14 @@ import {
   ResourceMonitor,
   readProcessTreeUsage,
   resourceLimitViolation,
+  resourceMonitorInterval,
 } from "../../src/terminal/resources";
 import { TerminalSession } from "../../src/terminal/session";
 import { defaultTerminalShell } from "../../src/terminal/settings";
 import { shellArgs, shellCommand, shellCommandArgs } from "../../src/terminal/shell";
 import {
   parseWindowsSnapshot,
+  queryWindowsSnapshot,
   windowsProcessSnapshot,
   windowsSnapshotCommand,
 } from "../../src/terminal/windows-processes";
@@ -74,10 +76,91 @@ test("Windows snapshot parsing rejects invalid native values rather than reporti
   ).toThrow();
 });
 
-test("Windows query uses the system PowerShell without profiles or shell interpolation", () => {
+test("Windows query uses the system PowerShell without profiles, stdin hangs, or shell interpolation", () => {
   const command = windowsSnapshotCommand("C:\\Windows");
   expect(command[0]).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-  expect(command.slice(1, -1)).toEqual(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]);
+  expect(command.slice(1, -1)).toEqual([
+    "-NoLogo",
+    "-NoProfile",
+    "-NonInteractive",
+    "-InputFormat",
+    "None",
+    "-Command",
+  ]);
+  const script = command.at(-1) ?? "";
+  expect(script).toContain("-Filter 'ProcessId > 0'");
+  expect(script).toContain("-Filter 'State = 2 AND LocalPort > 0'");
+  expect(script).toContain("-Filter 'LocalPort > 0'");
+  expect(script).not.toContain('"');
+});
+
+test("Windows query retries once after a timeout and surfaces timeout or stderr details on failure", async () => {
+  let attempts = 0;
+  const recovered = await queryWindowsSnapshot(async () => {
+    attempts += 1;
+    if (attempts === 1) return { stdout: "", stderr: "", exitCode: 143, timedOut: true };
+    return { stdout: fixture, stderr: "", exitCode: 0, timedOut: false };
+  }, 5000);
+  expect(attempts).toBe(2);
+  expect(recovered.processes).toHaveLength(4);
+
+  let timeoutAttempts = 0;
+  await expect(
+    queryWindowsSnapshot(async () => {
+      timeoutAttempts += 1;
+      return { stdout: "", stderr: "", exitCode: 143, timedOut: true };
+    }, 5000),
+  ).rejects.toThrow("Windows resource query timed out after 5000 ms");
+  expect(timeoutAttempts).toBe(2);
+
+  let errorAttempts = 0;
+  await expect(
+    queryWindowsSnapshot(async () => {
+      errorAttempts += 1;
+      return {
+        stdout: "",
+        stderr: "Get-CimInstance : Access denied\r\n",
+        exitCode: 1,
+        timedOut: false,
+      };
+    }, 5000),
+  ).rejects.toThrow("Windows resource query failed (1): Get-CimInstance : Access denied");
+  expect(errorAttempts).toBe(1);
+});
+
+test("Windows monitor enforces a 1s minimum polling cadence and waits for in-flight checks before rescheduling", async () => {
+  expect(resourceMonitorInterval(25, "win32")).toBe(1000);
+  expect(resourceMonitorInterval(1500, "win32")).toBe(1500);
+  expect(resourceMonitorInterval(25, "linux")).toBe(25);
+
+  const firstCheck = Promise.withResolvers<{
+    count: number;
+    memoryBytes: number;
+    ports: number[];
+  }>();
+  let reads = 0;
+  const monitor = new ResourceMonitor(
+    () => ({ pid: 20, isolated: false }),
+    limits,
+    () => {},
+    () => {
+      reads += 1;
+      return reads === 1
+        ? firstCheck.promise
+        : Promise.resolve({ count: 1, memoryBytes: 0, ports: [] });
+    },
+    "linux",
+  );
+  try {
+    monitor.start(10);
+    await Bun.sleep(35);
+    expect(reads).toBe(1);
+    firstCheck.resolve({ count: 1, memoryBytes: 0, ports: [] });
+    await Bun.sleep(25);
+    expect(reads).toBeGreaterThanOrEqual(2);
+  } finally {
+    monitor.stop();
+  }
 });
 
 test("native Windows shells use explicit foreground and interactive arguments", () => {

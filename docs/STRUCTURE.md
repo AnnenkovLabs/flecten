@@ -44,6 +44,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/tools/context/run.ts`, `src/store/pages.ts` | `begin`/`complete`/`list`/`read`/`search` context tool and durable segment archive with restore and fork copy |
 | `src/core/queue/`, `goal/`, `subagents/` | Session message queue, goal tracking, and subagent runtime |
 | `shared/hooks.ts`, `src/core/hooks/`, `src/app/hook-test.ts` | Shared hook event catalog and schemas, matcher/executor, and draft dry-run runner; see [HOOKS.md](HOOKS.md) |
+| `src/core/subagents/chat.ts`, `src/tools/task/`, `ui/src/lib/messenger.svelte.ts`, `ui/src/components/AgentChats.svelte`, `AgentDialogue.svelte`, `SubagentChat.svelte` | Agent mailboxes, lifecycle controls, log snapshots, the Chats tab and per-agent history |
 | `src/core/subagents/tasks.ts`, `result.ts`, `src/app/subagent-report.ts` | Independent child task lifecycle, report schema validation, and single tool-free `submit_report` repair pass |
 | `src/core/memory/` | Main-model `memory` tool, topic catalog, batch reads, quote/source verification, schemas, pre-request delivery, and revision visibility |
 | `src/app/memory.ts`, `src/store/memory.ts`, `memory-mutations.ts` | Workspace-shared `MemoryPort`, CAS updates, atomic reconciliation, metadata cache, audit trail, and legacy migration |

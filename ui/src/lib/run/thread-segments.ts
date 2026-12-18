@@ -1,4 +1,5 @@
 import { formatDuration } from "../agent";
+import { answerBody } from "../markdown/answer-body";
 import type {
   DiffFile,
   PendingToolCall,
@@ -337,6 +338,7 @@ export function finalizeRunAnswer(
   failed: boolean,
   pushFallback: (text: string) => void,
 ): void {
+  summary = answerBody(summary);
   if (answer) {
     answer.streaming = false;
     if (answer.text.length === 0 && !failed && !answer.summaryHtml && summary.length > 0) {

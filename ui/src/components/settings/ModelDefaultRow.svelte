@@ -92,7 +92,10 @@
           placeholder={inherit ?? t("Select a model")}
           ariaLabel={title}
           disabled={disabled || providers.length === 0}
-          onSelect={(provider, model) => onChange({ provider, model })}
+          onSelect={(provider, model) => {
+            if (choice && choice.provider === provider && choice.model === model) return;
+            onChange({ provider, model });
+          }}
         />
       </div>
       <div class="model-default-field">

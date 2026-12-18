@@ -49,7 +49,7 @@
 
 ## 3. Custom Subagents (`subagents`)
 
-- **Built-in roles:** `explore` (read-only research, 16 turns / 140k tokens), `implement` (coding/commands, 40 turns / 420k tokens), `review` (read-only verification, 20 turns / 200k tokens).
+- **Built-in roles:** `explore` (read-only research, 140k tokens), `implement` (coding/commands, 420k tokens), `review` (read-only verification, 200k tokens).
 - **Custom roles:** Place `<kebab-name>.md` or `<kebab-name>.json` in `~/.flecten/agents/`, `.flecten/agents/` (requires workspace trust), or `subagents.dirs`. Filename stem must match `name`.
   ```markdown
   ---
@@ -67,7 +67,6 @@
     - action: shell
       policy: deny
   budget:
-    maxTurns: 12
     maxTokens: 100000
   ---
   You review SQL migration files and report locking hazards, missing indexes, and rollback risks.

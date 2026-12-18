@@ -1,9 +1,10 @@
-import type { SubagentInfo } from "../../../shared/subagents";
 import type { SubagentRunner } from "../../core/subagents/runner";
+import { type Task, taskState } from "../../core/subagents/tasks";
 import type { SubagentChildRunner, SubagentUsage } from "../../core/subagents/types";
 import type { ToolResult } from "../../core/types";
 import { abortable } from "../../util/abort";
 import { defineTool, type ToolContext } from "../types";
+import { taskLog } from "./log";
 import { type TaskArgs, taskSpec } from "./schema";
 
 export interface SubagentInvocation {
@@ -27,20 +28,38 @@ export interface SubagentTaskData {
 }
 
 export async function runTask(args: TaskArgs, context: ToolContext): Promise<ToolResult> {
-  if (args.operation === "list")
-    return { ok: true, output: JSON.stringify(context.subagents?.list() ?? []) };
-  if (args.operation === "stop") {
-    const stopped = args.id ? (context.subagents?.stop(args.id) ?? false) : false;
-    return {
-      ok: stopped,
-      output: JSON.stringify({ id: args.id, stopped }),
-      ...(stopped ? {} : { error: "No running subagent with this id." }),
-    };
-  }
-  if (args.operation === "wait") {
-    const task = args.id ? context.subagents?.get(args.id) : undefined;
-    if (!task) return { ok: false, output: "", error: "Unknown subagent id. Use operation=list." };
-    return waitForTask(task, context);
+  const tasks = context.subagents;
+  const signal = context.waitSignal
+    ? AbortSignal.any([context.signal, context.waitSignal])
+    : context.signal;
+  if (signal.aborted) return fail("Task cancelled before starting subagent.");
+  const op = args.operation ?? "run";
+  if (op === "list") return { ok: true, output: JSON.stringify(tasks?.list() ?? []) };
+  if (op !== "run") {
+    if (!tasks) return fail("No subagent session.");
+    if (op === "send" || op === "history" || op === "receive") {
+      try {
+        return { ok: true, output: await tasks.communicate({ ...args, operation: op }, signal) };
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error));
+      }
+    }
+    const task = args.id ? tasks.get(args.id) : undefined;
+    if (!task) return fail("Unknown subagent. Use operation=list.");
+    if (op === "log") return taskLog(task.info, args, context);
+    if (op === "wait") return waitForTask(task, context, signal, args.timeoutMs);
+    if (op === "delete") {
+      await abortable(tasks.delete(task), signal);
+      return status(task, "deleted");
+    }
+    if (op === "peers" && args.allowPeers === undefined) return fail("allowPeers required.");
+    const changed =
+      op === "stop"
+        ? tasks.stop(task.info.id)
+        : op === "peers"
+          ? tasks.control(task, { kind: "peers", allowed: !!args.allowPeers })
+          : tasks.control(task, { kind: "pause", paused: op === "pause" });
+    return changed ? status(task) : fail("Subagent is no longer running.");
   }
   if (!args.agent || !args.prompt)
     return { ok: false, output: "", error: "agent and prompt are required for run." };
@@ -54,18 +73,20 @@ export async function runTask(args: TaskArgs, context: ToolContext): Promise<Too
     };
   }
 
-  if (context.signal.aborted) {
-    return { ok: false, output: "", error: "Task cancelled before starting subagent." };
-  }
   const invocation = factory(context);
   if (context.subagents) {
     const task = context.subagents.start(
-      { agent: args.agent, prompt: args.prompt, context: args.context },
+      {
+        agent: args.agent,
+        prompt: args.prompt,
+        context: args.context,
+        allowPeers: args.allowPeers,
+      },
       invocation,
       context.sessionId,
       context.callId ?? `call_${crypto.randomUUID()}`,
     );
-    return waitForTask(task, context);
+    return args.background ? status(task) : waitForTask(task, context, signal, args.timeoutMs);
   }
   const result = await invocation.runner.run(args.agent, args.prompt, {
     runChild: invocation.runChild,
@@ -79,41 +100,40 @@ export async function runTask(args: TaskArgs, context: ToolContext): Promise<Too
   return taskResult(args.agent, result);
 }
 
+function fail(error: string): ToolResult {
+  return { ok: false, output: "", error };
+}
+
+function status(task: Task, state: string = taskState(task)): ToolResult {
+  const { id, name, agent } = task.info;
+  const data = { kind: "subagent", id, name, agent, state, allowPeers: task.inbox.peers };
+  return { ok: true, output: JSON.stringify(data), data };
+}
+
 async function waitForTask(
-  task: {
-    info: SubagentInfo;
-    controller?: AbortController;
-    promise: Promise<import("../../core/subagents/types").SubagentRunResult>;
-  },
+  task: Task,
   context: ToolContext,
+  signal: AbortSignal,
+  timeoutMs = 60_000,
 ): Promise<ToolResult> {
-  const signal = context.waitSignal
-    ? AbortSignal.any([context.signal, context.waitSignal])
-    : context.signal;
-  try {
-    return taskResult(task.info.agent, await abortable(task.promise, signal), task.info.id);
-  } catch (error) {
-    if (!signal.aborted) throw error;
-    if (task.controller?.signal.aborted) {
-      return {
-        ok: false,
-        output: "",
-        error: "Subagent was stopped.",
-        data: { kind: "subagent", id: task.info.id, agent: task.info.agent, state: "stopped" },
-      };
-    }
-    return {
-      ok: true,
-      output: JSON.stringify({
-        id: task.info.id,
-        name: task.info.name,
-        state: "running",
-        message:
-          "Parent stopped waiting. The subagent continues; use task wait or stop with this id.",
-      }),
-      data: { kind: "subagent", id: task.info.id, agent: task.info.agent, state: "running" },
-    };
+  const inbox = context.subagents?.inbox;
+  const deadline = performance.now() + timeoutMs;
+  while (inbox && !task.result && !task.inbox.paused && !inbox.pending && !signal.aborted) {
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) break;
+    await inbox.wait(signal, remaining).catch((error) => {
+      if (!signal.aborted) throw error;
+    });
   }
+  if (!task.result) return status(task);
+  const { id, name, agent } = task.info;
+  inbox?.updates.delete(id);
+  const result = taskResult(agent, task.result, id);
+  return {
+    ...result,
+    notice: JSON.stringify({ id, name, agent, state: taskState(task) }),
+    data: { ...(result.data as SubagentTaskData), name },
+  };
 }
 
 function taskResult(
@@ -143,7 +163,6 @@ function taskResult(
 
 export const taskTool = defineTool({
   ...taskSpec,
-  // The wait is cancellable; child lifetime and its ceiling belong to SubagentTasks.
-  timeoutMs: () => 30 * 60_000,
+  timeoutMs: (args) => (args.timeoutMs ?? 60_000) + 5000,
   execute: runTask,
 });

@@ -7,8 +7,8 @@ import type { LeafSessionEvent } from "../types/event";
 export type SubagentPermissions = readonly PermissionRule[];
 
 export interface SubagentBudget {
-  maxTurns: number;
-  maxTokens: number;
+  maxTurns?: number | undefined;
+  maxTokens?: number | undefined;
   maxCost?: number;
 }
 
@@ -35,6 +35,7 @@ export interface SubagentChildRequest {
   taskBudget?: import("../session/budget").RunBudget;
   /** Host-owned model of the invoking role, used only when this type has no override. */
   parentModel?: import("../../../shared/model-choice").ModelChoice;
+  chat?: import("./chat").ChildChat;
   onEvent?: (event: LeafSessionEvent) => void;
   parentPermissions?: PermissionEngine;
   parentApprovals?: import("../../security/types").ApprovalGate;
@@ -72,6 +73,7 @@ export interface SubagentChildResult {
 export type SubagentChildRunner = (request: SubagentChildRequest) => Promise<SubagentChildResult>;
 
 export interface SubagentRunOptions {
+  chat?: import("./chat").ChildChat;
   onEvent?: (event: LeafSessionEvent) => void;
   runChild: SubagentChildRunner;
   signal?: AbortSignal;

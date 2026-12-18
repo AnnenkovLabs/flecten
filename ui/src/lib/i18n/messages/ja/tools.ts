@@ -1,4 +1,22 @@
 export default {
+  Chats: "チャット",
+  "Team chat": "チームチャット",
+  You: "あなた",
+  Reply: "返信",
+  "Write a message": "メッセージを入力",
+  "No messages yet": "まだメッセージはありません",
+  "Search chats": "チャットを検索",
+  "No chats found": "チャットが見つかりません",
+  "Chat unavailable": "チャットを利用できません",
+  "Could not send the message. Try again.": "送信できませんでした。もう一度お試しください。",
+  "Both agents will receive your message.": "両方のエージェントにメッセージが届きます。",
+  "Everyone listed here will receive your message.": "表示されている全員にメッセージが届きます。",
+  Paused: "一時停止中",
+  "Main agent": "メインエージェント",
+  "Agent chat": "エージェント間のチャット",
+  "Only the main agent can exchange messages with this agent.":
+    "このエージェントとメッセージを交換できるのはメインエージェントのみです。",
+
   "Write file": "ファイルを書き込む",
   "Apply changes": "変更を適用",
   "Delete file": "ファイルを削除",

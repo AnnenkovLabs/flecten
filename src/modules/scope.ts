@@ -58,11 +58,13 @@ export class ModuleScope {
   prepare(history: readonly Message[], signal: AbortSignal): Promise<void> {
     return this.#mutex.run(async () => {
       if (this.#closed) throw new Error("Module session is closed");
-      await this.catalog.refresh();
-      if (!this.#initialized) {
+      const restoring = !this.#initialized;
+      if (restoring) {
         this.#requested = await loadModuleState(this.catalog.cwd, this.sessionId, history);
-        this.#initialized = true;
       }
+      // A reopened chat can beat the file watcher after a package changes.
+      await this.catalog.refresh(restoring && this.#requested.length > 0);
+      this.#initialized = true;
       if (this.#failedRevision === this.catalog.revision) return;
       const available: string[] = [];
       const warnings: string[] = [];

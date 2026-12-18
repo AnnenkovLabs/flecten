@@ -102,65 +102,17 @@ test("RepetitionGuard aborts Twin provider stream immediately on text or reasoni
   }
 });
 
-test("Twin tool inspection enforces the default finite turn cap, allows explicit override, and halts cleanly on repeated tool loops", async () => {
+test("Twin tool inspection allows unbounded productive turns and halts cleanly on repeated tool loops", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-twin-bounded-tools-"));
   try {
     await Bun.write(join(cwd, "note.txt"), "hello world\n");
-    let cappedTurns = 0;
-    let sawDefaultCapFinalTurn = false;
-    const cappedProvider: ModelProvider = {
-      id: "test",
-      model: "test",
-      async *stream(request) {
-        cappedTurns += 1;
-        if (request.tools.length === 0) {
-          sawDefaultCapFinalTurn = true;
-          yield {
-            type: "text",
-            delta: JSON.stringify({
-              verdict: "pass",
-              voice: "Достаточно проверок.",
-              instructions: "",
-              entryIds: [],
-              emotion: "calm",
-            }),
-          };
-          yield { type: "done", reason: "end" };
-          return;
-        }
-        yield {
-          type: "tool_call",
-          id: `cap-${cappedTurns}`,
-          name: "read",
-          args: { path: "note.txt", offset: cappedTurns, limit: 1 },
-        };
-        yield { type: "done", reason: "tool_use" };
-      },
-    };
-    const cappedDecision = await delegate(
-      { provider: cappedProvider, providerId: "test", model: "test", cwd, price: () => 0 },
-      {
-        phase: "final",
-        userMessages: ["Audit"],
-        task: "Audit",
-        directive: "Check files",
-        evidence: [],
-      },
-      [],
-      new AbortController().signal,
-      { cwd },
-    );
-    expect(sawDefaultCapFinalTurn).toBe(true);
-    expect(cappedTurns).toBe(8);
-    expect(cappedDecision.verdict).toBe("pass");
-
     let distinctTurns = 0;
     const distinctProvider: ModelProvider = {
       id: "test",
       model: "test",
       async *stream() {
         distinctTurns += 1;
-        if (distinctTurns <= 10) {
+        if (distinctTurns <= 12) {
           yield {
             type: "tool_call",
             id: `tc-${distinctTurns}`,
@@ -194,9 +146,9 @@ test("Twin tool inspection enforces the default finite turn cap, allows explicit
       },
       [],
       new AbortController().signal,
-      { cwd, maxToolTurns: 12 },
+      { cwd },
     );
-    expect(distinctTurns).toBe(11);
+    expect(distinctTurns).toBe(13);
     expect(decision.verdict).toBe("pass");
 
     // Repeated identical tool calls force a final non-tool turn instead of looping forever.
@@ -252,7 +204,7 @@ test("Twin tool inspection enforces the default finite turn cap, allows explicit
   }
 });
 
-test("SessionTwinDriver caps automatic revisions per run and stops immediately on repeating revision loops", async () => {
+test("SessionTwinDriver allows productive distinct revisions without round caps and stops immediately on repeating revision loops", async () => {
   expect(
     TwinActivitySchema.safeParse({
       phase: "final",
@@ -311,11 +263,12 @@ test("SessionTwinDriver caps automatic revisions per run and stops immediately o
     },
     async delegate() {
       call += 1;
-      // Even distinct paraphrased revisions stop at the per-run cap (3).
+      // Rounds 1..4 raise distinct issues; round 5 repeats round 4 to trigger loop exhaustion.
+      const issue = Math.min(call, 4);
       return {
         verdict: "revise",
-        voice: `Исправь проблему номер ${call}.`,
-        instructions: `Fix distinct issue number ${call} right now.`,
+        voice: `Исправь проблему номер ${issue}.`,
+        instructions: `Fix distinct issue number ${issue} right now.`,
         entryIds: ["t1"],
         emotion: "angry",
         usage: { input: 20, output: 10, cached: 0 },
@@ -345,7 +298,7 @@ test("SessionTwinDriver caps automatic revisions per run and stops immediately o
     prompt: "Large multi-part task",
   });
 
-  for (let round = 1; round <= 4; round += 1) {
+  for (let round = 1; round <= 5; round += 1) {
     driver.note({
       type: "session.finished",
       sessionId: "s_bounded",
@@ -369,14 +322,14 @@ test("SessionTwinDriver caps automatic revisions per run and stops immediately o
     }
   }
 
-  expect(commands).toHaveLength(3);
+  expect(commands).toHaveLength(4);
   const activities = emitted
     .filter((e): e is Extract<Event, { type: "twin.activity" }> => e.type === "twin.activity")
     .map((e) => e.activity);
   const revisions = activities.filter((a) => a.state === "revise");
-  expect(revisions.map((a) => a.corrections)).toEqual([1, 2, 3]);
+  expect(revisions.map((a) => a.corrections)).toEqual([1, 2, 3, 4]);
   expect(activities.at(-1)?.state).toBe("exhausted");
-  expect(activities.at(-1)?.corrections).toBe(3);
+  expect(activities.at(-1)?.corrections).toBe(4);
   driver.dispose();
 });
 

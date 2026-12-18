@@ -6,6 +6,7 @@ import type { AccountingEvent } from "./accounting-protocol";
 import type { AgentCheckpointRestore, AgentMemoryContext, AgentNotice } from "./agent-types";
 import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
+import type { EventAttachmentRef } from "./message-images";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
 import type { LimitKind } from "./run-errors";
 import type { ModelMetadataResult, ProviderCommand } from "./settings/provider-protocol";
@@ -43,6 +44,7 @@ export interface CustomCommandInfo {
 }
 
 export interface AgentReplay {
+  nextPage?: string;
   sessionId: string;
   events: AgentEvent[];
   seq: number;
@@ -61,6 +63,11 @@ type AgentEventBody =
   | { type: "worker.event"; sessionId: string; event: WorkerSessionEvent };
 type AgentChildEvent = Extract<AgentLeafEvent, { sessionId?: string }>;
 type AgentLeafEvent =
+  | {
+      type: "subagent.update";
+      sessionId: string;
+      update: import("../../../shared/subagents").SubagentUpdate;
+    }
   | import("../../../shared/task-progress").TaskProgressEvent
   | import("./run/diagnostic-events").DiagnosticEvent
   | import("../../../shared/storage-migration").StorageMigrationEvent
@@ -81,6 +88,8 @@ type AgentLeafEvent =
       provider: string;
       model: string;
       prompt?: string;
+      attachments?: EventAttachmentRef[];
+      attachmentSnapshot?: { media?: EventAttachmentRef[] };
       role?: "talker" | "worker";
       reasoning?: ReasoningEffort;
       system?: AgentPromptStamp;
@@ -157,6 +166,8 @@ type AgentLeafEvent =
       sessionId: string;
       text: string;
       actor?: "user" | "twin";
+      attachments?: EventAttachmentRef[];
+      attachmentSnapshot?: { media?: EventAttachmentRef[] };
       queueId?: string;
     }
   | {
@@ -263,6 +274,7 @@ type AgentLeafEvent =
       projects?: import("./run/projects.svelte").ProjectSessions[];
       session?: AgentSessionSummary;
       events?: AgentEvent[];
+      nextPage?: string;
       messageVersions?: import("../../../shared/message-branches").MessageVersion[];
       replay?: AgentReplay;
       restore?: AgentRestoreResult;
@@ -394,10 +406,15 @@ export type AgentCommand =
   | { type: "approval.allowAll"; requestId: string; sessionId?: string; ids: string[] }
   | { type: "approval.denyAll"; requestId: string; sessionId?: string; ids: string[] }
   | { type: "tool.cancel"; requestId: string; sessionId?: string; callId: string }
+  | {
+      type: "subagent.message";
+      requestId: string;
+      sessionId?: string;
+      message: import("../../../shared/subagents").ChatPost;
+    }
   | { type: "subagent.stop"; requestId: string; sessionId?: string; id: string }
   | { type: "jobs.list"; requestId: string; sessionId?: string }
   | { type: "jobs.stop"; requestId: string; sessionId?: string; id: string }
-  | { type: "events.replay"; requestId: string; sessionId: string }
   | {
       type: "files.change";
       requestId: string;
@@ -449,20 +466,7 @@ export type AgentCommand =
   | { type: "hello" }
   | { type: "sessions.list"; requestId: string; query?: string; limit?: number; offset?: number }
   | { type: "sessions.search"; requestId: string; query: string; limit?: number; offset?: number }
-  | { type: "sessions.get"; requestId: string; id: string }
-  | {
-      type: "sessions.edit";
-      requestId: string;
-      id: string;
-      messageId: string;
-      text: string;
-      reasoning?: ReasoningEffort;
-      attachments?: string[];
-      contexts?: ContextReference[];
-      inlineImages?: import("../../../shared/inline-images").InlineImage[];
-      retainedAttachments?: string[];
-    }
-  | { type: "sessions.branch"; requestId: string; id: string; messageId: string; variantId: string }
+  | import("./run/history-requests").HistoryCommand
   | { type: "sessions.rename"; requestId: string; id: string; title: string }
   | { type: "sessions.delete"; requestId: string; id: string; confirm: true }
   | { type: "sessions.export"; requestId: string; id: string }

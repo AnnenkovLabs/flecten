@@ -11,6 +11,7 @@ import { parseCompletionSignal } from "../../src/core/goal/completion";
 import { deepCutIndex } from "../../src/core/loop/context-cut";
 import { PageRuntime } from "../../src/core/pages/runtime";
 import { deterministicPage, originalRequest } from "../../src/core/pages/summary";
+import { RunBudget } from "../../src/core/session/budget";
 import { SubagentRegistry } from "../../src/core/subagents/registry";
 import { SubagentRunner } from "../../src/core/subagents/runner";
 import { createAnthropic } from "../../src/providers/anthropic";
@@ -337,7 +338,7 @@ describe("harness engineering v2 regressions", () => {
     }
   });
 
-  test("PageRuntime handles strict-mode null optional fields, apply_patch handles stacked @@ anchors, and subagents discount cached tokens", async () => {
+  test("PageRuntime handles strict-mode null optional fields and apply_patch handles stacked @@ anchors", async () => {
     const history = [
       {
         role: "assistant" as const,
@@ -405,7 +406,13 @@ describe("harness engineering v2 regressions", () => {
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
+  });
 
+  test("explicit subagent token limits count cached input consistently with the session", async () => {
+    const usage = { input: 100_000, cached: 90_000, output: 2_000 };
+    const budget = { maxTurns: 10, maxTokens: 50_000 };
+    const spent = new RunBudget(budget).add(usage).spent.tokens;
+    expect(spent).toBe(102_000);
     const runner = new SubagentRunner(
       new SubagentRegistry([
         {
@@ -415,7 +422,7 @@ describe("harness engineering v2 regressions", () => {
           systemPrompt: "prompt",
           allowedTools: ["read"],
           permissions: [],
-          budget: { maxTurns: 10, maxTokens: 50_000 },
+          budget,
           resultSchema: z.object({ summary: z.string() }),
         },
       ]),
@@ -423,10 +430,13 @@ describe("harness engineering v2 regressions", () => {
     const subRes = await runner.run("cached-role", "check", {
       runChild: async () => ({
         text: '{"summary":"ok"}',
-        usage: { input: 100_000, cached: 90_000, output: 2_000 },
+        usage,
         turns: 6,
       }),
     });
-    expect(subRes.ok).toBe(true);
+    expect(subRes).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(`${spent} > ${budget.maxTokens}`),
+    });
   });
 });

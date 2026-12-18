@@ -75,7 +75,7 @@ export default {
   "## Work": "## Trabalho",
   "> Error: {0}": ["> Erro: ", 0],
   "Conversation saved as Markdown": "Conversa salva em Markdown",
-  "Enter text after /search": "Digite um texto após /search",
+  "Open a chat to search it.": "Abra uma conversa para pesquisar nela.",
   "Search is available in the app": "A busca requer o aplicativo desktop",
   "“{0}” not found in the conversation": ["“", 0, "” não foi encontrado na conversa"],
   "Matches found: {0}. Press Esc to clear highlighting": [
@@ -83,7 +83,6 @@ export default {
     0,
     ". Pressione Esc para remover o destaque",
   ],
-  "Command /{0} not found": ["Comando /", 0, " não encontrado"],
   Workspace: "Área de trabalho",
   "Opening task…": "Abrindo tarefa…",
   "Interface language": "Idioma da interface",

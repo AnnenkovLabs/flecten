@@ -171,6 +171,35 @@ async function createFixture(
   return { cwd, gates, signals, ready, events, scripts, session, conversation };
 }
 
+test("a user message in a Worker dialogue is routed to its two participants once", async () => {
+  const f = await createFixture("conversation");
+  const run = f.session.send({ type: "run", prompt: "Delegate twice" });
+  await f.ready.promise;
+  const ids = unwrapped(f.events).flatMap((e) =>
+    e.type === "subagent.started" ? [e.subagent.id] : [],
+  );
+  const [first, second] = ids;
+  if (!first || !second) throw new Error("Missing participants");
+  const receipt = await f.session.send({
+    type: "subagent.message",
+    message: { target: { kind: "direct", ids: [first, second] }, text: "Coordinate" },
+  });
+  const posts = unwrapped(f.events).flatMap((e) =>
+    e.type === "subagent.event" &&
+    e.event.type === "subagent.update" &&
+    e.event.update.kind === "message"
+      ? [{ owner: e.id, message: e.event.update.message }]
+      : [],
+  );
+  expect(posts.map((p) => p.owner)).toEqual(ids);
+  for (const post of posts) {
+    expect(receipt).toMatchObject({ id: post.message.id, state: "queued" });
+    expect(post.message.from.id).toBe("user");
+  }
+  await f.session.send({ type: "stop", mode: "force" });
+  await run;
+});
+
 for (const owner of ["agent", "conversation", "worker"] as const) {
   test(`${owner} graceful stop leaves children alive and each can stop separately`, async () => {
     const f = await createFixture(owner);

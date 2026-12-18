@@ -1,11 +1,15 @@
-import type { SubagentInfo, SubagentResult } from "../../../../shared/subagents";
+import type { AgentMessage, SubagentInfo, SubagentResult } from "../../../../shared/subagents";
 import { toolAction } from "../agent";
+import { Messenger } from "../messenger.svelte";
 import type { AgentEvent, AgentToolCall, RunAction } from "../types";
 import { ThreadView } from "./thread.svelte";
 import { emptyTokenUsage, tokenUsageEvent } from "./token-usage";
 
 export interface SubagentView extends SubagentInfo {
-  status: "running" | "succeeded" | "failed" | "stopped" | "interrupted";
+  chat: AgentMessage[];
+  allowPeers: boolean;
+  deleted?: boolean;
+  status: "paused" | "running" | "succeeded" | "failed" | "stopped" | "interrupted";
   thread: ThreadView;
   usage: ReturnType<typeof emptyTokenUsage>;
   result?: SubagentResult;
@@ -19,9 +23,11 @@ type ChildEvent = Extract<
 
 /** Each child keeps its own transcript; parent stop events never settle these views. */
 export class SubagentsView {
+  messenger = $state(new Messenger());
   items = $state<SubagentView[]>([]);
   #byId = new Map<string, SubagentView>();
   reset(): void {
+    this.messenger = new Messenger();
     this.items = [];
     this.#byId.clear();
   }
@@ -38,7 +44,7 @@ export class SubagentsView {
   interruptRunning(): string[] {
     const interrupted: string[] = [];
     for (const item of this.items) {
-      if (item.status === "running") {
+      if (item.status === "running" || item.status === "paused") {
         item.status = "interrupted";
         item.stopping = false;
         item.thread.interruptTools();
@@ -63,6 +69,8 @@ export class SubagentsView {
         usage: emptyTokenUsage(),
         stopping: false,
         messages: [],
+        chat: [],
+        allowPeers: true,
       });
       const stored = this.items[this.items.length - 1];
       if (stored) this.#byId.set(stored.id, stored);
@@ -78,6 +86,25 @@ export class SubagentsView {
       return;
     }
     const event = envelope.event;
+    if (event.type === "subagent.update") {
+      const update = event.update;
+      switch (update.kind) {
+        case "message":
+          if (!item.chat.some((m) => m.id === update.message.id)) item.chat.push(update.message);
+          break;
+        case "peers":
+          item.allowPeers = update.allowed;
+          break;
+        case "pause":
+          item.status = update.paused ? "paused" : "running";
+          break;
+        case "delete":
+          item.deleted = true;
+          this.items = this.items.filter((entry) => entry.id !== item.id);
+          break;
+      }
+      return;
+    }
     item.usage = tokenUsageEvent(item.usage, event);
     const thread = item.thread;
     switch (event.type) {
@@ -142,10 +169,11 @@ export class SubagentsView {
         if (found) targets.push(found);
       }
     } else {
-      targets.push(...this.items);
+      targets.push(...this.#byId.values());
     }
     for (const item of targets) {
       const action = this.action(item);
+      if (item.deleted) this.#byId.delete(item.id);
       if (thread.syncAction(item.callId, action)) continue;
       for (const row of thread.items) {
         const actions =
@@ -180,14 +208,14 @@ export class SubagentsView {
     );
     return {
       ...action,
-      subagent: item,
+      ...(item.deleted ? {} : { subagent: item }),
       running: item.status === "running",
       state:
         item.status === "stopped"
           ? "cancelled"
           : item.status === "interrupted"
             ? "interrupted"
-            : item.status === "running"
+            : item.status === "running" || item.status === "paused"
               ? "queued"
               : item.status,
       failed: item.status === "failed" || item.status === "interrupted",

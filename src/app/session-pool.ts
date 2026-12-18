@@ -67,6 +67,7 @@ export class SessionPool implements SessionHandle {
   readonly #stamped = new Set<StampedListener>();
   readonly #journal: EventJournal;
   readonly #used = new WeakMap<SessionHandle, number>();
+  readonly #inFlight = new Map<SessionId, number>();
   readonly #editing = new Set<SessionId>();
   readonly #summaryInteractions: SummaryInteractions;
   #liveRuns = 0;
@@ -106,8 +107,12 @@ export class SessionPool implements SessionHandle {
     });
   }
 
-  async send(command: RoutedCommand): Promise<unknown> {
+  send(command: RoutedCommand): Promise<unknown> {
     const target = command.sessionId ?? this.#focused?.getSessionId();
+    return this.#withSession(target, () => this.#dispatch(command, target));
+  }
+
+  async #dispatch(command: RoutedCommand, target: SessionId | undefined): Promise<unknown> {
     if (target && this.#editing.has(target)) throw new Error("Conversation history is changing");
     if (target && (command.type === "run" || command.type === "stop"))
       this.#intervened?.add(target);
@@ -288,7 +293,11 @@ export class SessionPool implements SessionHandle {
   }
 
   /** Acknowledge a real start, not a scheduled promise. Never steal focus or enqueue a second task. */
-  async resume(id: string, prompt: string, allowed: () => boolean): Promise<boolean> {
+  resume(id: string, prompt: string, allowed: () => boolean): Promise<boolean> {
+    return this.#withSession(id, () => this.#resume(id, prompt, allowed));
+  }
+
+  async #resume(id: string, prompt: string, allowed: () => boolean): Promise<boolean> {
     if (!allowed()) return false;
     const handle = await this.#prepare(id, false);
     if (!allowed() || handle.isBusy()) return false;
@@ -391,9 +400,7 @@ export class SessionPool implements SessionHandle {
       return handle;
     });
     this.#creating = creating.catch(() => undefined);
-    const handle = await creating;
-    this.#evictIdle();
-    return handle;
+    return creating;
   }
 
   #freshHandle(): Promise<SessionHandle> {
@@ -403,6 +410,7 @@ export class SessionPool implements SessionHandle {
 
   async #build(sessionId: SessionId | undefined): Promise<SessionHandle> {
     const handle = await this.#options.create(sessionId);
+    this.#used.set(handle, Date.now());
     handle.subscribe((event) => {
       if (event.type === "session.started" && !this.#handles.has(event.sessionId)) {
         this.#handles.set(event.sessionId, handle);
@@ -429,9 +437,25 @@ export class SessionPool implements SessionHandle {
     return [...handles];
   }
 
-  /** Idle handles without queue, approvals, jobs or active subagents are closed when there are too many. */
+  /** A handle can still look idle between creation and the first session.started event. */
+  async #withSession<T>(id: SessionId | undefined, operation: () => Promise<T>): Promise<T> {
+    if (id !== undefined) this.#inFlight.set(id, (this.#inFlight.get(id) ?? 0) + 1);
+    try {
+      return await operation();
+    } finally {
+      if (id !== undefined) {
+        const remaining = (this.#inFlight.get(id) ?? 1) - 1;
+        if (remaining > 0) this.#inFlight.set(id, remaining);
+        else this.#inFlight.delete(id);
+      }
+      this.#evictIdle();
+    }
+  }
+
   #evictIdle(): void {
+    if (this.#handles.size <= MAX_IDLE_HANDLES) return;
     const idle = [...this.#handles.entries()].filter(([sessionId, handle]) => {
+      if (this.#inFlight.has(sessionId)) return false;
       if (handle === this.#focused || this.#editing.has(sessionId) || handle.isBusy()) return false;
       const status = handle.peek() as ReturnType<SessionHandle["peek"]> & { subagents?: number };
       return (

@@ -37,7 +37,11 @@ export function boardPan(node: HTMLElement): { destroy: () => void } {
     startX = event.clientX;
     startScroll = node.scrollLeft;
     node.dataset.panning = "true";
-    node.setPointerCapture(pointerId);
+    try {
+      node.setPointerCapture(pointerId);
+    } catch {
+      // Ignore capture failures for synthetic or detached pointers.
+    }
     if (isMiddle) event.preventDefault();
   }
 
@@ -50,7 +54,11 @@ export function boardPan(node: HTMLElement): { destroy: () => void } {
     if (!active || event.pointerId !== pointerId) return;
     active = false;
     delete node.dataset.panning;
-    if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
+    try {
+      if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
+    } catch {
+      // Ignore release failures when the pointer is already detached.
+    }
     pointerId = -1;
   }
 

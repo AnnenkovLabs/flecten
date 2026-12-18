@@ -60,7 +60,6 @@ export function visionOptions(config: HarnessConfig): VisionOptions {
       let description = "";
       let complete = false;
       const started = Date.now();
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
       let reported = false;
       let requested = true;
       try {
@@ -71,7 +70,7 @@ export function visionOptions(config: HarnessConfig): VisionOptions {
             ...(variant ? { variant } : {}),
             system: visionPrompt,
             tools: [],
-            maxTokens: Math.min(4096, maxOutputTokens(selected)),
+            maxTokens: maxOutputTokens(selected),
             messages: [
               {
                 role: "user",
@@ -80,7 +79,7 @@ export function visionOptions(config: HarnessConfig): VisionOptions {
               },
             ],
           },
-          timeout,
+          signal,
         )) {
           if (event.type === "text") {
             description += event.delta;
@@ -112,7 +111,7 @@ export function visionOptions(config: HarnessConfig): VisionOptions {
             durationMs: Date.now() - started,
           });
       }
-      timeout.throwIfAborted();
+      signal.throwIfAborted();
       if (!complete || !description.trim())
         throw new Error(
           "Image description was incomplete. Retry or choose another vision model in Settings.",

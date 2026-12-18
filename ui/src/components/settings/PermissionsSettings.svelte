@@ -45,7 +45,7 @@
               class:is-active={mode === choice}
               aria-pressed={mode === choice}
               type="button"
-              onclick={() => applyAccessMode(config, choice)}
+              onclick={() => { if (mode !== choice) applyAccessMode(config, choice); }}
             >
               <strong>{accessModeLabel(choice)}</strong>
               <span>{accessModeDescription(choice)}</span>

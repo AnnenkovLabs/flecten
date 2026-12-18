@@ -60,8 +60,10 @@
   function choose(index: number): void {
     const option = options[index];
     if (disabled || !option || option.disabled) return;
-    value = option.value;
-    onchange?.(value);
+    if (option.value !== value) {
+      value = option.value;
+      onchange?.(value);
+    }
     close(true);
   }
 

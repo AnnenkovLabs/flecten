@@ -1,0 +1,1 @@
+Rebuild the next call from the current tool definitions. Use an exact available name, a distinct call ID and a complete JSON object with the required arguments. If a capability is unavailable, choose another permitted approach or explain the remaining blocker in the requested format.

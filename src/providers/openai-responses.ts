@@ -9,6 +9,7 @@ import {
 } from "./compat";
 import { endpoint, postStream } from "./http";
 import { buildResponsesBody, stripOrphanReasoningItems } from "./openai-responses-body";
+import { ModelOutputError, toolArgumentObject } from "./output-issue";
 import { defaultWarn, type Warn } from "./schema";
 import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
@@ -128,7 +129,8 @@ export function createOpenAiResponses(
           ? {}
           : { retries: runtime.config.transport.retries }),
       });
-      if (!response.body) throw new Error("provider returned an empty body");
+      if (!response.body)
+        throw new ModelOutputError("empty_body", "provider returned an empty body");
 
       const events = new StreamEvents();
       const calls = new Map<string, StreamCall>();
@@ -147,7 +149,10 @@ export function createOpenAiResponses(
           type: "tool_call",
           id: call.callId,
           name: call.name,
-          args: call.arguments.trim().length > 0 ? parseToolArgs(call.arguments) : {},
+          args:
+            call.kind === "custom_tool_call"
+              ? parseToolArgs(call.arguments, { allowTruncated: false })
+              : toolArgumentObject(call.arguments.trim() || "{}"),
         };
       };
 

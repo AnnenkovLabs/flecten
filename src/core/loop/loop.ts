@@ -13,9 +13,11 @@ import {
   settleUnfulfilledToolCalls,
 } from "./completion-verify";
 import { compactContextIfNeeded } from "./context";
+import { OutputRecovery } from "./output-recovery";
 import { runInContextCompaction, runInContextRewind } from "./page-compact";
 import { RunGuards } from "./run-guards";
 import { ShadowVerifier } from "./shadow-verify";
+import { streamWithRetry } from "./stream-retry";
 import { deliverToolMedia } from "./tool-media";
 import { toolMessage } from "./tool-message";
 import { executeCalls } from "./tools";
@@ -26,15 +28,16 @@ import {
   CONTINUE_LENGTH,
   CONTINUE_PROTOCOL,
   continueGoalMessage,
+  deferChildCompletion,
   doneFromToolResult,
   goalProgress,
   goalTodosOf,
   handleRepetitionLoop,
+  initialMessage,
   markGoalDone,
   parseTurnCompletion,
   publishPageResult,
   pushSyntheticNotice,
-  streamWithRetry,
   TurnContinuations,
   takeSteering,
 } from "./turn";
@@ -45,18 +48,7 @@ const PAGE_COMPLETION_REQUIRED = pageCompletionRequired.trim();
 export async function runLoop(prompt: string, options: LoopOptions): Promise<LoopResult> {
   const messages: Message[] = options.messages ?? [];
   options = { ...options, tools: options.tools.forSession(messages) };
-  messages.push({
-    role: "user",
-    content: prompt,
-    ...(options.syntheticPrompt ? { synthetic: true } : {}),
-    ...(options.userSource === undefined ? {} : { memorySource: options.userSource }),
-    ...(options.language
-      ? { workingLanguage: "en" as const, sourceLanguage: options.language.language }
-      : {}),
-    ...(options.attachments && options.attachments.length > 0
-      ? { images: options.attachments }
-      : {}),
-  });
+  messages.push(initialMessage(prompt, options));
   // The preflight is context the model keeps for the whole run. It is recorded as a notice,
   // so a reopened session replays the same history instead of dropping it.
   if (options.preflightText) pushSyntheticNotice(messages, options.preflightText, options);
@@ -67,6 +59,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
   const startedAt = Date.now();
   const continuations = new TurnContinuations();
   const guards = new RunGuards(options);
+  const recovery = new OutputRecovery();
   const goal = options.goal;
   const shadowVerifier = options.shadowCheckCommand
     ? new ShadowVerifier({
@@ -96,15 +89,11 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
 
   try {
     while (options.maxTurns === 0 || turns < options.maxTurns) {
-      if (options.signal.aborted || options.stopSignal?.aborted) {
+      if (options.signal.aborted || options.stopSignal?.aborted)
         return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
-      }
-
       const limit = options.budgetExhausted?.();
-      if (limit !== undefined) {
+      if (limit !== undefined)
         return { stopReason: "budget", summary: limit, turns, usage, lastText, messages };
-      }
-
       if (goal?.status === "active") {
         if (goal.isBudgetExhausted()) {
           goal.markBlocked("goal budget is exhausted");
@@ -156,7 +145,12 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
       options.emit({ type: "turn.started", turn: turns });
       const progressBefore = goal ? goalProgress(goal) : undefined;
 
-      const streamed = await streamWithRetry(messages, guards.turnOptions(options, turns), usage);
+      const turnOptions = guards.turnOptions(options, turns);
+      const streamed = await streamWithRetry(messages, turnOptions, usage, recovery);
+      if ("budget" in streamed) {
+        const summary = streamed.budget;
+        return { stopReason: "budget", summary, turns, usage: streamed.usage, lastText, messages };
+      }
       usage = streamed.usage;
       if (streamed.stopReason === "repetition_loop") {
         const outcome = handleRepetitionLoop(streamed, messages, continuations, options, turns);
@@ -164,10 +158,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
         return { stopReason: "end", summary: outcome.summary, turns, usage, lastText, messages };
       }
       const message = streamed.message;
-      const completion =
-        options.responseFormat === "structured" || options.responseFormat === "plain"
-          ? undefined
-          : parseTurnCompletion(message, streamed.stopReason);
+      const completion = parseTurnCompletion(message, streamed.stopReason, options);
       const completionIssue = completion?.complete ? options.completionGuard?.() : undefined;
       const acceptedCompletion =
         completion?.complete &&
@@ -230,7 +221,12 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
         try {
           await executeCalls(
             message.toolCalls,
-            { ...execution, speculative: streamed.speculative, shadowVerifier },
+            {
+              ...execution,
+              speculative: streamed.speculative,
+              shadowVerifier,
+              rejectedInputs: recovery.rejectedInputs,
+            },
             options.emit,
             results,
           );
@@ -269,6 +265,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
           settleUnfulfilledToolCalls(messages, message.toolCalls, results);
         }
 
+        recovery.observe(messages, results);
         if (sawBatchMutation && !done) shadowVerifier?.onMutation();
 
         await deliverToolMedia(messages, message.toolCalls, results, options);
@@ -306,7 +303,12 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
           options.emit({ type: "turn.finished", turn: turns, reason: "stopped" });
           return { stopReason: "stopped", summary: lastText, turns, usage, lastText, messages };
         }
-
+        const stuck = guards.fatalStuck();
+        if (stuck) {
+          blockGoal(goal, stuck);
+          options.emit({ type: "turn.finished", turn: turns, reason: "tool_error_loop" });
+          return { stopReason: "end", summary: stuck, turns, usage, lastText: stuck, messages };
+        }
         if (blocked) {
           const report = formatBlockedPageReport(blocked);
           blockGoal(goal, blocked.summary);
@@ -466,6 +468,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
         continue;
       }
 
+      if (await deferChildCompletion(options)) continue;
       const endReview = await verifier.verify(prompt, options);
       if (endReview) {
         pushSyntheticNotice(messages, endReview, options);

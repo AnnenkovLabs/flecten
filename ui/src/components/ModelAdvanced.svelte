@@ -29,7 +29,21 @@
   let costWrite = $state("");
   let inputModalities = $state("");
   let outputModalities = $state("");
+  let initialHeadersText = "{}";
+  let initialBodyText = "{}";
+  let initialVariantsText = "{}";
+  let initialCompatText = "{}";
+  let initialCost = "";
+  let initialModalities = "";
   let loaded = "";
+
+  function costSnapshot(): string {
+    return `${String(costInput ?? "")}\0${String(costOutput ?? "")}\0${String(costRead ?? "")}\0${String(costWrite ?? "")}`;
+  }
+
+  function modalitiesSnapshot(): string {
+    return `${inputModalities}\0${outputModalities}`;
+  }
 
   $effect(() => {
     if (!model) return;
@@ -46,6 +60,12 @@
     costWrite = model.cost?.cacheWrite === undefined ? "" : String(model.cost.cacheWrite);
     inputModalities = (model.modalities?.input ?? []).join(", ");
     outputModalities = (model.modalities?.output ?? []).join(", ");
+    initialHeadersText = headersText;
+    initialBodyText = bodyText;
+    initialVariantsText = variantsText;
+    initialCompatText = compatText;
+    initialCost = costSnapshot();
+    initialModalities = modalitiesSnapshot();
   });
 
   function parseObject(text: string): Record<string, unknown> | undefined {
@@ -55,7 +75,7 @@
   }
 
   function applyHeaders(): void {
-    if (!model) return;
+    if (!model || headersText === initialHeadersText) return;
     try {
       const value = parseObject(headersText);
       if (!value) throw new Error(t("A JSON object is required"));
@@ -66,6 +86,7 @@
       }
       if (Object.keys(headers).length > 0) model.headers = headers;
       else delete model.headers;
+      initialHeadersText = headersText;
       headersError = "";
     } catch (error) {
       headersError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -73,12 +94,13 @@
   }
 
   function applyBody(): void {
-    if (!model) return;
+    if (!model || bodyText === initialBodyText) return;
     try {
       const value = parseObject(bodyText);
       if (!value) throw new Error(t("A JSON object is required"));
       if (Object.keys(value).length > 0) model.extraBody = value;
       else delete model.extraBody;
+      initialBodyText = bodyText;
       bodyError = "";
     } catch (error) {
       bodyError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -86,12 +108,13 @@
   }
 
   function applyVariants(): void {
-    if (!model) return;
+    if (!model || variantsText === initialVariantsText) return;
     try {
       const value = parseObject(variantsText);
       if (!value) throw new Error(t("A JSON object is required"));
       if (Object.keys(value).length > 0) model.variants = value as NonNullable<ModelInfo["variants"]>;
       else delete model.variants;
+      initialVariantsText = variantsText;
       variantsError = "";
     } catch (error) {
       variantsError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -99,12 +122,13 @@
   }
 
   function applyCompat(): void {
-    if (!model) return;
+    if (!model || compatText === initialCompatText) return;
     try {
       const value = parseObject(compatText);
       if (!value) throw new Error(t("A JSON object is required"));
       if (Object.keys(value).length > 0) model.compat = value as NonNullable<ModelInfo["compat"]>;
       else delete model.compat;
+      initialCompatText = compatText;
       compatError = "";
     } catch (error) {
       compatError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -112,17 +136,20 @@
   }
 
   function applyCost(): void {
-    if (!model) return;
-    const toNumber = (value: string): number | undefined => {
-      if (value.trim() === "") return undefined;
-      const parsed = Number(value);
+    const next = costSnapshot();
+    if (!model || next === initialCost) return;
+    const toNumber = (value: unknown): number | undefined => {
+      const text = String(value ?? "").trim();
+      if (text === "") return undefined;
+      const parsed = Number(text);
       return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
     };
     const input = toNumber(costInput);
     const output = toNumber(costOutput);
     if (input === undefined || output === undefined) {
-      if (costInput.trim() === "" && costOutput.trim() === "") {
+      if (String(costInput ?? "").trim() === "" && String(costOutput ?? "").trim() === "") {
         delete model.cost;
+        initialCost = next;
         return;
       }
       return;
@@ -135,10 +162,12 @@
       ...(read === undefined ? {} : { cacheRead: read }),
       ...(write === undefined ? {} : { cacheWrite: write }),
     };
+    initialCost = next;
   }
 
   function applyModalities(): void {
-    if (!model) return;
+    const next = modalitiesSnapshot();
+    if (!model || next === initialModalities) return;
     const split = (value: string): string[] =>
       value
         .split(",")
@@ -153,6 +182,7 @@
         ...(output.length > 0 ? { output } : {}),
       };
     }
+    initialModalities = next;
   }
 
   function protocolValue(): string {
@@ -260,14 +290,22 @@
           <span class="st-switch-copy">
             <strong>{t("Open weights")}</strong>
           </span>
-          <input type="checkbox" bind:checked={model.openWeights} />
+          <input
+            type="checkbox"
+            checked={Boolean(model.openWeights)}
+            onchange={(event) => (model.openWeights = event.currentTarget.checked)}
+          />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
         <label class="st-switch">
           <span class="st-switch-copy">
             <strong>{t("Files and attachments")}</strong>
           </span>
-          <input type="checkbox" bind:checked={model.attachment} />
+          <input
+            type="checkbox"
+            checked={Boolean(model.attachment)}
+            onchange={(event) => (model.attachment = event.currentTarget.checked)}
+          />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
       </div>

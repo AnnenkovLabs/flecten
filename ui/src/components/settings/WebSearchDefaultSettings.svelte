@@ -62,7 +62,7 @@
   }
 
   function selectProvider(id: WebSearchProviderId): void {
-    ensureWebSearchConfig(config).provider = id;
+    if (id !== activeId) ensureWebSearchConfig(config).provider = id;
     close();
   }
 </script>

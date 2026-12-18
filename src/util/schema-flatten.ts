@@ -1,4 +1,4 @@
-import { isObject } from "../util/json";
+import { isObject } from "./json";
 
 export function jsonPointer(value: string, root: unknown): unknown {
   if (!value.startsWith("#/")) return undefined;

@@ -32,6 +32,7 @@ import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
 import KanbanIcon from "@hugeicons/core-free-icons/KanbanIcon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
@@ -106,6 +107,83 @@ const PipetteIcon = [
   ],
 ] satisfies IconSvgElement;
 
+const FlipHorizontalIcon = [
+  [
+    "path",
+    {
+      d: "M12 4V20",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeDasharray: "2 2.5",
+      strokeWidth: "1.6",
+      key: "0",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M9 7L4 17H9V7Z",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.6",
+      key: "1",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M15 7L20 17H15V7Z",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.6",
+      key: "2",
+    },
+  ],
+] satisfies IconSvgElement;
+
+const CheckerGridIcon = [
+  [
+    "rect",
+    {
+      x: "4",
+      y: "4",
+      width: "16",
+      height: "16",
+      rx: "2.5",
+      stroke: "currentColor",
+      strokeWidth: "1.6",
+      key: "0",
+    },
+  ],
+  ["path", { d: "M12 4V20M4 12H20", stroke: "currentColor", strokeWidth: "1.5", key: "1" }],
+  [
+    "rect",
+    {
+      x: "4",
+      y: "4",
+      width: "8",
+      height: "8",
+      fill: "currentColor",
+      fillOpacity: "0.28",
+      key: "2",
+    },
+  ],
+  [
+    "rect",
+    {
+      x: "12",
+      y: "12",
+      width: "8",
+      height: "8",
+      fill: "currentColor",
+      fillOpacity: "0.28",
+      key: "3",
+    },
+  ],
+] satisfies IconSvgElement;
+
 export const ICONS = {
   mark: PrismMarkIcon,
   asterisk: Asterisk02Icon,
@@ -147,6 +225,7 @@ export const ICONS = {
   trash: Delete01Icon,
   server: ServerStack01Icon,
   key: Key01Icon,
+  chat: Message01Icon,
   mic: Mic01Icon,
   star: StarIcon,
   attachment: Attachment01Icon,
@@ -171,6 +250,8 @@ export const ICONS = {
   kanban: KanbanIcon,
   review: Audit01Icon,
   eyedropper: PipetteIcon,
+  "flip-h": FlipHorizontalIcon,
+  grid: CheckerGridIcon,
 } satisfies Record<string, IconSvgElement>;
 
 /** Icon names come from the map itself, so a new icon needs exactly one line. */

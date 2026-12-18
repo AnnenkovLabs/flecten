@@ -75,7 +75,15 @@ export function suggestionList(node: HTMLElement, initial: SuggestionListOptions
   }
 
   function keydown(event: KeyboardEvent): void {
-    if (node.inert || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      node.inert ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
     if (!(event.target instanceof Node) || !prompt?.contains(event.target)) return;
     const { active, count, onMove, onSelect, onClose } = options;
     if (event.key === "Tab") {
@@ -90,7 +98,7 @@ export function suggestionList(node: HTMLElement, initial: SuggestionListOptions
       if (count === 0) return;
       onMove(Math.max(0, Math.min(active + (event.key === "ArrowDown" ? 1 : -1), count - 1)));
       void tick().then(() => sync(true));
-    } else if (event.key === "Enter" && count > 0) {
+    } else if (event.key === "Enter" && !event.shiftKey && count > 0) {
       event.preventDefault();
       event.stopPropagation();
       onSelect(active);

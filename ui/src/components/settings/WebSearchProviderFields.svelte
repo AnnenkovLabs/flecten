@@ -40,7 +40,11 @@
           class="ws-seg-btn"
           class:is-on={(entry.method ?? "GET") === method}
           type="button"
-          onclick={() => mutate((target) => (target.method = method as "GET" | "POST"))}
+          onclick={() => {
+            if ((entry.method ?? "GET") !== method) {
+              mutate((target) => (target.method = method as "GET" | "POST"));
+            }
+          }}
         >
           {method}
         </button>

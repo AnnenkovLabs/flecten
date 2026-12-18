@@ -1,5 +1,6 @@
 import { i18n } from "./i18n.svelte";
 import { toolReferences } from "./markdown/tool-references";
+import { messageDisplayText } from "./message-images";
 import { buildRunEntries } from "./run/action-groups";
 import {
   actionStructuredText,
@@ -145,6 +146,16 @@ export function buildThreadMatches(
   for (const item of items) {
     switch (item.kind) {
       case "message":
+        pushMatches(
+          matches,
+          item.id,
+          item.kind,
+          { area: "item" },
+          messageDisplayText(item.text, item.images),
+          needle,
+          matchCase,
+        );
+        break;
       case "error":
         pushMatches(matches, item.id, item.kind, { area: "item" }, item.text, needle, matchCase);
         break;

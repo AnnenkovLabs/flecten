@@ -51,6 +51,15 @@ function rootOf(baseUrl: string): string {
   return baseUrl;
 }
 
+function gatewayRootOf(root: string): string {
+  for (const suffix of ["/openai", "/anthropic", "/google", "/gemini"]) {
+    if (root.toLowerCase().endsWith(suffix)) {
+      return root.slice(0, -suffix.length);
+    }
+  }
+  return root;
+}
+
 function unique(values: string[]): string[] {
   return [...new Set(values.filter((v) => v.length > 0))];
 }
@@ -108,10 +117,12 @@ async function scanOpenAi(
   fetchFn: ProviderFetch,
   statuses: number[],
 ): Promise<EndpointScan | undefined> {
+  const gatewayRoot = gatewayRootOf(root);
   const bases = unique([
     base,
     base.toLowerCase().endsWith("/v1") ? "" : `${base}/v1`,
     `${root}/v1`,
+    `${gatewayRoot}/openai/v1`,
   ]);
   for (const candidate of bases) {
     const res = await fetchListJson(endpoint(candidate, "/models"), headers, fetchFn);
@@ -136,7 +147,14 @@ async function scanAnthropic(
   fetchFn: ProviderFetch,
   statuses: number[],
 ): Promise<EndpointScan | undefined> {
-  const bases = unique([base, root, `${root}/anthropic`]);
+  const gatewayRoot = gatewayRootOf(root);
+  const bases = unique([
+    base,
+    root,
+    `${root}/anthropic`,
+    `${gatewayRoot}/anthropic/v1`,
+    `${gatewayRoot}/anthropic`,
+  ]);
   for (const candidate of bases) {
     const res = await fetchListJson(endpoint(candidate, "/v1/models"), headers, fetchFn);
     if (!res.ok) {
@@ -158,10 +176,13 @@ async function scanGemini(
   fetchFn: ProviderFetch,
   statuses: number[],
 ): Promise<EndpointScan | undefined> {
+  const gatewayRoot = gatewayRootOf(root);
   const bases = unique([
     base.toLowerCase().endsWith("/v1beta") || base.toLowerCase().endsWith("/v1alpha") ? base : "",
     `${root}/v1beta`,
     base,
+    `${gatewayRoot}/google/v1beta`,
+    `${gatewayRoot}/gemini/v1beta`,
   ]);
   for (const candidate of bases) {
     const url = new URL(`${candidate}/models`);

@@ -68,9 +68,20 @@ export async function readProcessTreeUsage(
   return processUsage(collectProcessIds(pid, isolated));
 }
 
+const WINDOWS_MIN_POLL_MS = 1000;
+
+export function resourceMonitorInterval(
+  intervalMs: number,
+  platform: NodeJS.Platform = process.platform,
+): number {
+  return platform === "win32" ? Math.max(intervalMs, WINDOWS_MIN_POLL_MS) : intervalMs;
+}
+
 export class ResourceMonitor {
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private checking = false;
+  private running = false;
+  private intervalMs = 0;
   private generation = 0;
 
   constructor(
@@ -78,17 +89,29 @@ export class ResourceMonitor {
     private readonly limits: TerminalResourceLimits,
     private readonly onViolation: (message: string) => void,
     private readonly readUsage = readProcessTreeUsage,
+    private readonly platform: NodeJS.Platform = process.platform,
   ) {}
 
   start(intervalMs: number): void {
-    if (this.timer !== null) return;
-    this.timer = setInterval(() => void this.check(), intervalMs);
+    if (this.running) return;
+    this.running = true;
+    this.intervalMs = resourceMonitorInterval(intervalMs, this.platform);
+    this.schedule(this.generation);
   }
 
   stop(): void {
-    if (this.timer !== null) clearInterval(this.timer);
+    this.running = false;
+    if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.generation += 1;
+  }
+
+  private schedule(generation: number): void {
+    if (!this.running || generation !== this.generation || this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.check().finally(() => this.schedule(generation));
+    }, this.intervalMs);
   }
 
   async check(): Promise<void> {

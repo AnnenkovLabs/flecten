@@ -54,7 +54,6 @@ export interface ReviewerBrief {
   decisions: readonly string[];
   note?: string | undefined;
   language?: string | undefined;
-  maxTurns: number;
 }
 
 function languageName(language: string | undefined): string | undefined {
@@ -99,8 +98,8 @@ export function buildReviewerSystemPrompt(plan: ReviewerPlan, brief: ReviewerBri
     [
       "## Budget",
       "",
-      `You have at most ${brief.maxTurns} turns. One turn may hold several tool calls: batch them.`,
-      "Keep the last turn for the JSON result. A run that ends without it is lost.",
+      "One turn may hold several tool calls: batch them.",
+      "Always end with the JSON result. A run that ends without it is lost.",
     ].join("\n"),
   );
   const language = languageName(brief.language);

@@ -312,3 +312,19 @@ describe("available-tools batch_exec shell permission mapping", () => {
     expect(visibleHidden.has("batch_exec")).toBe(false);
   });
 });
+
+test("the batch LSP shorthand forwards the requested 1-based column", async () => {
+  const cwd = await tempDir();
+  let input: unknown;
+  const result = await runBatchExec(
+    { code: 'return await lsp("hover", "a.ts", 2, 17)' },
+    makeCtx(cwd, {
+      invokeTool: async (_tool, args) => {
+        input = args;
+        return { ok: true, output: "ok" };
+      },
+    }),
+  );
+  expect(result.ok).toBe(true);
+  expect(input).toEqual({ op: "hover", path: "a.ts", line: 2, column: 17 });
+});

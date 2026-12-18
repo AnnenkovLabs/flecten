@@ -17,14 +17,15 @@ import {
 } from "./extension-handlers";
 import { saveProjectFile } from "./file-edit";
 import { previewFile } from "./file-preview";
-import { MessageEditOptionsSchema } from "./message-branches";
+import { historyPages } from "./history-pages";
+import { MessageEditOptionsSchema, type MessageHistory } from "./message-branches";
 import { MODULE_COMMANDS, type ModuleCommandType, moduleHandlers } from "./module-handlers";
 import { projectList } from "./project-list";
 import { parseProviderTestCommand } from "./provider-state";
 import { pullRequestContext } from "./pull-request-context";
 import { REVIEW_COMMANDS, type ReviewCommandType, reviewHandlers } from "./review-handlers";
 import { SANDBOX_COMMANDS, type SandboxCommandType, sandboxHandlers } from "./sandbox-handlers";
-import { count, headers, optionalId, page, required, strings, text } from "./server-input";
+import { count, flag, headers, optionalId, page, required, strings, text } from "./server-input";
 import {
   type Handler,
   type RunErrorReporter,
@@ -169,6 +170,7 @@ function appHandlers(
   diagnostics?: DiagnosticsRuntime,
   telemetry?: TelemetryRuntime,
 ): Record<(typeof APP_COMMANDS)[number], Handler> {
+  const readPage = historyPages<MessageHistory>();
   return {
     "projects.list": async () => ({ projects: await projectList(app) }),
     "hooks.test": async (command) => ({ hookTest: await app.testHook(command) }),
@@ -212,30 +214,37 @@ function appHandlers(
       if (typeof command.query !== "string") throw new Error("query is required");
       return { sessions: await app.searchSessions(command.query, page(command)) };
     },
-    "sessions.get": async (command) => ({
-      ...(await app.readMessageHistory(required(command, "id"))),
-    }),
+    "sessions.get": async (command) => {
+      const id = required(command, "id");
+      if (flag(command, "versionsOnly")) {
+        const { messageVersions } = await app.readMessageHistory(id);
+        return { messageVersions };
+      }
+      return { ...(await readPage(command, id, () => app.readMessageHistory(id))) };
+    },
     "sessions.edit": async (command) => {
       const reasoning = command.reasoning;
       if (reasoning !== undefined && !isReasoningEffort(reasoning))
         throw new Error("reasoning is invalid");
-      return {
-        ...(await app.editMessage(
-          required(command, "id"),
-          required(command, "messageId"),
-          text(command, "text"),
-          reasoning,
-          MessageEditOptionsSchema.parse(command),
-        )),
-      };
+      const acknowledgeOnly = flag(command, "acknowledgeOnly");
+      const history = await app.editMessage(
+        required(command, "id"),
+        required(command, "messageId"),
+        text(command, "text"),
+        reasoning,
+        MessageEditOptionsSchema.parse(command),
+      );
+      return acknowledgeOnly ? {} : { ...history };
     },
-    "sessions.branch": async (command) => ({
-      ...(await app.selectMessageBranch(
+    "sessions.branch": async (command) => {
+      const acknowledgeOnly = flag(command, "acknowledgeOnly");
+      const history = await app.selectMessageBranch(
         required(command, "id"),
         required(command, "messageId"),
         required(command, "variantId"),
-      )),
-    }),
+      );
+      return acknowledgeOnly ? {} : { ...history };
+    },
     "sessions.export": async (command) => ({
       exported: await exportSession(app.info().cwd, required(command, "id")),
     }),

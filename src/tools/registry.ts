@@ -31,7 +31,7 @@ export const TOOL_RETRY_BASE_MS = 50;
 export const TOOL_RETRY_MAX_MS = 400;
 const JITTER_RATIO = 0.25;
 
-type PreparedInput = { tool: Tool; input: Record<string, unknown>; notes: string[] };
+type PreparedInput = { tool: Tool; input: Record<string, unknown>; repaired: boolean };
 export type PreparedCall = { call: ToolCall; error?: never } | { error: ToolResult; call?: never };
 
 function freezeInput(value: unknown): void {
@@ -278,8 +278,8 @@ export class ToolRegistry {
   /** Repair and validate once, before hooks and authorization see the executable arguments. */
   prepare(call: ToolCall): PreparedCall {
     if (this.#prepared.has(call)) return { call };
-    const alias = resolveToolAlias(call.name, new Set(this.#tools.keys()));
-    const tool = this.#tools.get(alias.name);
+    const name = this.canonicalName(call.name);
+    const tool = this.#tools.get(name);
     if (tool?.source === "mcp" && this.deferredMcp && !this.#activeMcp.has(tool.name))
       return {
         error: {
@@ -294,7 +294,9 @@ export class ToolRegistry {
         error: {
           ok: false,
           output: "",
-          error: `Unknown tool: ${call.name}. Available tools: ${[...this.#tools.keys()].join(", ")}`,
+          error: `Unknown tool: ${call.name}. Available tools: ${this.specs()
+            .map((spec) => spec.name)
+            .join(", ")}`,
           data: { errorKind: "unknown_tool" },
         },
       };
@@ -324,12 +326,12 @@ export class ToolRegistry {
       };
     }
     freezeInput(parsed.data);
-    const normalized = Object.freeze({ ...call, name: alias.name, args: parsed.data });
-    const notes = [
-      ...(alias.note ? [alias.note] : []),
-      ...repaired.notes.map((entry) => `Input repair: ${entry}`),
-    ];
-    this.#prepared.set(normalized, { tool, input: parsed.data, notes });
+    const normalized = Object.freeze({ ...call, name, args: parsed.data });
+    this.#prepared.set(normalized, {
+      tool,
+      input: parsed.data,
+      repaired: name !== call.name || repaired.notes.length > 0,
+    });
     return { call: normalized };
   }
 
@@ -339,7 +341,7 @@ export class ToolRegistry {
     call = prepared.call;
     const entry = this.#prepared.get(call);
     if (!entry) throw new Error("Prepared tool call is missing its input");
-    const { tool, input, notes } = entry;
+    const { tool, input, repaired } = entry;
     const denied = this.#authorize?.(tool, context);
     if (denied) return { ok: false, output: "", error: denied, data: { kind: "permission" } };
     const started = performance.now();
@@ -379,9 +381,6 @@ export class ToolRegistry {
     const trailer = [result.trailer, ...(wasTruncated ? [`[full output: ${log.path}]`] : [])]
       .filter((line) => line !== undefined && line.length > 0)
       .join("\n");
-    const notice = [notes.join("\n"), result.notice]
-      .filter((line) => line !== undefined && line.length > 0)
-      .join("\n");
     const provenance = result.provenance ?? tool.provenance?.(input);
     let data = result.data;
     if (
@@ -397,17 +396,16 @@ export class ToolRegistry {
       output: log.excerpt,
       data,
       ...(provenance ? { provenance } : {}),
-      ...(notice.length > 0 ? { notice } : {}),
       trailer,
       fullOutputPath: log.path,
       durationMs,
       ...(attemptsTaken > 1 ? { attempts: attemptsTaken } : {}),
-      ...(notes.length > 0 ? { repaired: true } : {}),
+      ...(repaired ? { repaired: true } : {}),
     };
   }
 
   async #executeOnce(tool: Tool, input: unknown, context: ToolContext): Promise<ToolResult> {
-    const budget = tool.timeoutMs?.(input) ?? this.#limits.bashTimeoutMs + 30_000;
+    const budget = tool.timeoutMs?.(input, context) ?? this.#limits.bashTimeoutMs + 30_000;
     const timeout = new ToolExecutionDeadline(
       context.signal,
       budget > 0 ? budget : this.#limits.bashTimeoutMs + 30_000,

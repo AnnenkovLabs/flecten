@@ -39,7 +39,21 @@ export const MemoryCandidateSchema = z
   })
   .strict();
 
-export const MemoryCommandSchema = z.discriminatedUnion("operation", [
+// Default only new records. A partial update must never silently reclassify a
+// lesson or demote a critical record, even when the revision matches.
+const MemorySaveInput = MemoryCandidateSchema.partial({ kind: true, priority: true })
+  .extend({ expectedRevision: MemoryCandidateSchema.shape.expectedRevision.default(0) })
+  .refine(
+    (item) =>
+      item.expectedRevision === 0 || (item.kind !== undefined && item.priority !== undefined),
+    "For an update, read the current record and include both kind and priority.",
+  );
+
+function completeSave<T extends z.infer<typeof MemorySaveInput>>(item: T) {
+  return { ...item, kind: item.kind ?? "context", priority: item.priority ?? "normal" };
+}
+
+export const MemoryReadCommandSchema = z.discriminatedUnion("operation", [
   z
     .object({ operation: z.literal("topics"), cursor: z.number().int().nonnegative().optional() })
     .strict(),
@@ -61,11 +75,15 @@ export const MemoryCommandSchema = z.discriminatedUnion("operation", [
     .strict()
     .refine((value) => Boolean(value.id) !== Boolean(value.ids), "Choose id or ids"),
   z.object({ operation: z.literal("sources") }).strict(),
-  MemoryCandidateSchema.extend({ operation: z.literal("save") }),
+]);
+
+export const MemoryCommandSchema = z.discriminatedUnion("operation", [
+  ...MemoryReadCommandSchema.options,
+  MemorySaveInput.safeExtend({ operation: z.literal("save") }).transform(completeSave),
   z
     .object({
       operation: z.literal("reconcile"),
-      save: z.array(MemoryCandidateSchema).max(8).default([]),
+      save: z.array(MemorySaveInput.transform(completeSave)).max(8).default([]),
       forget: z
         .array(
           z
@@ -95,16 +113,16 @@ export const MemoryCommandSchema = z.discriminatedUnion("operation", [
 export const MemoryCandidateParameterSchema = z
   .object({
     key: z.string(),
-    kind: z.string(),
+    kind: z.string().optional(),
     summary: z.string(),
     content: z.string(),
     reason: z.string(),
     cues: z.array(z.string()).optional(),
     topics: z.array(z.string()).optional(),
     appliesWhen: z.string().optional(),
-    priority: z.enum(["normal", "critical"]),
+    priority: z.enum(["normal", "critical"]).optional(),
     expiresAt: z.string().optional(),
-    expectedRevision: z.number(),
+    expectedRevision: z.number().optional(),
     evidence: z.array(
       z
         .object({

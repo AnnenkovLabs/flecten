@@ -70,7 +70,8 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
   return defineTool({
     name: CATALOG_TOOL,
     description: description.trim(),
-    schema: z
+    schema: CatalogCommandSchema,
+    parametersSchema: z
       .object({
         operation: z.enum(["list", "search", "activate"]),
         query: z.string().trim().min(1).max(256).optional(),
@@ -80,15 +81,13 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
       })
       .strict(),
     async execute(input) {
-      const parsed = CatalogCommandSchema.safeParse(input);
-      if (!parsed.success) return { ok: false, output: "", error: parsed.error.message };
-      if (parsed.data.operation === "search") {
-        const terms = parsed.data.query
+      if (input.operation === "search") {
+        const terms = input.query
           .toLowerCase()
           .split(" ")
           .map((t) => t.trim())
           .filter((t) => t.length > 0);
-        const limit = parsed.data.limit ?? 20;
+        const limit = input.limit ?? 20;
         const ranked = tools
           .map((tool) => ({ tool, score: scoreToolQuery(tool, terms) }))
           .filter((entry) => entry.score > 0)
@@ -103,7 +102,7 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
                 (tool) =>
                   `## ${tool.name}\n${tool.description}\nStatus: ${active.has(tool.name) ? "active" : "available"}`,
               )
-              .join("\n\n") || `No external tools matched "${parsed.data.query}".`,
+              .join("\n\n") || `No external tools matched "${input.query}".`,
           data: {
             kind: "tool_catalog",
             total: tools.length,
@@ -112,8 +111,8 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
           },
         };
       }
-      if (parsed.data.operation === "activate") {
-        const names = parsed.data.names;
+      if (input.operation === "activate") {
+        const names = input.names;
         if (names.some((name) => !tools.some((tool) => tool.name === name)))
           return {
             ok: false,
@@ -132,8 +131,8 @@ export function catalogTool(tools: readonly Tool[], active: Set<string>): Tool {
           output: `External tools activated for this session:\n${names.map((name) => `- ${name}`).join("\n")}\nTheir schemas are available on the next request. Execution still requires normal permissions.`,
         };
       }
-      const offset = parsed.data.offset ?? 0;
-      const limit = parsed.data.limit ?? 20;
+      const offset = input.offset ?? 0;
+      const limit = input.limit ?? 20;
       const selected = tools.slice(offset, offset + limit);
       return {
         ok: true,

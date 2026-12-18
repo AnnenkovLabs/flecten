@@ -141,6 +141,13 @@ export function cleanSettings(input: HarnessSettings): HarnessSettings {
     if (provider.apiKey === "") delete provider.apiKey;
     if (provider.apiKeyEnv === "") delete provider.apiKeyEnv;
     if (provider.promptCacheKey === "") delete provider.promptCacheKey;
+    const maxOutputTokens = provider.maxOutputTokens as unknown;
+    if (
+      maxOutputTokens === null ||
+      (typeof maxOutputTokens === "number" && !Number.isFinite(maxOutputTokens))
+    ) {
+      delete provider.maxOutputTokens;
+    }
     if (provider.auth && (!provider.auth.command || provider.auth.command.trim() === "")) {
       delete provider.auth;
     }
@@ -163,6 +170,21 @@ export function cleanSettings(input: HarnessSettings): HarnessSettings {
       if (model.extraBody && Object.keys(model.extraBody).length === 0) delete model.extraBody;
       if (model.variants && Object.keys(model.variants).length === 0) delete model.variants;
       if (model.compat && Object.keys(model.compat).length === 0) delete model.compat;
+    }
+  }
+  for (const server of Object.values(cleaned.mcp?.servers ?? {})) {
+    if ("cwd" in server && server.cwd === "") delete server.cwd;
+    const contextTokens = server.contextTokens as unknown;
+    if (
+      contextTokens === null ||
+      (typeof contextTokens === "number" && !Number.isFinite(contextTokens))
+    ) {
+      delete server.contextTokens;
+    }
+  }
+  for (const list of Object.values(cleaned.hooks ?? {})) {
+    for (const hook of list) {
+      if (hook.name === "") delete hook.name;
     }
   }
   return cleaned;
@@ -220,7 +242,10 @@ export function settingsEqual(
   right: HarnessSettings | null,
 ): boolean {
   if (!left || !right) return left === right;
-  return JSON.stringify(canonicalize(left)) === JSON.stringify(canonicalize(right));
+  return (
+    JSON.stringify(canonicalize(cleanSettings(left))) ===
+    JSON.stringify(canonicalize(cleanSettings(right)))
+  );
 }
 
 export function settingsDirty(

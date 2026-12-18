@@ -65,7 +65,12 @@ export class SpeculativeReadDispatcher {
   }
 
   dispatch(call: ToolCall): void {
-    if (this.#cancelledAll || this.#cancelledIds.has(call.id)) return;
+    if (
+      this.#baseContext.childInbox?.paused ||
+      this.#cancelledAll ||
+      this.#cancelledIds.has(call.id)
+    )
+      return;
     const canonical = this.#options.tools.canonicalName(call.name);
     if (!SPECULATIVE_READ_TOOLS.has(canonical)) return;
     if (this.#options.tools.source(canonical) !== "builtin") return;

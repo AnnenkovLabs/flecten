@@ -14,6 +14,10 @@
     title: string;
     branch: string;
     phase: Phase;
+    busy: boolean;
+    stopping: boolean;
+    coolingDown: boolean;
+    onStop: () => void;
     surface: WorkspaceSurface;
     changes: number;
     checkpoints: number;
@@ -31,6 +35,10 @@
     title,
     branch,
     phase,
+    busy,
+    stopping,
+    coolingDown,
+    onStop,
     surface,
     changes,
     checkpoints,
@@ -46,6 +54,7 @@
 
   const tabs = $derived<PanelTab[]>([
     { id: "thread", label: t("Conversation") },
+    ...(subagents.length ? [{ id: "chats" as const, label: t("Chats") }] : []),
     { id: "changes", label: t("Changes"), count: changes },
     { id: "history", label: t("History"), count: checkpoints },
     { id: "terminal", label: t("Terminal") },
@@ -65,15 +74,13 @@
 
 <header class="main-head" data-harness-region="header" data-layout={splitMode ? "split" : "focus"}>
   <div class="title-line">
+    <SessionState {phase} {busy} {stopping} {coolingDown} {onStop} />
     <h1 data-tooltip={title}>{title}</h1>
     {#if branch}
       <span class="branch" data-tooltip={branch}>
         <Icon name="branch" size={12} />
         <span>{branch}</span>
       </span>
-    {/if}
-    {#if !splitMode && surface !== "thread" && !surface.startsWith("subagent:") && phase !== "idle"}
-      <SessionState {phase} />
     {/if}
   </div>
 

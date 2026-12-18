@@ -43,9 +43,11 @@ When an entry changes revision, expires, or is forgotten, the runtime strips sta
 | `list` | Paginated active non-expired entries, up to 12 per page. Optional exact `topic`, `kind`, literal `query`, and `cursor`; returns next cursor explicitly. |
 | `read` | Single `id` or `ids` array (up to 6). Returns bodies with reason, source scope, quotes, and revision. Multi-ID reads cap combined bodies at 6,000 estimated tokens and list deferred IDs explicitly; single-ID reads use the standard tool-output cap. Forgotten and expired entries cannot be read. |
 | `sources` | Up to 12 recent eligible conversation sources with role, reference, SHA-256 digest, and text excerpt. |
-| `save` | Creates (`expectedRevision: 0`) or updates (current `expectedRevision`) a single `key`. Requires `evidence` and `reason`; `cues` default to `[]`. |
+| `save` | Provide `key`, `summary`, `content`, `reason`, and `evidence` at the top level. New records default to `kind: context`, `priority: normal`, `expectedRevision: 0`, and empty `cues`. Updates require explicit `kind`, `priority`, and current `expectedRevision`. |
 | `forget` | Takes `id` and `expectedRevision`; writes a tombstone revision and removes the entry from active recall. |
 | `reconcile` | Applies up to 8 `save` and 8 `forget` operations in one atomic commit after validating all sources, revisions, and duplicate keys/targets. Retiring obsolete entries can free capacity for new ones in the same commit. |
+
+The tool registry validates the selected operation and fills creation defaults before hooks and authorization. These defaults apply to direct saves and each save in `reconcile`. Omitting a revision cannot overwrite a record. The model handling a user request can save a new fact directly from the original message. Use `sources` if the exact wording is unavailable or translated.
 
 `list.query` performs a literal substring match after Unicode NFKC normalization and case folding across `key`, `summary`, and `cues` (excluding full `content`); omitting `query` lists the catalog. Cross-language and semantic navigation happens through model-chosen `topics` rather than embeddings or lexical scoring. `topic` matches exact strings, and `kind` follows entry kind validation.
 

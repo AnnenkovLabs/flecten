@@ -60,6 +60,7 @@ export class RunGuards {
   readonly #reflection: StepReflectionTracker | undefined;
   #mutated = false;
   #boost = false;
+  #fatalStuck: string | undefined;
 
   readonly #onStuck: RunGuardOptions["onStuck"];
 
@@ -90,6 +91,10 @@ export class RunGuards {
       : { ...options, reasoning };
   }
 
+  fatalStuck(): string | undefined {
+    return this.#fatalStuck;
+  }
+
   /** Observe one finished call in order and return its result with any trailing notices. */
   async observe(call: ToolCall, result: ToolResult): Promise<ToolResult> {
     const mutation =
@@ -103,6 +108,9 @@ export class RunGuards {
     if (stuck) {
       this.#boost = true;
       this.#emit({ type: "guard.stuck" });
+      if (stuck.abort) {
+        this.#fatalStuck = `Stopped repeated failing ${call.name} loop after repeated identical errors.`;
+      }
     }
     this.#onStuck?.(stuck?.kind);
     const reflection = this.#reflection?.observe(call, result);

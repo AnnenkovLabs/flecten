@@ -9,8 +9,9 @@ import {
 } from "../config/schema";
 import { isReasoningEffort, type ReasoningEffort } from "../core/types";
 import { formatModelName } from "../util/model-name";
-import { isIPv4, trimTrailingSlashes, withoutPrefix } from "../util/text";
+import { isIPv4, withoutPrefix } from "../util/text";
 import { loadAgentOne } from "./agent-one";
+import { baseUrlFor, protocolFor, sameOrigin, supportedSdk } from "./catalog-routing";
 import {
   CACHE_TTL_MS,
   CatalogError,
@@ -32,19 +33,6 @@ export {
 } from "./catalog-source";
 
 const MODELS_DEV_URL = "https://models.dev/api.json";
-
-const DEFAULT_BASE_URLS: Record<string, string> = {
-  openai: "https://api.openai.com/v1",
-  anthropic: "https://api.anthropic.com",
-  google: "https://generativelanguage.googleapis.com/v1beta",
-  openrouter: "https://openrouter.ai/api/v1",
-  deepseek: "https://api.deepseek.com",
-  moonshotai: "https://api.moonshot.ai/v1",
-  zai: "https://api.z.ai/api/paas/v4",
-  alibaba: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-  groq: "https://api.groq.com/openai/v1",
-  cerebras: "https://api.cerebras.ai/v1",
-};
 
 // ponytail: name markers stand in for modalities when a listing has none. A catalog entry
 // with output modalities decides by them as well.
@@ -118,6 +106,12 @@ const RawModelSchema = z.looseObject({
     })
     .optional(),
   canonical_model_id: z.string().optional(),
+  provider: z
+    .looseObject({
+      npm: z.string().optional(),
+      api: z.string().optional(),
+    })
+    .optional(),
   cost: RawCostSchema.optional(),
   knowledge: z.string().optional(),
   release_date: z.string().optional(),
@@ -164,40 +158,10 @@ export interface CatalogProvider {
   name: string;
   protocol: Protocol;
   baseUrl: string;
+  protocolBaseUrls?: Partial<Record<Protocol, string>>;
   apiKeyEnv?: string;
   models: Record<string, ModelConfig>;
   source: "models.dev" | "agent-one" | "builtin";
-}
-
-function protocolFor(id: string, npm: string | undefined, api: string | undefined): Protocol {
-  const text = `${id} ${npm ?? ""} ${api ?? ""}`.toLowerCase();
-  if (id === "google" || text.includes("@ai-sdk/google") || text.includes("generativelanguage")) {
-    return "gemini";
-  }
-  if (text.includes("@ai-sdk/anthropic") || text.includes("anthropic.com")) {
-    return "anthropic-messages";
-  }
-  if (id === "openai" || (text.includes("@ai-sdk/openai") && !text.includes("compatible"))) {
-    return "openai-responses";
-  }
-  return "openai-chat";
-}
-
-function baseUrlFor(id: string, api: string | undefined): string | undefined {
-  if (api) {
-    if (api.includes("$") || api.includes("<")) return undefined;
-    return trimTrailingSlashes(api);
-  }
-  return DEFAULT_BASE_URLS[id];
-}
-
-function supportedSdk(npm: string | undefined): boolean {
-  if (!npm) return true;
-  const value = npm.toLowerCase();
-  if (value.includes("cohere") || value.includes("bedrock") || value.includes("vertex")) {
-    return false;
-  }
-  return true;
 }
 
 interface ReasoningFields {
@@ -248,12 +212,17 @@ function variantsFrom(raw: RawModel): ModelConfig["variants"] | undefined {
   return Object.keys(variants).length > 0 ? variants : undefined;
 }
 
-function modelFromRaw(id: string, raw: RawModel): ModelConfig | undefined {
+function modelFromRaw(
+  id: string,
+  raw: RawModel,
+  protocolOverride?: Protocol,
+): ModelConfig | undefined {
   const name = raw.name && raw.name !== id ? raw.name : formatModelName(id);
   const cost = costFrom(raw.cost);
   const variants = variantsFrom(raw);
   const candidate: ModelConfig = {
     name,
+    ...(protocolOverride ? { protocol: protocolOverride } : {}),
     ...(raw.limit?.context ? { context: raw.limit.context } : {}),
     ...(raw.limit?.input ? { input: raw.limit.input } : {}),
     ...(raw.limit?.output ? { output: raw.limit.output } : {}),
@@ -306,6 +275,8 @@ function providerFromRaw(id: string, raw: RawProvider): CatalogProvider | undefi
   if (!supportedSdk(raw.npm)) return undefined;
   const baseUrl = baseUrlFor(id, raw.api);
   if (!baseUrl) return undefined;
+  const providerProtocol = protocolFor(id, raw.npm, raw.api);
+  const protocolBaseUrls: Partial<Record<Protocol, string>> = {};
   const models: Record<string, ModelConfig> = {};
   const canonical = new Set<string>();
   for (const [modelId, model] of Object.entries(raw.models ?? {})) {
@@ -316,15 +287,32 @@ function providerFromRaw(id: string, raw: RawProvider): CatalogProvider | undefi
       throw new CatalogError("models.dev", `provider "${id}" has duplicate model id "${idValue}"`);
     }
     canonical.add(key);
-    const mapped = modelFromRaw(idValue, model);
+    const modelProtocol =
+      model.provider?.npm && supportedSdk(model.provider.npm)
+        ? protocolFor("", model.provider.npm, model.provider.api)
+        : providerProtocol;
+    const protocolOverride = modelProtocol !== providerProtocol ? modelProtocol : undefined;
+    if (protocolOverride) {
+      const modelBaseUrl = baseUrlFor("", model.provider?.api);
+      if (
+        modelBaseUrl &&
+        sameOrigin(baseUrl, modelBaseUrl) &&
+        !protocolBaseUrls[protocolOverride]
+      ) {
+        protocolBaseUrls[protocolOverride] = modelBaseUrl;
+      }
+    }
+    const mapped = modelFromRaw(idValue, model, protocolOverride);
     if (mapped) models[modelId] = mapped;
   }
   if (Object.keys(models).length === 0) return undefined;
+  if (Object.keys(protocolBaseUrls).length > 0) protocolBaseUrls[providerProtocol] = baseUrl;
   return {
     id,
     name: raw.name ?? formatModelName(id),
-    protocol: protocolFor(id, raw.npm, raw.api),
+    protocol: providerProtocol,
     baseUrl,
+    ...(Object.keys(protocolBaseUrls).length > 0 ? { protocolBaseUrls } : {}),
     ...(raw.env?.[0] ? { apiKeyEnv: raw.env[0] } : {}),
     models,
     source: "models.dev",
@@ -421,6 +409,9 @@ export async function findCatalogModel(
 export function providerFromCatalog(provider: CatalogProvider): ProviderConfig {
   return ProviderConfigSchema.parse({
     protocol: provider.protocol,
+    ...(provider.protocolBaseUrls && Object.keys(provider.protocolBaseUrls).length > 0
+      ? { protocolBaseUrls: provider.protocolBaseUrls }
+      : {}),
     baseUrl: provider.baseUrl,
     ...(provider.apiKeyEnv ? { apiKeyEnv: provider.apiKeyEnv } : {}),
     name: provider.name,

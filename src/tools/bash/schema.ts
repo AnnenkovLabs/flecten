@@ -124,12 +124,11 @@ export const bashSpec = {
             message: "Choose either background=true or interactive=true, not both.",
           });
         }
-        if (args.background && args.expectedOutputs?.length) {
+        if ((args.background || args.interactive) && args.expectedOutputs?.length) {
           context.addIssue({
             code: "custom",
             path: ["expectedOutputs"],
-            message:
-              "Output verification requires a foreground command; run a verification command after the job finishes.",
+            message: "Output verification requires a non-interactive foreground command.",
           });
         }
         if (args.timeoutMs !== undefined && args.timeoutMs > 600_000) {

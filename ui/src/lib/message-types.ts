@@ -7,6 +7,27 @@ export interface MessageVersions {
   count: number;
 }
 
+/** Image attached to a user message, either inline as a photo tag or trailing. */
+export interface MessageImage {
+  /** Durable SHA-256 attachment ID in session storage when persisted. */
+  attachmentId?: string;
+  /** Original local file path (for optimistic local sends and fallback loading). */
+  path?: string;
+  /** Short visible tag label such as "Image 1" or filename. */
+  label: string;
+  /** Original filename for metadata display and download naming. */
+  name?: string;
+  mediaType?: string;
+  bytes?: number;
+  /** Bound source anchor inside UserMessageItem.text when embedded inline as @path. */
+  inline?: {
+    start: number;
+    path: string;
+    label?: string;
+    adjacent?: string;
+  };
+}
+
 export interface UserMessageItem {
   kind: "message";
   id: string;
@@ -16,6 +37,7 @@ export interface UserMessageItem {
   queueId?: string;
   pendingDelivery?: boolean;
   versions?: MessageVersions;
+  images?: MessageImage[];
 }
 
 export interface AnswerThreadItem {

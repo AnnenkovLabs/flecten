@@ -52,15 +52,15 @@ export type AgentResult<T> =
   | { ok: false; error: string; usage: SubagentUsage };
 
 /*
- * Turns bound how long an agent may explore, tokens bound what it may spend. A child session
- * stops at three times `maxTokens` with input counted on every turn, so the numbers leave room
- * for a reviewer that carries a large diff through dozens of turns.
+ * Tokens bound what each review agent may spend. A child session stops at
+ * `maxTokens` with input counted on every turn, so the numbers leave room for a reviewer
+ * that carries a large diff through dozens of turns.
  */
-export const REVIEW_BUDGETS: Record<ReviewRole, { maxTurns: number; maxTokens: number }> = {
-  reviewer: { maxTurns: 48, maxTokens: 2_000_000 },
-  verifier: { maxTurns: 30, maxTokens: 1_000_000 },
-  judge: { maxTurns: 4, maxTokens: 200_000 },
-  suggest: { maxTurns: 18, maxTokens: 500_000 },
+export const REVIEW_BUDGETS: Record<ReviewRole, { maxTokens: number }> = {
+  reviewer: { maxTokens: 2_000_000 },
+  verifier: { maxTokens: 1_000_000 },
+  judge: { maxTokens: 200_000 },
+  suggest: { maxTokens: 500_000 },
 };
 
 const MAX_PARALLEL = 8;

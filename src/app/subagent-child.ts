@@ -1,4 +1,5 @@
 import { z } from "zod";
+import chatPrompt from "../../prompts/subagents/chat.md" with { type: "text" };
 import { acceptsImages } from "../../shared/vision";
 import type { HarnessConfig } from "../config/schema";
 import type { MemoryPort } from "../core/memory/types";
@@ -14,8 +15,10 @@ import type { SandboxPolicy } from "../security/sandbox";
 import { loadSessionMedia, saveSessionMedia } from "../store/attachments";
 import type { CheckpointStore, ShellCheckpointService } from "../store/checkpoints";
 import { sessionPaths } from "../store/paths";
+import { memoryReadTool } from "../tools/memory/run";
 import { readTool } from "../tools/read/tool";
 import { ToolRegistry } from "../tools/registry";
+import { agentChatTool } from "../tools/task/chat";
 import type { OsSandboxContext } from "../tools/types";
 import { readOnlyMemory } from "./memory";
 import { configSecrets } from "./provider-secrets";
@@ -85,13 +88,26 @@ export function subagentChildRunner(runtime: ChildRuntime) {
     const tools = runtime.tools();
     const allowed = new Set(request.allowedTools.map((name) => tools.canonicalName(name)));
     const childTools = new ToolRegistry(
-      tools
-        .list()
-        .filter((tool) => allowed.has(tool.name))
-        .map((tool) =>
-          tool.name === "read" ? readTool(!acceptsImages(inputModalities(childConfig))) : tool,
-        ),
-      { limits: config.tools, authorize: (tool) => request.parentAuthorize?.(tool.name) },
+      [
+        ...(request.chat ? [agentChatTool(request.chat)] : []),
+        ...tools
+          .list()
+          .filter(
+            (tool) => allowed.has(tool.name) && tool.name !== "task" && tool.name !== "agent_chat",
+          )
+          .filter((tool) => tool.name !== "memory" || runtime.memory !== undefined)
+          .map((tool) => {
+            if (tool.name === "memory") return memoryReadTool;
+            return tool.name === "read"
+              ? readTool(!acceptsImages(inputModalities(childConfig)))
+              : tool;
+          }),
+      ],
+      {
+        limits: config.tools,
+        authorize: (tool) =>
+          request.parentAuthorize?.(tool.name === "agent_chat" ? "task" : tool.name),
+      },
     );
     // Its own sandbox first, else the folder of its parent, else the project.
     const folder = isolation ?? inheritedFolder(request, runtime.cwd);
@@ -99,12 +115,28 @@ export function subagentChildRunner(runtime: ChildRuntime) {
     const built = await buildPrompt(cwd, {
       ...(runtime.projectRoot === undefined ? {} : { projectRoot: runtime.projectRoot }),
       tools: childTools.specs(),
+      readOnlyMemory: true,
       ...(config.context.promptBudget === undefined
         ? {}
         : { maxPromptTokens: config.context.promptBudget }),
       responseFormat: "structured",
       sections: [
         { id: "role", text: request.systemPrompt, required: true },
+        ...(request.chat
+          ? [
+              {
+                id: "team-chat",
+                required: true,
+                text: [
+                  chatPrompt.trim(),
+                  "",
+                  `Name: ${request.chat.self.name}`,
+                  `ID: ${request.chat.self.id}`,
+                  `Peer messaging: ${request.chat.inbox.peers}`,
+                ].join("\n"),
+              },
+            ]
+          : []),
         {
           id: "result-schema",
           text: `# Required result schema\n\n\`\`\`json\n${JSON.stringify(z.toJSONSchema(request.spec.resultSchema), null, 2)}\n\`\`\``,
@@ -121,6 +153,7 @@ export function subagentChildRunner(runtime: ChildRuntime) {
     const shellCheckpoints = folder ? folder.shellCheckpoints : runtime.shellCheckpoints();
     const child = createSession({
       role: "worker",
+      ...(request.chat ? { childInbox: request.chat.inbox } : {}),
       ...(request.taskBudget
         ? {
             taskBudget: request.taskBudget,
@@ -156,7 +189,7 @@ export function subagentChildRunner(runtime: ChildRuntime) {
       systemParts: built.systemParts,
       responseFormat: "structured",
       budgets: {
-        maxTokens: request.budget.maxTokens * 3,
+        maxTokens: request.budget.maxTokens,
         ...(request.budget.maxCost === undefined ? {} : { maxCostUsd: request.budget.maxCost }),
       },
       price: usagePrice(childConfig),
@@ -164,14 +197,14 @@ export function subagentChildRunner(runtime: ChildRuntime) {
       limits: config.tools,
       maxOutputTokens: Math.max(
         1,
-        Math.min(maxOutputTokens(childConfig), request.budget.maxTokens),
+        Math.min(maxOutputTokens(childConfig), request.budget.maxTokens ?? Infinity),
       ),
       ...(childConfig.reasoning ? { reasoning: childConfig.reasoning } : {}),
       ...(childConfig.variant ? { variant: childConfig.variant } : {}),
       context: modelContext(childConfig),
       loop: {
-        maxTurns: request.budget.maxTurns,
-        continuations: 0,
+        maxTurns: request.budget.maxTurns ?? 0,
+        continuations: config.loop.continuations,
         parallelTools: config.loop.parallelTools,
       },
       ...(runtime.trusted() ? { hooks: config.hooks } : {}),

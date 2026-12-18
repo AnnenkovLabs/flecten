@@ -56,7 +56,7 @@ export type LoopEvent =
     }
   | {
       type: "provider.retry";
-      kind: RetryFailureKind;
+      kind: RetryFailureKind | "model_output";
       attempt: number;
       delayMs: number;
       /** Epoch ms when the next request goes out. */

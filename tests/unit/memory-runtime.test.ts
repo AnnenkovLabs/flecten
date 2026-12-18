@@ -8,6 +8,7 @@ import { memoryWriteSchema } from "../../src/core/memory/schema";
 import { memoryDigest } from "../../src/core/memory/sources";
 import { createSession, type SessionOptions } from "../../src/core/session/session";
 import type { Event, ToolResult } from "../../src/core/types";
+import { strictSchema } from "../../src/providers/schema";
 import type { ModelEvent } from "../../src/providers/types";
 import { replayMessages } from "../../src/store/events/replay";
 import { MemoryStore } from "../../src/store/memory";
@@ -104,6 +105,88 @@ afterEach(async () => {
 });
 
 describe("native memory runtime", () => {
+  test("Talker saves a user-provided server on the first call without specifying priority", async () => {
+    const quote = "Сервер проекта: stage.example.org";
+    const run = await fixture(
+      [
+        call("server", {
+          operation: "save",
+          key: "servers/staging",
+          kind: "context",
+          summary: "Staging server",
+          content: quote,
+          reason: "The user wants the host available for future deployments.",
+          expectedRevision: 0,
+          evidence: [{ role: "user", quote }],
+        }),
+        finish,
+      ],
+      { role: "talker" },
+    );
+    await run.session.send({ type: "run", prompt: `Запомни. ${quote}` });
+    expect(run.results.get("server")?.error).toBeUndefined();
+    expect(run.results.get("server")?.ok).toBe(true);
+    expect(await new MemoryStore({ cwd: run.cwd }).list()).toMatchObject([
+      {
+        key: "servers/staging",
+        priority: "normal",
+        content: quote,
+        revision: 1,
+        sources: [{ role: "user", quote }],
+      },
+    ]);
+    expect(run.provider.requests).toHaveLength(2);
+    await run.session.dispose();
+  });
+
+  test("the advertised save example works with strict provider nulls and cannot overwrite a key", async () => {
+    const example = memoryTool.description.split("```json\n")[1]?.split("\n```")[0];
+    if (!example) throw new Error("Missing memory save example");
+    const args = JSON.parse(example);
+    const strict = strictSchema(memoryTool.parameters);
+    expect(strict.strict).toBe(true);
+    const fields = strict.schema.required as string[];
+    const padded = Object.fromEntries(fields.map((field) => [field, args[field] ?? null]));
+    const run = await fixture([
+      call("first", padded),
+      call("conflict", { ...args, content: "Use another host." }),
+      finish,
+    ]);
+    await run.session.send({
+      type: "run",
+      prompt: "Remember this. Staging runs on stage.example.org",
+    });
+    expect(run.results.get("first")?.ok).toBe(true);
+    expect(run.results.get("conflict")?.error).toContain("revision conflict");
+    expect(await run.store.list()).toMatchObject([
+      { kind: "context", priority: "normal", content: args.content, revision: 1 },
+    ]);
+    await run.session.dispose();
+  });
+
+  test("the registry validates the selected operation before requesting a memory write", () => {
+    const tools = new ToolRegistry(builtinTools(), { limits });
+    const prepare = (args: unknown) => tools.prepare({ name: "memory", id: "check", args });
+    const incomplete = prepare({ operation: "save", key: "servers/staging" });
+    expect(incomplete.error?.data).toMatchObject({ errorKind: "invalid_args" });
+    for (const field of ["summary", "content", "reason", "evidence"]) {
+      expect(incomplete.error?.error).toContain(field);
+    }
+    const { kind: _kind, priority: _priority, expectedRevision: _revision, ...fact } = candidate();
+    const update = { ...fact, expectedRevision: 1 };
+    for (const args of [
+      { operation: "save", ...update },
+      { operation: "reconcile", save: [update] },
+      { operation: "forget", id: "mem-1" },
+      { operation: "list", ...fact },
+    ]) {
+      expect(prepare(args).error?.data).toMatchObject({ errorKind: "invalid_args" });
+    }
+    expect(prepare({ operation: "reconcile", save: [fact] }).call?.args).toMatchObject({
+      save: [{ kind: "context", priority: "normal", expectedRevision: 0 }],
+    });
+  });
+
   test("a correction survives a new session, expands once, and keeps exact source provenance", async () => {
     const first = await fixture([call("save", { operation: "save", ...candidate() }), finish]);
     await first.session.send({ type: "run", prompt: correction });

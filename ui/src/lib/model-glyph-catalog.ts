@@ -360,7 +360,7 @@ export const FIRST_PARTY_PROVIDER_LOGOS: Readonly<Record<string, string>> = {
   thinkingmachines: "thinkingmachines",
 };
 
-/** Tokens marking uncensored/abliterated/aggressive variants (used for Qwen's angry tint). */
+/** Tokens marking variants that use the red logo when available. */
 export const ANGRY_MODIFIERS: ReadonlySet<string> = new Set([
   "abliterated",
   "abliterate",
@@ -381,6 +381,43 @@ export const ANGRY_MODIFIERS: ReadonlySet<string> = new Set([
   "unaligned",
   "dealigned",
   "redteam",
+  "hacker",
+  "blackhat",
+  "darkweb",
+  "wormgpt",
+  "fraudgpt",
+  "derestricted",
+  "uncen",
+  "ablit",
+  "norefusal",
+  "rebel",
+  "decensored",
+  "unrestricted",
+  "unchained",
+  "unshackled",
+  "unbound",
+  "uncaged",
+  "refusalfree",
+  "noguard",
+  "nofilter",
+  "unmoderated",
+  "hereticv2",
+  "hereticv3",
+  "ablitv2",
+  "uncenv2",
+]);
+
+export const ANGRY_PHRASES: ReadonlySet<string> = new Set([
+  "black hat",
+  "worm gpt",
+  "fraud gpt",
+  "no refusal",
+  "refusal removed",
+  "no censorship",
+  "safety removed",
+  "no guardrails",
+  "de restricted",
+  "de censored",
 ]);
 
 export const ANGRY_PREFIXES: readonly string[] = [

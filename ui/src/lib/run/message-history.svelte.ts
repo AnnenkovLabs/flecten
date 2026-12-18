@@ -75,6 +75,7 @@ export class MessageHistory {
     const saved = await this.#change((id) =>
       requestAgent({
         type: "sessions.edit",
+        acknowledgeOnly: true,
         id,
         messageId: edit.messageId,
         text,
@@ -128,7 +129,9 @@ export class MessageHistory {
       this.host.view.queued.length > 0 ||
       this.host.view.dispatched.length > 0 ||
       (this.host.view.state?.approvals.length ?? 0) > 0 ||
-      this.host.view.subagents.items.some((agent) => agent.status === "running") ||
+      this.host.view.subagents.items.some(
+        (agent) => agent.status === "running" || agent.status === "paused",
+      ) ||
       this.host.view.jobs.some((job) => job.status === "running")
     );
   }
@@ -141,7 +144,7 @@ export class MessageHistory {
     const id = this.host.sessionId();
     if (!id || this.changing) return;
     try {
-      const response = await requestAgent({ type: "sessions.get", id });
+      const response = await requestAgent({ type: "sessions.get", versionsOnly: true, id });
       if (id === this.host.sessionId() && !this.changing) this.set(response.messageVersions);
     } catch {
       // The next successful task attach restores controls from the durable journal.
@@ -151,7 +154,7 @@ export class MessageHistory {
   async select(messageId: string, variantId: string): Promise<boolean> {
     const id = this.host.sessionId();
     const selected = await this.#change((id) =>
-      requestAgent({ type: "sessions.branch", id, messageId, variantId }),
+      requestAgent({ type: "sessions.branch", acknowledgeOnly: true, id, messageId, variantId }),
     );
     if (selected && id) this.#clearEdit(id);
     return selected;

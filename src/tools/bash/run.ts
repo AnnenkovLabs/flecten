@@ -261,7 +261,9 @@ export async function runBash(
 
   const timeoutMs = Math.max(
     1,
-    Math.min(args.timeoutMs ?? context.limits.bashTimeoutMs, MAX_TIMEOUT_MS),
+    args.timeoutMs !== undefined
+      ? Math.min(args.timeoutMs, MAX_TIMEOUT_MS)
+      : context.limits.bashTimeoutMs,
   );
   await prepareScratch(context.scratchDir);
   const resourceLimits = context.terminals?.settings.limits ?? DEFAULT_TERMINAL_SETTINGS.limits;

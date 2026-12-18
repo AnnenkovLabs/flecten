@@ -4,7 +4,7 @@ import type { TabId } from "./types";
 
 export type SubagentTab = `subagent:${string}`;
 export type ModuleTab = `module:${string}:${string}`;
-export type DockSurfaceId = TabId | SubagentTab | ModuleTab;
+export type DockSurfaceId = "chats" | TabId | SubagentTab | ModuleTab;
 export type WorkspaceSurface = "thread" | DockSurfaceId;
 export type WorkspaceLayout = "focus" | "split";
 
@@ -249,6 +249,7 @@ export class Workspace {
 
   reconcile(validSubagents: ReadonlySet<string>, validModules: ReadonlySet<string>): void {
     const valid = (surface: WorkspaceSurface): boolean => {
+      if (surface === "chats") return validSubagents.size > 0;
       if (surface.startsWith("subagent:")) return validSubagents.has(surface.slice(9));
       if (surface.startsWith("module:")) return validModules.has(surface.slice(7));
       return true;

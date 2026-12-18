@@ -15,6 +15,7 @@ import {
 } from "./failover-codes";
 import { retryDelayMs } from "./http";
 import type { LimitKind } from "./limit-windows";
+import { outputIssue } from "./output-issue";
 import { type ProviderResponse, ProviderResponseError } from "./response";
 import { StreamError } from "./sse";
 import { TransportError } from "./transport";
@@ -356,6 +357,9 @@ export async function* streamWithFailover(
           }
           throw new ProviderFailure("aborted", "provider failover aborted", { cause: error });
         }
+        // The agent can correct generated output. Do not open a circuit or replay
+        // an unchanged request on a different provider before it gets that chance.
+        if (outputIssue(error)) throw error;
         const failure = ProviderFailure.from(error);
         lastFailure = failure;
         if (failure.kind === "aborted") throw failure;

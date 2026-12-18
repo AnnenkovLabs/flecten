@@ -1,5 +1,14 @@
+import type { InlineImage } from "../../../../shared/inline-images";
 import { t } from "../i18n.svelte";
-import type { AgentRunResult, AgentSessionSummary, Project, TaskStatusKind } from "../types";
+import { eventMessageImages, messageImagesFromInline, promptTitle } from "../message-images";
+import type { MessageImage } from "../message-types";
+import type {
+  AgentEvent,
+  AgentRunResult,
+  AgentSessionSummary,
+  Project,
+  TaskStatusKind,
+} from "../types";
 import { relativeTime } from "../ui-polish";
 
 export function projectTasks(
@@ -33,16 +42,44 @@ export function startedSessions(
   list: readonly AgentSessionSummary[],
   id: string,
   prompt: string,
+  images?: readonly MessageImage[],
 ): AgentSessionSummary[] {
   const existing = list.find((session) => session.id === id);
   const { stopReason: _stopReason, ...rest } = existing ?? {};
   const summary: AgentSessionSummary = {
     ...rest,
     id,
-    title: existing?.title || firstLine(prompt) || id,
+    title: existing?.title || promptTitle(prompt, images) || firstLine(prompt) || id,
     updatedAt: new Date().toISOString(),
   };
   return [summary, ...list.filter((session) => session.id !== id)];
+}
+
+export function startedInlineSessions(
+  list: readonly AgentSessionSummary[],
+  id: string,
+  prompt: string,
+  inlineImages?: readonly InlineImage[],
+): AgentSessionSummary[] {
+  return startedSessions(
+    list,
+    id,
+    prompt,
+    prompt ? messageImagesFromInline(prompt, inlineImages) : undefined,
+  );
+}
+
+export function startedEventSessions(
+  list: readonly AgentSessionSummary[],
+  event: Extract<AgentEvent, { type: "session.started" }>,
+): AgentSessionSummary[] {
+  const userStart = !event.resumed && !event.continuation;
+  return startedSessions(
+    list,
+    event.sessionId,
+    userStart ? (event.prompt ?? "") : "",
+    userStart ? eventMessageImages(event) : undefined,
+  );
 }
 
 export function finishedSessions(

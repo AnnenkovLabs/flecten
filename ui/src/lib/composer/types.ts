@@ -16,16 +16,15 @@ export interface MentionItem {
   resource?: { server: string; uri: string };
 }
 
-export type CommandSource = "builtin" | "skill";
-
-export interface CommandItem {
-  source: CommandSource;
+export type CommandItem = {
   name: string;
   description: string;
-  hint?: string;
-}
+  hint?: string | undefined;
+} & ({ source: "builtin"; aliases: readonly string[] } | { source: "command" | "skill" });
 
 export interface SkillCommand {
+  source?: "command" | "skill";
+  hint?: string;
   name: string;
   description?: string;
 }

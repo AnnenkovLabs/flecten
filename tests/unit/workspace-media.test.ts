@@ -92,4 +92,51 @@ describe("handleWorkspaceMedia", () => {
       }
     });
   });
+
+  test("serves validated session image attachments and rejects invalid ids, symlinks, and non-images", async () => {
+    await withWorkspace(async (cwd) => {
+      const attDir = join(cwd, ".flecten", "sessions", "s_test-1", "attachments");
+      await mkdir(attDir, { recursive: true });
+      const pngId = "a".repeat(64);
+      const pdfId = "b".repeat(64);
+      const linkId = "c".repeat(64);
+      const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      await writeFile(join(attDir, `${pngId}.bin`), pngBytes);
+      await writeFile(join(attDir, `${pdfId}.bin`), "%PDF-1.7\nnot an image");
+      await symlink(join(attDir, `${pngId}.bin`), join(attDir, `${linkId}.bin`));
+
+      const ok = await handleWorkspaceMedia(
+        new Request(`flecten-media://session?sessionId=s_test-1&id=${pngId}`),
+        cwd,
+      );
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("content-type")).toBe("image/png");
+      expect(ok.headers.get("access-control-allow-origin")).toBe("*");
+      expect(new Uint8Array(await ok.arrayBuffer())).toEqual(pngBytes);
+
+      const nonImage = await handleWorkspaceMedia(
+        new Request(`flecten-media://session?sessionId=s_test-1&id=${pdfId}`),
+        cwd,
+      );
+      expect(nonImage.status).toBe(415);
+
+      const sym = await handleWorkspaceMedia(
+        new Request(`flecten-media://session?sessionId=s_test-1&id=${linkId}`),
+        cwd,
+      );
+      expect(sym.status).toBe(404);
+
+      const badSession = await handleWorkspaceMedia(
+        new Request(`flecten-media://session?sessionId=../escape&id=${pngId}`),
+        cwd,
+      );
+      expect(badSession.status).toBe(400);
+
+      const badId = await handleWorkspaceMedia(
+        new Request("flecten-media://session?sessionId=s_test-1&id=not-a-sha256"),
+        cwd,
+      );
+      expect(badId.status).toBe(400);
+    });
+  });
 });

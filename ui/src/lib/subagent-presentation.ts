@@ -12,6 +12,7 @@ export function subagentRole(agent: string): string {
 export function subagentStatus(status: string): string {
   const labels: Record<string, MessageKey> = {
     running: "Running",
+    paused: "Paused",
     succeeded: "Finished",
     failed: "Failed",
     stopped: "Stopped",

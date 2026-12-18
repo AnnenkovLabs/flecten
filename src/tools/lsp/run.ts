@@ -4,7 +4,7 @@ import type { ToolResult } from "../../core/types";
 import { isObject } from "../../util/json";
 import type { ToolContext } from "../types";
 import { displayPath, resolveToolPath } from "../util/paths";
-import type { LspArgs } from "./schema";
+import { type LspArgs, positionOperations } from "./schema";
 
 const MAX_LOCATIONS = 50;
 const MAX_SYMBOLS = 80;
@@ -248,8 +248,6 @@ function formatSymbols(symbols: readonly LspSymbolView[]): string {
     .join("\n");
 }
 
-const POSITION_OPS = new Set(["definition", "implementation", "references", "hover"]);
-
 export async function runLsp(args: LspArgs, context: ToolContext): Promise<ToolResult> {
   if (context.signal.aborted) return { ok: false, output: "", error: "LSP query aborted" };
   const file = resolveToolPath(context.cwd, args.path);
@@ -313,7 +311,7 @@ export async function runLsp(args: LspArgs, context: ToolContext): Promise<ToolR
   const uri = pathToFileURL(file).href;
   let line1 = args.line ?? 1;
   let col1 = args.column ?? 1;
-  if (POSITION_OPS.has(args.op)) {
+  if (positionOperations.has(args.op)) {
     const content = await Bun.file(file).text();
     const resolved = resolveLspPosition(content, args.line, args.column, args.symbol);
     if ("error" in resolved) return { ok: false, output: "", error: resolved.error };

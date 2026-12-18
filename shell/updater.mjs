@@ -71,6 +71,17 @@ function failedStatus(error) {
   return { state: "error", enabled: true, message: messageOf(error) };
 }
 
+function defaultFetch() {
+  try {
+    // Electron net.fetch uses Chromium's network stack (OS proxy, PAC, and root certificates).
+    const net = require("electron")?.net;
+    if (typeof net?.fetch === "function") return (url, init) => net.fetch(url, init);
+  } catch {
+    // Non-Electron runtimes (tests) fall back to global fetch.
+  }
+  return fetch;
+}
+
 function pinnedKey() {
   try {
     return readFileSync(new URL("./update-public-key.pem", import.meta.url), "utf8");
@@ -129,6 +140,8 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
     return idleController(status);
   }
 
+  const fetcher = dependencies.fetch ?? defaultFetch();
+
   const configureFeed = (target) => {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = current.installOnQuit;
@@ -138,9 +151,9 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
     // electron-updater enables downgrades in its channel setter.
     autoUpdater.allowDowngrade = false;
     if (target.kind === "feed") {
-      autoUpdater.setFeedURL({ provider: "custom", updateProvider: signedUpdateProvider(key, dependencies.fetch), url: target.url });
+      autoUpdater.setFeedURL({ provider: "custom", updateProvider: signedUpdateProvider(key, fetcher), url: target.url });
     } else {
-      autoUpdater.setFeedURL({ provider: "custom", updateProvider: githubUpdateProvider(key, dependencies.githubApiRoot), owner: target.owner, repo: target.repo });
+      autoUpdater.setFeedURL({ provider: "custom", updateProvider: githubUpdateProvider(key, dependencies.githubApiRoot, fetcher), owner: target.owner, repo: target.repo });
     }
   };
 

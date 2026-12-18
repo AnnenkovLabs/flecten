@@ -29,13 +29,16 @@ export function createSingleSession(
   };
   const tracker = new TaskProgressTracker("single", events, publish);
   let twinDriver: SessionTwinDriver | undefined;
-  const session = createSession({
-    ...options,
-    progressProbe: tracker.probe,
-    taskBudget: ledger,
-    onEvent: persisted,
-    externalBudgetExhausted: () => ledger.stopReason(),
-  });
+  const session = createSession(
+    {
+      ...options,
+      progressProbe: tracker.probe,
+      taskBudget: ledger,
+      onEvent: persisted,
+      externalBudgetExhausted: () => ledger.stopReason(),
+    },
+    events,
+  );
   twinDriver = new SessionTwinDriver(
     {
       ...(options.twin ? { twin: options.twin } : {}),

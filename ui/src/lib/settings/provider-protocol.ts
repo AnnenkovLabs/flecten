@@ -27,6 +27,53 @@ export interface ModelMetadataResult {
   warnings: string[];
 }
 
+export interface CatalogSummary {
+  id: string;
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  apiKeyEnv?: string;
+  modelCount: number;
+}
+
+export interface CatalogProviderInfo {
+  id: string;
+  name: string;
+  protocol: ProviderProtocol;
+  baseUrl: string;
+  protocolBaseUrls?: Partial<Record<ProviderProtocol, string>>;
+  apiKeyEnv?: string;
+  models: Record<string, ModelInfo>;
+  source: string;
+}
+
+export interface DiscoverResult {
+  providerId: string;
+  providerName: string;
+  protocol: ProviderProtocol;
+  baseUrl: string;
+  protocolBaseUrls?: Partial<Record<ProviderProtocol, string>>;
+  detectedProtocols?: ProviderProtocol[];
+  models: Record<string, ModelInfo>;
+  warnings: string[];
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+  errorKind?: string;
+  status?: number;
+}
+
+export interface CatalogStatus {
+  updatedAt?: string;
+  stale: boolean;
+  providers: number;
+  models: number;
+  fallbackModels: number;
+}
+
 export type ProviderCommand =
   | { type: "provider.inspect"; requestId: string; baseUrl: string }
   | { type: "catalog.list"; requestId: string }

@@ -1,3 +1,4 @@
+import { ModelOutputError } from "./output-issue";
 import { type ProviderResponse, responseOfError } from "./response";
 import { TransportError } from "./transport";
 import type { ModelEvent } from "./types";
@@ -87,11 +88,13 @@ export async function* providerAttempt(
       const original = responseOfError(error);
       const requested = !(error instanceof TransportError && error.requested === false);
       const outcome =
-        error instanceof TransportError
-          ? error.reason
-          : isAbortError(error)
-            ? "aborted"
-            : "provider_failure";
+        error instanceof ModelOutputError
+          ? error.issue
+          : error instanceof TransportError
+            ? error.reason
+            : isAbortError(error)
+              ? "aborted"
+              : "provider_failure";
       yield {
         type: "response",
         response: original

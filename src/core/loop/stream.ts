@@ -1,5 +1,6 @@
 import { estimateMessages, PROFILE_4 } from "../../context";
 import { splitSystemParts } from "../../context/prompt-budget";
+import { ModelOutputError } from "../../providers/output-issue";
 import { responseOfError } from "../../providers/response";
 import { TransportError } from "../../providers/transport";
 import { NAME_ALIASES as TOOL_NAME_ALIASES } from "../../tools/repair/aliases";
@@ -8,7 +9,9 @@ import { serviceModelStream } from "../services/model";
 import type { AssistantMessage, Message, ToolCall, Usage } from "../types";
 import { addUsage } from "../types/message";
 import { contextEstimate, effectiveWorkingSetLimit, recordProviderContextTokens } from "./context";
+import { toContextMessages } from "./context-messages";
 import { DeltaFrames } from "./delta-frames";
+import type { RecoveryRequest } from "./output-recovery";
 import { calibratedTokenEstimate } from "./prefix-guard";
 import { RepetitionGuard, type RepetitionLoopHit } from "./repetition";
 import { SpeculativeReadDispatcher } from "./stream-dispatch";
@@ -16,31 +19,50 @@ import type { LoopEvent, LoopOptions } from "./types";
 
 import { visionMessages } from "./vision";
 
-const REQUEST_TIMEOUT_MS = 10 * 60_000;
+const STREAM_IDLE_TIMEOUT_MS = 10 * 60_000;
 
-function startRequestTimeout(
+export function startStreamIdleTimeout(
   signal: AbortSignal,
-  timeoutMs = REQUEST_TIMEOUT_MS,
+  timeoutMs = STREAM_IDLE_TIMEOUT_MS,
 ): {
   signal: AbortSignal;
   abort: (reason?: unknown) => void;
+  touch: (delayMs?: number) => void;
   isTimedOut: () => boolean;
   done: () => void;
 } {
   const controller = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort(
-      new TransportError("provider request timed out", { reason: "timeout", retryable: true }),
+  let closed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = (waitMs: number): void => {
+    if (closed || controller.signal.aborted) return;
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => {
+        timedOut = true;
+        controller.abort(
+          new TransportError("provider request timed out", { reason: "timeout", retryable: true }),
+        );
+      },
+      Math.max(1, waitMs),
     );
-  }, timeoutMs);
+  };
+  schedule(timeoutMs);
   const combined = AbortSignal.any([signal, controller.signal]);
   return {
     signal: combined,
-    abort: (reason?: unknown) => controller.abort(reason),
+    abort: (reason?: unknown) => {
+      closed = true;
+      clearTimeout(timer);
+      controller.abort(reason);
+    },
+    touch: (delayMs = 0) => schedule(delayMs > 0 ? delayMs + timeoutMs : timeoutMs),
     isTimedOut: () => timedOut,
-    done: () => clearTimeout(timer),
+    done: () => {
+      closed = true;
+      clearTimeout(timer);
+    },
   };
 }
 
@@ -84,6 +106,7 @@ export async function streamAssistant(
   },
   usage: Usage,
   emitEvent: (event: LoopEvent) => void,
+  repair?: RecoveryRequest,
 ): Promise<StreamedTurn> {
   const frames = new DeltaFrames(emitEvent);
   const emit = frames.push;
@@ -92,23 +115,18 @@ export async function streamAssistant(
     options.reserveTokens,
     options.workingSetTokens,
   );
+  const history = repair?.omit ? messages.slice(0, -repair.omit) : messages;
+  const repairTokens = repair
+    ? estimateMessages(toContextMessages([repair.notice]), PROFILE_4).tokens
+    : 0;
   const availableRoom = Math.max(
     0,
-    effectiveCeiling - contextEstimate(options.system, messages, options.tools) - 160,
+    effectiveCeiling - contextEstimate(options.system, history, options.tools) - repairTokens - 160,
   );
   const dictionary = await options.dictionary?.delivery(availableRoom);
   const dictionaryTokens = dictionary ? estimateMessages([dictionary], PROFILE_4).tokens : 0;
   const memoryRoom = options.memory
-    ? Math.max(
-        0,
-        Math.min(
-          1200,
-          effectiveCeiling -
-            contextEstimate(options.system, messages, options.tools) -
-            dictionaryTokens -
-            160,
-        ),
-      )
+    ? Math.max(0, Math.min(1200, availableRoom - dictionaryTokens))
     : 0;
   const delivery = await options.memory?.refresh(memoryRoom);
   const pushedDelivery = delivery
@@ -121,18 +139,17 @@ export async function streamAssistant(
     : undefined;
   if (delivery && pushedDelivery) {
     messages.push(pushedDelivery);
+    if (history !== messages) history.push(pushedDelivery);
     emit({ type: "memory.context", ...delivery });
   }
   const dictionaryMessage = dictionary
     ? ({ ...dictionary, ephemeral: true } as Message & { ephemeral?: boolean })
     : undefined;
-  const requestMessages =
-    dictionaryMessage && messages.length > 0
-      ? [...messages, dictionaryMessage]
-      : dictionaryMessage
-        ? [dictionaryMessage]
-        : messages;
-  if (dictionary)
+  const requestMessages = dictionaryMessage || repair ? [...history] : messages;
+  if (dictionaryMessage) requestMessages.push(dictionaryMessage);
+  if (repair) requestMessages.push(repair.notice);
+  const ephemeralTokens = dictionaryTokens + repairTokens;
+  if (dictionary || repair)
     emit({
       type: "context.usage",
       used: contextEstimate(options.system, requestMessages, options.tools),
@@ -149,10 +166,11 @@ export async function streamAssistant(
   const splitSystem = splitSystemParts(options.system, options.systemParts);
   const rawEstimate = contextEstimate(options.system, modelMessages, options.tools);
   const calibratedBase = calibratedTokenEstimate(
-    messages,
-    Math.max(0, rawEstimate - dictionaryTokens),
+    history,
+    Math.max(0, rawEstimate - ephemeralTokens),
   );
-  const requestEstimate = Math.max(rawEstimate, calibratedBase + dictionaryTokens);
+  const requestEstimate = Math.max(rawEstimate, calibratedBase + ephemeralTokens);
+  const parallel = repair?.singleStep ? false : options.parallelTools;
   const request = {
     model: options.provider.model,
     system: splitSystem.staticText,
@@ -163,7 +181,7 @@ export async function streamAssistant(
     maxTokens: Math.max(1, Math.min(options.maxTokens, options.contextWindow - requestEstimate)),
     ...(options.reasoning ? { reasoning: options.reasoning } : {}),
     ...(options.variant ? { variant: options.variant } : {}),
-    ...(options.parallelTools === undefined ? {} : { parallelToolCalls: options.parallelTools }),
+    ...(parallel === undefined ? {} : { parallelToolCalls: parallel }),
     ...(sessionId ? { promptCacheKey: `flecten:${sessionId}` } : {}),
   };
 
@@ -171,7 +189,9 @@ export async function streamAssistant(
   let reasoning = "";
   let providerData: unknown;
   const toolCalls: ToolCall[] = [];
-  const speculative = SpeculativeReadDispatcher.create(options);
+  const speculative = repair?.singleStep ? undefined : SpeculativeReadDispatcher.create(options);
+  let terminal = false;
+  const callIds = new Set<string>();
   let stopReason = "end";
   let responseReported = false;
   const receipts = new Set<string>();
@@ -192,7 +212,7 @@ export async function streamAssistant(
     }
     emit({ type: "message.delta", text });
   };
-  const guard = startRequestTimeout(options.signal);
+  const guard = startStreamIdleTimeout(options.signal);
   const textGuard = new RepetitionGuard();
   const reasoningGuard = new RepetitionGuard();
   let repetitionLoop: StreamedTurn["repetitionLoop"];
@@ -227,7 +247,8 @@ export async function streamAssistant(
       request,
       guard.signal,
       options.toolContext.services,
-      (attempt, delayMs) =>
+      (attempt, delayMs) => {
+        guard.touch(delayMs);
         emit({
           type: "provider.retry",
           kind: "rate_limit",
@@ -235,8 +256,10 @@ export async function streamAssistant(
           delayMs,
           until: Date.now() + delayMs,
           reason: "provider rate limit reset window",
-        }),
+        });
+      },
     )) {
+      guard.touch();
       if (event.type === "response") {
         recordResponse(event.response);
       } else if (event.type === "text") {
@@ -269,7 +292,8 @@ export async function streamAssistant(
           ...(event.extraContent === undefined ? {} : { extraContent: event.extraContent }),
         };
         toolCalls.push(call);
-        speculative?.dispatch(call);
+        if (call.id && !callIds.has(call.id)) speculative?.dispatch(call);
+        callIds.add(call.id);
       } else if (event.type === "provider_data") {
         providerData = event.data;
       } else if (event.type === "tool_call_progress") {
@@ -321,11 +345,18 @@ export async function streamAssistant(
           reason: event.reason,
         });
       } else if (event.type === "done") {
+        terminal = true;
         stopReason = event.reason;
         if (event.response) recordResponse(event.response);
       }
     }
     if (!repetitionLoop) {
+      if (!terminal) throw new ModelOutputError("missing_terminal");
+      if (callIds.size !== toolCalls.length) throw new ModelOutputError("duplicate_tool_call_id");
+      if (toolCalls.some((call) => !call.id.trim() || !call.name.trim()))
+        throw new ModelOutputError("incomplete_tool_call");
+      if (stopReason === "tool_use" && !toolCalls.length)
+        throw new ModelOutputError("missing_tool_call");
       const trailingText = textGuard.finish();
       const trailingReasoning = trailingText ? undefined : reasoningGuard.finish();
       if (trailingText) {
@@ -380,7 +411,7 @@ export async function streamAssistant(
   if (requestTokens > 0) {
     recordProviderContextTokens(
       messages,
-      Math.max(0, requestTokens - dictionaryTokens),
+      Math.max(0, requestTokens - ephemeralTokens),
       messages.length + 1,
     );
     // The provider count of this request plus its answer is what the next request starts from.
@@ -417,7 +448,12 @@ export async function streamAssistant(
       ...(options.language ? { workingLanguage: "en" as const } : {}),
       content: text,
       reasoning,
-      toolCalls,
+      // Replay and state tracking must see the same arguments as the executor.
+      // Keep rejected and truncated payloads intact for correction.
+      toolCalls:
+        stopReason === "max_tokens" || repetitionLoop
+          ? toolCalls
+          : toolCalls.map((call) => options.tools.prepare(call).call ?? call),
       ...(providerData === undefined ? {} : { providerData }),
     },
     usage: currentUsage,

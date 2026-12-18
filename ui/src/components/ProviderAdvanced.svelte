@@ -38,6 +38,9 @@
   let useCommandAuth = $state(false);
   let authArgsText = $state("[]");
   let authArgsError = $state("");
+  let initialHeadersText = "{}";
+  let initialBodyText = "{}";
+  let initialAuthArgsText = "[]";
   let loaded = "";
 
   $effect(() => {
@@ -48,13 +51,16 @@
     bodyText = JSON.stringify(provider.extraBody ?? {}, null, 2);
     useCommandAuth = Boolean(provider.auth?.command);
     authArgsText = JSON.stringify(provider.auth?.args ?? [], null, 2);
+    initialHeadersText = headersText;
+    initialBodyText = bodyText;
+    initialAuthArgsText = authArgsText;
     headersError = "";
     bodyError = "";
     authArgsError = "";
   });
 
   function applyHeaders(): void {
-    if (!provider) return;
+    if (!provider || headersText === initialHeadersText) return;
     try {
       const value = JSON.parse(headersText) as unknown;
       if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -66,6 +72,7 @@
         headers[key] = entry;
       }
       provider.headers = headers;
+      initialHeadersText = headersText;
       headersError = "";
     } catch (error) {
       headersError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -73,7 +80,7 @@
   }
 
   function applyBody(): void {
-    if (!provider) return;
+    if (!provider || bodyText === initialBodyText) return;
     try {
       const value = JSON.parse(bodyText) as unknown;
       if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -81,6 +88,7 @@
       }
       if (Object.keys(value).length > 0) provider.extraBody = value as Record<string, unknown>;
       else delete provider.extraBody;
+      initialBodyText = bodyText;
       bodyError = "";
     } catch (error) {
       bodyError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -103,13 +111,14 @@
   }
 
   function applyAuthArgs(): void {
-    if (!provider?.auth) return;
+    if (!provider?.auth || authArgsText === initialAuthArgsText) return;
     try {
       const value = JSON.parse(authArgsText) as unknown;
       if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
         throw new Error(t("Expected an array of strings"));
       }
       provider.auth.args = value as string[];
+      initialAuthArgsText = authArgsText;
       authArgsError = "";
     } catch (error) {
       authArgsError = error instanceof Error ? error.message : t("Invalid JSON");
@@ -197,7 +206,11 @@
             <strong>{t("Cache prompt")}</strong>
             <span>{t("The provider reuses the shared request prefix.")}</span>
           </span>
-          <input type="checkbox" bind:checked={provider.promptCaching} />
+          <input
+            type="checkbox"
+            checked={provider.promptCaching ?? true}
+            onchange={(event) => (provider.promptCaching = event.currentTarget.checked)}
+          />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
         <label class="st-switch">
@@ -205,7 +218,11 @@
             <strong>{t("Token usage in stream")}</strong>
             <span>{t("Include token usage with the response.")}</span>
           </span>
-          <input type="checkbox" bind:checked={provider.streamUsage} />
+          <input
+            type="checkbox"
+            checked={provider.streamUsage ?? true}
+            onchange={(event) => (provider.streamUsage = event.currentTarget.checked)}
+          />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
         <label class="st-switch">
@@ -213,7 +230,11 @@
             <strong>{t("Strict tool schemas")}</strong>
             <span>{t("Require tool calls to match the schema exactly.")}</span>
           </span>
-          <input type="checkbox" bind:checked={provider.strictTools} />
+          <input
+            type="checkbox"
+            checked={provider.strictTools ?? false}
+            onchange={(event) => (provider.strictTools = event.currentTarget.checked)}
+          />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
       </div>

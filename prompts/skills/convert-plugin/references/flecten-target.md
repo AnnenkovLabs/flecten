@@ -224,7 +224,7 @@ Matchers use **exact literal matching only** (no regex, no glob): `tool`, `path`
 
 - **Skills** (`.flecten/skills/<name>/SKILL.md`): YAML frontmatter (`name`, `description`, optional `version`, `argument-hint`, `allowed-tools`, `compatibility`, `license`, `metadata`) + concise Markdown body + lazy companion files read via `skill({ name, resource })`. Cap: 256 KiB per file.
 - **Slash Commands** (`.flecten/commands/<name>.md`): lowercase `a-z0-9-_` filename; optional YAML frontmatter (`description`, `argument-hint`/`hint`); body expands `$ARGUMENTS` and `$1..$9`. Cap: 64 KiB.
-- **Subagents** (`.flecten/agents/<name>.md` or `.json`): kebab-case `name` matching filename; required `description`, `allowed-tools` (MD) / `allowedTools` (JSON), `permissions` array, `budget: { maxTurns, maxTokens, maxCost? }`, optional `model`/`provider`; Markdown body becomes system prompt; child returns JSON with non-empty `summary`.
+- **Subagents** (`.flecten/agents/<name>.md` or `.json`): kebab-case `name` matching filename; required `description`, `allowed-tools` (MD) / `allowedTools` (JSON), `permissions` array, `budget: { maxTokens, maxCost? }`, optional `model`/`provider`; Markdown body becomes system prompt; child returns JSON with non-empty `summary`.
 - **MCP Servers**: `stdio` (`command`, `args`, `env`, `protocol`, `timeoutMs`, `maxTools`, `allowTools`, `readOnly`) or Streamable HTTP (`url`, `headers`, `oauth`, `protocol`, `timeoutMs`, `maxTools`, `allowTools`, `readOnly`).
 
 ## 4. Post-Conversion Trust and Verification Checklist

@@ -298,7 +298,10 @@ export async function createConversation(
       completionGuard: () => acceptance.guard(run.executing || worker.isBusy()),
       ...(withNotices ? { takeNotices: notices.take } : {}),
     });
-  worker = createSession(executionOptions(initial.worker));
+  worker = createSession(
+    executionOptions(initial.worker),
+    childEvents.map((item) => item.event),
+  );
   talker = createSession(talkerSessionOptions(initial.talker, true));
   worker.subscribe((event) => {
     if (event.type === "session.started") run.lastTurnReason = undefined;
@@ -394,6 +397,7 @@ export async function createConversation(
             : undefined;
         return routeWaiterCommand(worker, talker, command, onIdleWorkerAnswer);
       }
+      if (command.type === "subagent.message") return worker.send(command);
       if (command.type === "tool.cancel") {
         const raw = references.raw(command.callId);
         if (raw) return worker.send({ ...command, callId: raw });

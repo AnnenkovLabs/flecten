@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import RunGroup from "./RunGroup.svelte";
   import SubagentAvatar from "./SubagentAvatar.svelte";
+  import SubagentChat from "./SubagentChat.svelte";
   import SubagentDetail from "./SubagentDetail.svelte";
   import ToolCallProgress from "./ToolCallProgress.svelte";
   import Markdown from "./Markdown.svelte";
@@ -18,7 +19,7 @@
   <div class="subagent-head">
     <SubagentAvatar variant={agent.avatar} size={48} />
     <div class="identity"><h2>{agent.name}</h2><p>{subagentRole(agent.agent)}<span aria-hidden="true">·</span><span role="status">{subagentStatus(agent.status)}</span></p></div>
-    {#if agent.status === "running"}
+    {#if agent.status === "running" || agent.status === "paused"}
       <button class="stop-child" type="button" disabled={agent.stopping} data-tooltip={t("Cancel: {0}", [agent.name])} onclick={onStop}>
         <Icon name="stop" size={14} />{agent.stopping ? t("Waiting for the step to finish") : t("Stop tool")}
       </button>
@@ -27,6 +28,8 @@
   <div class="subagent-scroll">
     <div class="subagent-content">
       <details class="assignment feedback-details"><summary><Icon name="chevron-right" size={13} />{t("Assigned task")}</summary><p>{agent.prompt}</p></details>
+      {#if !agent.allowPeers}<p class="restricted">{t("Only the main agent can exchange messages with this agent.")}</p>{/if}
+      {#if agent.chat.length}<SubagentChat id={agent.id} messages={agent.chat} />{/if}
       {#each agent.messages as text, index (index)}<Markdown {text} />{/each}
       {#each runs as item (item.id)}<RunGroup id={item.id} summary={item.summary} />{/each}
       {#if agent.thread.pendingCalls.length}<ToolCallProgress calls={agent.thread.pendingCalls} />{/if}
@@ -51,6 +54,7 @@
   .subagent-content { max-width: var(--content-w); margin-inline: auto; padding: 20px 28px 40px; display: grid; gap: 24px; }
   .assignment summary { min-height: var(--control-h); align-content: center; color: var(--text-2); font-size: 13px; cursor: pointer; }
   .assignment p { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .restricted { margin: 0; color: var(--text-2); font-size: 13px; }
   .child-error { margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.6; color: var(--error); overflow-wrap: anywhere; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--muted); }
   @media (max-width: 600px) { .subagent-head, .subagent-content { padding-inline: 16px; } }

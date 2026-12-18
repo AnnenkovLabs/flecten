@@ -302,6 +302,14 @@ test("editing a past message preserves switchable continuations and nested revis
   }
 });
 
+async function expectPhotoMessage(page: Page, caption: string, source: string): Promise<void> {
+  const bubble = page.locator(".thread .msg.user .bubble");
+  await expect(bubble).toHaveCount(1);
+  await expect(bubble).toHaveText(`${caption} Image 1`);
+  await expect(bubble.locator(".msg-image-chip")).toHaveText("Image 1");
+  await expect(bubble).not.toContainText(source);
+}
+
 test("main composer edits can remove saved attachments and replace them with files and a pasted screenshot", async () => {
   const problem = environmentProblem();
   test.skip(Boolean(problem), problem);
@@ -320,7 +328,9 @@ test("main composer edits can remove saved attachments and replace them with fil
     await writeFile(join(h.cwd, "original-notes.txt"), "original-edit-attachment-content");
     await writeFile(join(h.cwd, "replacement-notes.txt"), "replacement-edit-attachment-content");
     await writeFile(join(h.cwd, "unsent-notes.txt"), "unsent-draft-attachment-content");
-    await prompt.fill("Inspect the original attachments ");
+    const original = "Inspect the original attachments";
+    const replacement = "Inspect the replacement attachments";
+    await prompt.fill(`${original} `);
     await attachFile(h, "original-notes.txt");
     await prompt.press("End");
     await pasteImage(h);
@@ -333,9 +343,10 @@ test("main composer edits can remove saved attachments and replace them with fil
     );
     if (originalEvent?.type !== "session.started")
       throw new Error("The original attachment message was not saved");
+    await expectPhotoMessage(page, original, originalText);
     await prompt.fill(DRAFT);
     await attachFile(h, "unsent-notes.txt");
-    await message(page, originalText)
+    await message(page, original)
       .getByRole("button", { name: "Edit message", exact: true })
       .click();
     const list = page.getByRole("list", { name: "Attachments", exact: true });
@@ -353,13 +364,13 @@ test("main composer edits can remove saved attachments and replace them with fil
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list).toContainText("unsent-notes.txt");
 
-    await message(page, originalText)
+    await message(page, original)
       .getByRole("button", { name: "Edit message", exact: true })
       .click();
     await list.getByRole("button").first().click();
     await list.getByRole("button").first().click();
     await expect(list).toHaveCount(0);
-    await prompt.fill("Inspect the replacement attachments ");
+    await prompt.fill(`${replacement} `);
     await attachFile(h, "replacement-notes.txt");
     await prompt.press("End");
     await pasteImage(h, REPLACEMENT_PNG);
@@ -370,7 +381,7 @@ test("main composer edits can remove saved attachments and replace them with fil
     await page.getByRole("button", { name: "Save & send", exact: true }).click();
     await expect(page.locator(".composer-edit-header")).toHaveCount(0);
     await settled(page);
-    await messages(page, [revisedText]);
+    await expectPhotoMessage(page, replacement, revisedText);
     await expect(prompt).toHaveText(DRAFT);
     await expect(list).toContainText("unsent-notes.txt");
     await expect
@@ -393,7 +404,7 @@ test("main composer edits can remove saved attachments and replace them with fil
     expect(blocks).toContain("replacement-edit-attachment-content");
     expect(blocks).not.toContain("original-edit-attachment-content");
     expect(blocks).not.toContain("unsent-draft-attachment-content");
-    await message(page, revisedText)
+    await message(page, replacement)
       .getByRole("button", { name: "Edit message", exact: true })
       .click();
     await expect(list.getByRole("listitem")).toHaveCount(2);
@@ -401,11 +412,11 @@ test("main composer edits can remove saved attachments and replace them with fil
     await expect(list).not.toContainText("original-notes.txt");
     await prompt.press("Escape");
     await expect(prompt).toHaveText(DRAFT);
-    await message(page, revisedText)
+    await message(page, replacement)
       .getByRole("button", { name: "Previous version", exact: true })
       .click();
-    await messages(page, [originalText]);
-    await message(page, originalText)
+    await expectPhotoMessage(page, original, originalText);
+    await message(page, original)
       .getByRole("button", { name: "Edit message", exact: true })
       .click();
     await expect(list).toContainText("original-notes.txt");

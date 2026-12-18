@@ -459,9 +459,9 @@ describe("skills", () => {
     expect(reactivated.output).toContain("Do the thing.");
 
     // Validation errors on invalid calls.
-    expect((await registry.run({ id: "bad1", name: "skill", args: {} }, context(cwd))).ok).toBe(
-      false,
-    );
+    expect(
+      (await registry.run({ id: "bad1", name: "skill", args: {} }, context(cwd))).data,
+    ).toMatchObject({ errorKind: "invalid_args" });
     expect(
       (
         await registry.run(

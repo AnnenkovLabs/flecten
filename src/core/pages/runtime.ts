@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Message, ToolCall, ToolResult } from "../types";
 import type { PageAccess, PageArchive } from "./archive";
 import {
@@ -134,8 +135,9 @@ export class PageRuntime {
 
   guard(calls: ToolCall[]): string | undefined {
     for (const call of calls) {
-      if (call.name === "context" && !parsePageCommand(call.args).success)
-        return "Invalid context operation. Supply the exact fields required for that operation.";
+      if (call.name !== "context") continue;
+      const command = parsePageCommand(call.args);
+      if (!command.success) return `Invalid context operation. ${z.prettifyError(command.error)}`;
     }
     const hasBegin = calls.some((call) => {
       if (call.name !== "context") return false;

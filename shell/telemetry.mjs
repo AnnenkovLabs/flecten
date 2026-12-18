@@ -1,12 +1,21 @@
 const MAX_PENDING = 32;
 
-function classifyUpdaterError(message) {
+export function classifyUpdaterError(message) {
   const text = typeof message === "string" ? message.toLowerCase() : "";
-  if (text.includes("signature")) return "signature";
+  if (text.includes("signature") || text.includes("unsigned") || text.includes("signing key")) {
+    return "signature";
+  }
   if (text.includes("sha512") || text.includes("checksum") || text.includes("hash")) {
     return "checksum";
   }
-  if (text.includes("manifest") || text.includes("yaml") || text.includes("yml")) {
+  if (
+    text.includes("manifest") ||
+    text.includes("yaml") ||
+    text.includes("yml") ||
+    text.includes("cannot find ") ||
+    text.includes("no published") ||
+    text.includes("invalid signed update")
+  ) {
     return "manifest";
   }
   if (
@@ -14,7 +23,15 @@ function classifyUpdaterError(message) {
     text.includes("timeout") ||
     text.includes("econn") ||
     text.includes("enotfound") ||
-    text.includes("http")
+    text.includes("http") ||
+    text.includes("fetch failed") ||
+    text.includes("rate limit") ||
+    text.includes("unavailable (") ||
+    text.includes("aborted") ||
+    text.includes("redirect") ||
+    text.includes("tls") ||
+    text.includes("cert") ||
+    text.includes("socket")
   ) {
     return "network";
   }
@@ -28,6 +45,7 @@ export function createShellTelemetry({ sendToAgent, packaged }) {
   let channel = "beta";
   let lastUpdaterKey = "";
   let restartCount = 0;
+  let nativeDialogsOpen = 0;
 
   function emit(event, properties) {
     const payload = { event, properties };
@@ -90,14 +108,39 @@ export function createShellTelemetry({ sendToAgent, packaged }) {
         if (isMainFrame) onShellError("renderer_load_failed", { error_code: errorCode });
       });
       win.on("unresponsive", () => {
+        // Modal OS file/folder pickers block Chromium's hit-test ping on Windows/Linux.
+        if (nativeDialogsOpen > 0) return;
         frozenAt = Date.now();
         onShellError("renderer_unresponsive");
       });
       win.on("responsive", () => {
-        const duration_ms = frozenAt > 0 ? Math.max(0, Date.now() - frozenAt) : 0;
+        if (frozenAt === 0) return;
+        const duration_ms = Math.max(0, Date.now() - frozenAt);
         frozenAt = 0;
         onShellError("renderer_responsive", { duration_ms });
       });
+    },
+    wrapDialog(dialog) {
+      const wrapAsync = (method) => {
+        if (typeof dialog?.[method] !== "function") return undefined;
+        return async (...args) => {
+          nativeDialogsOpen += 1;
+          try {
+            return await dialog[method](...args);
+          } finally {
+            nativeDialogsOpen = Math.max(0, nativeDialogsOpen - 1);
+          }
+        };
+      };
+      return {
+        ...dialog,
+        ...(wrapAsync("showOpenDialog") ? { showOpenDialog: wrapAsync("showOpenDialog") } : {}),
+        ...(wrapAsync("showSaveDialog") ? { showSaveDialog: wrapAsync("showSaveDialog") } : {}),
+        ...(wrapAsync("showMessageBox") ? { showMessageBox: wrapAsync("showMessageBox") } : {}),
+        ...(typeof dialog?.showMessageBoxSync === "function"
+          ? { showMessageBoxSync: (...args) => dialog.showMessageBoxSync(...args) }
+          : {}),
+      };
     },
     onUpdaterStatus(status) {
       if (!status || (status.state !== "available" && status.state !== "downloaded" && status.state !== "error")) {

@@ -5,6 +5,7 @@
   import ServiceRecovery from "./components/ServiceRecovery.svelte";
   import TooltipLayer from "./components/controls/TooltipLayer.svelte";
   import MainHeader from "./components/MainHeader.svelte";
+  import AgentChats from "./components/AgentChats.svelte";
   import InspectorPanel from "./components/InspectorPanel.svelte";
   import MainPane from "./components/MainPane.svelte";
   import RestoreDialog from "./components/RestoreDialog.svelte";
@@ -123,7 +124,7 @@
   const selectedModule = $derived(!splitMode ? topModuleSurfaces.find((item) => workspace.surface === `module:${item.module}:${item.id}`) : undefined);
   const showPanel = $derived(splitMode ? dockOpen : (!selectedSubagent && !selectedModule && !startScreen && workspace.surface !== "thread"));
   const showThread = $derived(startScreen || (splitMode ? !dockMaximized : workspace.surface === "thread"));
-  const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.panel);
+  const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.surface === "chats" ? "chats" : workspace.panel);
   const agentTerminalVisible = $derived(sidePanel === null && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
   const showTerminalDrawer = $derived(mode === "agent" && !kanbanOpen && !reviewOpen && terminalDockOpen && !agentTerminalVisible);
   let focusToken = $state(0);
@@ -187,31 +188,22 @@
   const threadTarget = (target: EventTarget | null) => target === document.body ||
     (target instanceof Element && target.closest(".thread-surface:not([hidden]), .main-head"));
   function handleCommand(name: string, args: string): void {
-    trackSlashCommand(name);
+    trackSlashCommand(name === "rewind" ? "checkpoints" : name === "find" ? "search" : name);
     switch (name) {
       case "undo": case "redo": void run.checkpoints[name](taskVisible.bind(null, mode)); break;
-      case "checkpoints": openPanel("history"); void run.checkpoints.refresh(); break;
+      case "rewind": openPanel("history"); void run.checkpoints.refresh(); break;
       case "terminal": if (startScreen) terminalDockOpen = true; else openPanel("terminal"); break;
-      case "new": case "clear": newTask(); break;
+      case "new": newTask(); break;
       case "permissions": void settings.openPanel("permissions"); break;
       case "export": exportThreadMarkdown(run.title || run.project, run.view.thread.items); break;
       case "model": window.dispatchEvent(new CustomEvent(MODEL_PICKER_EVENT, { detail: { query: args } })); break;
       case "compact": void run.task.compact(args || undefined); break;
-      case "search":
-        if (startScreen) toast.show(t("Enter text after /search"));
+      case "find":
+        if (startScreen) toast.show(t("Open a chat to search it."));
         else requestThreadSearch(args);
         break;
-      case "continue":
-        if (!args.trim() && !run.busy) run.continue();
-        else run.submit(`/continue${args ? ` ${args}` : ""}`, run.sendMode, []);
-        break;
-      default: runCustomCommand(name, args);
+      case "continue": run.continue(); break;
     }
-  }
-  function runCustomCommand(name: string, args: string): void {
-    const command = run.commands.find((entry) => entry.name === name);
-    if (!command) { toast.show(t("Command /{0} not found", [name])); return; }
-    run.submit(`/${name}${args ? ` ${args}` : ""}`, run.sendMode, []);
   }
   function selectTask(id: string): void {
     sidePanel = null;
@@ -296,6 +288,7 @@
 
 {#snippet taskHeader()}
   <MainHeader title={run.title || run.project} branch={run.branch} phase={run.view.phase}
+    busy={run.view.busy} stopping={run.view.stopping} coolingDown={run.controls.coolingDown} onStop={run.stop}
     surface={workspace.surface} changes={run.view.thread.changeFiles.length} checkpoints={run.checkpoints.list.length}
     {splitMode} {canSplit} {dockOpen}
     subagents={run.view.subagents.items} moduleSurfaces={topModuleSurfaces}
@@ -410,7 +403,12 @@
                   />
                 {/if}
               </div>
-              <InspectorPanel hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized}
+              {#snippet chats()}
+                {#key run.view.subagents.messenger}
+                  <AgentChats agents={run.view.subagents.items} messenger={run.view.subagents.messenger} onPost={run.task.postMessage} docked={splitMode} />
+                {/key}
+              {/snippet}
+              <InspectorPanel {chats} hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized}
                 openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} surfaces={dockSurfaces} sessionId={run.activeTask}
                 files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals}
                 onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}

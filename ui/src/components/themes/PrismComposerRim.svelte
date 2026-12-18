@@ -7,6 +7,7 @@
 
   let { running }: Props = $props();
   let canvas = $state<HTMLCanvasElement | null>(null);
+  let wakeRef: (() => void) | null = null;
 
   onMount(() => {
     const cv = canvas;
@@ -26,11 +27,14 @@
     let phase = 0;
     let lastTick = performance.now();
 
-    function syncSize(): void {
-      if (!cv) return;
-      const rect = cv.getBoundingClientRect();
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
+    function syncSize(rect = cv?.getBoundingClientRect()): boolean {
+      if (!cv || !rect || rect.width < 2 || rect.height < 2) {
+        width = 0;
+        height = 0;
+        return false;
+      }
+      width = rect.width;
+      height = rect.height;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const tw = Math.round(width * dpr);
       const th = Math.round(height * dpr);
@@ -39,11 +43,12 @@
         cv.height = th;
       }
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return true;
     }
 
-    function roundedRectPath(x: number, y: number, w: number, h: number, r: number): void {
-      if (!ctx) return;
-      const rr = Math.min(r, w / 2, h / 2);
+    function roundedRectPath(x: number, y: number, w: number, h: number, r: number): boolean {
+      if (!ctx || w <= 0 || h <= 0) return false;
+      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
       ctx.beginPath();
       ctx.moveTo(x + rr, y);
       ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -51,6 +56,7 @@
       ctx.arcTo(x, y + h, x, y, rr);
       ctx.arcTo(x, y, x + w, y, rr);
       ctx.closePath();
+      return true;
     }
 
     function drawFrame(now: number): void {
@@ -58,9 +64,17 @@
       if (!cv || !ctx || document.hidden || reduced.matches) return;
       const dt = Math.min(0.05, (now - lastTick) / 1000);
       lastTick = now;
-      if (width <= 2 || height <= 2) syncSize();
 
       const rect = cv.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) {
+        width = 0;
+        height = 0;
+        return;
+      }
+      if (Math.abs(rect.width - width) > 0.5 || Math.abs(rect.height - height) > 0.5) {
+        if (!syncSize(rect)) return;
+      }
+
       const lx = pointerX - rect.left;
       const ly = pointerY - rect.top;
       const dx = lx < 0 ? -lx : lx > width ? lx - width : 0;
@@ -91,10 +105,11 @@
         grad.addColorStop(1, "rgba(251, 188, 4, 0)");
 
         ctx.save();
-        roundedRectPath(0.75, 0.75, width - 1.5, height - 1.5, 20);
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        if (roundedRectPath(0.75, 0.75, width - 1.5, height - 1.5, 20)) {
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -105,11 +120,16 @@
 
     function wake(): void {
       if (raf || document.hidden || reduced.matches) return;
+      if (width < 2 || height < 2) {
+        if (!syncSize()) return;
+      }
       lastTick = performance.now();
       raf = requestAnimationFrame(drawFrame);
     }
+    wakeRef = wake;
 
     const onPointerMove = (event: PointerEvent): void => {
+      if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       pointerX = event.clientX;
       pointerY = event.clientY;
       wake();
@@ -128,7 +148,9 @@
       }
     };
 
-    const observer = new ResizeObserver(syncSize);
+    const observer = new ResizeObserver(() => {
+      if (syncSize() && (running || strength > 0.015)) wake();
+    });
     observer.observe(cv);
     syncSize();
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -137,6 +159,7 @@
     if (running) wake();
 
     return () => {
+      wakeRef = null;
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
@@ -146,9 +169,7 @@
   });
 
   $effect(() => {
-    if (running && canvas) {
-      window.dispatchEvent(new Event("pointermove"));
-    }
+    if (running) wakeRef?.();
   });
 </script>
 

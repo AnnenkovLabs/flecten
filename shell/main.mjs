@@ -68,7 +68,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "liquid", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "flecten", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "flecten-summary", privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: "flecten-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: "flecten-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
 
 nativeTheme.themeSource = "dark";
@@ -156,6 +156,7 @@ let lastStatus = null;
 let smokeDone = false;
 let pendingSession = null;
 const shellTelemetry = createShellTelemetry({ sendToAgent: (command) => sendToAgent(command), packaged: app.isPackaged });
+const trackedDialog = shellTelemetry.wrapDialog(dialog);
 const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
   if (sameProjectPath(agentCwd, path)) return false;
   switchProject(path);
@@ -219,6 +220,10 @@ const bridge = createAgentBridge({
     return { cwd: agentCwd, projectless: selection.projectless };
   },
   message: (message) => {
+    if (message.type === "error" && message.code === "protocol" && !message.sessionId && !message.clientId) {
+      shellTelemetry.onShellError("agent_invalid_json");
+      return;
+    }
     sendToRenderer(message);
     if (message.type === "error" && (message.code === "project_locked" || message.code === "startup_failed")) {
       shellTelemetry.onShellError(message.code);
@@ -232,7 +237,7 @@ const bridge = createAgentBridge({
       if (pendingSession) { const id = pendingSession; pendingSession = null; sendToRenderer({ type: "session.open", id }); }
     }
   },
-  invalid: () => { shellTelemetry.onShellError("agent_invalid_json"); sendToRenderer({ type: "error", code: "protocol", message: "agent sent invalid JSON" }); },
+  invalid: () => shellTelemetry.onShellError("agent_invalid_json"),
   lost: (reason, restarting) => {
     if (!restarting) shellTelemetry.onAgentExit(null, "core_lost");
     sendToRenderer({ type: "agent.exit", code: null, message: reason, restarting });
@@ -278,7 +283,7 @@ function createWindow() {
       app.exit(1);
     });
   });
-  registerCloseConfirmation(win, dialog, () => interfaceLocale);
+  registerCloseConfirmation(win, trackedDialog, () => interfaceLocale);
   const trustedMedia = (contents, details) =>
     contents === win.webContents && details.isMainFrame &&
     isTrustedSenderUrl(details.requestingUrl ?? contents.getURL(), devOrigin);
@@ -338,7 +343,7 @@ function createWindow() {
   const loadMainWindow = (target) => {
     target.loadURL(devUrl || "flecten://app/index.html");
   };
-  registerWindowRecovery({ app, win, dialog, loadWindow: loadMainWindow, automated });
+  registerWindowRecovery({ app, win, dialog: trackedDialog, loadWindow: loadMainWindow, automated });
   loadMainWindow(win);
   if (devUrl && productEnv("DEVTOOLS") === "1") {
     win.webContents.openDevTools({ mode: "detach" });
@@ -352,7 +357,7 @@ function createWindow() {
 registerAttachmentIpc({
   BrowserWindow,
   clipboard,
-  dialog,
+  dialog: trackedDialog,
   ipcMain,
   isTrusted: isTrustedIpcSender,
 });
@@ -387,7 +392,7 @@ ipcMain.handle("flecten:find-in-page", (event, text) => {
   });
 });
 
-registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTrusted: isTrustedIpcSender, selection, switchProject,
+registerProjectIpc({ ipcMain, dialog: trackedDialog, BrowserWindow, shell, isTrusted: isTrustedIpcSender, selection, switchProject,
   refresh: () => sendToRenderer({ type: "projects.changed" }) });
 
 registerLocaleIpc(ipcMain, isTrustedIpcSender, (locale) => { interfaceLocale = locale; });

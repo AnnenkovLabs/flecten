@@ -1,0 +1,416 @@
+.iv-modal {
+  display: none;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  background: rgba(9, 9, 12, 0.9);
+  backdrop-filter: blur(12px);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+
+.iv-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.iv-modal::backdrop {
+  background: rgba(6, 6, 8, 0.72);
+}
+
+.iv-modal button {
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.iv-modal button:disabled {
+  cursor: default;
+  opacity: 0.36;
+}
+
+.iv-modal button > * {
+  pointer-events: none;
+}
+
+.iv-head {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  background: linear-gradient(180deg, rgba(14, 14, 18, 0.88) 0%, rgba(14, 14, 18, 0.32) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.iv-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: rgba(240, 239, 237, 0.72);
+}
+
+.iv-title {
+  margin: 0;
+  color: #f4f3f1;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.iv-meta {
+  flex: none;
+  color: rgba(240, 239, 237, 0.56);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.iv-filename {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iv-counter {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(183, 161, 232, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(183, 161, 232, 0.34);
+  color: #d6c8f5;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.iv-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.iv-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #f4f3f1;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--t-touch) var(--ease), transform var(--t-touch) var(--ease);
+}
+
+.iv-pill-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.iv-pill-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.iv-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: rgba(240, 239, 237, 0.76);
+  transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+}
+
+.iv-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.iv-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.iv-stage.is-loupe-ready .iv-image-frame {
+  cursor: zoom-in;
+}
+
+.iv-stage.is-pannable .iv-image-frame {
+  cursor: grab;
+}
+
+.iv-stage.is-panning,
+.iv-stage.is-panning .iv-image-frame {
+  cursor: grabbing;
+}
+
+.iv-stage.is-loupe-active,
+.iv-stage.is-loupe-active .iv-image-frame {
+  cursor: none;
+}
+
+.iv-image-frame {
+  position: relative;
+  flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px oklch(1 0 0 / 0.1),
+    0 24px 64px rgba(0, 0, 0, 0.62);
+  transform-origin: center center;
+}
+
+.iv-image-frame.is-smooth {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.iv-image-frame.is-checkerboard {
+  background-color: #1a1a1f;
+  background-image:
+    linear-gradient(45deg, #272730 25%, transparent 25%),
+    linear-gradient(-45deg, #272730 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #272730 75%),
+    linear-gradient(-45deg, transparent 75%, #272730 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.iv-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.iv-image.is-crisp {
+  image-rendering: pixelated;
+}
+
+.iv-loupe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 8;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.82),
+    0 0 0 4px rgba(183, 161, 232, 0.34),
+    0 20px 56px rgba(0, 0, 0, 0.72);
+}
+
+.iv-loupe.is-square {
+  border-radius: 18px;
+}
+
+.iv-loupe-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.iv-loupe-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.iv-loupe-crosshair::before,
+.iv-loupe-crosshair::after {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+  content: "";
+}
+
+.iv-loupe-crosshair::before {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.iv-loupe-crosshair::after {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.iv-loupe-badge {
+  position: absolute;
+  bottom: -14px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(16, 16, 20, 0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  color: #f4f3f1;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.iv-loupe-badge.is-top {
+  top: -14px;
+  bottom: auto;
+}
+
+.iv-loupe-sep {
+  opacity: 0.48;
+}
+
+.iv-minimap {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 6;
+  border-radius: 8px;
+  background: rgba(16, 16, 20, 0.88);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 12px 32px rgba(0, 0, 0, 0.58);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.iv-minimap-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  object-fit: cover;
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+.iv-minimap-box {
+  position: absolute;
+  border-radius: 3px;
+  background: rgba(183, 161, 232, 0.16);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+  pointer-events: none;
+}
+
+.iv-nav-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(20, 20, 26, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #f4f3f1;
+  transform: translateY(-50%);
+  transition: background var(--t-touch) var(--ease), transform var(--t-touch) var(--ease);
+}
+
+.iv-nav-btn.is-prev {
+  left: 18px;
+}
+
+.iv-nav-btn.is-next {
+  right: 18px;
+}
+
+.iv-nav-btn:hover {
+  background: rgba(34, 34, 44, 0.94);
+}
+
+.iv-nav-btn:active {
+  transform: translateY(-50%) scale(0.96);
+}
+
+.iv-nav-flip {
+  display: grid;
+  transform: rotate(180deg);
+}
+
+.iv-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 4;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 14, 18, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: rgba(240, 239, 237, 0.68);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.iv-state {
+  margin: 0;
+  color: rgba(240, 239, 237, 0.72);
+  font-size: 13.5px;
+}
+
+.iv-state.is-error {
+  color: var(--warning);
+}
+
+.iv-pill-btn:focus-visible,
+.iv-icon-btn:focus-visible,
+.iv-nav-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iv-image-frame.is-smooth,
+  .iv-pill-btn,
+  .iv-icon-btn,
+  .iv-nav-btn {
+    transition: none;
+  }
+  .iv-pill-btn:active,
+  .iv-nav-btn:active {
+    transform: none;
+  }
+}

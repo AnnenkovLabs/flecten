@@ -23,13 +23,12 @@ function failure(
 
 function budgetError(spec: SubagentSpec, child: SubagentChildResult): string | undefined {
   const usage = child.usage;
-  const effectiveInput = Math.max(0, usage.input - Math.floor((usage.cached ?? 0) * 0.9));
-  const tokens = effectiveInput + usage.output;
-  if (tokens > spec.budget.maxTokens) {
+  const tokens = usage.input + usage.output;
+  if (spec.budget.maxTokens !== undefined && tokens > spec.budget.maxTokens) {
     return `Subagent "${spec.id}" exceeded its token budget: ${tokens} > ${spec.budget.maxTokens}.`;
   }
   const turns = child.turns ?? 0;
-  if (turns > spec.budget.maxTurns) {
+  if (spec.budget.maxTurns !== undefined && turns > spec.budget.maxTurns) {
     return `Subagent "${spec.id}" exceeded its turn budget: ${turns} > ${spec.budget.maxTurns}.`;
   }
   if (
@@ -42,8 +41,14 @@ function budgetError(spec: SubagentSpec, child: SubagentChildResult): string | u
   return undefined;
 }
 
-function forbiddenTool(spec: SubagentSpec, child: SubagentChildResult): string | undefined {
-  const denied = (child.toolCalls ?? []).find((call) => !spec.allowedTools.includes(call.name));
+function forbiddenTool(
+  spec: SubagentSpec,
+  child: SubagentChildResult,
+  chat: boolean,
+): string | undefined {
+  const denied = (child.toolCalls ?? []).find(
+    (call) => !(chat && call.name === "agent_chat") && !spec.allowedTools.includes(call.name),
+  );
   if (denied === undefined) return undefined;
   const allowed = spec.allowedTools.length > 0 ? spec.allowedTools.join(", ") : "none";
   return `Subagent "${spec.id}" used a tool that is not allowed: ${denied.name}. Allowed tools: ${allowed}.`;
@@ -83,6 +88,7 @@ export class SubagentRunner {
         permissions: spec.permissions,
         budget: spec.budget,
         signal,
+        ...(options.chat ? { chat: options.chat } : {}),
         ...(options.onEvent ? { onEvent: options.onEvent } : {}),
         ...(options.parentContext === undefined ? {} : { parentContext: options.parentContext }),
       });
@@ -107,7 +113,7 @@ export class SubagentRunner {
       return { ok: false, summary: child.text, usage: child.usage, error: budget };
     }
 
-    const forbidden = forbiddenTool(spec, child);
+    const forbidden = forbiddenTool(spec, child, !!options.chat);
     if (forbidden !== undefined) {
       return { ok: false, summary: child.text, usage: child.usage, error: forbidden };
     }

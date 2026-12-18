@@ -65,6 +65,11 @@ function parseOnce(text: string): unknown {
   }
 }
 
+// A single object can be unwrapped losslessly. Never select one of several calls.
+export function unwrapToolObject(value: unknown): unknown {
+  return Array.isArray(value) && value.length === 1 && isObject(value[0]) ? value[0] : value;
+}
+
 export interface ParseToolArgsOptions {
   allowTruncated?: boolean;
 }

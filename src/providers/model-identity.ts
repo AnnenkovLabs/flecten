@@ -95,7 +95,7 @@ function agreedModel(entries: Entry[], target: string): ModelConfig | undefined 
     entries.find((entry) => entry.model.name && baseIdentity(entry.model.name) === targetBase)
       ?.model ?? entries[0]?.model;
   if (!first) return undefined;
-  const metadata = ({ name: _name, ...value }: ModelConfig) => value;
+  const metadata = ({ name: _name, protocol: _protocol, ...value }: ModelConfig) => value;
   return entries.every((entry) => isDeepStrictEqual(metadata(entry.model), metadata(first)))
     ? first
     : undefined;
@@ -173,6 +173,19 @@ function endpoint(baseUrl: string): string {
 
 const fallbackCache = new WeakMap<Record<string, ModelConfig>, Entry[]>();
 
+function stripGatewayProtocol(model: ModelConfig | undefined): ModelConfig | undefined {
+  if (!model || model.protocol === undefined) return model;
+  const { protocol: _protocol, ...rest } = model;
+  return rest;
+}
+
+function providerMatchesEndpoint(provider: CatalogProvider, targetEndpoint: string): boolean {
+  if (endpoint(provider.baseUrl) === targetEndpoint) return true;
+  return Object.values(provider.protocolBaseUrls ?? {}).some(
+    (url) => url !== undefined && endpoint(url) === targetEndpoint,
+  );
+}
+
 export function findProviderModel(
   providers: CatalogProvider[],
   modelId: string,
@@ -182,7 +195,8 @@ export function findProviderModel(
   const entries: Entry[] = [];
   const own: Entry[] = [];
   for (const provider of providers) {
-    const connected = targetEndpoint && endpoint(provider.baseUrl) === targetEndpoint;
+    const connected =
+      targetEndpoint !== undefined && providerMatchesEndpoint(provider, targetEndpoint);
     for (const [id, model] of Object.entries(provider.models)) {
       const entry = toEntry(id, model, provider);
       entries.push(entry);
@@ -191,13 +205,14 @@ export function findProviderModel(
   }
   const direct = matchingModel(own, modelId, false);
   if (direct) return direct;
-  return matchingModel(entries, modelId, true, () => {
+  const fallback = matchingModel(entries, modelId, true, () => {
     const reordered = reorderedMatches(entries, modelId);
     const scoped = reordered.filter((entry) => own.includes(entry));
     if (scoped.length) return agreedModel(scoped, modelId);
     const originals = reordered.filter(originalProvider);
     return agreedModel(originals.length ? originals : reordered, modelId);
   });
+  return stripGatewayProtocol(fallback);
 }
 
 export function findFallbackModel(

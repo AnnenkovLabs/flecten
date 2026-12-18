@@ -19,7 +19,6 @@ export interface TwinToolOptions {
   allowedRoots?: readonly string[];
   messages?: readonly SourceMessage[];
   secrets?: readonly string[];
-  maxToolTurns?: number;
 }
 
 const twinInspectMessagesTool = defineTool({

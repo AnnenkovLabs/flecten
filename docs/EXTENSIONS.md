@@ -18,7 +18,7 @@ A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown 
 
 Project skills override user skills, and user/project skills override built-in skills of the same name. Within each scope, `.flecten` overrides `.agents`, which overrides `.claude`; shadowed definitions are reported in diagnostics. `skills.sources` enables folder discovery roots individually (`[]` disables folder discovery), while `skills.builtin` toggles Flecten's built-in skills (`true` by default). Bundled skill reference/playbook files load on demand via `skill({ name, resource })` without entering the initial system prompt.
 
-- Skill catalogs refresh before each new run and when opening the slash menu; an active run keeps its snapshot until a safe boundary.
+- Skill catalogs refresh before each new run and when opening the [slash menu](SLASH-COMMANDS.md); an active run keeps its snapshot until a safe boundary.
 - Project trust is verified before loading a skill body. Settings let users allow or block individual skills and inspect their source, revision, and bundled files.
 - Repeated activations are deduplicated. `allowed-tools` narrows the session tool registry (restored on reopen from durable tool events) and never expands permissions.
 - When a model batches `skill` activation alongside another tool call in the same turn, the activation constraint applies before subsequent calls in that batch.
@@ -60,7 +60,7 @@ Exit code `2` or `decision: "deny"` blocks interceptable events; transport/proce
 
 ## Subagents, LSP, and Formatters
 
-Subagent definitions in user directories and `.flecten/agents` configure model, allowed tools, permissions, and budgets; project definitions require project trust. `task` spawns an isolated child session whose effective permissions are the intersection of child rules, parent permissions, and active parent skill restrictions. Parent `deny` or `ask` policies reject child calls immediately instead of surfacing hidden approval prompts.
+Subagent definitions in user directories and `.flecten/agents` configure model, allowed tools, permissions and optional budgets. Each of `budget.maxTurns`, `budget.maxTokens` and `budget.maxCost` is optional. Zero disables a turn or token limit. Built-in task roles have no fixed lifetime or token ceiling. Explicit chat limits still apply. Project definitions require project trust. `task` spawns an isolated child session whose effective permissions are the intersection of child rules, parent permissions, and active parent skill restrictions. Parent `deny` or `ask` policies reject child calls immediately instead of surfacing hidden approval prompts.
 
 LSP servers and code formatters are configured in `flecten.config.json` and invoked by built-in tools under the same schema checks, path boundaries, and cancellation signals, without any external agent framework.
 

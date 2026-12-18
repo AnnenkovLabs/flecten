@@ -84,14 +84,14 @@ Invariants:
 
 ## Budgets
 
-Review agents are read-only subagents: `read`, `grep`, `glob`, and `lsp` are allowed, shell and writes are denied. Turns bound how long an agent may explore, tokens bound what it may spend.
+Review agents are read-only subagents: `read`, `grep`, `glob`, and `lsp` are allowed, shell and writes are denied. Tokens bound what each agent may spend, with no turn cap.
 
-| Agent | Turns | Tokens |
-|---|---|---|
-| Reviewer | 48 | 2,000,000 |
-| Verifier | 30 | 1,000,000 |
-| Judge | 4 | 200,000 |
-| Suggester and scope finder | 18 | 500,000 |
+| Agent | Tokens |
+|---|---|
+| Reviewer | 2,000,000 |
+| Verifier | 1,000,000 |
+| Judge | 200,000 |
+| Suggester and scope finder | 500,000 |
 
 At most `sessions.maxConcurrent` agents run at once (4 by default, never more than 8). Prompts are imported as text at build time, so the compiled agent carries them and reads nothing from disk. The scope finder of a described scope is paid by its run.
 

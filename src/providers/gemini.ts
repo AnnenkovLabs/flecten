@@ -10,6 +10,7 @@ import {
   requestHeaders,
 } from "./compat";
 import { normalizeBaseUrl, postStream } from "./http";
+import { ModelOutputError, toolArgumentObject } from "./output-issue";
 import { geminiSchema, structuredOutputFormat } from "./schema";
 import { classifyStreamError, parseSse, recordSseRateLimit, StreamEvents } from "./sse";
 import type { StreamFinishReason } from "./stream-recovery";
@@ -290,7 +291,8 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
           ? {}
           : { retries: runtime.config.transport.retries }),
       });
-      if (!response.body) throw new Error("provider returned an empty body");
+      if (!response.body)
+        throw new ModelOutputError("empty_body", "provider returned an empty body");
 
       const events = new StreamEvents();
       const parts: GeminiPart[] = [];
@@ -348,7 +350,8 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
               }
               if (part.functionCall?.name) {
                 const name = part.functionCall.name;
-                const args = isObject(part.functionCall.args) ? part.functionCall.args : {};
+                const args = toolArgumentObject(part.functionCall.args ?? {});
+                part.functionCall.args = args;
                 const id =
                   typeof part.functionCall.id === "string" && part.functionCall.id.length > 0
                     ? part.functionCall.id
@@ -433,7 +436,10 @@ export function createGemini(runtime: ProviderRuntime): ModelProvider {
         });
       }
       if (finish === "MALFORMED_FUNCTION_CALL" || finish === "UNEXPECTED_TOOL_CALL") {
-        events.fail("unknown", `Gemini stopped with ${finish}`);
+        throw new ModelOutputError(
+          finish === "MALFORMED_FUNCTION_CALL" ? "incomplete_tool_arguments" : "unknown_tool_call",
+          `Gemini stopped with ${finish}`,
+        );
       }
       yield events.done(mapFinish(finish, calls.length));
     },

@@ -33,6 +33,7 @@
   let showKey = $state(false);
   let reauthorizing = $state(false);
   let confirmFor = "";
+  let baseUrlEdited = false;
 
   const cleanedUrl = $derived(cleanProviderBaseUrl(provider?.baseUrl ?? ""));
 
@@ -46,6 +47,8 @@
   });
 
   function normalizeBaseUrlInput(): void {
+    if (!baseUrlEdited) return;
+    baseUrlEdited = false;
     if (provider && cleanedUrl.ok && cleanedUrl.changed) {
       provider.baseUrl = cleanedUrl.baseUrl;
     }
@@ -84,6 +87,7 @@
     confirmFor = providerId;
     confirmClear = false;
     showKey = false;
+    baseUrlEdited = false;
   });
 
   function updateKeySource(value: string): void {
@@ -136,6 +140,7 @@
         <input
           class="st-input"
           bind:value={provider.baseUrl}
+          oninput={() => { baseUrlEdited = true; }}
           onblur={normalizeBaseUrlInput}
           placeholder="https://api.example.com/v1"
           spellcheck="false"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "CI Playbook Review"
+  short_description: "7-playbook anti-slop CI review for Flecten"

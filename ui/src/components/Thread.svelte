@@ -2,29 +2,20 @@
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { t } from "../lib/i18n.svelte";
   import { type Snippet, onDestroy, onMount, tick, untrack } from "svelte";
-  import {
-    isInnerScrollable,
-    restoredThreadTop,
-    saveThreadPosition,
-    threadPosition,
-  } from "../lib/thread-position";
+  import { isInnerScrollable, restoredThreadTop, saveThreadPosition, threadPosition } from "../lib/thread-position";
   import { handleThreadSearchKeydown, ownsThreadShortcut, selectedThreadText } from "../lib/thread-shortcuts";
   import { ThreadViewport } from "../lib/thread-viewport.svelte";
   import { threadMinimapTurns, threadRevision, threadRowKeys } from "../lib/thread-window";
   import type { PendingToolCall, ThreadItem } from "../lib/types";
   import { buildThreadMatches, type ThreadMatch } from "../lib/thread-search";
-  import {
-    clearThreadHighlights,
-    pickNearestMatchIndex,
-    scrollRangeIntoThreadView,
-    scrollRectIntoThreadView,
-    syncThreadHighlights,
-  } from "../lib/thread-search-dom";
+  import { clearThreadHighlights, pickNearestMatchIndex, scrollRangeIntoThreadView, scrollRectIntoThreadView, syncThreadHighlights } from "../lib/thread-search-dom";
   import { focusComposer, THREAD_SEARCH_EVENT, type ThreadSearchDetail } from "../lib/ui-polish";
   import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import type { MessageImage } from "../lib/message-types";
   import { overlayPresence } from "../lib/overlay-presence";
   import Icon from "./Icon.svelte";
+  import ImageLightboxModal from "./image-viewer/ImageLightboxModal.svelte";
   import LiveRun from "./LiveRun.svelte";
   import ThreadItemView from "./ThreadItemView.svelte";
   import ThreadSearch from "./ThreadSearch.svelte";
@@ -88,6 +79,7 @@
   let matchCase = $state(false);
   let searchIndex = $state(0);
   let shouldScrollMatch = false;
+  let lightbox = $state<{ images: readonly MessageImage[]; index: number } | null>(null);
   const viewport = $derived(new ThreadViewport());
   const rowIds = $derived(threadRowKeys(items));
   const window = $derived(viewport.range);
@@ -455,6 +447,7 @@
           {onRepeat}
           {onEditMessage}
           {onSelectVersion}
+          onOpenImage={(images, index) => (lightbox = { images, index })}
           {onNavigateSummary}
           {onSummaryInteraction}
           onFindRect={(rect) => {
@@ -492,5 +485,8 @@
   {/if}
   {#if viewport.navigation.scrollable}
     <TimelineMinimap turns={minimapTurns} row={viewport.navigation.row} atEnd={!viewport.navigation.below} onSelect={jumpToMessage} />
+  {/if}
+  {#if lightbox}
+    <ImageLightboxModal images={lightbox.images} initialIndex={lightbox.index} sessionId={taskId} onClose={() => (lightbox = null)} />
   {/if}
 </div>

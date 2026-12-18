@@ -304,6 +304,9 @@ export class SettingsStore {
       const protection = await this.protection.inspect(provider.baseUrl, current?.protection);
       if (sameUrl && current) {
         if (protection) current.protection = protection;
+        if (provider.protocolBaseUrls && Object.keys(provider.protocolBaseUrls).length > 0) {
+          current.protocolBaseUrls = { ...current.protocolBaseUrls, ...provider.protocolBaseUrls };
+        }
         this.notice = mergeModels(current, provider.models as Record<string, ModelInfo>, sameUrl);
         this.#added(sameUrl);
         return;
@@ -311,6 +314,9 @@ export class SettingsStore {
       this.settings.providers[id] = {
         ...emptyProvider(provider.protocol, provider.baseUrl),
         name: provider.name,
+        ...(provider.protocolBaseUrls && Object.keys(provider.protocolBaseUrls).length > 0
+          ? { protocolBaseUrls: clone(provider.protocolBaseUrls) }
+          : {}),
         ...(protection ? { protection } : {}),
         ...(provider.apiKeyEnv ? { apiKeyEnv: provider.apiKeyEnv } : {}),
         models: clone(provider.models) as Record<string, ModelInfo>,

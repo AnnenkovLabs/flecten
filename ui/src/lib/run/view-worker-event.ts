@@ -1,6 +1,15 @@
+import type { InlineImage } from "../../../../shared/inline-images";
 import type { SessionState } from "../../../../shared/session-state";
 import type { ContextMeter } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
+import {
+  messageDisplayText,
+  messageImagesFromAttachments,
+  messageImagesFromInline,
+  patchMessageImages,
+  promptTitle,
+} from "../message-images";
+import { nowIso } from "../run-helpers";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentRunResult } from "../types";
 import { applyContextUsage } from "./context-view";
 import { type DeltaBatcher, tryBatchSubagentDelta, tryBatchWorkerDelta } from "./delta-batcher";
@@ -36,7 +45,8 @@ export function applySubagentEvent(
 ): void {
   host.subagents.apply(event, timing);
   if (event.type === "subagent.started") host.syncSubagents([event.subagent.id]);
-  else if (event.type === "subagent.finished") host.syncSubagents([event.id]);
+  else if (event.type === "subagent.finished" || event.event.type === "subagent.update")
+    host.syncSubagents([event.id]);
 }
 
 export function applyWorkerEvent(
@@ -122,27 +132,49 @@ export interface StartHost {
   set liveLabel(label: MessageKey);
 }
 
+export function beginTaskPrompt(
+  host: { progress: { dismiss(): void }; thread: ThreadView; lastPrompt: string; title: string },
+  prompt: string,
+  inlineImages?: readonly InlineImage[],
+): string | undefined {
+  host.progress.dismiss();
+  const images = messageImagesFromInline(prompt, inlineImages);
+  host.thread.beginRun(prompt, nowIso(), Date.now(), undefined, false, images);
+  host.lastPrompt = prompt;
+  host.title ||= promptTitle(prompt, images);
+  return host.thread.items.at(-1)?.id;
+}
+
 export function applySessionStarted(
   host: StartHost,
   event: Extract<AgentEvent, { type: "session.started" }>,
-  hooks: { deliverQueue(id: string): void; consumeLocalStart(hasQueueId: boolean): boolean },
+  hooks: {
+    deliverQueue(id: string): void;
+    consumeLocalStart(hasQueueId: boolean): { local: boolean; messageId?: string | undefined };
+  },
 ): void {
   host.isTalker = event.role === "talker";
   if (event.queueId) hooks.deliverQueue(event.queueId);
   const prompt = event.prompt ?? "";
-  const local = hooks.consumeLocalStart(Boolean(event.queueId));
+  const images = messageImagesFromAttachments(event.attachments ?? event.attachmentSnapshot?.media);
+  const started = hooks.consumeLocalStart(Boolean(event.queueId));
   if (!event.internal) host.worker.settleContinuation();
   host.thread.settleNotices();
-  if (local) host.thread.startClock(event.timestamp);
-  else if (event.continuation) host.thread.continueRun(event.timestamp);
+  if (started.local) {
+    host.thread.startClock(event.timestamp);
+    if (started.messageId) patchMessageImages(host.thread.items, started.messageId, images);
+  } else if (event.continuation) host.thread.continueRun(event.timestamp);
   else if (event.resumed || event.internal) {
     host.thread.beginRun(null, undefined, event.timestamp, undefined, host.worker.running);
     if (event.resumed) host.thread.push(notices.resumedNotice());
   } else {
     const at = new Date(event.timestamp ?? Date.now()).toISOString();
-    host.thread.beginRun(prompt, at, event.timestamp, event.actor, host.worker.running);
+    host.thread.beginRun(prompt, at, event.timestamp, event.actor, host.worker.running, images);
     host.lastPrompt = prompt;
-    if (event.actor !== "twin") host.title ||= prompt.split("\n")[0]?.slice(0, 72) ?? "";
+    if (event.actor !== "twin") {
+      const label = messageDisplayText(prompt, images);
+      host.title ||= label.split("\n")[0]?.slice(0, 72) ?? "";
+    }
   }
   if (event.budget) host.budget = event.budget;
   host.pendingSend = false;
@@ -158,6 +190,16 @@ export interface FinishHost {
   live: boolean;
   get liveLabel(): string;
   set liveLabel(label: MessageKey);
+}
+
+export function applySteerApplied(
+  thread: ThreadView,
+  deliverQueue: (id: string) => void,
+  event: Extract<AgentEvent, { type: "steer.applied" }>,
+): void {
+  if (event.queueId) deliverQueue(event.queueId);
+  const images = messageImagesFromAttachments(event.attachments ?? event.attachmentSnapshot?.media);
+  thread.push(notices.steerMessageItem(event.text, event.actor, images));
 }
 
 export function applySessionFinished(

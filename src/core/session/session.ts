@@ -10,7 +10,8 @@ import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
 import { runAgent } from "../services/agent";
-import { SubagentTasks, withSubagentReasoning } from "../subagents/tasks";
+import { withSubagentReasoning } from "../subagents/reasoning";
+import { SubagentTasks } from "../subagents/tasks";
 import type { Command, Event, Message, ReasoningEffort, RunResult, SessionId } from "../types";
 import { ApprovalWaiters } from "./approvals";
 import {
@@ -56,7 +57,7 @@ export type { SessionOptions } from "./options";
 export type { SessionMemory } from "./run-input";
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
 const RECENT_RUNS = 64;
-export function createSession(options: SessionOptions): SessionHandle {
+export function createSession(options: SessionOptions, team?: readonly Event[]): SessionHandle {
   const bus = createEventBus();
   const readsFor = sessionReadsTracker(RECENT_RUNS);
   const diagnostics = options.diagnostics ?? new DiagnosticsService(options.cwd);
@@ -81,7 +82,7 @@ export function createSession(options: SessionOptions): SessionHandle {
   const retryPolicy = sessionRetryPolicy();
   const terminals = new TerminalManager(options.terminal);
   const calls = new ToolCalls();
-  const subagents = new SubagentTasks(emit);
+  const subagents = SubagentTasks.forSession(emit, team, currentSessionId);
   const recentRuns: string[] = [];
   const approvals = new ApprovalWaiters({
     emit,
@@ -122,6 +123,8 @@ export function createSession(options: SessionOptions): SessionHandle {
     if (next.terminal) terminals.configure(next.terminal);
   }
   function emit(event: Event): void {
+    if (event.type === "session.started" || event.type === "context.compacted")
+      subagents.refreshRoster();
     const changed = statePublisher.note(event);
     bus.emit(event);
     persist(event);

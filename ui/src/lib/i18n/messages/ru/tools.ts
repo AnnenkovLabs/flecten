@@ -1,4 +1,22 @@
 export default {
+  Chats: "Чаты",
+  "Team chat": "Общий чат",
+  You: "Вы",
+  Reply: "Ответить",
+  "Write a message": "Напишите сообщение",
+  "No messages yet": "Пока нет сообщений",
+  "Search chats": "Поиск по чатам",
+  "No chats found": "Чаты не найдены",
+  "Chat unavailable": "Чат недоступен",
+  "Could not send the message. Try again.": "Не удалось отправить сообщение. Попробуйте ещё раз.",
+  "Both agents will receive your message.": "Сообщение получат оба агента.",
+  "Everyone listed here will receive your message.": "Сообщение получат все участники из списка.",
+  Paused: "На паузе",
+  "Main agent": "Основной агент",
+  "Agent chat": "Переписка агентов",
+  "Only the main agent can exchange messages with this agent.":
+    "Переписка доступна только с основным агентом.",
+
   "Write file": "Запись файла",
   "Apply changes": "Внесение изменений",
   "Delete file": "Удаление файла",

@@ -66,7 +66,7 @@ describe("builtin subagent specs", () => {
     ).toEqual(["explore", "implement", "review"]);
   });
 
-  test("gives each role explicit tools, permissions and budgets", () => {
+  test("gives each role explicit tools and permissions", () => {
     const runtime = createSubagentRuntime({ runChild, toolRegistry: toolRegistry() });
     const explore = specOf(runtime, "explore");
     const implement = specOf(runtime, "implement");
@@ -98,15 +98,8 @@ describe("builtin subagent specs", () => {
     expect(review.permissions.length).toBeGreaterThan(0);
   });
 
-  test("budgets differ per role", () => {
-    const budgets = new Set(
-      builtinSubagentSpecs.map((spec) => `${spec.budget.maxTurns}:${spec.budget.maxTokens}`),
-    );
-    expect(budgets.size).toBe(builtinSubagentSpecs.length);
-    for (const spec of builtinSubagentSpecs) {
-      expect(spec.budget.maxTurns).toBeGreaterThan(0);
-      expect(spec.budget.maxTokens).toBeGreaterThan(0);
-    }
+  test("builtins leave ceilings to the chat owner", () => {
+    for (const spec of builtinSubagentSpecs) expect(spec.budget).toEqual({});
   });
 });
 

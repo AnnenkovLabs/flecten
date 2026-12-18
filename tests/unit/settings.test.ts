@@ -69,6 +69,35 @@ describe("settingsDirty", () => {
     expect(settingsDirty(config(), null)).toBe(true);
     expect(settingsDirty(null, config())).toBe(false);
   });
+
+  it("ignores empty optional fields that normalize away on save", () => {
+    const snapshot = config();
+    const current = config();
+    const provider = current.providers.openai;
+    if (!provider) throw new Error("missing openai provider");
+    provider.name = "";
+    provider.promptCacheKey = "";
+    provider.apiKeyEnv = "";
+    (provider as unknown as { maxOutputTokens: number | null }).maxOutputTokens = null;
+    provider.extraBody = {};
+    const model = provider.models["gpt-5.1"];
+    if (!model) throw new Error("missing model");
+    model.apiId = "";
+    (model as unknown as { context: number | null }).context = null;
+    model.headers = {};
+    expect(settingsDirty(current, snapshot)).toBe(false);
+
+    // Clearing a previously configured optional value is still a real change.
+    const withContext = config();
+    const savedModel = withContext.providers.openai?.models["gpt-5.1"];
+    if (!savedModel) throw new Error("missing model");
+    savedModel.context = 128_000;
+    expect(settingsDirty(current, withContext)).toBe(true);
+
+    // Invalid finite values remain dirty so validation can surface them.
+    model.context = 0;
+    expect(settingsDirty(current, snapshot)).toBe(true);
+  });
 });
 
 describe("searchSettingsSections", () => {

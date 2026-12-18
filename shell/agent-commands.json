@@ -95,6 +95,7 @@
   "storage.accept",
   "storage.migrate",
   "storage.status",
+  "subagent.message",
   "subagent.stop",
   "summary.interaction",
   "telemetry.send",

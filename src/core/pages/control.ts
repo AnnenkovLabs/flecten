@@ -73,7 +73,7 @@ export const PageCommandSchema = z.discriminatedUnion("op", [
   PageSearchSchema.extend({ op: z.literal("search") }),
 ]);
 
-export function parsePageCommand(value: unknown) {
+export const PageInputSchema = z.preprocess((value) => {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const cleaned: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
@@ -88,9 +88,13 @@ export function parsePageCommand(value: unknown) {
         cleaned.op = "compact";
       }
     }
-    return PageCommandSchema.safeParse(cleaned);
+    return cleaned;
   }
-  return PageCommandSchema.safeParse(value);
+  return value;
+}, PageCommandSchema);
+
+export function parsePageCommand(value: unknown) {
+  return PageInputSchema.safeParse(value);
 }
 
 // Provider schemas require an object root; the runtime validates each operation separately.

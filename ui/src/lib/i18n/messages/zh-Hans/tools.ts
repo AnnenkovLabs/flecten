@@ -1,4 +1,22 @@
 export default {
+  Chats: "聊天",
+  "Team chat": "团队聊天",
+  You: "你",
+  Reply: "回复",
+  "Write a message": "输入消息",
+  "No messages yet": "暂无消息",
+  "Search chats": "搜索聊天",
+  "No chats found": "未找到聊天",
+  "Chat unavailable": "聊天不可用",
+  "Could not send the message. Try again.": "消息发送失败。请重试。",
+  "Both agents will receive your message.": "两位智能体都会收到消息。",
+  "Everyone listed here will receive your message.": "列表中的所有成员都会收到消息。",
+  Paused: "已暂停",
+  "Main agent": "主智能体",
+  "Agent chat": "智能体聊天",
+  "Only the main agent can exchange messages with this agent.":
+    "只有主智能体可以与此智能体收发消息。",
+
   "Write file": "写入文件",
   "Apply changes": "应用更改",
   "Delete file": "删除文件",

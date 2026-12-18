@@ -113,7 +113,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "auto") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "auto") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -128,7 +128,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "search") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "search") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -159,7 +159,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "sourcedAnswer") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "sourcedAnswer") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -174,7 +174,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "one-shot") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "one-shot") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -189,7 +189,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "search") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "search") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -204,7 +204,7 @@
                 class="ws-seg-btn"
                 class:is-on={(entry.mode ?? "all") === val}
                 type="button"
-                onclick={() => mutate((target) => (target.mode = val))}
+                onclick={() => { if ((entry.mode ?? "all") !== val) mutate((target) => (target.mode = val)); }}
               >
                 {label}
               </button>
@@ -292,7 +292,7 @@
                 class="ws-seg-btn"
                 class:is-on={effectiveDepth === val}
                 type="button"
-                onclick={() => mutate((target) => (target.depth = val))}
+                onclick={() => { if (effectiveDepth !== val) mutate((target) => (target.depth = val)); }}
               >
                 {depthLabel(val)}
               </button>
@@ -309,7 +309,7 @@
                 class="ws-seg-btn"
                 class:is-on={effectiveSafe === val}
                 type="button"
-                onclick={() => mutate((target) => (target.safeSearch = val as WebSearchSafeSearch))}
+                onclick={() => { if (effectiveSafe !== val) mutate((target) => (target.safeSearch = val as WebSearchSafeSearch)); }}
               >
                 {label}
               </button>
@@ -324,7 +324,7 @@
               class="ws-seg-btn"
               class:is-on={!isOn}
               type="button"
-              onclick={() => mutate((target) => (target.safeSearch = "off"))}
+              onclick={() => { if (isOn) mutate((target) => (target.safeSearch = "off")); }}
             >
               {t("Off")}
             </button>
@@ -332,7 +332,7 @@
               class="ws-seg-btn"
               class:is-on={isOn}
               type="button"
-              onclick={() => mutate((target) => (target.safeSearch = "strict"))}
+              onclick={() => { if (!isOn) mutate((target) => (target.safeSearch = "strict")); }}
             >
               {id === "mojeek" ? t("On") : t("Active")}
             </button>
@@ -419,7 +419,7 @@
               class="ws-seg-btn"
               class:is-on={effectiveFallback === opt.value}
               type="button"
-              onclick={() => updateGlobal((c) => (c.fallback = opt.value))}
+              onclick={() => { if (effectiveFallback !== opt.value) updateGlobal((c) => (c.fallback = opt.value)); }}
             >
               {opt.label}
             </button>

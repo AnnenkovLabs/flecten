@@ -1,5 +1,8 @@
 import { z } from "zod";
 import inContextSummaryPrompt from "../../../prompts/in-context-summary.md" with { type: "text" };
+import summaryToolRejection from "../../../prompts/loop/summary-tool-rejection.md" with {
+  type: "text",
+};
 import { pageStartIndex } from "../../context";
 import { splitSystemParts } from "../../context/prompt-budget";
 import { responseOfError } from "../../providers/response";
@@ -13,16 +16,13 @@ import {
   parsePageSummary,
   stripJsonFence,
 } from "../pages/summary";
-import type { PageMemoryCheckpoint } from "../pages/writer";
+import { type PageMemoryCheckpoint, summaryOutputTokens } from "../pages/writer";
 import type { Message, ToolCall, ToolResult } from "../types";
 import { compactContextIfNeeded, contextEstimate } from "./context";
 import { toContextMessages } from "./context-messages";
 import { resetStablePrefix } from "./prefix-guard";
 import type { LoopOptions } from "./types";
 import { visionMessages } from "./vision";
-
-const MAX_SUMMARY_TOKENS = 4000;
-const SUMMARY_TIMEOUT_MS = 120_000;
 
 const SummarizeTriggerSchema = z.object({
   kind: z.literal("context_page_summarize"),
@@ -148,7 +148,7 @@ export type WarmSummaryOptions = Pick<
   LoopOptions,
   "provider" | "system" | "systemParts" | "tools" | "signal" | "emit" | "language"
 > &
-  Partial<Pick<LoopOptions, "maxTokens" | "reasoning" | "variant">> & {
+  Partial<Pick<LoopOptions, "maxTokens" | "contextWindow" | "reasoning" | "variant">> & {
     toolContext: Pick<LoopOptions["toolContext"], "inspectImage" | "sessionId">;
   };
 
@@ -191,13 +191,18 @@ async function generateInContextSummary(
   );
   const splitSystem = splitSystemParts(options.system, options.systemParts);
   const sessionId = options.toolContext.sessionId;
-  const outputTokens = Math.max(
-    512,
-    Math.min(MAX_SUMMARY_TOKENS, options.maxTokens ?? MAX_SUMMARY_TOKENS),
+  const outputTokens = summaryOutputTokens(
+    options.maxTokens,
+    options.reasoning,
+    options.contextWindow === undefined
+      ? undefined
+      : options.contextWindow - contextEstimate(options.system, modelMessages, options.tools),
   );
-  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(SUMMARY_TIMEOUT_MS)]);
 
   let text = "";
+  let reasoning = "";
+  let toolCalls: ToolCall[] = [];
+  let providerData: unknown;
   let usageReported = false;
   let responseReported = false;
   let missingReported = false;
@@ -222,18 +227,21 @@ async function generateInContextSummary(
     }
   };
 
-  const runStream = async (useStructured: boolean): Promise<void> => {
+  const runStream = async (useStructured: boolean, streamMessages: Message[]): Promise<void> => {
     text = "";
+    reasoning = "";
+    toolCalls = [];
+    providerData = undefined;
     for await (const event of options.provider.stream(
       {
         model: options.provider.model,
         system: splitSystem.staticText,
         ...(splitSystem.dynamicText.length > 0 ? { systemDynamic: splitSystem.dynamicText } : {}),
-        messages: modelMessages,
+        messages: streamMessages,
         // Keep identical tool schemas; on Anthropic omit toolChoice and responseFormat
         // so headers, tool_choice, and output_config match normal turns for full cache hits.
         tools: options.tools.specs(),
-        ...(isAnthropic ? {} : { toolChoice: "none" as const }),
+        ...(!isAnthropic ? { toolChoice: "none" as const } : {}),
         maxTokens: outputTokens,
         ...(useStructured && !isAnthropic
           ? { responseFormat: { name: "page_summary", schema: jsonSchema, strict: false } }
@@ -242,9 +250,13 @@ async function generateInContextSummary(
         ...(options.variant ? { variant: options.variant } : {}),
         ...(sessionId ? { promptCacheKey: `flecten:${sessionId}` } : {}),
       },
-      signal,
+      options.signal,
     )) {
       if (event.type === "text") text += event.delta;
+      else if (event.type === "reasoning") reasoning += event.delta;
+      else if (event.type === "tool_call")
+        toolCalls.push({ id: event.id, name: event.name, args: event.args });
+      else if (event.type === "provider_data") providerData = event.data;
       else if (event.type === "usage") {
         usageReported = true;
         options.emit({
@@ -271,23 +283,38 @@ async function generateInContextSummary(
   };
 
   try {
-    if (isAnthropic) {
-      await runStream(false);
-    } else {
-      try {
-        await runStream(true);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        const status =
-          typeof error === "object" && error !== null && "status" in error
-            ? (error as { status?: unknown }).status
-            : undefined;
-        if (status === 400 || status === 422) {
-          await runStream(false);
-        } else {
-          throw error;
-        }
-      }
+    let usedStructured = !isAnthropic;
+    try {
+      await runStream(usedStructured, modelMessages);
+    } catch (error) {
+      if (options.signal.aborted || isAnthropic) throw error;
+      const status = isObject(error) ? error.status : undefined;
+      if (status !== 400 && status !== 422) throw error;
+      usedStructured = false;
+      await runStream(false, modelMessages);
+    }
+    if (text.trim().length === 0 && toolCalls.length > 0 && !options.signal.aborted) {
+      // Append the rejected tool turn to keep the cached tools+system+messages prefix intact.
+      const toolError = summaryToolRejection.trim();
+      await runStream(usedStructured, [
+        ...modelMessages,
+        {
+          role: "assistant",
+          content: text,
+          reasoning,
+          toolCalls,
+          ...(providerData === undefined ? {} : { providerData }),
+        },
+        ...toolCalls.map(
+          (call): Message => ({
+            role: "tool",
+            toolCallId: call.id,
+            name: call.name,
+            content: toolError,
+            isError: true,
+          }),
+        ),
+      ]);
     }
   } catch (error) {
     if (options.signal.aborted) throw error;
@@ -304,47 +331,22 @@ async function generateInContextSummary(
       options.emit({ type: "usage.unavailable", purpose: "compaction", ...route });
   }
 
-  if (!checkpoint) {
-    const summary = parsePageSummary(text);
-    if (!summary) {
-      options.emit({
-        type: "context.summary.failed",
-        stage: "schema",
-        reason: "summary_schema_invalid",
-      });
-    }
-    return summary;
-  }
+  const failSchema = (reason: string): undefined => {
+    options.emit({ type: "context.summary.failed", stage: "schema", reason });
+    return undefined;
+  };
+  if (!checkpoint) return parsePageSummary(text) ?? failSchema("summary_schema_invalid");
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripJsonFence(text));
   } catch {
-    options.emit({
-      type: "context.summary.failed",
-      stage: "schema",
-      reason: "summary_json_invalid",
-    });
-    return undefined;
+    return failSchema("summary_json_invalid");
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    options.emit({
-      type: "context.summary.failed",
-      stage: "schema",
-      reason: "summary_schema_invalid",
-    });
-    return undefined;
-  }
-  const { memoryCandidates, ...fields } = parsed as Record<string, unknown>;
+  if (!isObject(parsed)) return failSchema("summary_schema_invalid");
+  const { memoryCandidates, ...fields } = parsed;
   const summary = parsePageSummary(JSON.stringify(fields));
-  if (!summary) {
-    options.emit({
-      type: "context.summary.failed",
-      stage: "schema",
-      reason: "summary_schema_invalid",
-    });
-    return undefined;
-  }
+  if (!summary) return failSchema("summary_schema_invalid");
   if (memoryCandidates !== undefined) {
     try {
       const candidates = z.array(checkpoint.schema).max(3).parse(memoryCandidates);
@@ -388,9 +390,8 @@ export async function runInContextCompaction(
       ...(summary ? { precomputedSummary: summary } : {}),
     }),
   });
-  if (!compacted.compacted) {
+  if (!compacted.compacted)
     throw new Error(`Logical page checkpoint failed: ${compacted.reason ?? "no checkpoint"}`);
-  }
   pages.checkpointed();
   return true;
 }

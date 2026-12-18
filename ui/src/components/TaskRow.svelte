@@ -2,9 +2,9 @@
   import { t } from "../lib/i18n.svelte";
   import { tick } from "svelte";
   import { absoluteTime } from "../lib/ui-polish";
-  import type { IconName, Task, TaskStatusKind } from "../lib/types";
+  import type { Task, TaskStatusKind } from "../lib/types";
   import TaskMenu from "./TaskMenu.svelte";
-  import MorphIcon from "./MorphIcon.svelte";
+  import TaskStatusIcon from "./TaskStatusIcon.svelte";
 
   interface Props {
     task: Task;
@@ -17,14 +17,14 @@
 
   let { task, active, onSelect, onRename, onDelete, actions = true }: Props = $props();
 
-  const STATUS: Record<TaskStatusKind, { icon: IconName; label: string }> = $derived({
-    working: { icon: "spark", label: t("running") },
-    done: { icon: "check", label: t("done") },
-    review: { icon: "search", label: t("checking") },
-    stopped: { icon: "stop", label: t("stopped") },
-    error: { icon: "x", label: t("error") },
-    waiting: { icon: "key", label: t("waiting") },
-    interrupted: { icon: "refresh", label: t("interrupted") },
+  const labels: Record<TaskStatusKind, string> = $derived({
+    working: t("running"),
+    done: t("done"),
+    review: t("checking"),
+    stopped: t("stopped"),
+    error: t("error"),
+    waiting: t("waiting"),
+    interrupted: t("interrupted"),
   });
 
   let menu = $state<ReturnType<typeof TaskMenu>>();
@@ -39,7 +39,7 @@
     menu.show(event.currentTarget);
   }
 
-  const meta = $derived(STATUS[task.status]);
+  const statusLabel = $derived(labels[task.status]);
   const rowTitle = $derived(
     [task.title, [task.age, task.updatedAt ? absoluteTime(task.updatedAt) : ""].filter(Boolean).join(" · ")]
       .filter(Boolean)
@@ -94,13 +94,13 @@
     hidden={editing}
     type="button"
     aria-current={active ? "page" : undefined}
-    aria-label={`${task.title}, ${meta.label}`}
+    aria-label={`${task.title}, ${statusLabel}`}
     data-tooltip={menuOpen ? undefined : rowTitle}
     oncontextmenu={contextMenu}
     onclick={() => onSelect(task.id)}
   >
-    <span class="task-status {task.status}" data-tooltip={menuOpen ? undefined : meta.label}>
-      <MorphIcon name={meta.icon} size={12} stroke={2} />
+    <span class="task-status {task.status}" data-tooltip={menuOpen ? undefined : statusLabel}>
+      <TaskStatusIcon status={task.status} />
     </span>
     <span class="task-title">{task.title}</span>
   </button>
@@ -169,10 +169,6 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
-  }
-
-  .task-status.working {
-    color: var(--primary);
   }
 
   .task-status.done {

@@ -1,4 +1,8 @@
 import { z } from "zod";
+import criterionDescription from "../../prompts/tool-description-criterion.md" with {
+  type: "text",
+};
+import workerDescription from "../../prompts/tool-description-worker.md" with { type: "text" };
 import { CriterionReportSchema, WorkerAssignmentSchema } from "../../shared/worker-assignment";
 import { MAX_ATTACHMENT_FILES } from "../core/attachment-reference";
 import { defineTool, type ToolContext } from "../tools/types";
@@ -33,13 +37,18 @@ const PaceFields = {
 const IncidentId = z.string().uuid();
 
 const WorkerRequestSchema = z.discriminatedUnion("operation", [
-  z.object({
-    operation: z.literal("start"),
-    ...PaceFields,
-    task: z.string().min(1).max(60_000).optional(),
-    assignment: WorkerAssignmentSchema.optional(),
-    attachments: WorkerAttachmentsField,
-  }),
+  z
+    .object({
+      operation: z.literal("start"),
+      ...PaceFields,
+      task: z.string().min(1).max(60_000).optional(),
+      assignment: WorkerAssignmentSchema.optional(),
+      attachments: WorkerAttachmentsField,
+    })
+    .refine((input) => Boolean(input.task?.trim() || input.assignment), {
+      path: ["task"],
+      message: "To start work, provide a nonempty task or a structured assignment.",
+    }),
   z.object({
     operation: z.literal("steer"),
     message: z.string().min(1).max(30_000),
@@ -123,8 +132,7 @@ export function workerTool(
 ) {
   return defineTool({
     name: "worker",
-    description:
-      "Start an independent persistent Worker with a dense compiled brief (`task`, focused on taste, user intent, and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists. Start returns immediately; live updates arrive automatically. Only one task can run at a time. Use mode and seconds for pacing. Use current status IDs to kill a stalled terminal, roll back an idle checkpoint or restart a stuck assignment with a new message.",
+    description: workerDescription.trim(),
     schema: WorkerRequestSchema,
     parametersSchema: WorkerParametersSchema,
     mutating: true,
@@ -175,8 +183,7 @@ export function criterionTool(
 ) {
   return defineTool({
     name: "criterion",
-    description:
-      "List this assignment's frozen acceptance criteria, or report one (`report`) or multiple (`reports`) as open, met or blocked in a single call. Tool evidence names a real successful tool call ID (or the tool name / `latest` for the most recent successful run of that tool); model assertions remain explicitly labeled. This records evidence, not independent semantic verification.",
+    description: criterionDescription.trim(),
     schema: z.discriminatedUnion("operation", [
       z.object({ operation: z.literal("list") }),
       z
@@ -185,8 +192,8 @@ export function criterionTool(
           report: CriterionReportSchema.optional(),
           reports: z.array(CriterionReportSchema).min(1).max(32).optional(),
         })
-        .refine((val) => Boolean(val.report || val.reports), {
-          message: "Provide report or reports",
+        .refine((val) => Boolean(val.report) !== Boolean(val.reports), {
+          message: "Provide exactly one of report or reports",
         }),
     ]),
     parametersSchema: CriterionParametersSchema,

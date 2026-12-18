@@ -2,15 +2,7 @@ import type { InlineImage } from "../../../shared/inline-images";
 import type { CustomCommandInfo } from "./agent-protocol";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
-import {
-  composerDrafts,
-  composerTaskKey,
-  listenComposerDrafts,
-  moveComposerDraft,
-  savedComposerTask,
-  setComposerProject,
-  setComposerTask,
-} from "./composer/drafts.svelte";
+import * as drafts from "./composer/drafts.svelte";
 import { promptAttachments } from "./composer/images";
 import type { SendMode } from "./composer/types";
 import type { ContextView } from "./context-meter.svelte";
@@ -26,6 +18,7 @@ import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
 import { Checkpoints } from "./run/checkpoints.svelte";
 import { RunControls } from "./run/controls.svelte";
+import { loadHistory, loadReplay } from "./run/history-requests";
 import { listenIntents } from "./run/intents";
 import { MessageHistory } from "./run/message-history.svelte";
 import { type ModelHost, RunModels } from "./run/model";
@@ -33,7 +26,7 @@ import { interruptedToast, threadError } from "./run/notices";
 import { Projects } from "./run/projects.svelte";
 import { Reconnect } from "./run/reconnect";
 import { serviceRecovery } from "./run/service-recovery.svelte";
-import { finishedSessions, startedSessions, titledSessions } from "./run/sessions";
+import * as sessionList from "./run/sessions";
 import { StorageMigration } from "./run/storage-migration.svelte";
 import { TaskCommands } from "./run/task-commands";
 import { type SessionEvent, TaskView } from "./run/view.svelte";
@@ -165,7 +158,7 @@ export class RunStore implements TaskHost, ModelHost {
       stopJob: (id) => void this.task.stopJob(id),
     });
     const offModules = this.modules.watch(() => this.connection === "ready");
-    const offDrafts = listenComposerDrafts();
+    const offDrafts = drafts.listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
     return () => {
       for (const stop of [offTasks, offIntents, offAgent, offModules, offDrafts, unbind]) stop();
@@ -256,8 +249,15 @@ export class RunStore implements TaskHost, ModelHost {
     if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
     if (rejectInvalidPrompt(text, inlineImages)) return false;
     const sessionId = this.ensureSession();
-    const clientId = continuation ? this.view.beginContinuation() : this.view.begin(text);
-    this.sessions = startedSessions(this.sessions, sessionId, continuation ? "" : text);
+    const clientId = continuation
+      ? this.view.beginContinuation()
+      : this.view.begin(text, inlineImages);
+    this.sessions = sessionList.startedInlineSessions(
+      this.sessions,
+      sessionId,
+      continuation ? "" : text,
+      inlineImages,
+    );
     const project = this.#projectSequence;
     const dispatch = (): boolean => {
       if (project !== this.#projectSequence) return false;
@@ -289,10 +289,10 @@ export class RunStore implements TaskHost, ModelHost {
   ensureSession(): string {
     const sessionId = this.#sessionId ?? uniqueId("s");
     if (this.#sessionId === null) {
-      moveComposerDraft(composerDrafts.task, composerTaskKey(sessionId));
+      drafts.moveComposerDraft(drafts.composerDrafts.task, drafts.composerTaskKey(sessionId));
       this.#sessionId = sessionId;
       this.activeTask = sessionId;
-      setComposerTask(sessionId);
+      drafts.setComposerTask(sessionId);
       this.#models.focus(sessionId);
     }
     return sessionId;
@@ -356,7 +356,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.checkpoints.reset();
     if (id) void this.checkpoints.refresh();
     this.activeTask = id ?? "current";
-    setComposerTask(this.activeTask);
+    drafts.setComposerTask(this.activeTask);
     this.#models.focus(id);
   }
   async #open(id: string): Promise<void> {
@@ -365,12 +365,11 @@ export class RunStore implements TaskHost, ModelHost {
     this.#buffer = { id, events: [] };
     this.openingTask = id;
     try {
-      const stored = await requestAgent({ type: "sessions.get", id });
+      const current = () => ticket === this.#loadSequence;
+      const stored = await loadHistory(id, current);
       if (ticket !== this.#loadSequence) return;
       const [replay, status] = await Promise.all([
-        requestAgent({ type: "events.replay", sessionId: id })
-          .then((response) => response.replay)
-          .catch(() => undefined),
+        loadReplay(id, current).catch(() => undefined),
         requestAgent({ type: "status", sessionId: id }),
       ]);
       if (ticket !== this.#loadSequence) return;
@@ -398,16 +397,15 @@ export class RunStore implements TaskHost, ModelHost {
     if (event.type === "model.selected") this.#models.selected(event);
     const isStart = event.type === "session.started" && !event.internal;
     const userStart = isStart && !event.resumed && !event.continuation;
-    if (isStart)
-      this.sessions = startedSessions(
+    if (isStart) this.sessions = sessionList.startedEventSessions(this.sessions, event);
+    else if (event.type === "session.finished")
+      this.sessions = sessionList.finishedSessions(
         this.sessions,
         event.sessionId,
-        userStart ? (event.prompt ?? "") : "",
+        event.result.stopReason,
       );
-    else if (event.type === "session.finished")
-      this.sessions = finishedSessions(this.sessions, event.sessionId, event.result.stopReason);
     else if (event.type === "session.titled")
-      this.sessions = titledSessions(this.sessions, event.sessionId, event.title);
+      this.sessions = sessionList.titledSessions(this.sessions, event.sessionId, event.title);
     if (
       event.sessionId === this.#sessionId &&
       !this.#buffer &&
@@ -421,7 +419,7 @@ export class RunStore implements TaskHost, ModelHost {
   }
   #status(event: Extract<AgentEvent, { type: "status" }>): void {
     const restored = serviceRecovery.connected();
-    setComposerProject(event.cwd);
+    drafts.setComposerProject(event.cwd);
     applyPreferences(event.ui);
     const { type: _type, ...info } = event;
     this.#models.status(info);
@@ -449,7 +447,7 @@ export class RunStore implements TaskHost, ModelHost {
       event.running && event.sessionId
         ? event.sessionId
         : (event.sessions ?? []).find((entry) => entry.running)?.sessionId;
-    const restore = running ?? savedComposerTask();
+    const restore = running ?? drafts.savedComposerTask();
     if (restore) void this.#open(restore);
   }
   #exit(reason: string | undefined, planned = false): void {
@@ -472,7 +470,7 @@ export class RunStore implements TaskHost, ModelHost {
       this.view.thread.push(threadError(reason, "agent_exit"));
   }
   #projectChanged(cwd: string): void {
-    setComposerProject(cwd);
+    drafts.setComposerProject(cwd);
     this.#projectSequence++;
     this.#models.reset();
     this.dictionary.reset();

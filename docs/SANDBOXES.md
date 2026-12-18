@@ -22,7 +22,6 @@ permissions:
   - action: write
     policy: allow
 budget:
-  maxTurns: 40
   maxTokens: 400000
 isolation: worktree
 ---

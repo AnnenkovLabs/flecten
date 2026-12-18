@@ -45,8 +45,8 @@ async function readBoundedBody(response, maxBytes, label) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function readBoundedText(url, headers, maxBytes, label) {
-  const response = await fetch(url, {
+async function readBoundedText(fetcher, url, headers, maxBytes, label) {
+  const response = await fetcher(url, {
     headers,
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
@@ -55,7 +55,7 @@ async function readBoundedText(url, headers, maxBytes, label) {
   return readBoundedBody(response, maxBytes, label);
 }
 
-async function fetchGithubJson(url, etagCache, { allowNotFound = false } = {}) {
+async function fetchGithubJson(fetcher, url, etagCache, { allowNotFound = false } = {}) {
   const key = url.toString();
   const cached = etagCache.get(key);
   const headers = {
@@ -64,7 +64,7 @@ async function fetchGithubJson(url, etagCache, { allowNotFound = false } = {}) {
     "user-agent": USER_AGENT,
     ...(cached ? { "if-none-match": cached.etag } : {}),
   };
-  const response = await fetch(url, {
+  const response = await fetcher(url, {
     headers,
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
@@ -148,16 +148,16 @@ export function latestRelease(releases, includePrerelease) {
   );
 }
 
-async function fetchLatestStableRelease(root, owner, repo, etagCache) {
+async function fetchLatestStableRelease(fetcher, root, owner, repo, etagCache) {
   const latestUrl = new URL(`${root}/repos/${owner}/${repo}/releases/latest`);
-  const data = await fetchGithubJson(latestUrl, etagCache, { allowNotFound: true });
+  const data = await fetchGithubJson(fetcher, latestUrl, etagCache, { allowNotFound: true });
   if (data === null) return null;
   const release = validatedRelease(data);
   if (release.draft || release.prerelease) return null;
   return release;
 }
 
-async function fetchLatestBetaRelease(root, owner, repo, etagCache) {
+async function fetchLatestBetaRelease(fetcher, root, owner, repo, etagCache) {
   let pageSize = RELEASES_PAGE_SIZE;
   for (let page = 1; page <= MAX_RELEASE_PAGES; page += 1) {
     const listUrl = new URL(`${root}/repos/${owner}/${repo}/releases`);
@@ -165,7 +165,7 @@ async function fetchLatestBetaRelease(root, owner, repo, etagCache) {
     listUrl.searchParams.set("page", String(page));
     let raw;
     try {
-      raw = await fetchGithubJson(listUrl, etagCache);
+      raw = await fetchGithubJson(fetcher, listUrl, etagCache);
     } catch (error) {
       if (error instanceof ResponseTooLargeError && page === 1 && pageSize > 1) {
         pageSize = 1;
@@ -206,7 +206,7 @@ function resolveChannelAssets(release, preferredChannel, fallbackChannel) {
  * small pages for beta releases, then verifies the signed manifest before any
  * artifact download, reusing electron-updater's checksum pipeline.
  */
-export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
+export function githubUpdateProvider(publicKey, apiRoot = API_ROOT, fetcher = fetch) {
   const parsed = parseUpdateUrl(apiRoot);
   if (!parsed) throw new Error("GitHub API root must be https or loopback.");
   const root = new URL(parsed).origin;
@@ -235,9 +235,19 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
       this.#assets = null;
       const includePrerelease = this.updater.channel === "beta";
       const release = includePrerelease
-        ? await fetchLatestBetaRelease(root, this.owner, this.repo, this.#etagCache)
-        : await fetchLatestStableRelease(root, this.owner, this.repo, this.#etagCache);
+        ? await fetchLatestBetaRelease(fetcher, root, this.owner, this.repo, this.#etagCache)
+        : await fetchLatestStableRelease(fetcher, root, this.owner, this.repo, this.#etagCache);
       if (!release) {
+        if (!includePrerelease) {
+          const current =
+            typeof this.updater?.currentVersion?.format === "function"
+              ? this.updater.currentVersion.format()
+              : typeof this.updater?.currentVersion === "string"
+                ? this.updater.currentVersion
+                : null;
+          // No stable release published yet is "no update available", not a runtime error.
+          if (current) return Object.freeze({ version: current, files: [] });
+        }
         const qualifier = includePrerelease ? "" : "stable ";
         throw new Error(`No published ${qualifier}releases in ${this.owner}/${this.repo}.`);
       }
@@ -250,6 +260,7 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
       );
       const metadataUrl = new URL(metadataAsset.url);
       const metadataRaw = await readBoundedText(
+        fetcher,
         metadataUrl,
         { "user-agent": USER_AGENT },
         MAX_SIGNED_METADATA_BYTES,
@@ -257,6 +268,7 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT) {
       );
       const unsigned = parseUpdateInfo(metadataRaw, `${channel}.yml`, metadataUrl);
       const manifestRaw = await readBoundedText(
+        fetcher,
         new URL(manifestAsset.url),
         { accept: "application/json", "user-agent": USER_AGENT },
         MAX_SIGNED_METADATA_BYTES,

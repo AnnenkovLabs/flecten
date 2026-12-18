@@ -144,7 +144,7 @@ describe("subagent definitions", () => {
       join(dir, "broken.md"),
       "---\nname: broken\ndescription: no budget\n---\nbody\n",
     );
-    expect(() => loadSubagentDefinitions([dir])).toThrow(/broken\.md.*budget/);
+    expect(() => loadSubagentDefinitions([dir])).toThrow(/broken\.md.*allowed-tools/);
 
     const other = await tempDir();
     await writeFile(join(other, "scout.md"), markdownDefinition("not-scout"));
@@ -385,4 +385,31 @@ describe("task tool", () => {
     expect(seen?.parentContext).toBe("parent background");
     expect(seen?.messages).toEqual([{ role: "user", content: "inspect" }]);
   });
+});
+
+test("a custom definition can omit the entire budget or set a single explicit limit", async () => {
+  const dir = await tempDir();
+  await writeFile(
+    join(dir, "free.json"),
+    JSON.stringify({ ...JSON.parse(jsonDefinition("free")), budget: undefined }),
+  );
+  await writeFile(
+    join(dir, "limited.json"),
+    JSON.stringify({ ...JSON.parse(jsonDefinition("limited")), budget: { maxCost: 1 } }),
+  );
+  await writeFile(
+    join(dir, "zero.json"),
+    JSON.stringify({
+      ...JSON.parse(jsonDefinition("zero")),
+      budget: { maxTurns: 0, maxTokens: 0 },
+    }),
+  );
+  const [free, limited, zero] = loadSubagentDefinitions([dir]);
+  expect(zero?.budget.maxTurns).toBeUndefined();
+  expect(zero?.budget.maxTokens).toBeUndefined();
+  expect(zero?.name).toBe("zero");
+  expect(free?.budget).toEqual({});
+  expect(limited?.budget.maxCost).toBe(1);
+  expect(limited?.budget.maxTokens).toBeUndefined();
+  expect(limited?.budget.maxTurns).toBeUndefined();
 });

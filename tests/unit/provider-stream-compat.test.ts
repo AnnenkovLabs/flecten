@@ -288,3 +288,80 @@ describe("Anthropic, Responses, and Gemini stream edge cases", () => {
     });
   });
 });
+
+test("all four protocols preserve a single wrapped argument object and reject ambiguous arrays", async () => {
+  const target = runtime("https://offline.invalid/v1");
+  const args = { path: "a.ts" };
+  for (const wrapped of [[args], [args, args]]) {
+    const json = JSON.stringify(wrapped);
+    const fn = { name: "read", arguments: json };
+    const streams = [
+      [
+        createOpenAiChat(target),
+        [
+          {
+            choices: [
+              {
+                delta: { tool_calls: [{ id: "call", index: 0, function: fn }] },
+                finish_reason: "tool_calls",
+              },
+            ],
+          },
+        ],
+      ],
+      [
+        createOpenAiResponses(target),
+        [
+          {
+            type: "response.completed",
+            response: {
+              status: "completed",
+              output: [{ type: "function_call", call_id: "call", ...fn }],
+            },
+          },
+        ],
+      ],
+      [
+        createGemini(target),
+        [
+          {
+            candidates: [
+              {
+                content: { parts: [{ functionCall: { name: "read", id: "call", args: wrapped } }] },
+                finishReason: "STOP",
+              },
+            ],
+          },
+        ],
+      ],
+      [
+        createAnthropic(target),
+        [
+          {
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "tool_use", id: "call", name: "read", input: {} },
+          },
+          {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "input_json_delta", partial_json: json },
+          },
+          { type: "content_block_stop", index: 0 },
+          { type: "message_delta", delta: { stop_reason: "tool_use" } },
+          { type: "message_stop" },
+        ],
+      ],
+    ] as const;
+    for (const [provider, frames] of streams) {
+      target.fetch = async () => sse([...frames]);
+      const result = collect(provider.stream(request(), new AbortController().signal));
+      if (wrapped.length === 1) {
+        expect((await result).find((event) => event.type === "tool_call")).toMatchObject({
+          name: "read",
+          args,
+        });
+      } else await expect(result).rejects.toThrow();
+    }
+  }
+});

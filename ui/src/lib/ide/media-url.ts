@@ -12,6 +12,11 @@ export function workspaceMediaUrl(path: string, revision = 0): string {
   return `flecten-media://workspace?${params.toString()}`;
 }
 
+export function sessionMediaUrl(sessionId: string, attachmentId: string): string {
+  const params = new URLSearchParams({ sessionId, id: attachmentId });
+  return `flecten-media://session?${params.toString()}`;
+}
+
 export function resolvePreviewKind(file: AgentFilePreview | null, path: string): PreviewKind {
   if (file?.kind) return file.kind;
   if (file?.binary) {

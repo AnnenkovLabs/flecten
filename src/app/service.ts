@@ -270,6 +270,7 @@ export async function createAppService(
     pages: sessionPages(cwd, logs, () => configSecrets(config)),
     expandPrompt: commands.expand,
     takeSummaryContext: (id) => pool.takeSummaryContext(id),
+    readJournal: (id) => logs.read(id),
     logDir: (sessionId) => sessionPaths(cwd, sessionId).logs,
     loadHistory: (sessionId) =>
       sessionModelHistory(cwd, sessionId, skillActivations, logs, permissions),

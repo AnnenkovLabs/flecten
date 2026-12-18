@@ -1,6 +1,6 @@
 import type { ModelConfig, StructuredOutputFormat } from "../config/schema";
 import { isObject } from "../util/json";
-import { flattenRootObject, jsonPointer } from "./schema-flatten";
+import { flattenRootObject, jsonPointer } from "../util/schema-flatten";
 
 export type Warn = (message: string) => void;
 

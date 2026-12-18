@@ -133,8 +133,6 @@ function traceDetail(name: string, args: unknown): string | undefined {
   return undefined;
 }
 
-export const DEFAULT_MAX_TOOL_TURNS = 8;
-
 export async function infer(
   target: InferenceTarget,
   system: string,
@@ -175,8 +173,6 @@ export async function infer(
     };
   };
   const toolkit = buildTwinTools(toolOptions);
-  const explicitMaxTurns = toolOptions?.maxToolTurns;
-  const maxTurns = toolOptions ? (explicitMaxTurns ?? DEFAULT_MAX_TOOL_TURNS) : 1;
   const maxTokens = target.maxOutputTokens ?? 16_384;
   const toolLoops = new CommandRepeatTracker();
   let toolLoopHits = 0;
@@ -186,7 +182,7 @@ export async function infer(
   ];
   let useResponseFormat = responseFormat !== undefined;
   try {
-    for (let turn = 0; turn < maxTurns; turn++) {
+    for (let turn = 0; ; turn++) {
       signal.throwIfAborted();
       requested = true;
       text = "";
@@ -195,7 +191,7 @@ export async function infer(
       let providerData: unknown;
       complete = false;
       const toolCalls: ToolCall[] = [];
-      const allowTools = !forceFinalTurn && toolkit.specs.length > 0 && turn + 1 < maxTurns;
+      const allowTools = !forceFinalTurn && toolkit.specs.length > 0;
       const runStream = async () => {
         const textGuard = new RepetitionGuard();
         const reasoningGuard = new RepetitionGuard();
@@ -363,7 +359,6 @@ export async function infer(
       if (!complete) throw new Error("Twin response was incomplete. No candidates were saved.");
       return { value: twinResponse(text), usage: measured() };
     }
-    throw new Error("Twin response was incomplete. No candidates were saved.");
   } catch (error) {
     const response = responseOfError(error);
     if (response && !receipts.size) recordResponse(response);

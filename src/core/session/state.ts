@@ -102,7 +102,19 @@ export class SessionStatePublisher {
           (item) =>
             item.state === "pending" ||
             (item.state === "sending" && item.dispatchedAt !== undefined),
-        ),
+        )
+        .map((item) => {
+          const images = item.attachmentSnapshot?.media
+            .filter((ref) => ref.mediaType.startsWith("image/"))
+            .map(({ id, mediaType, bytes, name, inline }) => ({
+              id,
+              mediaType,
+              bytes,
+              ...(name ? { name } : {}),
+              ...(inline ? { inline } : {}),
+            }));
+          return images && images.length > 0 ? { ...item, images } : item;
+        }),
       approvals: runtime.approvals.pending(),
       approvalResolutions: runtime.approvals.resolutions(),
       questions: runtime.questions.pending(),

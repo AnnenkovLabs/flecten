@@ -263,7 +263,7 @@ describe("bash and done", () => {
 });
 
 describe("registry", () => {
-  test("repairs aliases and reports a note", async () => {
+  test("repairs aliases silently and keeps the diagnostics flag", async () => {
     const cwd = await tempDir();
     await writeFile(join(cwd, "a.ts"), "hello\n");
     const registry = new ToolRegistry(builtinTools(), { limits });
@@ -273,7 +273,23 @@ describe("registry", () => {
     );
     expect(result.ok).toBe(true);
     expect(result.output).toContain("hello");
-    expect(result.notice).toContain("Input repair:");
+    expect(result.repaired).toBe(true);
+    expect(result.notice).toBeUndefined();
+  });
+
+  test("field repairs preserve the file's scoped instructions", async () => {
+    const cwd = await tempDir();
+    await mkdir(join(cwd, "src"));
+    await writeFile(join(cwd, "src/AGENTS.md"), "Use strict TypeScript.");
+    await writeFile(join(cwd, "src/a.ts"), "export const value = 1;");
+    const registry = new ToolRegistry(builtinTools(), { limits });
+    const read = (id: string, args: object) =>
+      registry.run({ id, name: "read", args }, context(cwd));
+    const clean = await read("clean", { path: "src/a.ts" });
+    const repaired = await read("repaired", { file_path: "src/a.ts" });
+    expect(clean.notice).toContain("Use strict TypeScript.");
+    expect(repaired.repaired).toBe(true);
+    expect(repaired.notice).toBe(clean.notice);
   });
 
   test("returns a model-readable correction for invalid args", async () => {

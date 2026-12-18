@@ -115,6 +115,8 @@ export async function dispatch(
     }
     case "tool.cancel":
       return { cancelled: runtime.calls.cancel(command.callId) };
+    case "subagent.message":
+      return runtime.subagents.post(command.message);
     case "subagent.stop":
       return { stopped: runtime.subagents.stop(command.id) };
     case "jobs.list":

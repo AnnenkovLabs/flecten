@@ -1,6 +1,8 @@
 import type { SessionState } from "../../../../shared/session-state";
 import { formatDuration } from "../agent";
 import { i18n, t } from "../i18n.svelte";
+import { messageImagesFromAttachments } from "../message-images";
+import type { MessageImage } from "../message-types";
 import { formatModelName } from "../model-name";
 import { fallbackReason } from "../run-errors";
 import { nextId, nowIso } from "../run-helpers";
@@ -176,15 +178,19 @@ export function dispatchedQueueMessages(
         item.dispatchedAt !== undefined &&
         !delivered.has(item.id),
     )
-    .map((item) => ({
-      kind: "message" as const,
-      id: `qmsg-${item.id}`,
-      queueId: item.id,
-      pendingDelivery: true,
-      text: item.text,
-      ...(item.actor ? { actor: item.actor } : {}),
-      at: new Date(item.dispatchedAt ?? Date.now()).toISOString(),
-    }));
+    .map((item) => {
+      const images = messageImagesFromAttachments(item.images);
+      return {
+        kind: "message" as const,
+        id: `qmsg-${item.id}`,
+        queueId: item.id,
+        pendingDelivery: true,
+        text: item.text,
+        ...(item.actor ? { actor: item.actor } : {}),
+        ...(images.length ? { images } : {}),
+        at: new Date(item.dispatchedAt ?? Date.now()).toISOString(),
+      };
+    });
 }
 
 export function interruptedResult(sessionId: string): AgentRunResult {
@@ -208,6 +214,14 @@ export function approvalRequestedItem(
 export function steerMessageItem(
   text: string,
   actor?: "twin" | "user",
+  images?: MessageImage[],
 ): Extract<ThreadItem, { kind: "message" }> {
-  return { kind: "message", id: nextId("msg"), text, ...(actor ? { actor } : {}), at: nowIso() };
+  return {
+    kind: "message",
+    id: nextId("msg"),
+    text,
+    ...(actor ? { actor } : {}),
+    ...(images?.length ? { images } : {}),
+    at: nowIso(),
+  };
 }

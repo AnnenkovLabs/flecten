@@ -1,14 +1,7 @@
 import type { ReviewLens } from "../../../shared/review";
 import type { ReviewJob } from "../../../shared/review-run";
 import { redact } from "../../util/redact";
-import {
-  addUsage,
-  concurrency,
-  REVIEW_BUDGETS,
-  type RunContext,
-  runAgent,
-  runPool,
-} from "./agents";
+import { addUsage, concurrency, type RunContext, runAgent, runPool } from "./agents";
 import { type Candidate, normalizePath } from "./checks";
 import { modelKey, type ReviewerPlan } from "./plan";
 import { reviewerPrompt } from "./prompt";
@@ -75,7 +68,6 @@ export async function runReviewers(
         decisions,
         note: ctx.run.note,
         language: ctx.run.language,
-        maxTurns: REVIEW_BUDGETS.reviewer.maxTurns,
       }),
       prompt: reviewerPrompt(ctx.scope, plan),
       schema: ReviewerOutputSchema,

@@ -312,26 +312,41 @@ export function createSkillTool(
     mutating: true,
     description:
       'Load an installed Agent Skill\'s instructions, read one of its bundled resource files via `resource`, or deactivate an active skill with `action: "deactivate"` to release its `allowed-tools` restriction.',
-    schema: z.object({
-      name: z
-        .enum(names)
-        .optional()
-        .describe(
-          'Skill name from the Available skills catalog (required for activate/resource; omit with action: "deactivate" to deactivate all active skills)',
-        ),
-      action: z
-        .enum(["activate", "deactivate"])
-        .optional()
-        .describe(
-          'Defaults to "activate". Pass "deactivate" when finished with a skill to unload it and release its allowed-tools restriction.',
-        ),
-      resource: z
-        .string()
-        .min(1)
-        .max(1024)
-        .optional()
-        .describe("Optional relative resource path from the skill's Resources list to read"),
-    }),
+    schema: z
+      .object({
+        name: z
+          .enum(names)
+          .optional()
+          .describe(
+            'Skill name from the Available skills catalog (required for activate/resource; omit with action: "deactivate" to deactivate all active skills)',
+          ),
+        action: z
+          .enum(["activate", "deactivate"])
+          .optional()
+          .describe(
+            'Defaults to "activate". Pass "deactivate" when finished with a skill to unload it and release its allowed-tools restriction.',
+          ),
+        resource: z
+          .string()
+          .min(1)
+          .max(1024)
+          .optional()
+          .describe("Optional relative resource path from the skill's Resources list to read"),
+      })
+      .superRefine((args, context) => {
+        if (args.action !== "deactivate" && !args.name)
+          context.addIssue({
+            code: "custom",
+            path: ["name"],
+            message: "Specify a skill to activate or read.",
+          });
+        if (args.action === "deactivate" && args.resource !== undefined)
+          context.addIssue({
+            code: "custom",
+            path: ["resource"],
+            message: "Omit resource when deactivating a skill.",
+          });
+      }),
     execute: (args, context) => runSkill(args, byName, activations, context.sessionId),
   });
 }

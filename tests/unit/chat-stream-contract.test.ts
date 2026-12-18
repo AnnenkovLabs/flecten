@@ -281,7 +281,7 @@ const sessions: Array<[string, unknown[], string]> = [
   ["greeting without finish reason", [{ choices: [{ delta: { content: greeting } }] }], "end"],
 ];
 for (const [name, frames, outcome] of sessions) {
-  test(`real session preserves ${name} without extra requests`, async () => {
+  test(`real session persists ${name} and retries only rejected output`, async () => {
     const cwd = await mkdtemp(join(tmpdir(), "flecten-chat-contract-"));
     const sessionId = newId("s");
     const path = join(cwd, "events.jsonl");
@@ -322,7 +322,10 @@ for (const [name, frames, outcome] of sessions) {
       expect(await session.send({ type: "run", prompt: "привет как дела" })).toMatchObject({
         stopReason: successful ? "end" : "error",
       });
-      expect(calls).toBe(1);
+      expect(calls).toBe(successful ? 1 : 3);
+      expect(events.filter((event) => event.type === "provider.retry")).toHaveLength(
+        successful ? 0 : 2,
+      );
       expect(events).toContainEqual(
         expect.objectContaining({
           type: "provider.response",

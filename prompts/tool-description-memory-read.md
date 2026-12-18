@@ -1,0 +1,1 @@
+Read project memory as historical context. Use `topics` to browse, `list` to filter by topic, kind or query, `read` with id or ids for full records, or `sources` for eligible quotes. Return new findings and evidence to your parent. This session cannot change project memory.

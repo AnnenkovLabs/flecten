@@ -5,7 +5,11 @@ import { ModelSelectedSchema } from "../../../shared/model-choice";
 import { ModuleReferencesSchema } from "../../../shared/modules";
 import { PendingQuestionSchema, QuestionResolutionSchema } from "../../../shared/question";
 import { SessionStateSchema } from "../../../shared/session-state";
-import { SubagentInfoSchema, SubagentResultSchema } from "../../../shared/subagents";
+import {
+  SubagentInfoSchema,
+  SubagentResultSchema,
+  SubagentUpdateSchema,
+} from "../../../shared/subagents";
 import { TaskProgressSchema } from "../../../shared/task-progress";
 import { TwinActivitySchema } from "../../../shared/twin-activity";
 import { WorkerAcceptanceSchema } from "../../../shared/worker-assignment";
@@ -70,6 +74,11 @@ const resultSchema = z.object({
 
 const sessionEventSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("subagent.update"),
+    sessionId: z.string(),
+    update: SubagentUpdateSchema,
+  }),
+  z.object({
     type: z.literal("provider.response"),
     sessionId: z.string(),
     response: ProviderResponseSchema,
@@ -101,6 +110,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
       "auth",
       "context",
       "bad_request",
+      "model_output",
       "unknown",
     ]),
     attempt: z.number().int().nonnegative(),

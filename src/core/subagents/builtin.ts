@@ -51,7 +51,7 @@ export const exploreSubagent: SubagentSpec = {
     { action: "write", policy: "deny" },
     { action: "shell", policy: "deny" },
   ],
-  budget: { maxTurns: 16, maxTokens: 140_000 },
+  budget: {},
   resultSchema: exploreResult,
 };
 
@@ -80,7 +80,7 @@ export const implementSubagent: SubagentSpec = {
     { action: "shell", policy: "allow" },
     { action: "network", policy: "deny" },
   ],
-  budget: { maxTurns: 40, maxTokens: 420_000 },
+  budget: {},
   resultSchema: implementResult,
 };
 
@@ -96,7 +96,7 @@ export const reviewSubagent: SubagentSpec = {
     { action: "shell", policy: "deny" },
     { action: "write", policy: "deny" },
   ],
-  budget: { maxTurns: 20, maxTokens: 200_000 },
+  budget: {},
   resultSchema: reviewResult,
 };
 

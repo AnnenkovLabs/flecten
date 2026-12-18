@@ -1,10 +1,13 @@
 import { InlineImagesSchema } from "../../shared/inline-images";
 import { QuestionAnswerSchema } from "../../shared/question";
+import { ChatPostSchema } from "../../shared/subagents";
 import { SummaryInteractionSchema } from "../../shared/summary-interaction";
 import { ContextReferencesSchema } from "../core/context-reference";
 import type { RoutedCommand } from "../core/types";
 import { isReasoningEffort } from "../core/types";
 import { isObject } from "../util/json";
+import type { JournalReplay } from "./event-journal";
+import { historyPages } from "./history-pages";
 import { type CommandInput, flag, optionalId, required, strings, text } from "./server-input";
 import type { AppService } from "./service";
 
@@ -33,6 +36,7 @@ export const SESSION_COMMANDS = [
   "stop",
   "summary.interaction",
   "tool.cancel",
+  "subagent.message",
   "subagent.stop",
 ] as const;
 export type SessionCommandType = (typeof SESSION_COMMANDS)[number];
@@ -50,6 +54,7 @@ export function sessionHandlers(
   app: AppService,
   onRunError: RunErrorReporter,
 ): Record<SessionCommandType, Handler> {
+  const readPage = historyPages<JournalReplay>();
   const call = (input: CommandInput, command: RoutedCommand): Promise<unknown> => {
     const sessionId = optionalId(input, "sessionId");
     return app.session.send({ ...command, ...(sessionId ? { sessionId } : {}) } as RoutedCommand);
@@ -196,6 +201,8 @@ export function sessionHandlers(
     },
     "tool.cancel": (input) =>
       send(input, { type: "tool.cancel", callId: required(input, "callId") }),
+    "subagent.message": (input) =>
+      send(input, { type: "subagent.message", message: ChatPostSchema.parse(input.message) }),
     "subagent.stop": (input) => send(input, { type: "subagent.stop", id: required(input, "id") }),
     "jobs.list": async (input) => {
       const result = await call(input, { type: "jobs.list" });
@@ -205,10 +212,10 @@ export function sessionHandlers(
       const result = await call(input, { type: "jobs.stop", id: required(input, "id") });
       return isObject(result) ? { ...result } : { job: null };
     },
-    "events.replay": (input) => {
+    "events.replay": async (input) => {
       const sessionId = optionalId(input, "sessionId");
       if (!sessionId) throw new Error("sessionId is required");
-      return { replay: app.session.replay(sessionId) };
+      return { replay: await readPage(input, sessionId, () => app.session.replay(sessionId)) };
     },
     run: (input) => {
       const sessionId = optionalId(input, "sessionId");

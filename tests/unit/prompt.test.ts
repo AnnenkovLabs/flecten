@@ -51,6 +51,25 @@ describe("summary presentation", () => {
     },
   );
 
+  test("Talker can request parallel subagents within one Worker assignment", async () => {
+    const { name, description, parameters } = workerTool(async () => ({}));
+    const { system } = await buildPrompt(process.cwd(), {
+      role: "talker",
+      instructions: locations(),
+      tools: [{ name, description, parameters }],
+    });
+    expect(system).toContain("Count the Worker's capabilities as your own");
+    expect(system).toContain("multiple subagents in parallel through its built-in `task` tool");
+    expect(system).toContain("Preserve the requested count, roles, parallelism and constraints");
+    expect(system).toContain("ask only what they should work on");
+    expect(system).toContain(
+      "Never substitute a sequential plan or claim a launch before confirmation",
+    );
+    expect(description).toContain("one Worker assignment");
+    expect(description).toContain("multiple subagents in parallel");
+    expect(description).not.toContain("Only one task can run at a time");
+  });
+
   test("worker tool schema focuses Talker briefs on taste and end results rather than check checklists", () => {
     const tool = workerTool(async () => ({}));
     const properties = tool.parameters.properties as Record<string, { description?: string }>;
