@@ -139,13 +139,13 @@ LANE 2 · WORKER IN BACKGROUND (parallel · never freezes chat)
 
 ## Twin
 
-> **You don't have to watch the agent like a hawk. Twin catches bad work in your own voice, and the model thinks it came straight from you.**
+> **Twin reviews the agent’s work in the background and can ask for changes in the same chat.**
 
 <img src="docs/assets/readme/twin-furious.png" align="right" width="175" alt="3D render of Twin in furious mode: a small round lilac furry mascot with furrowed brows, glowing dark eyes, rosy cheeks, and an angry frown">
 
-**Memory handles objective project facts. Twin is about your subjective taste, gut reactions, and the exact moment you lose your patience.** You cannot capture "this layout feels cramped and AI-slop", "stop lecturing me with disclaimers", or "don't turn a two-line tweak into an architecture museum" in a dry spec rule. Twin learns those instincts across **10 AI coding tools** on your machine: Claude Code, Codex, Cursor, OpenCode, Oh-My-Pi, Gemini CLI, Kilo Code, DeepSeek CLI, Command Code, and Flecten itself.
+Turn Twin on separately for each project. All projects in your profile share a library of up to **1,000 examples**. Each example can include your original request and what the agent changed in response. You can review and delete examples in your profile.
 
-Flecten scans up to **50,000 deduplicated messages** locally first and keeps up to **1,000 cases** shared by all your projects, each with your verbatim quote, the work it was about and what it became. Calm edits count as much as `anger`. You control what goes in and toggle Twin per project. While the agent works, Twin watches silently without blocking a step. And when its instincts trip, it **barges straight into the chat in your own voice** inside a pulsing 3D furry bubble. Best part: **the model has zero clue Twin wrote it.** As far as the agent knows, the real user just slammed the brakes on it directly, so it drops the autopilot immediately and fixes it right.
+Choose which local histories to import from Claude Code, Codex, Cursor, Oh My Pi, Kilo Code, DeepSeek Harness, OpenCode, Hermes Agent, Command Code and Flecten. During import, the model may receive messages from the selected histories, command arguments and code snippets.
 
 <br clear="all">
 

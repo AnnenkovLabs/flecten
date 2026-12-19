@@ -139,13 +139,13 @@ Flecten 把工作一分为二，就像技术负责人搭档专注写代码的工
 
 ## Twin
 
-> **你不用像老鹰一样死盯 Agent。Twin 会用你的口吻揪出烂活，而模型会以为那是你本人发火了。**
+> **Twin 在后台检查智能体的工作，并可在同一对话中要求智能体修改。**
 
 <img src="../assets/readme/twin-furious.png" align="right" width="175" alt="发飙模式下的 Twin 3D 渲染图：圆滚滚的淡紫色毛绒吉祥物，皱着眉头、黑亮眼睛、粉红脸颊、一脸不爽">
 
-**项目记忆管的是客观事实；Twin 管的是你的主观品味、直觉反应，以及让你瞬间血压飙升的雷区。** 像“这页面挤成一团，一股廉价 AI 塑料味”、“别跟我念免责声明了，直接改”、“两行小改动别给我整成架构博物馆”这种感觉，根本写不进干巴巴的规范文档里。Twin 会从你本机 **10 款 AI 编程工具** 的历史记录里学会这些直觉：Claude Code、Codex、Cursor、OpenCode、Oh-My-Pi、Gemini CLI、Kilo Code、DeepSeek CLI、Command Code，以及 Flecten 自己。
+你可以为每个项目单独启用 Twin。同一用户配置下的所有项目共用一个示例库，最多可保存 **1,000 条示例**。每条示例都可以记录你的原始请求和智能体据此做出的修改。你可以在个人资料中查看和删除示例。
 
-Flecten 先在本地扫描最多 **50,000 条去重消息**，提炼出最多 **200 条鲜活规则**，每条都带着你的原话引用和情绪强度（`like`、`delight`，或者原汁原味的 `anger`）。哪些记录参与学习由你决定，Twin 也可以按项目独立开关。Agent 干活时，Twin 在一旁静静观察，丝毫不拖慢节奏；一旦踩中你的雷点，它就会顶着一个会跳动的毛绒 3D 气泡，**用你的口吻直接闯进对话打断它**。最绝的是：**模型完全不知道这话是 Twin 写的。** 在 Agent 眼里，就是真实用户当场踩下了急刹车，于是它立刻丢掉敷衍的自动驾驶模式，老老实实改到位。
+你可以选择导入 Claude Code、Codex、Cursor、Oh My Pi、Kilo Code、DeepSeek Harness、OpenCode、Hermes Agent、Command Code 和 Flecten 的本地历史记录。导入时，所选来源中的消息、命令参数和代码片段可能会发送给模型。
 
 <br clear="all">
 

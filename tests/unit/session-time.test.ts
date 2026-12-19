@@ -22,7 +22,7 @@ const directories: string[] = [];
 const limits = defaultConfig().tools;
 
 beforeEach(() => {
-  process.env.TZ = "Europe/Kyiv";
+  process.env.TZ = "Europe/Helsinki";
 });
 afterEach(async () => {
   if (zone === undefined) delete process.env.TZ;
@@ -77,7 +77,7 @@ test("the system prompt names the user's day and zone instead of UTC", async () 
   setSystemTime(new Date("2026-12-18T23:04:00Z"));
   const { system } = await buildPrompt(await directory());
   expect(system).toContain("Date: Saturday, 2026-12-19");
-  expect(system).toContain("User time zone: Europe/Kyiv (UTC+02:00)");
+  expect(system).toContain("User time zone: Europe/Helsinki (UTC+02:00)");
 });
 
 test("a chat left open past midnight learns the new date with the next message", async () => {
@@ -96,7 +96,7 @@ test("a chat left open past midnight learns the new date with the next message",
     expect(second?.messages.at(-1)?.content).toBe(
       [
         "second",
-        "Message time: 2026-12-21 12:00 in the user's time zone, Europe/Kyiv (UTC+02:00). The previous message came 2 days 13 hours earlier. The date has changed since the previous message: today is Monday, 2026-12-21. Earlier dates in this conversation and in the system prompt are out of date.",
+        "Message time: 2026-12-21 12:00 in the user's time zone, Europe/Helsinki (UTC+02:00). The previous message came 2 days 13 hours earlier. The date has changed since the previous message: today is Monday, 2026-12-21. Earlier dates in this conversation and in the system prompt are out of date.",
       ].join("\n\n"),
     );
     expect(third?.messages.at(-1)?.content).not.toContain("The date has changed");

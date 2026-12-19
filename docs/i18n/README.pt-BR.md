@@ -139,13 +139,13 @@ PISTA 2 · WORKER EM SEGUNDO PLANO (paralelo · nunca trava o chat)
 
 ## Twin
 
-> **Você não precisa ficar de olho no agente o tempo todo. O Twin pega trabalho malfeito usando a sua própria voz, e o modelo acha que veio direto de você.**
+> **O Twin revisa o trabalho do agente em segundo plano e pode pedir ajustes no mesmo chat.**
 
 <img src="../assets/readme/twin-furious.png" align="right" width="175" alt="Render 3D do Twin em modo furioso: pequeno mascote redondo lilás peludo com sobrancelhas franzidas, olhos escuros brilhantes, bochechas rosadas e expressão irritada">
 
-**A memória cuida dos fatos objetivos do projeto. O Twin cuida do seu gosto subjetivo, das suas reações na hora e do ponto exato em que você perde a paciência.** Não dá para colocar numa spec seca "esse layout parece apertado e com cara de coisa genérica de IA", "para de me dar sermão cheio de ressalvas" ou "não transforme um ajuste de duas linhas num museu de arquitetura". O Twin aprende esses instintos a partir de **10 ferramentas de código com IA** na sua máquina: Claude Code, Codex, Cursor, OpenCode, Oh-My-Pi, Gemini CLI, Kilo Code, DeepSeek CLI, Command Code e o próprio Flecten.
+Ative o Twin separadamente em cada projeto. Todos os projetos do seu perfil compartilham uma biblioteca de até **1.000 exemplos**. Cada exemplo pode incluir seu pedido original e as alterações feitas pelo agente em resposta. Você pode consultar e excluir exemplos no seu perfil.
 
-Primeiro o Flecten lê localmente até **50.000 mensagens deduplicadas** e destila até **200 regras vivas** acompanhadas de citações literais e intensidade emocional (`like`, `delight` ou `anger` sem filtro). Você escolhe o que entra e liga ou desliga o Twin por projeto. Enquanto o agente trabalha, o Twin acompanha em silêncio sem atrasar nada. Quando seus instintos disparam, ele **entra no meio do chat com a sua própria voz** dentro de um balão 3D peludo pulsante. A melhor parte: **o modelo não faz a menor ideia de que foi o Twin quem escreveu.** Para o agente, o próprio usuário acabou de pisar no freio na cara dele, então ele larga o piloto automático na hora e faz direito.
+Escolha quais históricos locais importar de Claude Code, Codex, Cursor, Oh My Pi, Kilo Code, DeepSeek Harness, OpenCode, Hermes Agent, Command Code e Flecten. Durante a importação, o modelo pode receber mensagens das fontes selecionadas, argumentos de comandos e trechos de código.
 
 <br clear="all">
 

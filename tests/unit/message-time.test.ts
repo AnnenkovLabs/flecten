@@ -8,7 +8,7 @@ const at = (iso: string) => Date.parse(iso);
 const sent = (iso: string): Message => ({ role: "user", content: "hi", sentAt: at(iso) });
 
 beforeEach(() => {
-  process.env.TZ = "Europe/Kyiv";
+  process.env.TZ = "Europe/Helsinki";
 });
 afterEach(() => {
   if (zone === undefined) delete process.env.TZ;
@@ -20,8 +20,8 @@ test("time is written in the user's zone, across midnight and daylight saving", 
   const night = at("2026-12-18T23:04:28Z");
   expect(localDate(night)).toBe("2026-12-19");
   expect(localDateTime(night)).toBe("2026-12-19 01:04");
-  expect(timeZoneLabel(night)).toBe("Europe/Kyiv (UTC+02:00)");
-  expect(timeZoneLabel(at("2026-07-01T12:00:00Z"))).toBe("Europe/Kyiv (UTC+03:00)");
+  expect(timeZoneLabel(night)).toBe("Europe/Helsinki (UTC+02:00)");
+  expect(timeZoneLabel(at("2026-07-01T12:00:00Z"))).toBe("Europe/Helsinki (UTC+03:00)");
   expect(localDateTime(at("2026-12-18T22:00:00Z"))).toBe("2026-12-19 00:00");
 });
 
@@ -36,7 +36,7 @@ test("the first message carries its time and nothing about a previous one", () =
   setSystemTime(new Date("2026-12-18T23:04:00Z"));
   expect(messageTime([])).toEqual({
     sentAt: at("2026-12-18T23:04:00Z"),
-    note: "Message time: 2026-12-19 01:04 in the user's time zone, Europe/Kyiv (UTC+02:00).",
+    note: "Message time: 2026-12-19 01:04 in the user's time zone, Europe/Helsinki (UTC+02:00).",
   });
 });
 

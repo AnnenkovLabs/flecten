@@ -73,12 +73,13 @@ describe("cross-compilation target helpers", () => {
 
 describe("agent size budget", () => {
   test("larger runtime builds do not increase the limit on smaller targets", () => {
-    // Sizes with precompiled bytecode: the plain builds plus the 11.9 MiB measured on Linux x64.
+    // The macOS Intel size is from a Bun 1.4.4 cross-build of 0.2.9 with bytecode.
     const windowsBytes = 130_994_688;
-    const macIntelBytes = 113_892_320;
+    const macIntelBytes = 115_437_024;
     expect(checkAgentSize(windowsBytes, agentSizeBudget("win32", "x64")).ok).toBe(true);
     expect(checkAgentSize(windowsBytes, agentSizeBudget("linux", "x64")).ok).toBe(false);
     expect(checkAgentSize(macIntelBytes, agentSizeBudget("darwin", "x64")).ok).toBe(true);
+    expect(checkAgentSize(111 * 1024 * 1024 + 1, agentSizeBudget("darwin", "x64")).ok).toBe(false);
     expect(checkAgentSize(macIntelBytes, agentSizeBudget("darwin", "arm64")).ok).toBe(false);
   });
 
