@@ -18,7 +18,34 @@ export const TwinSourceIdSchema = z.preprocess(
 );
 export type TwinSourceId = z.infer<typeof TwinSourceIdSchema>;
 const text = (max: number) => z.string().min(1).max(max);
-export const TwinReactionSchema = z.enum(["anger", "like", "delight"]);
+/** `calm` marks an ordinary edit or request: most taste shows without any emotion. */
+export const TwinReactionSchema = z.enum(["anger", "calm", "like", "delight"]);
+/**
+ * `case`: one thing that happened, with no conclusion drawn from it.
+ * `pattern`: the same thing repeated in different sessions; `basis` names those cases.
+ * `rule`: the user said it holds always or never, in their own words.
+ * `hint`: an older summary without the work behind it. Weakest evidence.
+ */
+export const TwinLayerSchema = z.enum(["case", "pattern", "rule", "hint"]);
+export type TwinLayer = z.infer<typeof TwinLayerSchema>;
+const areaName = z
+  .string()
+  .transform((value) => value.trim().toLowerCase())
+  .pipe(z.string().min(1).max(60));
+/** Kind of work a case belongs to. An absent area applies everywhere. */
+export const TwinAreaSchema = z.object({ type: areaName, subtype: areaName.optional() }).strict();
+export type TwinArea = z.infer<typeof TwinAreaSchema>;
+export const TWIN_AREA_LIMITS = { types: 3, subtypes: 4 } as const;
+export const TwinAreasSchema = z
+  .array(TwinAreaSchema)
+  .max(TWIN_AREA_LIMITS.types + TWIN_AREA_LIMITS.subtypes)
+  .refine(
+    (areas) =>
+      new Set(areas.map((area) => area.type)).size <= TWIN_AREA_LIMITS.types &&
+      new Set(areas.flatMap((area) => (area.subtype ? [`${area.type}/${area.subtype}`] : [])))
+        .size <= TWIN_AREA_LIMITS.subtypes,
+    "One session uses at most 3 types and 4 subtypes",
+  );
 export const TwinEmotionSchema = z.enum(["calm", "pleased", "angry", "furious"]);
 export const TwinEvidenceSchema = z
   .object({
@@ -33,7 +60,13 @@ export const TwinEvidenceSchema = z
 export const TwinCandidateSchema = z
   .object({
     id: text(100),
-    kind: z.enum(["preference", "lesson", "decision"]),
+    kind: z.enum(["preference", "lesson", "decision"]).default("lesson"),
+    layer: TwinLayerSchema.default("hint"),
+    area: TwinAreaSchema.optional(),
+    /** What the agent had done when the user reacted, and what it became afterwards. */
+    before: z.string().max(2000).default(""),
+    after: z.string().max(2000).default(""),
+    basis: z.array(text(100)).max(12).default([]),
     reaction: TwinReactionSchema.default("like"),
     strength: z.number().int().min(1).max(3).default(2),
     voice: z.string().max(600).default(""),
@@ -159,12 +192,7 @@ export const TwinTeachSchema = z.object({
   strength: z.number().int().min(1).max(3).optional(),
   voice: z.string().max(600).optional(),
 });
-
-export const TwinImageSchema = z.object({
-  mediaType: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]),
-  data: z.string().min(1).max(2_796_204).base64(),
-  name: z.string().max(255).optional(),
-});
+export type TwinTeach = z.infer<typeof TwinTeachSchema>;
 
 export const TwinDelegateInputSchema = z
   .object({
@@ -172,10 +200,13 @@ export const TwinDelegateInputSchema = z
     userMessages: z.array(z.string().max(16000)).max(16),
     task: z.string().max(16000),
     directive: z.string().max(16000),
+    /** The reply exactly as it stands in the chat. Everything else is read from the trajectory. */
     result: z.string().max(24000).optional(),
-    evidence: z.array(z.string().max(4000)).max(32),
-    question: z.string().max(2000).optional(),
-    images: z.array(TwinImageSchema).max(2).optional(),
+    /** Chat whose trajectory Twin follows; without it Twin judges the request alone. */
+    chatId: text(256).optional(),
+    /** Start of the stretch Twin has not looked at yet. */
+    since: text(64).optional(),
+    areas: TwinAreasSchema.optional(),
   })
   .strict();
 export type TwinDelegateInput = z.infer<typeof TwinDelegateInputSchema>;
@@ -186,12 +217,27 @@ export const TwinDecisionSchema = z
     instructions: z.string().max(6000),
     entryIds: z.array(text(256)).max(8),
     emotion: TwinEmotionSchema,
+    areas: TwinAreasSchema.default([]),
+    /** How many more steps of work to let pass before looking again. */
+    lookAgainAfter: z.number().int().min(1).max(60).optional(),
     usage: TwinUsageSchema,
     provider: z.string(),
     model: z.string(),
   })
   .strict();
 export type TwinDecision = z.infer<typeof TwinDecisionSchema>;
+/** One stretch of work with the user's words about it: what was done, what was said, what changed. */
+export const TwinEpisodeSchema = z
+  .object({
+    sessionId: text(256),
+    text: z.string().min(1).max(16000),
+    before: z.string().max(4000).optional(),
+    after: z.string().max(4000).optional(),
+    precedingAssistant: z.string().max(16000).optional(),
+    reference: text(1024).optional(),
+  })
+  .strict();
+export type TwinEpisode = z.infer<typeof TwinEpisodeSchema>;
 export const TwinUpdateSchema = z.object({
   id: text(256),
   expectedRevision: z.number().int().min(1),

@@ -4,6 +4,7 @@ import {
   TwinConfigureSchema,
   type TwinDelegateInput,
   TwinDelegateInputSchema,
+  TwinEpisodeSchema,
   TwinForgetSchema,
   TwinReviewSchema,
   type TwinSnapshot,
@@ -14,7 +15,7 @@ import {
   TwinUpdateSchema,
 } from "../../shared/twin";
 import { safeMemoryText } from "../core/memory/sources";
-import { delegate, type InferenceTarget, learn } from "../twin/inference";
+import { type InferenceTarget, learn } from "../twin/inference";
 import { TwinInferenceError } from "../twin/inference-error";
 import {
   collectTrainingMessages,
@@ -28,6 +29,7 @@ import {
   emptyTwinState,
   idleTraining,
   mergeTwinAdditions,
+  type TwinAdditions,
   type TwinState,
   TwinStateStore,
 } from "../twin/state";
@@ -38,19 +40,17 @@ import {
   buildObserveMessage,
   mergeTwinBatchState,
   persistTwinFailure,
-  toolAllowedRoots,
 } from "./twin-factory";
+import { TwinWatch, type TwinWatchOptions } from "./twin-watch";
 
-interface TwinOptions {
-  cwd: string;
-  secrets(): readonly string[];
+interface TwinOptions extends TwinWatchOptions {
   target(choice?: ModelChoice): InferenceTarget;
   validateChoice?(choice: ModelChoice): void;
   home?: string;
 }
 /** The learned persona owns taste and voice. It is never injected as project memory. */
 export async function projectTwin(options: TwinOptions) {
-  const store = new TwinStateStore(options.cwd);
+  const store = new TwinStateStore(options.cwd, options.home);
   let state: TwinState;
   let loadError: string | undefined;
   try {
@@ -88,12 +88,11 @@ export async function projectTwin(options: TwinOptions) {
   };
   const save = async (next: TwinState, signal?: AbortSignal) => {
     writable();
-    await store.save(next, signal);
-    state = next;
+    state = await store.save(state, next, signal);
   };
+  const watch = new TwinWatch(options, store.library.folder);
   const mergeTrained = (
-    candidates: TwinState["candidates"],
-    digests: readonly string[],
+    learned: TwinAdditions,
     usage: TwinSnapshot["training"]["usage"],
     signal: AbortSignal,
     markReady: boolean,
@@ -102,8 +101,7 @@ export async function projectTwin(options: TwinOptions) {
       signal.throwIfAborted();
       const next = mergeTwinBatchState(
         state,
-        candidates,
-        digests,
+        learned,
         usage,
         TWIN_LIMITS.maxProfileEntries,
         markReady,
@@ -118,6 +116,7 @@ export async function projectTwin(options: TwinOptions) {
     }
   };
   async function get(): Promise<TwinSnapshot> {
+    if (!loadError) state = await store.refreshed(state).catch(() => state);
     const current = activeTarget();
     return TwinSnapshotSchema.parse({
       enabled: state.enabled,
@@ -281,9 +280,7 @@ export async function projectTwin(options: TwinOptions) {
           options.secrets(),
           signal,
           {
-            cwd: options.cwd,
-            allowedRoots: toolAllowedRoots(selected),
-            messages,
+            workspace: watch.learning(selected.map((item) => item.source.path)),
             secrets: options.secrets(),
           },
           pushTrace,
@@ -294,8 +291,11 @@ export async function projectTwin(options: TwinOptions) {
               (partial.candidates.length || partial.processedDigests.length)
             ) {
               await mergeTrained(
-                partial.candidates,
-                partial.processedDigests,
+                {
+                  candidates: partial.candidates,
+                  digests: partial.processedDigests,
+                  retired: partial.retired,
+                },
                 partial.usage,
                 signal,
                 false,
@@ -305,7 +305,16 @@ export async function projectTwin(options: TwinOptions) {
         );
         usage = result.usage;
         signal.throwIfAborted();
-        await mergeTrained(result.candidates, result.processedDigests, usage, signal, true);
+        await mergeTrained(
+          {
+            candidates: result.candidates,
+            digests: result.processedDigests,
+            retired: result.retired,
+          },
+          usage,
+          signal,
+          true,
+        );
       } catch (error) {
         await mutex.run(() =>
           persistTwinFailure(
@@ -437,45 +446,34 @@ export async function projectTwin(options: TwinOptions) {
     async delegate(input: TwinDelegateInput, signal: AbortSignal) {
       const parsed = TwinDelegateInputSchema.parse(redactKnown(input, options.secrets()));
       if (!state.enabled) throw new Error("Twin is disabled");
-      const timeout = AbortSignal.any([signal, lifetime.signal]);
-      const decision = await delegate(options.target(), parsed, state.entries, timeout, {
-        cwd: options.cwd,
-        secrets: options.secrets(),
-      });
-      return {
-        ...decision,
-        voice: safeMemoryText(decision.voice, options.secrets()),
-        instructions: safeMemoryText(decision.instructions, options.secrets()),
-      };
+      const { entries } = await get();
+      return watch.look(parsed, entries, AbortSignal.any([signal, lifetime.signal]));
     },
-    async observe(
-      input: { sessionId: string; text: string; precedingAssistant?: string; reference?: string },
-      signal?: AbortSignal,
-    ) {
+    /** The chat is gone; its agent has nothing left to follow. */
+    release: (chatId: string) => watch.release(chatId),
+    async observe(input: unknown, signal?: AbortSignal) {
       if (!state.enabled || operation || loadError) return undefined;
       const built = buildObserveMessage(
-        input.sessionId,
-        input.text,
+        TwinEpisodeSchema.parse(input),
         options.secrets(),
         state.processed,
-        input.precedingAssistant,
-        input.reference,
       );
       if (!built) return undefined;
-      const result = await learn(
-        options.target(),
-        [built.message],
-        [...state.entries, ...state.candidates],
-        options.secrets(),
-        signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,
-      ).catch(() => undefined);
-      if (!result) return undefined;
+      const abort = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+      const result = await watch.withFallback(abort, (target) =>
+        learn(
+          target,
+          [built.message],
+          [...state.entries, ...state.candidates],
+          options.secrets(),
+          abort,
+        ),
+      );
       return mutex.run(async () => {
         if (operation || loadError) return undefined;
         const next = mergeTwinAdditions(
           state,
-          result.candidates,
-          [built.digest],
+          { candidates: result.candidates, digests: [built.digest], retired: result.retired },
           TWIN_LIMITS.maxProfileEntries,
         );
         await save({ ...state, entries: next.entries, processed: next.processed });
@@ -485,6 +483,7 @@ export async function projectTwin(options: TwinOptions) {
     async dispose() {
       lifetime.abort();
       await pending;
+      await watch.dispose();
     },
   };
 }

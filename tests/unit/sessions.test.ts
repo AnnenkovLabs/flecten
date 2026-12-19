@@ -11,6 +11,7 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { appendEvent } from "../helpers/append-event";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const limits = {
   maxOutputBytes: 50_000,
@@ -129,7 +130,7 @@ describe("session history", () => {
       })) as RunResult;
 
       expect(second.sessionId).toBe(first.sessionId);
-      expect(provider.requests[1]?.messages).toEqual([
+      expect(untimed(provider.requests[1]?.messages)).toEqual([
         { role: "user", content: "first", memorySource: "first" },
         { role: "assistant", content: "first answer", reasoning: "", toolCalls: [] },
         { role: "user", content: "second", memorySource: "second" },
@@ -250,7 +251,7 @@ describe("session history", () => {
       const first = (await session.send({ type: "run", prompt: "first" })) as RunResult;
       await session.send({ type: "run", prompt: "second", sessionId: first.sessionId });
 
-      expect(provider.requests[1]?.messages).toEqual([
+      expect(untimed(provider.requests[1]?.messages)).toEqual([
         { role: "user", content: "first", memorySource: "first" },
         {
           role: "assistant",
@@ -335,7 +336,7 @@ describe("session history", () => {
 
       await session.send({ type: "run", prompt: "next", sessionId: "s-saved" });
 
-      expect(provider.requests[0]?.messages).toEqual([
+      expect(untimed(provider.requests[0]?.messages)).toEqual([
         { role: "user", content: "prior" },
         { role: "assistant", content: "prior answer", reasoning: "", toolCalls: [] },
         { role: "user", content: "next", memorySource: "next" },

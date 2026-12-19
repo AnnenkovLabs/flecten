@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { settleChildPipe } from "../util/child-pipe";
 import { pumpLines } from "./line-pump";
 
 /** One event line of a runtime never exceeds this, as in the desktop shell reader before. */
@@ -77,12 +78,9 @@ export function createRuntimeSpawner(options: RuntimeSpawnerOptions): RuntimeSpa
     return {
       pid: child.pid,
       send(line) {
-        try {
-          child.stdin.write(`${line}\n`);
-          child.stdin.flush();
-        } catch {
-          // The pipe is gone: the exit report fails the pending requests.
-        }
+        // If the pipe is gone, the exit report fails the pending requests.
+        settleChildPipe(() => child.stdin.write(`${line}\n`));
+        settleChildPipe(() => child.stdin.flush());
       },
       async stop() {
         try {

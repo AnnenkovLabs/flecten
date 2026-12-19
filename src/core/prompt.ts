@@ -7,6 +7,7 @@ import minimalBase from "../../prompts/minimal-base.md" with { type: "text" };
 import projectlessPrompt from "../../prompts/projectless.md" with { type: "text" };
 import responseSummary from "../../prompts/response-summary.md" with { type: "text" };
 import talkerBase from "../../prompts/talker.md" with { type: "text" };
+import timeEnvironment from "../../prompts/time/environment.md" with { type: "text" };
 import workerBase from "../../prompts/worker.md" with { type: "text" };
 import workerResponse from "../../prompts/worker-response.md" with { type: "text" };
 import { productEnv } from "../../shared/environment.cjs";
@@ -25,6 +26,7 @@ import {
   splitSystemParts,
 } from "../context/prompt-budget";
 import { HarnessError } from "../errors";
+import { localDay, timeZoneLabel } from "../util/local-time";
 import { collectGitSnapshot, formatGitSnapshot } from "./git-context";
 import { startupRepoMap } from "./repo-map";
 import type { HarnessArchetype } from "./session/model-profile";
@@ -155,7 +157,7 @@ function environment(cwd: string, gitSummary?: string): string {
     "",
     `Working directory: ${cwd}`,
     `Platform: ${process.platform}`,
-    `Date: ${new Date().toISOString().slice(0, 10)}`,
+    timeEnvironment.trim().replace("{{date}}", localDay()).replace("{{zone}}", timeZoneLabel()),
     ...(gitSummary ? ["", gitSummary] : []),
   ].join("\n");
 }

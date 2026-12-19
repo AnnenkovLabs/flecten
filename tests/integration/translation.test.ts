@@ -15,6 +15,7 @@ import { ToolRegistry } from "../../src/tools/registry";
 import { TranslationClient } from "../../src/translation/client";
 import { appendEvent } from "../helpers/append-event";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 function translation(language: string, texts: string[]): ModelEvent[] {
   return [
@@ -193,7 +194,7 @@ describe("translated session", () => {
       expect(result.summary).toBe("<p>Исправлено.</p>");
       expect(result.usage).toEqual({ input: 130, output: 35, cached: 0 });
       expect(result.budget?.spent.costUsd).toBeCloseTo(0.023);
-      expect(provider.requests[0]?.messages[0]?.content).toBe("Fix the bug.");
+      expect(untimed(provider.requests[0]?.messages)[0]?.content).toBe("Fix the bug.");
       expect(events.find((event) => event.type === "session.started")).toMatchObject({
         prompt: "Исправь баг.",
       });
@@ -212,7 +213,7 @@ describe("translated session", () => {
       expect(saved.find((event) => event.type === "message.finished")).toEqual(finished);
       const { envelopes } = await readTolerant(sessionPaths(cwd, result.sessionId).events);
       const history = replayMessages(envelopes).messages;
-      expect(history[0]).toMatchObject({
+      expect(untimed(history)[0]).toMatchObject({
         content: "Fix the bug.",
         workingLanguage: "en",
         sourceLanguage: "ru",
@@ -342,7 +343,7 @@ describe("translated session", () => {
     try {
       const result = (await session.send({ type: "run", prompt: "Fix  it." })) as RunResult;
       expect(result.summary).toBe("Fixed.");
-      expect(provider.requests[0]?.messages[0]?.content).toBe("Fix  it.");
+      expect(untimed(provider.requests[0]?.messages)[0]?.content).toBe("Fix  it.");
       expect(translator.requests).toHaveLength(1);
     } finally {
       await session.dispose();
@@ -415,11 +416,11 @@ describe("translated session", () => {
     try {
       await session.send({ type: "run", prompt: "Почини." });
       await finished.promise;
-      expect(provider.requests[0]?.messages.map((message) => message.content)).toEqual([
+      expect(untimed(provider.requests[0]?.messages).map((message) => message.content)).toEqual([
         "Fix it.",
         "Keep the API.",
       ]);
-      expect(provider.requests[1]?.messages.at(-1)?.content).toBe("Check tests.");
+      expect(untimed(provider.requests[1]?.messages).at(-1)?.content).toBe("Check tests.");
       expect(events.find((event) => event.type === "steer.applied")).toMatchObject({
         text: "Сохрани API.",
         input: "Keep the API.",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { modelsCount, windowTitle } from "../../ui/src/lib/format";
-import { budgetMeters, budgetTone } from "../../ui/src/lib/run/budget";
+import { budgetMeters, budgetTone, spentSoFar } from "../../ui/src/lib/run/budget";
 import { budgetNotice, interruptedNotice, jobNotice } from "../../ui/src/lib/run/notices";
 import { Reconnect } from "../../ui/src/lib/run/reconnect";
 import { ServiceRecovery } from "../../ui/src/lib/run/service-recovery.svelte";
@@ -85,6 +85,14 @@ describe("run budget meters", () => {
     expect(budgetTone(budget({ spent }), meters)).toBe("warn");
     expect(budgetTone(budget({ spent, exceeded: "tokens" }), meters)).toBe("over");
   });
+});
+
+test("an open-ended run shows its time and price, or tokens when the price is unknown", () => {
+  expect(spentSoFar(20_000, null)).toBe("0 мин");
+  expect(spentSoFar(72 * 60_000, budget())).toBe("1 ч 12 мин · $0.50");
+  expect(spentSoFar(120 * 60_000, budget({ spent: { tokens: 50_000, wallClockMs: 0 } }))).toBe(
+    "2 ч · 50K токенов",
+  );
 });
 
 describe("run notices", () => {

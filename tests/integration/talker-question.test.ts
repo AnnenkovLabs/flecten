@@ -12,6 +12,7 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { abortable } from "../../src/util/abort";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const text = (delta: string): ModelEvent[] => [
   { type: "text", delta },
@@ -126,7 +127,10 @@ test("a Worker can clarify the chat while the Talker is responding and cancel it
     const [callId, signal] = await Promise.all([pending.promise, waiting.promise]);
     expect(session.peek().running).toBe(true);
     expect(questionRequests[0]?.tools).toEqual([]);
-    expect(questionRequests[0]?.messages[0]).toMatchObject({ role: "user", content: human });
+    expect(untimed(questionRequests[0]?.messages)[0]).toMatchObject({
+      role: "user",
+      content: human,
+    });
     const peeked = await session.send({ type: "status" });
     expect(peeked).toMatchObject({
       taskBudget: { spent: { tokens: 53 } },

@@ -1,15 +1,18 @@
+import type { Difficulty } from "../../../../shared/difficulty";
 import type { ModelChoice, ModelSelected } from "../../../../shared/model-choice";
 import type { AgentEvent } from "../agent-protocol";
 import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import { hasStoredReasoning, storedReasoning, storeReasoning } from "../run-helpers";
 import { toast } from "../toast.svelte";
-import type { AgentInfo, ReasoningChoice } from "../types";
+import type { AgentInfo, ReasoningChoice, ReasoningEffort } from "../types";
+import { ChatDifficulty } from "./difficulty";
 
 export interface ModelHost {
   info: AgentInfo | null;
   reasoning: ReasoningChoice;
   variant: string | undefined;
+  difficulty: Difficulty;
   sessionId(): string | null;
   ensureSession(): string;
 }
@@ -41,6 +44,7 @@ export class RunModels {
   #defaults: AgentInfo | null = null;
   #choices = new Map<string, ChatChoice>();
   #sequence = 0;
+  readonly #difficulty = new ChatDifficulty();
   #preferredReasoning = hasStoredReasoning() ? storedReasoning() : undefined;
 
   constructor(private readonly host: ModelHost) {}
@@ -48,6 +52,7 @@ export class RunModels {
   reset(): void {
     this.#defaults = null;
     this.#choices.clear();
+    this.#difficulty.reset();
   }
 
   ready(id: string | null): Promise<void> {
@@ -62,11 +67,20 @@ export class RunModels {
     return this.#choices.get(id)?.revision ?? 0;
   }
 
-  reasoningFor(id: string): ReasoningChoice {
-    return this.#choices.get(id)?.value.reasoning ?? "auto";
+  /** What a run of this chat carries besides its message. */
+  runOptions(id: string): { reasoning?: ReasoningEffort; difficulty: Difficulty } {
+    const reasoning = this.#choices.get(id)?.value.reasoning;
+    return { ...(reasoning ? { reasoning } : {}), difficulty: this.#difficulty.of(id) };
+  }
+
+  difficulty(value: Difficulty): void {
+    this.#difficulty.choose(this.host.sessionId(), value);
+    this.host.difficulty = value;
   }
 
   focus(id: string | null): void {
+    this.#difficulty.focus(id);
+    this.host.difficulty = this.#difficulty.of(id);
     if (id && !this.#choices.has(id) && this.#defaults) {
       this.#choices.set(id, this.#entry(this.#defaultChoice()));
     }
@@ -82,6 +96,7 @@ export class RunModels {
   }
 
   restore(id: string, events: AgentEvent[], info?: AgentInfo, revision?: number): void {
+    this.#difficulty.restore(id, events);
     if (
       this.#choices.get(id)?.pending ||
       (revision !== undefined && revision !== this.revision(id))

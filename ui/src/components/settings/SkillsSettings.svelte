@@ -3,7 +3,11 @@
   import { settings } from "../../lib/settings.svelte";
   import { extensions } from "../../lib/settings/extensions.svelte";
   import { SKILL_SOURCE_OPTIONS } from "../../lib/settings/skill-sources";
+  import { agentModelProviders } from "../../lib/settings/model-defaults";
+  import { skillCards } from "../../lib/skill-cards.svelte";
   import Icon from "../Icon.svelte";
+  import SkillCardsForm from "../skills/SkillCardsForm.svelte";
+  import ModelDefaultRow from "./ModelDefaultRow.svelte";
 
   const skills = $derived(settings.info?.skills);
   const config = $derived(settings.settings);
@@ -17,8 +21,19 @@
   );
   $effect(() => {
     void settings.baseline?.skills;
-    if (settings.baseline) void extensions.loadSkills();
+    if (settings.baseline) void loadSkills();
   });
+  async function loadSkills(reload = false): Promise<void> {
+    await extensions.loadSkills(reload);
+    await skillCards.load();
+  }
+  const scout = $derived(config?.skills?.scout ?? { enabled: true });
+  const providers = $derived(config ? agentModelProviders(config) : []);
+  const cards = $derived(skillCards.snapshot);
+
+  function setScout(next: typeof scout): void {
+    if (config) config.skills = { sources: [...sources], ...config.skills, scout: next };
+  }
 </script>
 
 <section class="settings-section" aria-labelledby="settings-skills">
@@ -76,8 +91,40 @@
     {/if}
   {/if}
 
+  {#if config}
+    <div class="st-group">
+      <h3 class="st-group-title">{t("Automatic skill selection")}</h3>
+      <div class="st-card">
+        <label class="st-switch st-row">
+          <span class="st-switch-copy">
+            <strong>{t("Pick skills in the background")}</strong>
+            <span>{t("When you send a message, a separate request picks matching skills and adds them to the agent's context. The chat's cache is not affected.")}</span>
+          </span>
+          <input type="checkbox" aria-label={t("Pick skills in the background")}
+            checked={scout.enabled} disabled={settings.saving}
+            onchange={(event) => setScout({ ...scout, enabled: event.currentTarget.checked })} />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+        {#if scout.enabled}
+          <ModelDefaultRow title={t("Skill selection model")} {providers} choice={scout.model}
+            inherit={t("Use the fast chat model")} reasoningDefault="none" disabled={settings.saving}
+            onChange={(model) => setScout(model ? { enabled: true, model } : { enabled: true })} />
+        {/if}
+      </div>
+    </div>
+    {#if cards && (cards.ready.length > 0 || cards.missing.length > 0)}
+      <div class="st-group">
+        <h3 class="st-group-title">{t("Skill metadata")}</h3>
+        <p class="st-hint">{t("Ready: {0}. Without metadata: {1}. Only skill selection reads it; skill files do not change.", [cards.ready.length, cards.missing.length])}</p>
+        <div class="skill-metadata">
+          <SkillCardsForm {providers} fallback={config.provider && config.model ? { provider: config.provider, model: config.model } : undefined} rewrite />
+        </div>
+      </div>
+    {/if}
+  {/if}
+
   <h3 class="st-group-title">{t("Loaded skills")}</h3>
-  <button class="st-btn st-btn--quiet" type="button" disabled={extensions.busy || settings.dirty} onclick={() => extensions.loadSkills(true)}><Icon name="refresh" size={14} />{t("Reload skills")}</button>
+  <button class="st-btn st-btn--quiet" type="button" disabled={extensions.busy || settings.dirty} onclick={() => loadSkills(true)}><Icon name="refresh" size={14} />{t("Reload skills")}</button>
   {#if extensions.error}<p class="st-error" role="alert">{extensions.error}</p>{/if}
   {#if extensions.skills.length > 0}
     {#each extensions.skills as skill (skill.name)}
@@ -134,6 +181,7 @@
   {/if}
 </section>
 <style>
+  .skill-metadata { display: grid; gap: 10px; }
   .skill-resources { padding-left: 20px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .skill-preview pre { max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surface); font-size: 12px; }
   .st-mono { overflow-wrap: anywhere; }

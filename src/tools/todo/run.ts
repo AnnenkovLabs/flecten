@@ -53,8 +53,12 @@ function countStats(items: readonly TodoItem[]): TodoStats {
   return stats;
 }
 
-export async function runTodo(args: TodoArgs, _context?: ToolContext): Promise<ToolResult> {
-  const { items, demoted } = normalizeItems(args.items);
+export async function runTodo(args: TodoArgs, context?: ToolContext): Promise<ToolResult> {
+  const kept = context?.omittedTodos?.(args.items) ?? [];
+  const { items, demoted } = normalizeItems([
+    ...args.items,
+    ...kept.map((content) => ({ content, status: "pending" as const })),
+  ]);
   const stats = countStats(items);
 
   if (items.length === 0) {
@@ -73,10 +77,16 @@ export async function runTodo(args: TodoArgs, _context?: ToolContext): Promise<T
 
   const header = `Checklist updated (${summaryParts.join(", ")}).${active ? ` Active: ${active.content}` : ""}`;
   const lines = items.map((item, index) => `${index + 1}. [${MARK[item.status]}] ${item.content}`);
-  const notice =
+  const notice = [
     demoted > 0
       ? `Only one task can be in_progress at a time; demoted ${demoted} extra item(s) to pending.`
-      : undefined;
+      : "",
+    kept.length > 0
+      ? `Kept ${kept.length} unfinished item(s) missing from this update. To close an item, send it as completed or cancelled.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   return {
     ok: true,

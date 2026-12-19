@@ -154,6 +154,7 @@ export function subagentChildRunner(runtime: ChildRuntime) {
     const child = createSession({
       role: "worker",
       ...(request.chat ? { childInbox: request.chat.inbox } : {}),
+      clock: () => request.clock,
       ...(request.taskBudget
         ? {
             taskBudget: request.taskBudget,
@@ -258,7 +259,11 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         .map((message) => (message.role === "user" ? message.content : ""))
         .filter((content) => content.length > 0)
         .join("\n\n");
-      const result = (await child.send({ type: "run", prompt })) as RunResult;
+      const result = (await child.send({
+        type: "run",
+        prompt,
+        ...(request.difficulty ? { difficulty: request.difficulty } : {}),
+      })) as RunResult;
       usage = {
         ...result.usage,
         ...(result.budget?.spent.costUsd === undefined

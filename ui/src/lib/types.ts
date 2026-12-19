@@ -219,11 +219,13 @@ export interface ModelCompat {
   thinking?: "auto" | "enabled" | "disabled";
   thinkingParam?: "auto" | "thinking" | "enable_thinking" | "chat_template_kwargs" | "none";
   thinkingKeep?: "auto" | "all" | "none";
+  thinkingOff?: "disabled" | "between_tools" | "unavailable";
   clearThinking?: "auto" | "keep" | "clear";
   preserveThinking?: "auto" | "on" | "off";
   promptCaching?: boolean;
   streamUsage?: boolean;
   strictTools?: boolean;
+  forcedToolChoice?: "always" | "thinking_off" | "never";
 }
 
 export interface ModelVerification {
@@ -308,6 +310,7 @@ export interface ProviderSettings {
   promptCaching: boolean;
   streamUsage: boolean;
   strictTools: boolean;
+  forcedToolChoice?: "always" | "thinking_off" | "never";
   parallelToolCalls?: boolean;
   promptCacheKey?: string;
   maxOutputTokens?: number;
@@ -398,6 +401,7 @@ export interface HarnessSettings {
     sources: import("./settings/skill-sources").SkillSourceId[];
     builtin?: boolean;
     trust?: Record<string, "trusted" | "untrusted">;
+    scout?: { enabled: boolean; model?: import("../../../shared/model-choice").ModelChoice };
   };
   voice?: import("./voice-settings").VoiceSettingsConfig;
   webSearch?: import("../../../shared/web-search").WebSearchConfig;

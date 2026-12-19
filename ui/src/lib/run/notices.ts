@@ -1,4 +1,6 @@
+import { OpinionSchema } from "../../../../shared/fresh-look";
 import type { SessionState } from "../../../../shared/session-state";
+import type { SubagentResult } from "../../../../shared/subagents";
 import { formatDuration } from "../agent";
 import { i18n, t } from "../i18n.svelte";
 import { messageImagesFromAttachments } from "../message-images";
@@ -6,6 +8,7 @@ import type { MessageImage } from "../message-types";
 import { formatModelName } from "../model-name";
 import { fallbackReason } from "../run-errors";
 import { nextId, nowIso } from "../run-helpers";
+import { toast } from "../toast.svelte";
 import type { AgentJob, AgentRunResult, NoticeItem, ThreadItem } from "../types";
 
 /** Reconciles pending approvals in the thread against the canonical SessionState snapshot. */
@@ -67,6 +70,23 @@ export function resumedNotice(): NoticeItem {
   };
 }
 
+/** An objection or a missing check belongs in the conversation, not inside a folded card. */
+export function freshLookNotice(result: SubagentResult): NoticeItem | undefined {
+  const opinion = result.ok ? OpinionSchema.safeParse(result.data).data : undefined;
+  if (opinion?.verdict === "agree") return undefined;
+  return {
+    kind: "notice",
+    id: nextId("note"),
+    icon: "eye",
+    text: opinion
+      ? t("A fresh look found the result unfinished")
+      : t("The fresh look did not take place"),
+    meta: opinion?.reason ?? result.error ?? "",
+    tone: "info",
+    at: nowIso(),
+  };
+}
+
 export function interruptedNotice(reason: string, at: number): NoticeItem {
   return {
     kind: "notice",
@@ -113,22 +133,14 @@ export function jobNotice(job: AgentJob): NoticeItem {
   };
 }
 
-export function interruptedToast(
-  interruptedCount: number,
-  resumedCount: number,
-): {
-  kind: "show" | "error";
-  text: string;
-} {
+export function interruptedToast(interruptedCount: number, resumedCount: number): void {
   const waiting = interruptedCount - resumedCount;
   if (resumedCount > 0) {
     const rest = waiting > 0 ? t(", waiting for you: {0}", [waiting]) : "";
-    return { kind: "show", text: t("Resuming interrupted tasks: {0}{1}", [resumedCount, rest]) };
+    toast.show(t("Resuming interrupted tasks: {0}{1}", [resumedCount, rest]));
+    return;
   }
-  return {
-    kind: "error",
-    text: t("Interrupted tasks: {0}. Open a task and click Continue", [interruptedCount]),
-  };
+  toast.error(t("Interrupted tasks: {0}. Open a task and click Continue", [interruptedCount]));
 }
 
 export function threadError(text: string, code: string): Extract<ThreadItem, { kind: "error" }> {

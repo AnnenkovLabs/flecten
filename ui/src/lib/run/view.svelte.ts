@@ -264,7 +264,12 @@ export class TaskView {
       case "subagent.event":
       case "subagent.finished":
         viewEvents.applySubagentEvent(
-          { subagents: this.subagents, syncSubagents: (ids) => this.#syncSubagents(ids) },
+          {
+            subagents: this.subagents,
+            thread: this.thread,
+            syncSubagents: (ids) => this.#syncSubagents(ids),
+            startCall: (call) => void this.thread.startTool(call, "main", event.timestamp),
+          },
           event,
           event,
         );
@@ -285,13 +290,7 @@ export class TaskView {
         viewEvents.applySteerApplied(this.thread, (id) => this.#deliverQueue(id), event);
         return;
       case "notice.applied":
-        if (this.isTalker || event.internal) return;
-        this.thread.note(
-          "terminal",
-          t("The model received the background command result"),
-          "",
-          event.text,
-        );
+        viewEvents.applyNotice(this.thread, event, "main", this.isTalker);
         return;
       case "turn.started":
         this.thread.turnStarted(event.turn, event.timestamp);
@@ -441,6 +440,7 @@ export class TaskView {
     viewEvents.applyWorkerEvent(
       {
         deltas: this.#deltas,
+        thread: this.thread,
         worker: this.worker,
         workerContext: this.workerContext,
         subagents: this.subagents,

@@ -19,7 +19,7 @@ import { RunGuards } from "./run-guards";
 import { ShadowVerifier } from "./shadow-verify";
 import { streamWithRetry } from "./stream-retry";
 import { deliverToolMedia } from "./tool-media";
-import { toolMessage } from "./tool-message";
+import { stampBatch, toolMessage } from "./tool-message";
 import { executeCalls } from "./tools";
 import { settleTruncatedCalls } from "./truncated-calls";
 import {
@@ -33,8 +33,8 @@ import {
   goalProgress,
   goalTodosOf,
   handleRepetitionLoop,
-  initialMessage,
   markGoalDone,
+  openRun,
   parseTurnCompletion,
   publishPageResult,
   pushSyntheticNotice,
@@ -48,12 +48,9 @@ const PAGE_COMPLETION_REQUIRED = pageCompletionRequired.trim();
 export async function runLoop(prompt: string, options: LoopOptions): Promise<LoopResult> {
   const messages: Message[] = options.messages ?? [];
   options = { ...options, tools: options.tools.forSession(messages) };
-  messages.push(initialMessage(prompt, options));
-  // The preflight is context the model keeps for the whole run. It is recorded as a notice,
-  // so a reopened session replays the same history instead of dropping it.
-  if (options.preflightText) pushSyntheticNotice(messages, options.preflightText, options);
-  let usage: Usage = { input: 0, output: 0, cached: 0 };
-  let turns = 0;
+  openRun(messages, prompt, options);
+  let usage: Usage = options.resume?.usage ?? { input: 0, output: 0, cached: 0 };
+  let turns = options.resume?.turns ?? 0;
   let lastText = "";
   let done: LoopResult["done"];
   const startedAt = Date.now();
@@ -243,8 +240,6 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
                 notice: observed.notice ? `${observed.notice}\n${meter}` : meter,
               };
             }
-            if (options.workerClock && index === message.toolCalls.length - 1)
-              observed = options.workerClock.append(observed);
             messages.push(toolMessage(call, observed));
 
             if (verifier.observe(call, result)) sawBatchMutation = true;
@@ -261,6 +256,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
               markGoalDone(goal, toolDone);
             }
           }
+          stampBatch(messages, options);
         } finally {
           settleUnfulfilledToolCalls(messages, message.toolCalls, results);
         }
@@ -476,7 +472,7 @@ export async function runLoop(prompt: string, options: LoopOptions): Promise<Loo
         continue;
       }
 
-      options.emit({ type: "turn.finished", turn: turns, reason: "end" });
+      options.emit({ type: "turn.finished", turn: turns, reason: continuations.endReason() });
       return { stopReason: "end", summary: lastText, turns, usage, lastText, messages };
     }
 

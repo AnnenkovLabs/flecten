@@ -1,109 +1,18 @@
-import { z } from "zod";
-import delegatePrompt from "../../prompts/twin-delegate.md" with { type: "text" };
-import {
-  TwinCandidateSchema,
-  TwinDecisionSchema,
-  type TwinDelegateInput,
-  TwinReactionSchema,
-  type TwinSnapshot,
-  type TwinTraceStep,
-} from "../../shared/twin";
+import type { TwinSnapshot, TwinTraceStep } from "../../shared/twin";
 import type { StructuredOutputFormat } from "../config/schema";
 import { CommandRepeatTracker } from "../core/loop/command-repeat";
 import { RepetitionGuard, RepetitionLoopError } from "../core/loop/repetition";
 import { toolMessage } from "../core/loop/tool-message";
 import { safeMemoryText } from "../core/memory/sources";
+import type { SessionOptions } from "../core/session/options";
 import type { ImagePart, Message, ReasoningEffort, ToolCall, Usage } from "../core/types";
 import { addUsage } from "../core/types/message";
 import { type ProviderResponse, responseOfError } from "../providers/response";
 import { TransportError } from "../providers/transport";
 import type { ModelProvider } from "../providers/types";
-import { markdownData } from "../util/markdown";
 import { TwinInferenceError } from "./inference-error";
 import { twinResponse } from "./response";
-import { buildTwinTools, type TwinToolOptions } from "./tools";
-
-export type { TwinToolOptions } from "./tools";
-
-export const TWIN_DECISION_FORMAT: StructuredOutputFormat = {
-  name: "twin_decision",
-  strict: true,
-  schema: {
-    type: "object",
-    properties: {
-      verdict: { type: "string", enum: ["pass", "revise", "ask_user"] },
-      voice: { type: "string" },
-      instructions: { type: "string" },
-      entryIds: { type: "array", items: { type: "string" } },
-      emotion: { type: "string", enum: ["calm", "pleased", "angry", "furious"] },
-    },
-    required: ["verdict", "voice", "instructions", "entryIds", "emotion"],
-    additionalProperties: false,
-  },
-};
-
-export const TWIN_EXTRACTION_FORMAT: StructuredOutputFormat = {
-  name: "twin_extraction",
-  strict: true,
-  schema: {
-    type: "object",
-    properties: {
-      candidates: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            kind: { type: "string", enum: ["preference", "lesson", "decision"] },
-            reaction: { type: "string", enum: ["anger", "like", "delight"] },
-            strength: { type: "integer", minimum: 1, maximum: 3 },
-            voice: { type: "string" },
-            summary: { type: "string" },
-            content: { type: "string" },
-            appliesWhen: { type: "string" },
-            evidence: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  sourceMessageId: { type: "string" },
-                  quote: { type: "string" },
-                },
-                required: ["sourceMessageId", "quote"],
-                additionalProperties: false,
-              },
-            },
-          },
-          required: [
-            "kind",
-            "reaction",
-            "strength",
-            "voice",
-            "summary",
-            "content",
-            "appliesWhen",
-            "evidence",
-          ],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ["candidates"],
-    additionalProperties: false,
-  },
-};
-
-export const proposed = TwinCandidateSchema.omit({ id: true, evidence: true }).extend({
-  reaction: TwinReactionSchema,
-  strength: z.number().int().min(1).max(3),
-  voice: z.string().min(1).max(600),
-  evidence: z
-    .array(
-      z.object({ sourceMessageId: z.string().min(1), quote: z.string().min(1).max(4000) }).strict(),
-    )
-    .min(1)
-    .max(4),
-});
-export const extraction = z.object({ candidates: z.array(proposed).max(16) }).strict();
+import { buildTwinToolkit, type TwinToolOptions } from "./tools";
 
 export interface InferenceTarget {
   provider: ModelProvider;
@@ -116,21 +25,15 @@ export interface InferenceTarget {
   modalities?: readonly string[] | undefined;
   price(usage: Usage): number | undefined;
   priceFor?(provider: string, model: string): ((usage: Usage) => number | undefined) | undefined;
+  /** Limits, context window and image handling for a long-lived agent on this model. */
+  session?: Partial<SessionOptions> | undefined;
 }
 
 function traceDetail(name: string, args: unknown): string | undefined {
   if (typeof args !== "object" || args === null) return undefined;
   const record = args as Record<string, unknown>;
-  if (name === "read" && typeof record.path === "string") return record.path;
-  if (name === "grep" && typeof record.pattern === "string") {
-    return typeof record.path === "string" ? `${record.pattern} (${record.path})` : record.pattern;
-  }
-  if (name === "glob" && typeof record.pattern === "string") return record.pattern;
-  if (name === "inspect_messages") {
-    if (typeof record.query === "string") return record.query;
-    if (Array.isArray(record.ids)) return `${record.ids.length} message(s)`;
-  }
-  return undefined;
+  const value = name === "bash" ? record.command : (record.pattern ?? record.path);
+  return typeof value === "string" ? value : undefined;
 }
 
 export async function infer(
@@ -172,7 +75,7 @@ export async function infer(
       ...(!requested && !observed ? { requested: false } : {}),
     };
   };
-  const toolkit = buildTwinTools(toolOptions);
+  const toolkit = buildTwinToolkit(toolOptions);
   const maxTokens = target.maxOutputTokens ?? 16_384;
   const toolLoops = new CommandRepeatTracker();
   let toolLoopHits = 0;
@@ -376,98 +279,4 @@ export function checked<T>(
   } catch (error) {
     throw new TwinInferenceError(error, usage, target.providerId, target.model);
   }
-}
-
-export async function delegate(
-  target: InferenceTarget,
-  input: TwinDelegateInput,
-  entries: TwinSnapshot["entries"],
-  signal: AbortSignal,
-  toolOptions?: TwinToolOptions,
-) {
-  const { images: offered = [], ...delegation } = input;
-  const images = !target.modalities?.length || target.modalities.includes("image") ? offered : [];
-  const selected: TwinSnapshot["entries"] = [];
-  let profileCharacters = 0;
-  for (const entry of [...entries].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
-    const size =
-      entry.summary.length +
-      entry.content.length +
-      entry.voice.length +
-      entry.appliesWhen.length +
-      256;
-    if (profileCharacters + size > 18_000) continue;
-    selected.push(entry);
-    profileCharacters += size;
-  }
-  const profile = selected.map(
-    ({ id, reaction, strength, voice, summary, content, appliesWhen }) => ({
-      id,
-      reaction,
-      strength,
-      voice,
-      summary,
-      content,
-      appliesWhen,
-    }),
-  );
-  const result = await infer(
-    target,
-    delegatePrompt,
-    [
-      markdownData(
-        "Current delegation",
-        [],
-        JSON.stringify({
-          ...delegation,
-          userMessages: recentMessages(input.userMessages, 10_000),
-          task: input.task.slice(0, 12_000),
-          directive: input.directive.slice(0, 4000),
-          evidence: recentMessages(input.evidence, 12_000),
-          ...(input.result === undefined ? {} : { result: input.result.slice(0, 10_000) }),
-        }),
-      ),
-      markdownData("Learned persona", [], JSON.stringify(profile)),
-      markdownData(
-        "Visual evidence",
-        [],
-        images.length
-          ? `${images.length} actual tool image artifacts are attached. Inspect their pixels as evidence of the submitted work.`
-          : offered.length
-            ? "The selected model does not accept images. Their pixels were not inspected; do not claim visual acceptance."
-            : "No image artifacts were supplied. Do not claim to have inspected pixels.",
-      ),
-    ].join("\n\n"),
-    signal,
-    images.map((image) => ({
-      mediaType: image.mediaType,
-      data: image.data,
-      ...(image.name === undefined ? {} : { name: image.name }),
-    })),
-    toolOptions ?? (target.cwd ? { cwd: target.cwd } : undefined),
-    undefined,
-    TWIN_DECISION_FORMAT,
-  );
-  return checked(target, result.usage, () => {
-    const decision = TwinDecisionSchema.parse({
-      ...z.record(z.string(), z.unknown()).parse(result.value),
-      provider: target.providerId,
-      model: target.model,
-      usage: result.usage,
-    });
-    if (decision.entryIds.some((id) => !selected.some((entry) => entry.id === id)))
-      throw new Error("Twin decision cites an unknown persona trait");
-    return { ...decision, entryIds: [...new Set(decision.entryIds)] };
-  });
-}
-
-function recentMessages(messages: readonly string[], limit: number): string[] {
-  const selected: string[] = [];
-  let room = limit;
-  for (const message of [...messages].reverse()) {
-    if (room <= 0) break;
-    selected.unshift(message.slice(-room));
-    room -= selected[0]?.length ?? 0;
-  }
-  return selected;
 }

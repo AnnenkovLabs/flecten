@@ -54,6 +54,21 @@ export function budgetMeters(budget: AgentBudget): BudgetMeter[] {
   return meters;
 }
 
+/** Time and money of an open-ended run so far. Tokens stand in when the model has no price. */
+export function spentSoFar(elapsedMs: number, budget: AgentBudget | null): string {
+  const total = Math.floor(Math.max(0, elapsedMs) / 60_000);
+  const hours = Math.floor(total / 60);
+  const time = [
+    ...(hours > 0 ? [t("{0} hr", [hours])] : []),
+    ...(total % 60 > 0 || hours === 0 ? [t("{0} min{1}", [total % 60, ""])] : []),
+  ].join(" ");
+  if (!budget) return time;
+  const { costUsd, tokens } = budget.spent;
+  const spent =
+    costUsd === undefined ? t("{0} tokens", [formatTokens(tokens)]) : `$${costUsd.toFixed(2)}`;
+  return `${time} · ${spent}`;
+}
+
 /** Calm under 80 %, a warning near the limit, red once a limit stopped the run. */
 export function budgetTone(
   budget: AgentBudget,

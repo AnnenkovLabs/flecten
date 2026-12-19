@@ -2,6 +2,7 @@ import type { ModelProvider } from "../../providers/types";
 import { markdownData } from "../../util/markdown";
 import { withAttachmentBlocks } from "../attachments";
 import { type ContextReference, contextReferenceBlock } from "../context-reference";
+import { deliverDifficulty } from "../difficulty";
 import type { Message, SessionId } from "../types";
 import { assertHistoryMedia, sessionAttachments } from "./media";
 import type { SessionOptions } from "./options";
@@ -64,6 +65,8 @@ export async function prepareSessionInput(
       ? options.takeSummaryContext?.(sessionId)
       : undefined;
   const contexts = summary ? [...(extras.contexts ?? []), summary] : (extras.contexts ?? []);
-  const input = withRunContext(expanded, attached.blocks, contexts);
-  return { sessionId, expanded, input, attached };
+  const delivered = deliverDifficulty(extras.difficulty, history, options.role);
+  const task = withRunContext(expanded, attached.blocks, contexts);
+  const input = delivered?.note ? `${task}\n\n${delivered.note}` : task;
+  return { sessionId, expanded, input, attached, difficulty: delivered?.difficulty };
 }

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SKILL_SOURCES } from "../../src/config/skills";
-import { listSkillCommands, renderSkillCatalog } from "../../src/skills/catalog";
+import { listSkillCommands } from "../../src/skills/catalog";
 import { discoverSkills, skillScopes } from "../../src/skills/discover";
 import { skillToolPolicy } from "../../src/skills/policy";
 import { readSkillResource } from "../../src/skills/resource";
@@ -478,19 +478,5 @@ describe("skills", () => {
 
   test("omits the skill tool when no skills are installed", () => {
     expect(createSkillTool([])).toBeUndefined();
-  });
-
-  test("keeps the catalog bounded and reports omitted skills", () => {
-    const skills: Skill[] = Array.from({ length: 30 }, (_, index) => ({
-      name: `skill-${index}`,
-      description: "x".repeat(2000),
-      location: `/tmp/skill-${index}/SKILL.md`,
-      directory: `/tmp/skill-${index}`,
-      source: "project",
-      trust: "trusted",
-    }));
-    const catalog = renderSkillCatalog(skills);
-    expect(catalog?.length).toBeLessThan(33_000);
-    expect(catalog).toContain("more skills omitted");
   });
 });

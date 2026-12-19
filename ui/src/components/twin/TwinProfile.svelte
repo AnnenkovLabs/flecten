@@ -4,6 +4,7 @@
   import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import Select from "../controls/Select.svelte";
+  import { twinReactionLabel, twinTypes } from "../../lib/twin/labels";
   import TwinCharacter from "./TwinCharacter.svelte";
   import TwinTrait from "./TwinTrait.svelte";
   import TwinTraitEditor from "./TwinTraitEditor.svelte";
@@ -11,16 +12,18 @@
   let { twin }: { twin: TwinStore } = $props();
   let query = $state("");
   let filter = $state<"all" | TwinCandidate["reaction"]>("all");
+  let type = $state("all");
   let forgetting = $state<string | null>(null);
   let editing = $state<TwinSnapshot["entries"][number] | null>(null);
   const candidates = $derived(twin.snapshot?.candidates ?? []);
   const hasEntries = $derived(Boolean(twin.snapshot?.entries.length));
-  const entries = $derived((twin.snapshot?.entries ?? []).filter((entry) => (filter === "all" || entry.reaction === filter) && (!query.trim() || `${entry.summary}\n${entry.content}\n${entry.appliesWhen}\n${entry.voice}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))));
+  const types = $derived(twinTypes(twin.snapshot?.entries ?? []));
+  const entries = $derived((twin.snapshot?.entries ?? []).filter((entry) => (filter === "all" || entry.reaction === filter) && (type === "all" || entry.area?.type === type) && (!query.trim() || `${entry.summary}\n${entry.content}\n${entry.appliesWhen}\n${entry.voice}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))));
   function edit(candidate: TwinCandidate): void { twin.editing = structuredClone($state.snapshot(candidate)); }
 </script>
 
 <section class="twin-profile" aria-label={t("Your character")}>
-  <div class="twin-profile-intro"><TwinCharacter size={112} /><div><h2>{t("You, without repeating yourself.")}</h2><p>{t("Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.")}</p></div></div>
+  <div class="twin-profile-intro"><TwinCharacter size={112} /><div><h2>{t("You, without repeating yourself.")}</h2><p>{t("Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.")}</p></div></div>
   {#if hasEntries}
     <p class="twin-hint">{t("Learned traits apply immediately. Edit anything that does not sound like you.")}</p>
     <div class="twin-profile-controls">
@@ -38,8 +41,13 @@
       <label>
         <span class="sr-only">{t("Reaction")}</span>
         <Select class="st-input" bind:value={filter} aria-label={t("Reaction")}
-          options={[{ value: "all", label: t("All reactions") }, { value: "anger", label: t("Anger") }, { value: "like", label: t("Like") }, { value: "delight", label: t("Delight") }]} />
+          options={[{ value: "all", label: t("All reactions") }, ...(["anger", "calm", "like", "delight"] as const).map((value) => ({ value, label: twinReactionLabel(value) }))]} />
       </label>
+      {#if types.length}<label>
+        <span class="sr-only">{t("Kind of work")}</span>
+        <Select class="st-input" bind:value={type} aria-label={t("Kind of work")}
+          options={[{ value: "all", label: t("All kinds of work") }, ...types.map((value) => ({ value, label: value }))]} />
+      </label>{/if}
     </div>
   {/if}
   {#each entries as entry (entry.id)}

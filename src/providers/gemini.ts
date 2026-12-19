@@ -9,6 +9,7 @@ import {
   requestExtra,
   requestHeaders,
 } from "./compat";
+import { resolveToolChoice } from "./forced-tools";
 import { normalizeBaseUrl, postStream } from "./http";
 import { ModelOutputError, toolArgumentObject } from "./output-issue";
 import { geminiSchema, structuredOutputFormat } from "./schema";
@@ -134,6 +135,8 @@ function convertMessages(messages: Message[]): Record<string, unknown>[] {
   return output;
 }
 
+const TOOL_MODES = { auto: "AUTO", none: "NONE", required: "ANY" } as const;
+
 function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
   const thinking = geminiThinking(
@@ -145,6 +148,7 @@ function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<stri
     thinkingConfig?: Record<string, unknown>;
   };
   const format = request.responseFormat ?? structuredOutputFormat(model);
+  const choice = resolveToolChoice(request, runtime, thinking);
   const hasTools = request.tools.length > 0;
   const { orderedTools } = orderToolsForCache(request.tools);
   const dynamic = request.systemDynamic?.trim() ?? "";
@@ -168,7 +172,7 @@ function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<stri
         ]
       : undefined,
     generationConfig: {
-      maxOutputTokens: request.maxTokens,
+      maxOutputTokens: choice.maxTokens,
       ...(request.temperature === undefined || model?.temperature === false
         ? {}
         : { temperature: request.temperature }),
@@ -180,13 +184,9 @@ function buildBody(request: ModelRequest, runtime: ProviderRuntime): Record<stri
           }
         : {}),
     },
-    ...(hasTools && request.toolChoice === "required"
-      ? { toolConfig: { functionCallingConfig: { mode: "ANY" } } }
-      : hasTools && request.toolChoice === "none"
-        ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } }
-        : hasTools && request.toolChoice === "auto"
-          ? { toolConfig: { functionCallingConfig: { mode: "AUTO" } } }
-          : {}),
+    ...(choice.toolChoice
+      ? { toolConfig: { functionCallingConfig: { mode: TOOL_MODES[choice.toolChoice] } } }
+      : {}),
     ...requestExtra(runtime, model, request),
   };
   return body;

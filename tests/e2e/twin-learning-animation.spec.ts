@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
-import { environmentProblem, launchApp } from "./fixtures";
+import { environmentProblem, launchApp, savedTwin } from "./fixtures";
 
 async function stopped(scene: Locator, canvas: Locator) {
   await expect(canvas).toHaveAttribute("data-active", "false");
@@ -204,7 +204,7 @@ test("Twin learns through the real bridge with trailer cards, synchronized pause
         exact: false,
       }),
     ).toBeVisible();
-    const saved = JSON.parse(await readFile(join(h.cwd, ".flecten/twin.json"), "utf8"));
+    const saved = savedTwin(h.cwd);
     expect(saved.training).toMatchObject({ state: "ready", sessions: 1, messages: 16 });
     expect(h.consoleErrors).toEqual([]);
   } finally {

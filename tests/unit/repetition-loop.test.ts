@@ -15,9 +15,10 @@ import type { Command, Event } from "../../src/core/types";
 import type { ModelProvider } from "../../src/providers/types";
 import { ToolRegistry } from "../../src/tools/registry";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
-import { delegate } from "../../src/twin/inference";
+import { infer } from "../../src/twin/inference-core";
 import { TwinInferenceError } from "../../src/twin/inference-error";
 import { TwinRevisionLoopGuard } from "../../src/twin/revision-loop";
+import { twinWorkspace } from "../../src/twin/workspace";
 
 test("detectRepetitionLoop catches repeated letters, particles, words, and sentences", () => {
   expect(detectRepetitionLoop(`Prefix ${"а".repeat(40)}`)?.kind).toBe("character");
@@ -82,16 +83,10 @@ test("RepetitionGuard aborts Twin provider stream immediately on text or reasoni
         yield { type: "done", reason: "end" };
       },
     };
-    const error = await delegate(
+    const error = await infer(
       { provider, providerId: "test", model: "test", price: () => 0 },
-      {
-        phase: "final",
-        userMessages: ["Fix layout"],
-        task: "Fix layout",
-        directive: "Review",
-        evidence: [],
-      },
-      [],
+      "system",
+      "Fix layout",
       new AbortController().signal,
     ).catch((cause: unknown) => cause);
 
@@ -106,6 +101,7 @@ test("Twin tool inspection allows unbounded productive turns and halts cleanly o
   const cwd = await mkdtemp(join(tmpdir(), "flecten-twin-bounded-tools-"));
   try {
     await Bun.write(join(cwd, "note.txt"), "hello world\n");
+    const workspace = twinWorkspace({ cwd, desk: join(cwd, "desk"), network: false });
     let distinctTurns = 0;
     const distinctProvider: ModelProvider = {
       id: "test",
@@ -129,27 +125,23 @@ test("Twin tool inspection allows unbounded productive turns and halts cleanly o
             voice: "Всё проверил, порядок.",
             instructions: "",
             entryIds: [],
+            areas: [],
             emotion: "pleased",
           }),
         };
         yield { type: "done", reason: "end" };
       },
     };
-    const decision = await delegate(
-      { provider: distinctProvider, providerId: "test", model: "test", cwd, price: () => 0 },
-      {
-        phase: "final",
-        userMessages: ["Audit"],
-        task: "Audit",
-        directive: "Check files",
-        evidence: [],
-      },
-      [],
+    const decision = await infer(
+      { provider: distinctProvider, providerId: "test", model: "test", price: () => 0 },
+      "system",
+      "Audit",
       new AbortController().signal,
-      { cwd },
+      [],
+      { workspace },
     );
     expect(distinctTurns).toBe(13);
-    expect(decision.verdict).toBe("pass");
+    expect(decision.value).toMatchObject({ verdict: "pass" });
 
     // Repeated identical tool calls force a final non-tool turn instead of looping forever.
     let loopTurns = 0;
@@ -168,6 +160,7 @@ test("Twin tool inspection allows unbounded productive turns and halts cleanly o
               voice: "Хватит перечитывать одно и то же.",
               instructions: "",
               entryIds: [],
+              areas: [],
               emotion: "calm",
             }),
           };
@@ -183,22 +176,17 @@ test("Twin tool inspection allows unbounded productive turns and halts cleanly o
         yield { type: "done", reason: "tool_use" };
       },
     };
-    const loopDecision = await delegate(
-      { provider: loopingProvider, providerId: "test", model: "test", cwd, price: () => 0 },
-      {
-        phase: "final",
-        userMessages: ["Audit"],
-        task: "Audit",
-        directive: "Check files",
-        evidence: [],
-      },
-      [],
+    const loopDecision = await infer(
+      { provider: loopingProvider, providerId: "test", model: "test", price: () => 0 },
+      "system",
+      "Audit",
       new AbortController().signal,
-      { cwd },
+      [],
+      { workspace },
     );
     expect(sawToolFreeFinalTurn).toBe(true);
     expect(loopTurns).toBeLessThanOrEqual(6);
-    expect(loopDecision.verdict).toBe("pass");
+    expect(loopDecision.value).toMatchObject({ verdict: "pass" });
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -230,6 +218,10 @@ test("SessionTwinDriver allows productive distinct revisions without round caps 
           {
             id: "t1",
             kind: "preference",
+            layer: "case",
+            before: "",
+            after: "",
+            basis: [],
             reaction: "anger",
             strength: 3,
             voice: "Делай чисто.",
@@ -270,6 +262,7 @@ test("SessionTwinDriver allows productive distinct revisions without round caps 
         voice: `Исправь проблему номер ${issue}.`,
         instructions: `Fix distinct issue number ${issue} right now.`,
         entryIds: ["t1"],
+        areas: [],
         emotion: "angry",
         usage: { input: 20, output: 10, cached: 0 },
         provider: "test",

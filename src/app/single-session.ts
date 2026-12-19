@@ -32,6 +32,7 @@ export function createSingleSession(
   const session = createSession(
     {
       ...options,
+      reviewedOutside: async () => (await twinDriver?.reviews()) ?? false,
       progressProbe: tracker.probe,
       taskBudget: ledger,
       onEvent: persisted,

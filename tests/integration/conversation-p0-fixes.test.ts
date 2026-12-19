@@ -44,7 +44,7 @@ const text = (delta: string): ModelEvent[] => [
   { type: "done", reason: "end" },
 ];
 
-test("2.1B & 2.7B: Talker and Worker keep isolated ReadTrackers across updates, Worker strips skill, and Talker skill auth never blocks Worker", async () => {
+test("2.1B & 2.7B: Talker and Worker keep isolated ReadTrackers across updates, both roles can load skills, and Talker skill auth never blocks Worker", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-p0-roles-"));
   cleanups.push(() => rm(cwd, { recursive: true, force: true }));
   const config = HarnessConfigSchema.parse({ useDefaults: false, catalog: { autoRefresh: false } });
@@ -83,7 +83,7 @@ test("2.1B & 2.7B: Talker and Worker keep isolated ReadTrackers across updates, 
   expect(first.worker.reads).toBeDefined();
   expect(first.talker.reads).not.toBe(first.worker.reads);
   expect(first.talker.tools.get("skill")).toBeDefined();
-  expect(first.worker.tools.get("skill")).toBeUndefined();
+  expect(first.worker.tools.get("skill")).toBeDefined();
 
   // Talker reading a file must never blind Worker when Worker reads the same file/range.
   const sampleFile = join(cwd, "sample.txt");

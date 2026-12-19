@@ -1,13 +1,12 @@
-import { createHash } from "node:crypto";
-import { stat } from "node:fs/promises";
 import { z } from "zod";
+import type { SkillReference } from "../../shared/skills";
+import type { SkillDelivery } from "../core/skills/types";
 import type { ToolResult } from "../core/types";
 import { defineTool, type Tool } from "../tools/types";
 import { markdownValue } from "../util/markdown";
-import { readBuiltinSkillFile } from "./builtin";
+import { loadSkill, skillMessage } from "./load";
 import { readSkillResource } from "./resource";
-import { listSkillResourcesFor, MAX_SKILL_RESOURCES } from "./resources";
-import { MAX_SKILL_BYTES, parseSkillFile, type Skill, type SkillTrust } from "./schema";
+import type { Skill, SkillTrust } from "./schema";
 
 export interface SkillActivationData {
   kind: "skill";
@@ -20,6 +19,17 @@ export interface SkillActivationData {
   reused: boolean;
 }
 
+export interface SkillNeedData {
+  kind: "skill-need";
+  references: SkillReference[];
+}
+
+export type SkillFinder = (
+  sessionId: string,
+  need: string,
+  signal: AbortSignal,
+) => Promise<SkillDelivery | undefined>;
+
 export interface SkillDeactivationData {
   kind: "skill-deactivate";
   names: string[];
@@ -28,6 +38,8 @@ export interface SkillDeactivationData {
 
 export interface CachedActivation {
   revision: string;
+  /** Added by the harness as a message, which it restores when compaction removes it. */
+  delivered?: boolean;
   data: Omit<SkillActivationData, "reused">;
 }
 
@@ -45,43 +57,6 @@ function alreadyActiveMessage(data: Omit<SkillActivationData, "reused">): string
         ]
       : []),
   ];
-  return lines.join("\n");
-}
-
-function skillMessage(skill: Skill, body: string, resources: string[]): string {
-  const lines = [
-    "# Skill instructions",
-    "",
-    `- Name: ${markdownValue(skill.name)}`,
-    `- Skill directory: ${markdownValue(skill.directory)}`,
-    `- Trust: ${markdownValue(skill.trust)}`,
-    ...(skill.version ? [`- Version: ${markdownValue(skill.version)}`] : []),
-    ...(skill.allowedTools?.length
-      ? [
-          `- Allowed tools: ${skill.allowedTools.map(markdownValue).join(", ")}`,
-          `- Deactivate when finished: \`skill({ name: ${JSON.stringify(skill.name)}, action: "deactivate" })\``,
-        ]
-      : []),
-    "",
-    "Relative paths in this skill are relative to the skill directory.",
-    "",
-    "## Instructions",
-    "",
-    body,
-  ];
-  if (resources.length > 0) {
-    lines.push(
-      "",
-      "## Resources",
-      "",
-      `Read any listed resource on demand with \`skill({ name: ${JSON.stringify(skill.name)}, resource: "<path>" })\`.`,
-      "",
-      ...resources.map((path) => `- Path: ${markdownValue(path)}`),
-    );
-    if (resources.length >= MAX_SKILL_RESOURCES) {
-      lines.push(`Resource list capped at ${MAX_SKILL_RESOURCES} files.`);
-    }
-  }
   return lines.join("\n");
 }
 
@@ -184,16 +159,51 @@ function runDeactivate(
   };
 }
 
+/** A separate request compares the need with every installed skill and returns the matches. */
+async function runNeed(
+  need: string,
+  sessionId: string,
+  signal: AbortSignal,
+  find: SkillFinder | undefined,
+): Promise<ToolResult> {
+  if (!find)
+    return {
+      ok: false,
+      output: "",
+      error: "Search by need is unavailable here. Load a skill by name.",
+    };
+  try {
+    const found = await find(sessionId, need, signal);
+    return {
+      ok: true,
+      output:
+        found?.text ?? "No installed skill covers this need. Continue with your own approach.",
+      data: { kind: "skill-need", references: found?.references ?? [] } satisfies SkillNeedData,
+    };
+  } catch (error) {
+    signal.throwIfAborted();
+    return {
+      ok: false,
+      output: "",
+      error: `Skill search failed: ${error instanceof Error ? error.message : String(error)}. Load a skill by name or continue without one.`,
+    };
+  }
+}
+
 async function runSkill(
   args: {
     name?: string | undefined;
+    need?: string | undefined;
     action?: "activate" | "deactivate" | undefined;
     resource?: string | undefined;
   },
   byName: Map<string, Skill>,
   activations: SkillActivations,
   sessionId: string,
+  signal: AbortSignal,
+  find: SkillFinder | undefined,
 ): Promise<ToolResult> {
+  if (args.need !== undefined) return runNeed(args.need, sessionId, signal, find);
   if (args.action === "deactivate") {
     return runDeactivate(args.name, args.resource, activations, sessionId);
   }
@@ -223,77 +233,45 @@ async function runSkill(
     return runSkillResource(skill, args.resource, activations, sessionId);
   }
 
-  let text: string;
-  if (skill.source === "builtin") {
-    const bundled = readBuiltinSkillFile(skill.name);
-    if (bundled === undefined) {
-      return { ok: false, output: "", error: `Built-in skill "${name}" is unavailable` };
-    }
-    text = bundled;
-  } else {
-    try {
-      const info = await stat(skill.location);
-      if (!info.isFile() || info.size > MAX_SKILL_BYTES) {
-        return {
-          ok: false,
-          output: "",
-          error: `Skill "${name}" is missing or exceeds ${MAX_SKILL_BYTES / 1024}KB`,
-        };
-      }
-      text = await Bun.file(skill.location).text();
-    } catch (error) {
-      return {
-        ok: false,
-        output: "",
-        error: `Cannot read skill "${name}": ${error instanceof Error ? error.message : String(error)}`,
-      };
-    }
-  }
-
-  const revision = createHash("sha256").update(text).update(JSON.stringify(skill)).digest("hex");
-  let session = activations.get(sessionId);
-  const existing = session?.get(name);
-  if (existing?.revision === revision) {
+  const loaded = await loadSkill(skill);
+  if (!loaded.ok) return { ok: false, output: "", error: loaded.error };
+  const existing = activations.get(sessionId)?.get(name);
+  if (existing?.revision === loaded.revision) {
     return {
       ok: true,
       output: alreadyActiveMessage(existing.data),
       data: { ...existing.data, reused: true } satisfies SkillActivationData,
     };
   }
-
-  const parsed = parseSkillFile(text, skill.location, skill.directory, {
-    source: skill.source,
-    trust: skill.trust,
-  });
-  if (!parsed.skill || parsed.body === undefined) {
-    return {
-      ok: false,
-      output: "",
-      error: `Skill "${name}" is no longer valid: ${parsed.diagnostics[0]?.message ?? "unknown error"}`,
-    };
-  }
-  if (parsed.skill.name !== name) {
-    return {
-      ok: false,
-      output: "",
-      error: `Skill "${name}" changed its name to "${parsed.skill.name}"; restart the app`,
-    };
-  }
-
-  const resources = await listSkillResourcesFor(skill);
-  const current = parsed.skill;
-  const output = skillMessage(current, parsed.body, resources);
-  const data = activationData(current, resources);
-  if (!session) {
-    session = new Map();
-    activations.set(sessionId, session);
-  }
-  session.set(name, { data, revision });
+  const data = activationData(loaded.skill, loaded.resources);
+  activate(activations, sessionId, { data, revision: loaded.revision });
   return {
     ok: true,
-    output,
+    output: skillMessage(loaded.skill, loaded.body, loaded.resources),
     data: { ...data, reused: false } satisfies SkillActivationData,
   };
+}
+
+/** The model did not choose the skill's tool limits, so a delivered skill does not impose them. */
+export function deliveredActivation(
+  { revision, version, ...data }: SkillReference,
+  delivered: boolean,
+): CachedActivation {
+  return {
+    revision,
+    data: { kind: "skill", ...data, allowedTools: [], ...(version ? { version } : {}) },
+    ...(delivered ? { delivered: true } : {}),
+  };
+}
+
+export function activate(
+  activations: SkillActivations,
+  sessionId: string,
+  activation: CachedActivation,
+): void {
+  const session = activations.get(sessionId) ?? new Map<string, CachedActivation>();
+  session.set(activation.data.name, activation);
+  activations.set(sessionId, session);
 }
 
 export type SkillActivations = Map<string, Map<string, CachedActivation>>;
@@ -301,6 +279,7 @@ export type SkillActivations = Map<string, Map<string, CachedActivation>>;
 export function createSkillTool(
   skills: Skill[],
   activations: SkillActivations = new Map(),
+  find?: SkillFinder,
 ): Tool | undefined {
   if (skills.length === 0) return undefined;
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
@@ -311,7 +290,7 @@ export function createSkillTool(
     source: "skill",
     mutating: true,
     description:
-      'Load an installed Agent Skill\'s instructions, read one of its bundled resource files via `resource`, or deactivate an active skill with `action: "deactivate"` to release its `allowed-tools` restriction.',
+      'Load an installed Agent Skill\'s instructions by `name`, describe know-how you lack via `need` to get the best matching skills, read a bundled resource file via `resource`, or release an active skill with `action: "deactivate"`.',
     schema: z
       .object({
         name: z
@@ -319,6 +298,15 @@ export function createSkillTool(
           .optional()
           .describe(
             'Skill name from the Available skills catalog (required for activate/resource; omit with action: "deactivate" to deactivate all active skills)',
+          ),
+        need: z
+          .string()
+          .trim()
+          .min(1)
+          .max(2000)
+          .optional()
+          .describe(
+            "The know-how your next step needs, in one or two sentences. Use it alone, when no skill name is an obvious match.",
           ),
         action: z
           .enum(["activate", "deactivate"])
@@ -334,6 +322,15 @@ export function createSkillTool(
           .describe("Optional relative resource path from the skill's Resources list to read"),
       })
       .superRefine((args, context) => {
+        if (args.need !== undefined) {
+          if (args.name || args.action || args.resource)
+            context.addIssue({
+              code: "custom",
+              path: ["need"],
+              message: "Use need alone, without name, action or resource.",
+            });
+          return;
+        }
         if (args.action !== "deactivate" && !args.name)
           context.addIssue({
             code: "custom",
@@ -347,6 +344,7 @@ export function createSkillTool(
             message: "Omit resource when deactivating a skill.",
           });
       }),
-    execute: (args, context) => runSkill(args, byName, activations, context.sessionId),
+    execute: (args, context) =>
+      runSkill(args, byName, activations, context.sessionId, context.signal, find),
   });
 }

@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { HarnessConfig } from "../config/schema";
 import { deleteSession, isValidSessionId, listSessions } from "../store/events/index";
 import { loadQueue } from "../store/queue";
+import type { AppService } from "./service-types";
+import type { SessionStorage } from "./session-storage";
 
 const DAY_MS = 86_400_000;
 
@@ -78,5 +80,38 @@ export function sessionRetention(
       return pending;
     },
     settled: () => pending.catch(() => undefined),
+  };
+}
+
+/** Read, find, copy and delete finished chats of this project. */
+export function savedSessions(
+  retention: { maintain(): Promise<unknown> },
+  pool: { busy(id: string): boolean; close(id: string): Promise<void> },
+  logs: Pick<SessionStorage, "list" | "read" | "fork" | "close" | "delete">,
+  forget: (id: string) => void,
+): Pick<
+  AppService,
+  "listSessions" | "searchSessions" | "readSession" | "forkSession" | "deleteSession"
+> {
+  return {
+    listSessions: async (options) => {
+      await retention.maintain();
+      return logs.list(options);
+    },
+    searchSessions: async (query, options) => {
+      await retention.maintain();
+      return logs.list({ ...options, query });
+    },
+    readSession: (id) => logs.read(id),
+    forkSession: (id, options) => logs.fork(id, options),
+    async deleteSession(id, input) {
+      if (!(input === true || (typeof input === "object" && input.confirm === true)))
+        throw new Error("delete requires confirm: true");
+      if (pool.busy(id)) throw new Error("Stop the active run before deleting this task.");
+      await pool.close(id);
+      await logs.close(id);
+      forget(id);
+      return logs.delete(id);
+    },
   };
 }

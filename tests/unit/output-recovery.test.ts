@@ -15,6 +15,7 @@ import { ToolRegistry } from "../../src/tools/registry";
 import { defineTool } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -173,7 +174,7 @@ test("steering breaks the rejected suffix", async () => {
   f.options.takeSteering = async () => (++count === 2 ? [{ text: "New instruction" }] : []);
   await f.run();
   const request = f.provider.requests[2];
-  expect(request?.messages.some((m) => m.content === "New instruction")).toBe(true);
+  expect(untimed(request?.messages).some((m) => m.content === "New instruction")).toBe(true);
   expect(request?.messages.filter((m) => m.role === "tool")).toHaveLength(2);
 });
 

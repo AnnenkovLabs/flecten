@@ -121,6 +121,7 @@ export async function reviewPermission(
         ],
         toolChoice: "required",
         maxTokens: 512,
+        unforcedMaxTokens: 2048,
       },
       signal,
     )) {

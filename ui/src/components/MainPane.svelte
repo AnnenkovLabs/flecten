@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Difficulty } from "../../../shared/difficulty";
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { t } from "../lib/i18n.svelte";
   import type { PickedFile } from "../lib/composer/attachments";
@@ -36,6 +37,7 @@
     provider: string;
     model: string;
     reasoning: ReasoningChoice;
+    difficulty: Difficulty;
     variant?: string | undefined;
   }
 
@@ -68,6 +70,7 @@
     onSelectVersion?: (messageId: string, variantId: string) => Promise<boolean>;
     onModelSelect: (provider: string, model: string) => void;
     onReasoningChange: (value: ReasoningChoice) => void;
+    onDifficultyChange: (value: Difficulty) => void;
     onVariantChange: (value: string | undefined) => void;
     queued: QueuedMessage[];
     sendMode: SendMode;
@@ -129,6 +132,7 @@
     onSelectVersion,
     onModelSelect,
     onReasoningChange,
+    onDifficultyChange,
     onVariantChange,
     queued,
     sendMode,
@@ -188,6 +192,7 @@
     provider={composer.provider}
     model={composer.model}
     reasoning={composer.reasoning}
+    difficulty={composer.difficulty}
     variant={composer.variant}
     {sendMode}
     {queued}
@@ -201,6 +206,7 @@
     {onPasteImage}
     {onModelSelect}
     {onReasoningChange}
+    {onDifficultyChange}
     {onVariantChange}
     {onSend}
     {editing}
@@ -255,7 +261,8 @@
     <div class="dock">
       <Toast />
       <TodoDock items={hasBlockingDock ? [] : todos} {busy} {progress} />
-      <RunStrip {jobs} {budget} />
+      <RunStrip {jobs} {budget}
+        persistentSince={busy && composer.difficulty === "persistent" ? progress.current?.startedAt : undefined} />
       <QuestionDock items={questions} />
       <ApprovalDock {items} />
       {@render composerView("dock")}

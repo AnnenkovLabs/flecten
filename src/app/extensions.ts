@@ -6,18 +6,24 @@ import { connectMcpServers, type McpRuntime, type McpSessionOptions } from "../m
 import { renderSkillCatalog } from "../skills/catalog";
 import { discoverSkills, type SkillDiscovery } from "../skills/discover";
 import { skillToolPolicy } from "../skills/policy";
-import { createSkillTool, type SkillActivations } from "../skills/tool";
+import { createSkillTool, type SkillActivations, type SkillFinder } from "../skills/tool";
 import { builtinTools } from "../tools/builtin";
 import { ToolRegistry } from "../tools/registry";
 import type { Tool } from "../tools/types";
 import { inputModalities } from "./service-policy";
 
-export interface AppExtensions {
+/** State that outlives a rebuilt catalog. */
+interface SkillAccess {
+  skillActivations?: SkillActivations;
+  /** Lets a running agent describe a need instead of naming a skill. */
+  findSkills?: SkillFinder;
+}
+
+export interface AppExtensions extends SkillAccess {
   tools: Tool[];
   /** Optional prompt sections; the prompt budget trims them before anything required. */
   sections: PromptSection[];
   skills: SkillDiscovery;
-  skillActivations?: SkillActivations;
   mcp: McpRuntime;
   dispose(): Promise<void>;
 }
@@ -45,7 +51,7 @@ export async function createExtensions(
   cwd: string,
   config: HarnessConfig,
   options: McpSessionOptions = {},
-  skillActivations: SkillActivations = new Map(),
+  access: SkillAccess = {},
   projectRoot?: string | null,
 ): Promise<AppExtensions> {
   const [skills, mcp] = await Promise.all([
@@ -53,7 +59,7 @@ export async function createExtensions(
     connectMcpServers(config.mcp.servers, cwd, options),
   ]);
   return withSkills(
-    { tools: [], sections: [], skills, mcp, skillActivations, dispose: () => mcp.close() },
+    { ...access, tools: [], sections: [], skills, mcp, dispose: () => mcp.close() },
     skills,
   );
 }
@@ -65,7 +71,9 @@ export function withSkills(
   active = true,
 ): AppExtensions {
   const activations = extensions.skillActivations ?? new Map();
-  const skillTool = active ? createSkillTool(skills.skills, activations) : undefined;
+  const skillTool = active
+    ? createSkillTool(skills.skills, activations, extensions.findSkills)
+    : undefined;
   return {
     ...extensions,
     skillActivations: activations,
@@ -82,14 +90,24 @@ function promptSections(texts: Record<string, string | undefined>): PromptSectio
   return Object.entries(texts).flatMap(([id, text]) => (text === undefined ? [] : [{ id, text }]));
 }
 
-export function deferredExtensions(discovery: SkillDiscovery): AppExtensions {
+export function deferredExtensions(
+  discovery: SkillDiscovery,
+  access: SkillAccess = {},
+): AppExtensions {
   const mcp: McpRuntime = {
     tools: [],
     statuses: [],
     instructions: [],
     close: async () => undefined,
   };
-  return { tools: [], sections: [], skills: discovery, mcp, dispose: async () => undefined };
+  return {
+    ...access,
+    tools: [],
+    sections: [],
+    skills: discovery,
+    mcp,
+    dispose: async () => undefined,
+  };
 }
 
 export function registryFor(

@@ -2,8 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { type TwinDelegateInput, TwinDelegateInputSchema } from "../../shared/twin";
+import type { TwinDelegateInput } from "../../shared/twin";
 import { projectTwin } from "../../src/app/twin";
 import type { ModelProvider, ModelRequest } from "../../src/providers/types";
 
@@ -47,12 +46,10 @@ async function fixture(secrets: readonly string[] = []) {
   return { twin, requests };
 }
 
-function delegation(request: ModelRequest | undefined): TwinDelegateInput {
+function sentText(request: ModelRequest | undefined): string {
   const message = request?.messages[0];
-  if (message?.role !== "user") throw new Error("Missing Twin delegation request");
-  const block = fromMarkdown(message.content).children.find((node) => node.type === "code");
-  if (block?.type !== "code") throw new Error("Missing delegation data block");
-  return TwinDelegateInputSchema.parse(JSON.parse(block.value));
+  if (message?.role !== "user") throw new Error("Missing Twin request");
+  return message.content;
 }
 
 const base: TwinDelegateInput = {
@@ -60,9 +57,8 @@ const base: TwinDelegateInput = {
   userMessages: ["Review the result."],
   task: "Review",
   directive: "Preserve the requested behavior.",
-  evidence: [],
 };
-const fields = ["userMessages", "task", "directive", "evidence", "result", "question"] as const;
+const fields = ["userMessages", "task", "directive", "result"] as const;
 
 test("Twin handles the credential escape that previously produced Invalid escape character ]", async () => {
   const f = await fixture();
@@ -73,8 +69,7 @@ test("Twin handles the credential escape that previously produced Invalid escape
   );
   expect(result.verdict).toBe("pass");
   expect(f.requests).toHaveLength(1);
-  const sent = delegation(f.requests[0]);
-  expect(sent.userMessages[0]).toContain("[redacted:");
+  expect(sentText(f.requests[0])).toContain("[redacted:");
   expect(JSON.stringify(f.requests)).not.toContain("abcdefghijklmnop");
 });
 
@@ -94,48 +89,37 @@ test.each(
     const text = `Check this code: token="${secret}"; then keep the literal \\] and \\u1234.`;
     const input: TwinDelegateInput = {
       ...base,
-      [field]: field === "userMessages" || field === "evidence" ? [text] : text,
+      [field]: field === "userMessages" ? [text] : text,
     };
     const original = structuredClone(input);
     const result = await f.twin.delegate(input, new AbortController().signal);
     expect(result.verdict).toBe("pass");
     expect(f.requests).toHaveLength(1);
-    const sent = delegation(f.requests[0]);
-    const redacted = text.replace(secret, registered ? "[redacted]" : "[redacted:abcd…rstu]");
-    expect(sent[field]).toEqual(
-      field === "userMessages" || field === "evidence" ? [redacted] : redacted,
-    );
+    expect(sentText(f.requests[0])).toContain(registered ? "[redacted]" : "[redacted:abcd…rstu]");
     expect(JSON.stringify(f.requests)).not.toContain(secret);
     expect(input).toEqual(original);
   },
 );
 
-test("Twin preserves escape-heavy source text and image bytes without mutating its input", async () => {
+test("Twin passes escape-heavy source text through unchanged and leaves its input alone", async () => {
   const f = await fixture();
   const text = String.raw`const path = "C:\\Users\\name"; const bracket = /\\]/; const unicode = "\\u1234";`;
-  const image = {
-    mediaType: "image/png" as const,
-    data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-    name: String.raw`review-"quoted"-\].png`,
-  };
-  const input: TwinDelegateInput = {
-    phase: "final",
-    userMessages: [text],
-    task: text,
-    directive: text,
-    evidence: [text],
-    result: text,
-    question: text,
-    images: [image],
-  };
+  const input: TwinDelegateInput = { ...base, userMessages: [text], task: text, result: text };
   const original = structuredClone(input);
   await f.twin.delegate(input, new AbortController().signal);
-  expect(f.requests).toHaveLength(1);
-  const { images: _images, ...expected } = input;
-  expect(delegation(f.requests[0])).toEqual(expected);
-  const message = f.requests[0]?.messages[0];
-  if (message?.role !== "user") throw new Error("Missing Twin image request");
-  expect(message.images).toEqual([image]);
-  expect(message.content).not.toContain(image.data);
+  const sent = sentText(f.requests[0]);
+  expect(sent.split(text)).toHaveLength(3);
+  expect(sent).toContain(JSON.stringify([text]));
   expect(input).toEqual(original);
+});
+
+test("A message longer than any limit still reaches Twin instead of failing the whole look", async () => {
+  const f = await fixture();
+  const long = `${"x".repeat(15_990)} the end`;
+  const result = await f.twin.delegate(
+    { ...base, userMessages: [long, "short"], task: long },
+    new AbortController().signal,
+  );
+  expect(result.verdict).toBe("pass");
+  expect(sentText(f.requests[0])).toContain("short");
 });

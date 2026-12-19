@@ -27,4 +27,21 @@ export default {
     "Неверная ссылка на изображение. Удалите её и прикрепите изображение заново.",
   "Clipboard image format is not supported.":
     "Формат изображения из буфера обмена не поддерживается.",
+  Difficulty: "Сложность",
+  "The usual way of working": "Обычный режим работы",
+  "Digs down to the real cause and fixes it there":
+    "Докапывается до настоящей причины и чинит именно её",
+  "Shortest path to a correct result, no extra steps":
+    "Кратчайший путь к верному результату без лишних шагов",
+  "Adds its own small touches that make the result feel polished":
+    "Сам придумывает мелочи, от которых вещь кажется доведённой до ума",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "Делает, потом всерьёз пытается сломать и чинит то, что не выдержало",
+  "Keeps going while the result can still get noticeably better":
+    "Работает, пока результат можно сделать заметно лучше",
+  "{0} tokens": [0, " токенов"],
+  "Time and spend so far": "Сколько уже прошло и потрачено",
+  "Fresh look": "Свежий взгляд",
+  "A fresh look found the result unfinished": "Свежий взгляд считает, что работа не закончена",
+  "The fresh look did not take place": "Свежий взгляд не состоялся",
 } as const;

@@ -87,7 +87,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `storage.status` | no | none | current `migration` snapshot, or `null` once accepted |
 | `storage.migrate` | no | none | immediate ACK, followed by live `storage.migration` progress events |
 | `storage.accept` | no | none | ACK after verification and durable acceptance, then core startup |
-| `twin.get` | no | none | `twin`: persona profile, sources, and training state |
+| `twin.get` | no | none | `twin`: shared case library, sources, and training state |
 | `twin.scan` | no | none | `twin`: discovered source paths and session counts |
 | `twin.train` | no | `sourceIds`, `trainingModel?` | `twin`: immediate snapshot while training runs in background |
 | `twin.cancel` | no | none | `twin`: cancels active training |
@@ -95,7 +95,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `twin.review` | no | `candidateId`, `action`, `edits?` | `twin`: applies or dismisses a legacy candidate trait |
 | `twin.update` | no | `id`, `expectedRevision`, `edits` | `twin`: CAS update of an existing trait |
 | `twin.forget` | no | `id`, `expectedRevision` | `twin`: removes a trait |
-| `twin.teach` | no | `summary`, `content`, `appliesWhen`, `path?`, `before?`, `after?`, `reaction?`, `strength?`, `voice?` | `twin`: records an explicit user lesson without calling a model |
+| `twin.teach` | no | `summary`, `content`, `appliesWhen`, `path?`, `before?`, `after?`, `reaction?`, `strength?`, `voice?` | `twin`: records a rule the user wrote, with their edit as the example, without calling a model |
 | `dictionary.list` | no | none | `dictionary`: public and local entries with provenance and revision |
 | `dictionary.sync` | no | none | `dictionary`: verified GitHub snapshot, or prior dataset with sync error |
 | `dictionary.save` | no | `entry`, `expectedRevision?` | `dictionary`: saves a local definition in project memory |
@@ -123,6 +123,9 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `modules.authorize` | optional | `name`, `surface`, `revision`, `request` | `moduleAuthorized`: verifies surface host-API grant |
 | `skills.list` | no | none | `skills`: discovered skill metadata and resource files |
 | `skills.reload` | no | none | `skills`: reloaded skill catalog |
+| `skills.cards` | no | none | `skillCards`: metadata status (`enabled`, `state`, `ready`, `missing`, `progress`, `failed`, `model?`, `usage`) |
+| `skills.cards.write` | no | `model`, `all?` | `skillCards`: status after starting the job; `all` also rewrites existing cards |
+| `skills.cards.cancel` | no | none | `skillCards`: status after stopping; finished cards stay |
 | `skills.resource` | no | `name`, `path` | bounded UTF-8 text of a skill resource file |
 | `mcp.status` | no | none | `mcp`: health, logs, catalogs, and pending auth requests |
 | `mcp.reconnect` | no | `id?` | `mcp`: reconnected server catalog |
@@ -133,7 +136,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
-| `run` | yes | `prompt`, `reasoning?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?` | acknowledges `requestId` if present; streams task events |
+| `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?` | acknowledges `requestId` if present; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
 | `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
@@ -159,7 +162,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id`, `paged?`, `pageToken?`, `versionsOnly?` | `events`, `messageVersions` for the active branch (or `messageVersions` only when `versionsOnly: true`; `nextPage` when `paged: true` spans multiple responses) |
-| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
+| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |
@@ -207,6 +210,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 Field semantics:
 
 - `reasoning`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`; defaults to config when omitted and clamps to the nearest level supported by the model.
+- `difficulty`: `standard`, `cardinal`, `flash`, `ux-overthink`, `crash-test`, or `persistent`. When omitted, the chat keeps the mode already in force. `session.started.difficulty` reports it and is absent in chats that never left Standard.
 - `files.read`: project-relative path with symlinks resolved prior to boundary checks (external paths, FIFOs, and device nodes are rejected). Returns up to 512 KiB of secret-redacted UTF-8 text aligned to a line boundary (`truncated: true`), or `binary: true` with empty `text` for binary files; backs both the file viewer and full tool-log inspection.
 - `files.write`: atomically updates an existing UTF-8 file up to 512 KiB while preserving permissions and BOM. `expectedHash` must match the latest `files.read` (on mismatch, write rejects and prompts reloading). Binary, truncated, redacted, UTF-16, and protected `.git`/`.flecten` files omit `hash` and expose `readOnlyReason` instead; external paths are rejected.
 - `decision`: `allow_once`, `allow_session`, `allow_always`, or `deny`. On `external_path`, `allow_once` covers the prepared call, `allow_session` authorizes that directory tree in session memory, and `allow_always` writes an `external_path` + `pathPrefix` rule to config; other actions scope session/always grants to exact arguments, `cwd`, and target resources. Human checkpoints permit `allow_once` only. `feedback` forwards user guidance to the model.
@@ -235,7 +239,7 @@ Field semantics:
 
 | Event | Payload |
 |---|---|
-| `session.started` | `prompt`, `provider`, `model`, `input?`, `attachments?` (validated metadata references), `reasoning?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
+| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
 | `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
@@ -260,8 +264,9 @@ Field semantics:
 | `tool.explained` | `callId`, `explanation`: short 2-5 word plain-language command description generated by the small-tasks model |
 | `session.titled` | `title`, `source` (`auto` / `user`): updated session title from small-tasks generation or manual rename |
 | `tool.finished` | `call`, `result` |
-| `steer.applied` | `text`, `input?`, `queueId?` |
-| `notice.applied` | `text` |
+| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `queueId?` |
+| `clock.applied` | `text` |
+| `notice.applied` | `text`, `skillReferences?` |
 | `job.started` | `job` |
 | `job.finished` | `job`, `notify`, `checkpoint?` |
 | `budget` | `budget` |
@@ -270,7 +275,7 @@ Field semantics:
 | `verification.finished` | `sessionId`, `exitCode` (integer or null) from the harness Stage 0 check |
 | `task.budget` | `budget`: combined chat ledger across Talker, Worker, and auxiliary calls |
 | `run.interrupted` | `at`, `reason` |
-| `context.compacted` | `summary`, `displaySummary?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
+| `context.compacted` | `summary`, `displaySummary?`, `sentAt?`, `difficulty?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
 | `context.rewound` | `summary`, `next`, `focus?` |
 | `context.usage` | `used`, `window`, `reserve`, `source` |
 | `memory.context` | `text`, `references`: array of `{ id, revision, level }` (`index`, `full`, `invalidated`) |
@@ -296,7 +301,8 @@ Every event (except non-session `error` events) carries `sessionId` plus wire `s
 - `provider.retry` announces that the request will retry at epoch timestamp `until` (ms).
 - `model.fallback` fires before the first token from a backup route after primary failure `reason` (`rate_limit`, `quota`, `server`, `network`, `timeout`, `circuit_open`, etc.) and persists in the log to record which model answered.
 - `steer.applied` fires when a steered user message enters model context (`queueId` links back to a dequeued item).
-- `notice.applied` fires when the model receives a runtime notice (such as background job completion).
+- `time.note` is the text the model read right after the message, and `clock.applied.text` the line it read after the last result of a tool batch. Clients show neither as user or tool text.
+- `notice.applied` fires when the model receives a runtime notice (such as background job completion) or skills picked in the background, listed in `skillReferences`.
 - `budget` fires on every spend update; `budget.exceeded` names the limit (`tokens`, `cost`, or `time`) that halted the run.
 - `run.interrupted` is appended to sessions cut short by a sidecar crash or restart. It does not authorize repeating a tool call. See [interrupted tasks](DAEMON.md#interrupted-tasks) for the one-attempt recovery policy.
 - `approval.requested` includes `approval.expiresAt`. `approval.resolved.by` is `user`, `timeout`, `aborted`, `policy`, or `persistence`: `policy` re-evaluates pending prompts when rules or grants change (`allow_once` if newly permitted, `deny` if newly blocked, without fabricating a user grant, while keeping `ask` and human checkpoints pending); `persistence` marks a grant-save failure.
@@ -361,7 +367,7 @@ Installed builds handle `flecten://session/<id>?project=<absolute-path>` via the
 
 ## Talker and Worker Events
 
-In dual-role chats, the Worker status includes optional `time` (`mode`, `elapsedMs`, optional `leftMs`), `watchdog` (active incidents with `incidentId` and `kind`, optionally `cause`, `attempt` or `until`) and optional `checkpointId`. Recovery operations belong to the [Talker tool](TALKER-WORKER.md) and reuse the existing command and event channels.
+In dual-role chats, the Worker status includes optional `time` (`mode`, `elapsedMs`, optional `leftMs`, and `overMs` once a sprint is past its target), `watchdog` (active incidents with `incidentId` and `kind`, optionally `cause`, `attempt` or `until`) and optional `checkpointId`. Recovery operations belong to the [Talker tool](TALKER-WORKER.md) and reuse the existing command and event channels.
 
 `session.started` may carry `role: "talker" | "worker"`, plus `internal: true` when Talker wakes on an internal harness notification (preserving the user's last raw prompt untouched); external `run` commands cannot spoof either field.
 

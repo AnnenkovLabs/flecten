@@ -11,6 +11,7 @@ import { replayMessages } from "../../src/store/events/replay";
 import { ToolRegistry } from "../../src/tools/registry";
 import { defineTool, type Tool } from "../../src/tools/types";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const limits = {
   maxOutputBytes: 50000,
@@ -114,7 +115,7 @@ test("graceful stop finishes reasoning, preserves provider data, closes unstarte
     expect(h.session.peek().state?.queue.map((item) => item.text)).toEqual(["queued"]);
     await h.session.send({ type: "queue.remove", id: "q1" });
     await h.session.send({ type: "run", prompt: "  next\nraw  ", sessionId: result.sessionId });
-    expect(requests[1]?.messages).toEqual([
+    expect(untimed(requests[1]?.messages)).toEqual([
       { role: "user", content: "first", memorySource: "first" },
       {
         role: "assistant",

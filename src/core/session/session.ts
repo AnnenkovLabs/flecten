@@ -3,14 +3,15 @@ import { TerminalManager } from "../../terminal/manager";
 import { DiagnosticsService } from "../../tools/diagnostics/service";
 import { newId } from "../../util/ids";
 import { sessionDictionary } from "../dictionary/session";
+import { runUntilAgreed } from "../fresh-look/run";
 import { GoalState } from "../goal/state";
 import { ToolCalls } from "../loop/calls";
 import { resetStablePrefix } from "../loop/context";
+import { messageTime } from "../message-time";
 import { RunQueue } from "../queue/queue";
 import { SteeringController } from "../queue/steering";
 import type { QueueItemMode } from "../queue/types";
-import { runAgent } from "../services/agent";
-import { withSubagentReasoning } from "../subagents/reasoning";
+import { inheritByChildren } from "../subagents/inheritance";
 import { SubagentTasks } from "../subagents/tasks";
 import type { Command, Event, Message, ReasoningEffort, RunResult, SessionId } from "../types";
 import { ApprovalWaiters } from "./approvals";
@@ -37,6 +38,7 @@ import {
   runNonRunCommand,
   runPrePromptHooks,
   sessionLoopExtras,
+  sessionPorts,
 } from "./loop-extras";
 import { toolMediaOptions } from "./media";
 import { sessionMemory } from "./memory";
@@ -45,6 +47,7 @@ import { SessionPermissionIntent } from "./permission-intent";
 import { isPersistentEvent, SessionPersistence } from "./persistence";
 import { QuestionWaiters } from "./questions";
 import { accountingChanged, runAccounting, taskBudgetEvent } from "./run-accounting";
+import { RunClock } from "./run-clock";
 import { prepareSessionInput, promptWithHookContext } from "./run-input";
 import type { ActiveRun, RunExtras, SessionRuntime } from "./runtime";
 import { SessionStatePublisher } from "./state";
@@ -190,7 +193,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
       .finally(() => {
         starting = false;
       });
-    const { sessionId, expanded, input, attached } = prepared;
+    const { sessionId, expanded, input, attached, difficulty } = prepared;
     const reasoning = reasoningOverride ?? options.reasoning;
     const goal = new GoalState({
       id: sessionId,
@@ -200,8 +203,10 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     });
     goalState = goal;
     preparing = undefined;
-    const clock = options.workerClock?.();
-    const limits = clock?.limits(options.budgets) ?? options.budgets ?? {};
+    const assigned = options.clock?.();
+    const limits = assigned?.limits(options.budgets) ?? options.budgets ?? {};
+    const clock = assigned ?? new RunClock({}, limits.maxWallClockMs);
+    const time = messageTime(history, { writtenAt: extras.writtenAt, limit: clock.brief() });
     const budget = new RunBudget(limits, options.price, Date.now, options.taskBudget);
     const state: ActiveRun = {
       sessionId,
@@ -224,18 +229,8 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     );
     const hooks = sessionHooks.runner;
     const runHooks = sessionHooks.run;
-    emit(
-      buildSessionStartedEvent(
-        sessionId,
-        options,
-        prompt,
-        input,
-        attached,
-        extras,
-        budget,
-        reasoning,
-      ),
-    );
+    const started = { ...prepared, time };
+    emit(buildSessionStartedEvent(sessionId, options, prompt, started, extras, budget, reasoning));
     const budgetStop = (): string | undefined => {
       if (controller.signal.reason !== BUDGET_ABORT) return undefined;
       return budget.reason(budget.exhausted() ?? "wall_clock");
@@ -253,6 +248,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
         language,
         prompt,
         hookedInput,
+        time,
         history,
         options,
         sessionId,
@@ -266,6 +262,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
         prompt,
         reads,
         diagnostics,
+        clock.mode,
       );
       const memory =
         process.env.FLECTEN_NO_MEMORY === "1"
@@ -273,16 +270,17 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
           : sessionMemory(options, sessionId, system, history);
       const dictionary = sessionDictionary(options, prompt, sessionId);
       const systemParts = language?.systemParts ?? options.systemParts;
-      const loopResult = await runAgent(modelInput, {
+      const loopResult = await runUntilAgreed(modelInput, {
         ...(options.role ? { role: options.role } : {}),
         language,
         ...(memory ? { memory } : {}),
         ...(dictionary ? { dictionary } : {}),
         ...authority.input,
         ...(extras.continuation ? { syntheticPrompt: true } : {}),
+        ...(difficulty ? { difficulty } : {}),
         provider: options.provider,
         loadMedia: toolMediaOptions(options, sessionId).loadMedia,
-        ...(options.modules && !extras.summaryWake ? { modules: options.modules } : {}),
+        ...(extras.summaryWake ? {} : sessionPorts(options)),
         tools: resolveRunTools(options, Boolean(memory), Boolean(extras.summaryWake), {
           hasQuestions: options.approvalTimeoutMs !== 0,
           hasDiagnostics: sessionDiagnosticsAvailable(diagnostics),
@@ -315,8 +313,9 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
         maxTokens: options.maxOutputTokens,
         contextWindow: options.context.window,
         reserveTokens: options.context.reserve,
-        ...sessionLoopExtras(options, Boolean(extras.summaryWake)),
-        ...(clock ? { workerClock: clock } : {}),
+        ...sessionLoopExtras(options, Boolean(extras.summaryWake), clock.mode),
+        clock,
+        sentAt: time.sentAt,
         ...pf,
         originalPrompt: prompt,
         continuations: options.loop.continuations,
@@ -330,8 +329,8 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
           subagents,
           waitSignal: state.stop.signal,
           ...(memory ? { memory } : {}),
-          ...sessionToolOptions(options, sessionId),
-          ...withSubagentReasoning(options, reasoningOverride),
+          ...sessionToolOptions(options, sessionId, goal),
+          ...inheritByChildren(options, reasoningOverride, difficulty, clock),
           ...stateScratchOverride(sessionId),
           ...sessionApprovalGates(options, sessionId, questions, approvals),
           permissionIntent: authority.read,

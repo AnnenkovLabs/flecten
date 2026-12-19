@@ -247,6 +247,7 @@ export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
     ...(command.continuation ? { continuation: true } : {}),
     ...(command.internal ? { internal: true } : {}),
     ...(command.actor ? { actor: command.actor } : {}),
+    ...(command.difficulty ? { difficulty: command.difficulty } : {}),
     ...(command.summaryWake ? { summaryWake: true as const } : {}),
   };
 }

@@ -303,3 +303,37 @@ test("a model event received while opening wins over an older status snapshot", 
   await opening;
   expect(h.store.model).toBe("first");
 });
+
+test("each chat keeps its difficulty, a new one starts in Standard and sending carries the choice", async () => {
+  const { store, calls, events } = harness();
+  store.setDifficulty("flash");
+  await store.setModel("relay", "first");
+  expect(store.difficulty).toBe("flash");
+  expect(store.start("Quick one")).toBe(true);
+  const first = store.activeTask;
+  expect(calls.findLast((command) => command.type === "run")).toMatchObject({
+    sessionId: first,
+    difficulty: "flash",
+  });
+
+  store.setDifficulty("cardinal");
+  store.newTask();
+  expect(store.difficulty).toBe("standard");
+  store.setDifficulty("crash-test");
+  store.newTask();
+  expect(store.difficulty).toBe("standard");
+
+  await store.selectTask(first);
+  expect(store.difficulty).toBe("cardinal");
+  events.set("stored", [
+    {
+      type: "session.started",
+      sessionId: "stored",
+      provider: "relay",
+      model: "first",
+      difficulty: "ux-overthink",
+    },
+  ]);
+  await store.selectTask("stored");
+  expect(store.difficulty).toBe("ux-overthink");
+});

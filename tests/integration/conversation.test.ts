@@ -11,6 +11,7 @@ import type { Event, SessionEvent } from "../../src/core/types";
 import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed, untimedText } from "../helpers/message-time";
 import { bunCommand } from "../helpers/terminal-fixtures";
 
 const fixtures: Array<{ cwd: string; session: { dispose(): Promise<void> } }> = [];
@@ -115,7 +116,7 @@ async function harness(
     const roles = await conversationOptions(
       current,
       config,
-      [{ id: "skills", text: "PRESENTATION_SKILL_CATALOG" }],
+      [{ id: "skills", text: "SHARED_SKILL_CATALOG" }],
       execute,
     );
     return {
@@ -160,7 +161,9 @@ test("conversation continues while real Worker command streams, steering reaches
   expect(
     h.talker.requests.some((request) =>
       request.messages.some(
-        (message) => message.role === "user" && message.content === "И проверь отмену, пожалуйста.",
+        (message) =>
+          message.role === "user" &&
+          untimedText(message.content) === "И проверь отмену, пожалуйста.",
       ),
     ),
   ).toBe(true);
@@ -173,12 +176,12 @@ test("conversation continues while real Worker command streams, steering reaches
     call: { id: started.call.id },
     result: { ok: true },
   });
-  expect(h.worker.requests[0]?.messages[0]).toMatchObject({
+  expect(untimed(h.worker.requests[0]?.messages)[0]).toMatchObject({
     role: "user",
     content: "Inspect and verify the project. Preserve exact user requirements.",
   });
-  expect(h.worker.requests[0]?.system).not.toContain("PRESENTATION_SKILL_CATALOG");
-  expect(h.talker.requests[0]?.system).toContain("PRESENTATION_SKILL_CATALOG");
+  expect(h.worker.requests[0]?.system).toContain("SHARED_SKILL_CATALOG");
+  expect(h.talker.requests[0]?.system).toContain("SHARED_SKILL_CATALOG");
   expect(h.worker.requests[0]?.system).not.toContain("data-tabs");
   await h.session.flush();
   expect(h.stored).toEqual(h.events.filter(isPersistentEvent));

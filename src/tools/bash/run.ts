@@ -196,6 +196,7 @@ async function runBashSandboxed(
       ...(policy.writablePaths ? { writablePaths: policy.writablePaths } : {}),
       ...(policy.readOnlyPaths ? { readOnlyPaths: policy.readOnlyPaths } : {}),
       ...(policy.readDeniedPaths ? { readDeniedPaths: policy.readDeniedPaths } : {}),
+      ...(policy.isolated ? { isolated: true } : {}),
       command: requestedShell && requestedShell.length > 0 ? requestedShell : "bash",
       args: ["-lc", args.command],
       timeoutMs,

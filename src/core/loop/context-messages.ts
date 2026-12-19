@@ -1,7 +1,10 @@
-import type { ContextMessage } from "../../context";
+import type { Difficulty } from "../../../shared/difficulty";
+import type { ContextMessage, ContextSummary } from "../../context";
 import { mediaTokens } from "../media";
 import { originalContextMessage, rememberContextMessage } from "../memory/context";
+import { lastSentAt } from "../message-time";
 import type { ImagePart, Message } from "../types";
+import type { UserMessage } from "../types/message";
 
 const contextMedia = new WeakMap<ContextMessage, ImagePart[]>();
 
@@ -61,4 +64,18 @@ export function fromContextMessages(messages: readonly ContextMessage[]): Messag
       ...(message.providerData === undefined ? {} : { providerData: message.providerData }),
     };
   });
+}
+
+/** What the summary message inherits from the history it replaces. */
+export function carriedMetadata(
+  history: readonly Message[],
+  contextSummary?: ContextSummary,
+  difficulty?: Difficulty,
+): Pick<UserMessage, "contextSummary" | "difficulty" | "sentAt"> {
+  const sentAt = lastSentAt(history);
+  return {
+    ...(contextSummary ? { contextSummary } : {}),
+    ...(difficulty ? { difficulty } : {}),
+    ...(sentAt === undefined ? {} : { sentAt }),
+  };
 }

@@ -20,4 +20,17 @@ export default {
   "Invalid image reference. Remove it and attach the image again.":
     "图片引用无效。请将其移除后重新附加图片。",
   "Clipboard image format is not supported.": "不支持剪贴板中的图片格式。",
+  Difficulty: "难度",
+  "The usual way of working": "常规工作方式",
+  "Digs down to the real cause and fixes it there": "追查真正的原因，并从根源修复",
+  "Shortest path to a correct result, no extra steps": "以最短路径得到正确结果，不做多余步骤",
+  "Adds its own small touches that make the result feel polished": "主动加入让成品更精致的小细节",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "完成后全力尝试弄坏它，并修复出问题的地方",
+  "Keeps going while the result can still get noticeably better": "只要结果还能明显变好就继续",
+  "{0} tokens": [0, " 个 token"],
+  "Time and spend so far": "目前的用时和花费",
+  "Fresh look": "全新视角",
+  "A fresh look found the result unfinished": "全新视角认为结果尚未完成",
+  "The fresh look did not take place": "全新视角检查未能进行",
 } as const;

@@ -9,6 +9,7 @@ import { listSessions, recordSessionEvent } from "../../src/store/events/index";
 import { replayMessages } from "../../src/store/events/replay";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const limits = {
   maxOutputBytes: 50_000,
@@ -79,7 +80,7 @@ describe("silent continuation runs", () => {
       expect(projected.messageVersions).toHaveLength(1);
 
       const replayed = replayMessages(events.map((event, i) => ({ seq: i + 1, event })));
-      const users = replayed.messages.filter((message) => message.role === "user");
+      const users = untimed(replayed.messages).filter((message) => message.role === "user");
       expect(users).toHaveLength(2);
       expect(users[0]).toMatchObject({
         content: "Analyze README.md",

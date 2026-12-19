@@ -36,7 +36,8 @@
   {/if}
   <div class="agent-composer">
     <TodoDock items={hasBlockingDock ? [] : todos} busy={run.busy} progress={run.view.progress} />
-    <RunStrip jobs={run.view.jobs} budget={run.view.taskBudget ?? run.view.budget} />
+    <RunStrip jobs={run.view.jobs} budget={run.view.taskBudget ?? run.view.budget}
+      persistentSince={run.busy && run.difficulty === "persistent" ? run.view.progress.current?.startedAt : undefined} />
     <QuestionDock items={run.view.questions.items} />
     <ApprovalDock items={run.view.thread.items} />
     <Composer running={run.busy} isTalker={run.view.isTalker} stopping={run.view.stopping} {focusToken} placeholder={t("Message the agent…")} context={run.contextView}
@@ -44,10 +45,10 @@
       onSaveEdit={(...args) => run.history.save(...args)}
       canContinue={run.controls.canContinue} controlCooldown={run.controls.coolingDown} onContinue={() => run.controls.continue()}
       commands={run.commands} providers={run.info?.providers ?? []} provider={run.provider} model={run.model}
-      reasoning={run.reasoning} variant={run.variant} queued={run.view.queued} sendMode={run.sendMode}
+      reasoning={run.reasoning} difficulty={run.difficulty} variant={run.variant} queued={run.view.queued} sendMode={run.sendMode}
       contexts={run.contextMentions} files={run.files} historyPrompts={userPrompts(run.history.items)} onRequestFiles={() => void run.loadFiles()} onPickAttachments={pickAttachments} onPasteImage={pasteImage}
       {onCommand} onCompact={(focus) => void run.task.compact(focus)} onModelSelect={(provider, model) => run.setModel(provider, model)}
-      onReasoningChange={(value) => run.setReasoning(value)} onVariantChange={(value) => run.setVariant(value)}
+      onReasoningChange={(value) => run.setReasoning(value)} onDifficultyChange={run.setDifficulty} onVariantChange={(value) => run.setVariant(value)}
       onSend={(...args) => run.submit(...args)} onQueueSend={(id) => run.task.sendQueued(id)} onQueueEdit={(id, text) => run.task.editQueued(id, text)}
       onQueueRemove={(id) => run.task.removeQueued(id)} onSendModeChange={(mode) => run.setSendMode(mode)} onStop={() => run.stop()} />
   </div>

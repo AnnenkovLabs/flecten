@@ -1,40 +1,20 @@
-import { join } from "node:path";
-import type { TwinSnapshot } from "../../shared/twin";
-import type { HarnessConfig } from "../config/schema";
+import type { ModelChoice } from "../../shared/model-choice";
+import type { TwinEpisode, TwinSnapshot } from "../../shared/twin";
+import { type HarnessConfig, SandboxConfigSchema } from "../config/schema";
 import { memoryDigest, safeMemoryText } from "../core/memory/sources";
 import { createProvider } from "../providers/registry";
 import type { ModelProvider } from "../providers/types";
-import type { SourceDiscovery } from "../twin/sources";
-import type { TwinState } from "../twin/state";
+import type { InferenceTarget } from "../twin/inference";
+import type { TwinAdditions, TwinState } from "../twin/state";
 import { mergeTwinAdditions } from "../twin/state";
 import { configSecrets } from "./provider-secrets";
-import { maxOutputTokens } from "./provider-state";
-import { inputModalities } from "./service-policy";
-import { usagePrice } from "./session-config";
+import { maxOutputTokens, modelContext } from "./provider-state";
+import { inputModalities, osSandboxFor } from "./service-policy";
+import { terminalSettings, usagePrice } from "./session-config";
 import { sessionModelOptions } from "./session-model-options";
 import { validateModelChoice, withModelChoice } from "./session-models";
 import { projectTwin } from "./twin";
-
-export function toolAllowedRoots(selected: readonly SourceDiscovery[]): string[] {
-  const subdirs = [
-    ".commandcode",
-    ".claude",
-    ".codex",
-    ".omp",
-    ".kilo",
-    ".local/share/kilo",
-    ".local/share/kilo-desktop-light/data/kilo",
-    ".hermes",
-  ];
-  return [
-    ...new Set(
-      selected.flatMap((item) => {
-        const home = item.home;
-        return [item.source.path, ...(home ? subdirs.map((sub) => join(home, sub)) : [])];
-      }),
-    ),
-  ];
-}
+import { visionOptions } from "./vision";
 
 export function appendTwinEntry(
   entries: TwinState["entries"],
@@ -49,13 +29,12 @@ export function appendTwinEntry(
 
 export function mergeTwinBatchState(
   state: TwinState,
-  candidates: TwinState["candidates"],
-  digests: readonly string[],
+  learned: TwinAdditions,
   usage: TwinSnapshot["training"]["usage"],
   maxEntries: number,
   markReady: boolean,
 ): TwinState {
-  const merged = mergeTwinAdditions(state, candidates, digests, maxEntries, markReady);
+  const merged = mergeTwinAdditions(state, learned, maxEntries, markReady);
   return {
     ...state,
     enabled: state.enabled || merged.accepted.length > 0,
@@ -125,36 +104,41 @@ export function persistTwinFailure(
   });
 }
 
+/**
+ * Turns a finished stretch of work into one learning item. Words without any work before them
+ * need some length to mean anything; after work, even "no" does.
+ */
 export function buildObserveMessage(
-  sessionId: string,
-  text: string,
+  episode: TwinEpisode,
   secrets: readonly string[],
   processed: readonly string[],
-  precedingAssistant?: string,
-  reference?: string,
 ) {
-  const trimmed = text.trim();
-  const digest = memoryDigest(trimmed);
+  const text = episode.text.trim();
+  const clean = (value: string | undefined, limit: number) =>
+    value?.trim() ? safeMemoryText(value.slice(-limit), secrets) : undefined;
+  const before = clean(episode.before, 4000);
+  const after = clean(episode.after, 4000);
+  const preceding = clean(episode.precedingAssistant, 4000);
+  const digest = memoryDigest(before ? `${text}\n${before}` : text);
   if (
-    trimmed.length < 12 ||
-    trimmed.length > 16_000 ||
-    safeMemoryText(trimmed, secrets) !== trimmed ||
+    !text ||
+    (!before && !preceding && text.length < 12) ||
+    safeMemoryText(text, secrets) !== text ||
     processed.includes(digest)
   )
     return undefined;
-  const preceding = precedingAssistant
-    ? safeMemoryText(precedingAssistant.slice(-4000), secrets)
-    : undefined;
   return {
     digest,
     message: {
       id: `source-flecten-${digest.slice(0, 24)}`,
       sourceId: "flecten" as const,
-      sessionId: memoryDigest(sessionId).slice(0, 32),
-      reference: reference ?? `session:${sessionId}`,
-      text: trimmed,
+      sessionId: memoryDigest(episode.sessionId).slice(0, 32),
+      reference: episode.reference ?? `session:${episode.sessionId}`,
+      text,
       digest,
       ...(preceding ? { precedingAssistant: preceding } : {}),
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
     },
   };
 }
@@ -163,26 +147,44 @@ export function createTwin(
   cwd: string,
   access: { config(): HarnessConfig; provider(): ModelProvider },
 ) {
+  const target = (choice?: ModelChoice): InferenceTarget => {
+    const base = access.config();
+    const effective = choice ? withModelChoice(base, choice) : base;
+    const provider = choice ? createProvider(effective).provider : access.provider();
+    return {
+      provider,
+      model: effective.model,
+      providerId: effective.provider,
+      ...(effective.reasoning ? { reasoning: effective.reasoning } : {}),
+      ...(effective.variant ? { variant: effective.variant } : {}),
+      maxOutputTokens: maxOutputTokens(effective),
+      modalities: inputModalities(effective),
+      price: usagePrice(effective),
+      priceFor: sessionModelOptions(effective, provider).priceFor,
+      session: {
+        limits: effective.tools,
+        loop: effective.loop,
+        context: modelContext(effective),
+        vision: visionOptions(effective),
+        terminal: terminalSettings(effective),
+        secrets: () => configSecrets(access.config()),
+      },
+    };
+  };
   return projectTwin({
     cwd,
     secrets: () => configSecrets(access.config()),
     validateChoice: (choice) => validateModelChoice(access.config(), choice),
-    target: (choice) => {
-      const base = access.config();
-      const configured = choice ?? base.twin?.model;
-      const effective = configured ? withModelChoice(base, configured) : base;
-      const provider = configured ? createProvider(effective).provider : access.provider();
+    target: (choice) => target(choice ?? access.config().twin?.model),
+    fallback: () => (access.config().twin?.model ? target() : undefined),
+    access: () => {
+      const config = access.config();
+      const sandbox = config.sandbox ?? SandboxConfigSchema.parse({});
+      const limits = osSandboxFor({ ...config, sandbox: { ...sandbox, enabled: true } }, cwd);
       return {
-        provider,
-        model: effective.model,
-        providerId: effective.provider,
-        ...(effective.reasoning ? { reasoning: effective.reasoning } : {}),
-        ...(effective.variant ? { variant: effective.variant } : {}),
-        cwd,
-        maxOutputTokens: maxOutputTokens(effective),
-        modalities: inputModalities(effective),
-        price: usagePrice(effective),
-        priceFor: sessionModelOptions(effective, provider).priceFor,
+        network: sandbox.allowNetwork && config.permissions?.network !== "deny",
+        deniedPaths: limits?.readDeniedPaths ?? [],
+        envAllowlist: sandbox.envAllowlist,
       };
     },
   });

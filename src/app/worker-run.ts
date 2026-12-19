@@ -1,5 +1,6 @@
+import type { Difficulty } from "../../shared/difficulty";
+import { type Pace, RunClock } from "../core/session/run-clock";
 import type { SessionHandle, SessionOptions } from "../core/session/session";
-import { type Pace, WorkerClock } from "../core/session/worker-clock";
 import type { ReasoningEffort, RunResult } from "../core/types";
 import type { ConversationAcceptance } from "./conversation-acceptance";
 import type { SessionTwinDriver } from "./session-twin";
@@ -13,8 +14,10 @@ import type { WorkerWatchdog } from "./worker-watchdog";
 export class WorkerRun {
   executing = false;
   pendingReasoning: ReasoningEffort | undefined;
+  /** Mode of the chat. Unlike reasoning it stays until the user changes it. */
+  difficulty: Difficulty = "standard";
   lastTurnReason: string | undefined;
-  clock: WorkerClock | undefined;
+  clock: RunClock | undefined;
   result: RunResult | undefined;
   settled: Promise<void> | undefined;
   #epoch = 0;
@@ -54,7 +57,7 @@ export class WorkerRun {
     const options = this.owner.options();
     const twinDriver = this.owner.twin();
     if (pace !== "restart") {
-      this.clock = new WorkerClock(pace, options.budgets?.maxWallClockMs);
+      this.clock = new RunClock(pace, options.budgets?.maxWallClockMs);
       this.#restarted = false;
       this.#reasoning =
         this.clock.mode === "sprint"
@@ -82,8 +85,9 @@ export class WorkerRun {
         report,
       },
       {
-        task: this.clock?.brief(task) ?? task,
+        task,
         ...(this.#reasoning ? { reasoning: this.#reasoning } : {}),
+        difficulty: this.difficulty,
         ...(resume ? { resume } : {}),
         ...(attached ? { attached } : {}),
       },
@@ -118,7 +122,7 @@ export class WorkerRun {
     this.executing = false;
     acceptance.phase("stopped");
     signal.throwIfAborted();
-    if (this.clock?.view().leftMs === 0) throw new Error("Worker deadline reached");
+    if (this.clock?.stopMs() === 0) throw new Error("Worker deadline reached");
     acceptance.reopen(message);
     this.start(`${acceptance.resume()}\n\n${recovery.markdown()}`, "resumed", undefined, "restart");
     return { workerId, state: "running" };

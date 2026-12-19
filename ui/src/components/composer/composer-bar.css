@@ -29,6 +29,7 @@
   min-width: 44px;
   height: var(--action-size);
 }
+.composer-left .composer-select.is-icon-only { min-width: var(--action-size); }
 .composer-right { gap: var(--space-1); flex: none; margin-left: auto; align-self: center; }
 .composer-bar .attach, .composer-bar .voice, .composer-bar .voice-cancel,
 .composer-action-set button {

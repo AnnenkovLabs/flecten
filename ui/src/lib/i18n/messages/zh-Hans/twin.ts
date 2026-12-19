@@ -51,8 +51,8 @@ export default {
   "View your character": "查看你的性格特征",
   "Training cancelled. Your existing character is unchanged.": "训练已取消，现有性格特征保持不变。",
   "What is sent to the model?": "哪些内容会发送给模型？",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "扫描在本地进行。学习时会将你的消息、已保存记忆以及之前的智能体回复发送给所选服务商。",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "扫描在本地进行。学习时会将你的消息、已保存记忆、智能体回复及其前后的步骤（包括被修改的代码）发送给所选服务商。",
   "Training model: {0} / {1}": ["训练模型：", 0, " / ", 1, ""],
   "Twin agent activity": "Twin 智能体工作记录",
   "Input: {0} tokens · Output: {1} tokens": ["输入：", 0, " 个 token · 输出：", 1, " 个 token"],
@@ -83,8 +83,8 @@ export default {
   "Use this when": "适用情形",
   "Save character": "保存性格特征",
   "You, without repeating yourself.": "已学习的偏好与原则",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twin 会学习什么让你生气、喜欢或惊喜，并保留你原本的表达方式，包括强烈措辞。",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twin 会从你的每一次修改中学习，无论语气是否平静，并结合所针对的工作。它会保留你原本的表达方式，包括强烈措辞。",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "学到的特征会立即生效。请修改任何不像你的地方。",
   "Search your character": "搜索你的性格特征",
@@ -118,4 +118,13 @@ export default {
   "Interact with Twin": "与 Twin 互动",
   "Resume motion": "恢复动作",
   "Pause motion": "暂停动作",
+  "Calm edit": "平静的修改",
+  "Single case": "单个案例",
+  "Your rule": "你的规则",
+  "Old summary": "旧摘要",
+  Everywhere: "所有场景",
+  "What it became": "修改后的结果",
+  "Kind of work": "工作类型",
+  "All kinds of work": "所有工作类型",
+  "Repeated in {0} cases": ["在 ", 0, " 个案例中重复"],
 } as const;

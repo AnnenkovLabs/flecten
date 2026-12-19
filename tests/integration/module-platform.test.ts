@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { waitFor } from "../helpers/hooks";
+import { untimed } from "../helpers/message-time";
 import { moduleFixture } from "../helpers/modules";
 import { installExample, type PlatformFixture, platform } from "../helpers/platform-modules";
 
@@ -157,7 +158,11 @@ test("published examples replace the agent driver and communicate through schema
   await f.app.session.close("workflow");
   await f.app.session.send({ type: "run", sessionId: "workflow", prompt: "Again" });
   const restored = f.app.session.getHistory().slice(0, history.length);
-  expect(restored.at(-2)).toMatchObject({ role: "user", content: prompt, memorySource: prompt });
+  expect(untimed(restored).at(-2)).toMatchObject({
+    role: "user",
+    content: prompt,
+    memorySource: prompt,
+  });
   expect(restored.at(-1)).toMatchObject({
     role: "assistant",
     content: "<summary>2s at 24 fps: 48 frames.</summary>",

@@ -1,3 +1,4 @@
+import { FRESH_LOOK_AGENT } from "../../../shared/fresh-look";
 import type { MessageKey } from "./i18n/catalogs";
 import { t } from "./i18n.svelte";
 
@@ -6,6 +7,7 @@ export function subagentRole(agent: string): string {
     explore: "Researcher",
     implement: "Developer",
     review: "Reviewer",
+    [FRESH_LOOK_AGENT]: "Fresh look",
   };
   return Object.hasOwn(roles, agent) ? t(roles[agent] as MessageKey) : agent;
 }

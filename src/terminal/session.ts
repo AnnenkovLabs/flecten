@@ -39,6 +39,7 @@ export type TerminalSandboxPolicy = {
   readOnlyPaths?: string[];
   readDeniedPaths?: string[];
   temporaryDirectory?: string;
+  isolated?: boolean;
 };
 
 export type ShellSandbox =

@@ -72,6 +72,16 @@ export class GoalState {
     return this;
   }
 
+  /** A finished claim was sent back: only work that is still open counts, proof starts anew. */
+  reopen(): this {
+    const remaining = this.remainingCriteria();
+    this.status = "active";
+    this.blockedReason = undefined;
+    this.replaceCriteria(remaining);
+    this.hadCriteria = remaining.length > 0;
+    return this;
+  }
+
   pause(): this {
     if (this.status === "active") this.status = "paused";
     return this;
@@ -119,12 +129,22 @@ export class GoalState {
     return this;
   }
 
+  /** Unfinished items a checklist update left out. Only an explicit status or a clear closes them. */
+  omittedTodos(todos: readonly Pick<GoalTodo, "content">[]): string[] {
+    if (todos.length === 0) return [];
+    const listed = new Set(todos.map((todo) => todo.content));
+    return this.remainingCriteria().filter((criterion) => !listed.has(criterion));
+  }
+
   applyTodos(todos: readonly GoalTodo[]): this {
-    const remaining = todos
+    const open = todos
       .filter((todo) => todo.status === "pending" || todo.status === "in_progress")
       .map((todo) => todo.content)
       .filter((content) => content.trim() !== "");
+    const remaining = [...open, ...this.omittedTodos(todos)];
     this.replaceCriteria(remaining);
+    // A cleared checklist proves nothing, so the run still needs its own completion signal.
+    if (todos.length === 0) this.hadCriteria = false;
     for (let index = 0; index < remaining.length; index += 1) this.metCriteria.delete(index);
     for (const todo of todos) {
       if (todo.status !== "completed" || todo.content.trim() === "") continue;

@@ -1,5 +1,6 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { InlineImage } from "../../../shared/inline-images";
-import type { CustomCommandInfo } from "./agent-protocol";
+import type { CustomCommandInfo } from "./agent-types";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
 import * as drafts from "./composer/drafts.svelte";
@@ -62,6 +63,7 @@ export class RunStore implements TaskHost, ModelHost {
   commands = $state<CustomCommandInfo[]>([]);
   reasoning = $state<ReasoningChoice>(storedReasoning());
   variant = $state<string | undefined>(undefined);
+  difficulty = $state<Difficulty>("standard");
   readonly #models = new RunModels(this);
   get modelChange(): Promise<void> {
     return this.#models.ready(this.#sessionId);
@@ -84,6 +86,7 @@ export class RunStore implements TaskHost, ModelHost {
     connected: () => this.connection === "ready",
     modelReady: () => this.modelChange,
     reasoning: () => this.reasoning,
+    difficulty: () => this.difficulty,
     reload: (id) => this.#open(id),
   });
   readonly controls = new RunControls(
@@ -261,7 +264,6 @@ export class RunStore implements TaskHost, ModelHost {
     const project = this.#projectSequence;
     const dispatch = (): boolean => {
       if (project !== this.#projectSequence) return false;
-      const reasoning = this.#models.reasoningFor(sessionId);
       const sent = sendAgent({
         type: "run",
         prompt: text,
@@ -269,7 +271,7 @@ export class RunStore implements TaskHost, ModelHost {
         clientId,
         requestId: clientId,
         ...(continuation ? { continuation: true } : {}),
-        ...(reasoning === "auto" ? {} : { reasoning }),
+        ...this.#models.runOptions(sessionId),
         ...promptAttachments(attachments, contexts, inlineImages),
       });
       if (!sent)
@@ -343,6 +345,7 @@ export class RunStore implements TaskHost, ModelHost {
   setReasoning = (value: ReasoningChoice): void => {
     void this.#models.reasoning(value);
   };
+  setDifficulty = (value: Difficulty): void => this.#models.difficulty(value);
   setModel = (provider: string, model: string): Promise<void> =>
     this.#models.choose(provider, model);
   setVariant = (value: string | undefined): Promise<void> => this.#models.variant(value);
@@ -490,9 +493,7 @@ export class RunStore implements TaskHost, ModelHost {
   #interrupted(interrupted: string[], resumed: string[]): void {
     this.activity.markInterrupted(interrupted, resumed);
     void this.refreshSessions();
-    const notice = interruptedToast(interrupted.length, resumed.length);
-    if (notice.kind === "show") toast.show(notice.text);
-    else toast.error(notice.text);
+    interruptedToast(interrupted.length, resumed.length);
     if (this.#sessionId && interrupted.includes(this.#sessionId)) void this.#open(this.#sessionId);
   }
 }

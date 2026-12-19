@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { settleChildPipe } from "../../util/child-pipe";
 import { isObject } from "../../util/json";
 import type { DiagnosticItem } from "./types";
 
@@ -286,7 +287,7 @@ export class TsServerClient {
   #writeLine(payload: Record<string, unknown>): void {
     const stdin = this.#proc?.stdin;
     if (!stdin || typeof stdin === "number") throw new Error("tsserver stdin unavailable");
-    stdin.write(`${JSON.stringify(payload)}\n`);
+    settleChildPipe(() => stdin.write(`${JSON.stringify(payload)}\n`));
   }
 
   #sendNotification(command: string, args: Record<string, unknown>): void {

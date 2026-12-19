@@ -31,8 +31,21 @@ export type WorkerAttachment = z.infer<typeof WorkerAttachmentSchema>;
 const WorkerAttachmentsField = z.array(WorkerAttachmentSchema).max(MAX_ATTACHMENT_FILES).optional();
 
 const PaceFields = {
-  mode: z.enum(["standard", "sprint"]).optional(),
-  seconds: z.number().int().min(1).max(86400).optional(),
+  mode: z
+    .enum(["standard", "sprint"])
+    .optional()
+    .describe(
+      "Pace: `sprint` when the user wants speed; it skips tests and checks. Defaults to `standard`.",
+    ),
+  seconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(86400)
+    .optional()
+    .describe(
+      "Time from now. In `sprint` it is a target the Worker may pass; in `standard` it is a limit that stops the Worker.",
+    ),
 };
 const IncidentId = z.string().uuid();
 

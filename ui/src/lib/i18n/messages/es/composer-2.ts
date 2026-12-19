@@ -27,4 +27,21 @@ export default {
     "Referencia a imagen no válida. Elimínala y vuelve a adjuntar la imagen.",
   "Clipboard image format is not supported.":
     "El formato de imagen del portapapeles no es compatible.",
+  Difficulty: "Dificultad",
+  "The usual way of working": "La forma de trabajar habitual",
+  "Digs down to the real cause and fixes it there": "Busca la causa real y la corrige ahí",
+  "Shortest path to a correct result, no extra steps":
+    "El camino más corto a un resultado correcto, sin pasos de más",
+  "Adds its own small touches that make the result feel polished":
+    "Añade por su cuenta pequeños detalles que dan un acabado cuidado",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "Lo construye, intenta romperlo en serio y corrige lo que falla",
+  "Keeps going while the result can still get noticeably better":
+    "Sigue mientras el resultado aún pueda mejorar de forma notable",
+  "{0} tokens": [0, " tokens"],
+  "Time and spend so far": "Tiempo y gasto hasta ahora",
+  "Fresh look": "Mirada nueva",
+  "A fresh look found the result unfinished":
+    "Una mirada nueva considera que el resultado está incompleto",
+  "The fresh look did not take place": "La mirada nueva no se realizó",
 } as const;

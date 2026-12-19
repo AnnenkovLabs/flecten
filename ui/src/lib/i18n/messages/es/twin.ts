@@ -53,8 +53,8 @@ export default {
   "Training cancelled. Your existing character is unchanged.":
     "Entrenamiento cancelado. El carácter actual no ha cambiado.",
   "What is sent to the model?": "¿Qué se envía al modelo?",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "La búsqueda es local. Para aprender, se envían tus mensajes, las memorias guardadas y las respuestas previas del agente al proveedor seleccionado.",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "La búsqueda es local. Para aprender, se envían al proveedor seleccionado tus mensajes, las memorias guardadas, las respuestas del agente y sus pasos en torno a ellos, incluido el código editado.",
   "Training model: {0} / {1}": ["Modelo de entrenamiento: ", 0, " / ", 1, ""],
   "Twin agent activity": "Actividad del agente Twin",
   "Input: {0} tokens · Output: {1} tokens": ["Entrada: ", 0, " tokens · Salida: ", 1, " tokens"],
@@ -87,8 +87,8 @@ export default {
   "Use this when": "Cuándo aplicarlo",
   "Save character": "Guardar carácter",
   "You, without repeating yourself.": "Rasgos y preferencias aprendidos",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twin aprende qué te enfada, qué te gusta y qué te entusiasma. Conserva tu forma de hablar, incluidas las expresiones fuertes.",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twin aprende de cada corrección, tranquila o no, junto con el trabajo al que se refería. Conserva tu forma de hablar, incluidas las expresiones fuertes.",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "Los rasgos aprendidos se aplican de inmediato. Edita lo que no te represente.",
   "Search your character": "Buscar en tu carácter",
@@ -122,4 +122,13 @@ export default {
   "Interact with Twin": "Interactuar con Twin",
   "Resume motion": "Reanudar movimiento",
   "Pause motion": "Pausar movimiento",
+  "Calm edit": "Corrección tranquila",
+  "Single case": "Caso único",
+  "Your rule": "Tu regla",
+  "Old summary": "Resumen antiguo",
+  Everywhere: "En todo",
+  "What it became": "En qué se convirtió",
+  "Kind of work": "Tipo de trabajo",
+  "All kinds of work": "Todos los tipos de trabajo",
+  "Repeated in {0} cases": ["Repetido en ", 0, " casos"],
 } as const;

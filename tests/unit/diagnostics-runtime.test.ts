@@ -121,3 +121,17 @@ test("telemetry sends counters only after explicit opt-in", async () => {
     server.stop(true);
   }
 });
+
+test("an unhandled rejection saves a redacted local report before the runtime fails", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-rejection-"));
+  directories.push(cwd);
+  const child = Bun.spawn(
+    [process.execPath, "run", join(import.meta.dir, "../fixtures/unhandled-rejection.ts")],
+    { cwd, stdout: "ignore", stderr: "pipe", signal: AbortSignal.timeout(10_000) },
+  );
+  const [status, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  expect(status).toBe(1);
+  const report = await readFile(join(cwd, ".flecten", "diagnostics", "crash.json"), "utf8");
+  expect(report).toContain("rejected operation");
+  expect(report + stderr).not.toContain("sk-abcdefghijk");
+});

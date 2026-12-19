@@ -240,6 +240,7 @@ test("single chat waits for the actual Twin decision and a marked successful che
         instructions: "",
         emotion: "pleased",
         entryIds: [],
+        areas: [],
         provider: "test",
         model: "test",
         usage: { input: 1, output: 1, cached: 0 },

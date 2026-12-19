@@ -7,7 +7,7 @@ import { HarnessConfigSchema } from "../../src/config/schema";
 import type { ModelProvider, ModelRequest } from "../../src/providers/types";
 
 test.each([true, false])(
-  "Twin shares the Worker's explicit vision override (%s), keeping image bytes out of text",
+  "Twin opens a screenshot itself and sees its pixels only on a model with vision (%s)",
   async (vision) => {
     const cwd = await mkdtemp(join(tmpdir(), "twin-vision-"));
     const requests: ModelRequest[] = [];
@@ -27,7 +27,13 @@ test.each([true, false])(
       id: "test",
       model: "test",
       async *stream(request) {
-        requests.push(request);
+        requests.push(structuredClone(request));
+        if (requests.length === 1) {
+          yield { type: "tool_call", id: "look", name: "read", args: { path: "page.png" } };
+          yield { type: "usage", input: 10, output: 5, cached: 0 };
+          yield { type: "done", reason: "tool_use" };
+          return;
+        }
         yield {
           type: "text",
           delta: JSON.stringify({
@@ -47,22 +53,17 @@ test.each([true, false])(
       await twin.configure({ enabled: true });
       const pixels =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=";
+      await Bun.write(join(cwd, "page.png"), Buffer.from(pixels, "base64"));
       await twin.delegate(
-        {
-          phase: "final",
-          userMessages: ["Один экран"],
-          task: "Checkout",
-          directive: "",
-          evidence: [],
-          images: [{ mediaType: "image/png", data: pixels }],
-        },
+        { phase: "final", userMessages: ["Один экран"], task: "Checkout", directive: "" },
         new AbortController().signal,
       );
-      const input = requests[0]?.messages[0];
-      if (input?.role !== "user") throw new Error("Missing Twin review input");
-      expect(input.images?.length ?? 0).toBe(vision ? 1 : 0);
-      expect(input.content).not.toContain(pixels);
-      if (!vision) expect(input.content).toContain("Their pixels were not inspected");
+      const messages = requests[1]?.messages ?? [];
+      const images = messages.flatMap((message) =>
+        "images" in message ? (message.images ?? []) : [],
+      );
+      expect(images).toHaveLength(vision ? 1 : 0);
+      expect(messages.map((message) => message.content).join("\n")).not.toContain(pixels);
     } finally {
       await twin.dispose();
       await rm(cwd, { recursive: true, force: true });

@@ -1,8 +1,8 @@
-import type { ContextSummary } from "../../context";
 import { applyContextRewind } from "../../core/loop/page-compact";
-import { toolMessage } from "../../core/loop/tool-message";
+import { appendStamp, toolMessage } from "../../core/loop/tool-message";
+import { withTime } from "../../core/message-time";
 import type { Event, Message, ToolCall, ToolResult, Usage } from "../../core/types";
-import { addUsage, emptyUsage } from "../../core/types/message";
+import { addUsage, emptyUsage, type UserMessage } from "../../core/types/message";
 
 export interface ReplayEvent {
   seq: number;
@@ -40,7 +40,7 @@ function compactReplayed(
   messages: Message[],
   summary: string,
   kept: number | undefined,
-  contextSummary?: ContextSummary,
+  carried: Pick<UserMessage, "contextSummary" | "difficulty" | "sentAt">,
 ): void {
   if (kept === undefined) return;
   let start = Math.max(0, messages.length - kept);
@@ -48,7 +48,7 @@ function compactReplayed(
   messages.splice(0, start, {
     role: "user",
     content: summary,
-    ...(contextSummary ? { contextSummary } : {}),
+    ...carried,
   });
 }
 
@@ -109,8 +109,10 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
         flushTools();
         messages.push({
           role: "user",
-          content: event.input ?? event.prompt,
+          content: withTime(event.input ?? event.prompt, event.time),
           ...(event.continuation ? { synthetic: true } : {}),
+          ...(event.time ? { sentAt: event.time.sentAt } : {}),
+          ...(event.difficulty ? { difficulty: event.difficulty } : {}),
           ...(eligibleUserSource && !event.continuation ? { memorySource: event.prompt } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });
@@ -153,10 +155,15 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
           ...(workingLanguage
             ? { workingLanguage, ...(sourceLanguage ? { sourceLanguage } : {}) }
             : {}),
-          content: event.input ?? event.text,
+          content: withTime(event.input ?? event.text, event.time),
+          ...(event.time ? { sentAt: event.time.sentAt } : {}),
           ...(eligibleUserSource && event.actor !== "twin" ? { memorySource: event.text } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });
+        break;
+      case "clock.applied":
+        flushTools();
+        appendStamp(messages, event.text);
         break;
       case "memory.context":
         flushTools();
@@ -174,12 +181,17 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
           content: event.text,
           synthetic: true,
           ...(event.moduleReferences ? { moduleReferences: event.moduleReferences } : {}),
+          ...(event.skillReferences ? { skillReferences: event.skillReferences } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });
         break;
       case "context.compacted":
         flushTools();
-        compactReplayed(messages, event.summary, event.kept, event.contextSummary);
+        compactReplayed(messages, event.summary, event.kept, {
+          ...(event.contextSummary ? { contextSummary: event.contextSummary } : {}),
+          ...(event.sentAt === undefined ? {} : { sentAt: event.sentAt }),
+          ...(event.difficulty ? { difficulty: event.difficulty } : {}),
+        });
         if (workingLanguage && messages[0]?.role === "user") {
           messages[0].workingLanguage = workingLanguage;
           if (sourceLanguage) messages[0].sourceLanguage = sourceLanguage;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DifficultySchema } from "../../shared/difficulty";
 import { InlineImagesSchema } from "../../shared/inline-images";
 import type { MessageVersion } from "../../shared/message-branches";
 import { ContextReferencesSchema } from "../core/context-reference";
@@ -11,6 +12,7 @@ import type { SessionPool } from "./session-pool";
 import type { SessionStorage } from "./session-storage";
 
 export const MessageEditOptionsSchema = z.object({
+  difficulty: DifficultySchema.optional(),
   attachments: z.array(z.string().min(1).max(4096)).max(100).optional(),
   contexts: ContextReferencesSchema.optional(),
   inlineImages: InlineImagesSchema.optional(),
@@ -104,6 +106,7 @@ export function messageBranches(
             attachmentSnapshot: snapshot,
             ...(contexts ? { contexts } : {}),
             ...(reasoning ? { reasoning } : {}),
+            ...(replacement.difficulty ? { difficulty: replacement.difficulty } : {}),
           }).catch(reject);
         });
         try {

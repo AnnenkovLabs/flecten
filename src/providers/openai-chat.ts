@@ -18,6 +18,7 @@ import {
   requestHeaders,
   supportsPromptCacheKey,
 } from "./compat";
+import { resolveToolChoice } from "./forced-tools";
 import { endpoint, postStream } from "./http";
 import { chatMedia } from "./input-media";
 import { usesCompletionTokens } from "./model-family";
@@ -180,6 +181,8 @@ function buildBody(
     request.maxTokens,
   );
 
+  const choice = resolveToolChoice(request, runtime, reasoningPayload);
+
   const cacheEnabled = promptCacheEnabled(runtime, model);
   const ttl = promptCacheTtl(runtime, model);
   const control = cacheControl(ttl);
@@ -266,7 +269,7 @@ function buildBody(
     messages: [systemMessage, ...convertedMessages],
     tools,
     ...(streamUsage ? { stream_options: { include_usage: true } } : {}),
-    ...maxTokensField(model, apiModelId, request.maxTokens),
+    ...maxTokensField(model, apiModelId, choice.maxTokens),
     ...(request.temperature === undefined || model?.temperature === false
       ? {}
       : { temperature: request.temperature }),
@@ -280,12 +283,7 @@ function buildBody(
           : {}
       : {}),
     ...(cacheRetention ? { prompt_cache_retention: cacheRetention } : {}),
-    ...(hasTools &&
-    (request.toolChoice === "required" ||
-      request.toolChoice === "none" ||
-      request.toolChoice === "auto")
-      ? { tool_choice: request.toolChoice }
-      : {}),
+    ...(choice.toolChoice ? { tool_choice: choice.toolChoice } : {}),
     ...(responseFormat ? { response_format: responseFormat } : {}),
     ...requestExtra(runtime, model, request),
   };

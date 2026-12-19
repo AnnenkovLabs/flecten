@@ -1,7 +1,8 @@
 import { ModuleReferencesSchema } from "../../../shared/modules";
 import { markdownData } from "../../util/markdown";
 import { MemoryReferencesSchema } from "../memory/command";
-import type { Provenance, ToolCall, ToolMessage, ToolResult } from "../types";
+import type { Message, Provenance, ToolCall, ToolMessage, ToolResult } from "../types";
+import type { LoopOptions } from "./types";
 
 const REF_LIMIT = 240;
 
@@ -41,6 +42,22 @@ export function toolContent(result: ToolResult): string {
   }
   const detail = result.error ?? "tool failed";
   return joined([`Error: ${detail}`, result.notice, data, result.trailer]);
+}
+
+/** Live history and replay put the clock after the last result of a batch the same way. */
+export function appendStamp(messages: readonly Message[], text: string): boolean {
+  const last = messages.at(-1);
+  if (last?.role !== "tool") return false;
+  last.content = joined([last.content, text]);
+  return true;
+}
+
+export function stampBatch(
+  messages: readonly Message[],
+  options: Pick<LoopOptions, "clock" | "emit">,
+): void {
+  const text = options.clock?.stamp();
+  if (text && appendStamp(messages, text)) options.emit({ type: "clock.applied", text });
 }
 
 export function toolMessage(call: ToolCall, result: ToolResult): ToolMessage {

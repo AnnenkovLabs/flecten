@@ -1,6 +1,7 @@
 import type { StuckKind } from "../core/loop/stuck-detector";
 import type { SessionEvent } from "../core/types";
 import type { ToolContext } from "../tools/types";
+import { localDateTime } from "../util/local-time";
 
 type Incident = {
   incidentId: string;
@@ -50,8 +51,7 @@ export class WorkerWatchdog {
     if (close) this.#close.set(incidentId, close);
     if (this.#announced.has(alert.kind)) return;
     this.#announced.add(alert.kind);
-    const detail =
-      alert.cause ?? (alert.until ? `retry at ${new Date(alert.until).toISOString()}` : "");
+    const detail = alert.cause ?? (alert.until ? `retry at ${localDateTime(alert.until)}` : "");
     this.notify(`Worker watchdog: ${alert.kind} ${detail}\nIncident ID: ${incidentId}`);
   }
 

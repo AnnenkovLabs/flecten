@@ -10,6 +10,7 @@
       "vite.config.ts",
       "ui/svelte.config.js",
       "!!.kilo",
+      "!!.claude/worktrees",
       "!!.deploy",
       "!!src/marketplace",
       "!!tests/fixtures/modules"

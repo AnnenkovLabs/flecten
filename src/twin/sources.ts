@@ -9,6 +9,7 @@ import type { TwinSource, TwinSourceId } from "../../shared/twin";
 const decompressZstd = promisify(zstdDecompress);
 
 import { memoryDigest, safeMemoryText } from "../core/memory/sources";
+import { recordedSteps, workSummary } from "./episodes";
 import { collectCommandCodeTaste, collectHarnessMemories } from "./memory-sources";
 import { kiloCandidateRoots, visitSourceDirectory } from "./source-discovery";
 import {
@@ -32,6 +33,9 @@ export interface SourceMessage {
   text: string;
   digest: string;
   precedingAssistant?: string;
+  /** Steps the agent took before these words, and the steps it took because of them. */
+  before?: string;
+  after?: string;
 }
 export interface SourceDiscovery {
   source: TwinSource;
@@ -42,7 +46,7 @@ export interface SourceDiscovery {
 }
 export const TWIN_LIMITS = {
   maxCandidates: 12,
-  maxProfileEntries: 200,
+  maxProfileEntries: 1000,
 };
 export const FILE_LIMIT = 16 * 1024 * 1024;
 export const ENTRY_LIMIT = 20_000;
@@ -304,6 +308,19 @@ export async function readSession(
     extname(file.path) === ".jsonl" || file.path.includes(".jsonl.") ? raw.split("\n") : [raw];
   let line = 0;
   let precedingAssistant = "";
+  let steps: string[] = [];
+  let spoke = false;
+  let waiting: SourceMessage[] = [];
+  const work = () => safeMemoryText(workSummary(steps), secrets);
+  /** Whatever the agent did since the last words belongs to them as their outcome. */
+  const settle = () => {
+    const outcome = [
+      ...(steps.length ? [work()] : []),
+      ...(spoke ? [`Reply: ${precedingAssistant.slice(0, 1200)}`] : []),
+    ].join("\n");
+    if (outcome) for (const message of waiting) message.after = outcome.slice(0, 4000);
+    waiting = [];
+  };
   for (const document of documents) {
     signal.throwIfAborted();
     line += 1;
@@ -317,12 +334,22 @@ export async function readSession(
     for (const record of jsonDocuments(value)) {
       if (isAuxiliarySessionRecord(source.source.id, record)) return [];
       const assistant = assistantWords(source.source.id, record).join("\n");
-      if (assistant) precedingAssistant = safeMemoryText(assistant.slice(-4000), secrets);
-      for (const text of userWords(source.source.id, record)) {
-        if (!text.trim() || text.length > 16_000 || safeMemoryText(text, secrets) !== text)
-          continue;
-        const digest = memoryDigest(text);
-        result.push({
+      if (assistant) {
+        precedingAssistant = safeMemoryText(assistant.slice(-4000), secrets);
+        spoke = true;
+      }
+      steps.push(...recordedSteps(source.source.id, record));
+      const words = userWords(source.source.id, record).filter((text) => text.trim());
+      if (!words.length) continue;
+      const before = steps.length ? work() : "";
+      settle();
+      steps = [];
+      spoke = false;
+      for (const text of words) {
+        if (text.length > 16_000 || safeMemoryText(text, secrets) !== text) continue;
+        // The same short words about different work are different cases.
+        const digest = memoryDigest(before ? `${text}\n${before}` : text);
+        const message: SourceMessage = {
           id: `source-${source.source.id}-${digest.slice(0, 24)}`,
           sourceId: source.source.id,
           sessionId: file.sessionId,
@@ -330,10 +357,14 @@ export async function readSession(
           text,
           digest,
           ...(precedingAssistant ? { precedingAssistant } : {}),
-        });
+          ...(before ? { before } : {}),
+        };
+        result.push(message);
+        waiting.push(message);
       }
     }
   }
+  settle();
   return result;
 }
 

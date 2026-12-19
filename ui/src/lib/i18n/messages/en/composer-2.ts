@@ -25,4 +25,21 @@ export default {
   "Invalid image reference. Remove it and attach the image again.":
     "Invalid image reference. Remove it and attach the image again.",
   "Clipboard image format is not supported.": "Clipboard image format is not supported.",
+  Difficulty: "Difficulty",
+  "The usual way of working": "The usual way of working",
+  "Digs down to the real cause and fixes it there":
+    "Digs down to the real cause and fixes it there",
+  "Shortest path to a correct result, no extra steps":
+    "Shortest path to a correct result, no extra steps",
+  "Adds its own small touches that make the result feel polished":
+    "Adds its own small touches that make the result feel polished",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "Builds it, then tries hard to break it and fixes what fails",
+  "Keeps going while the result can still get noticeably better":
+    "Keeps going while the result can still get noticeably better",
+  "{0} tokens": [0, " tokens"],
+  "Time and spend so far": "Time and spend so far",
+  "Fresh look": "Fresh look",
+  "A fresh look found the result unfinished": "A fresh look found the result unfinished",
+  "The fresh look did not take place": "The fresh look did not take place",
 } as const;

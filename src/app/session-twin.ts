@@ -1,41 +1,40 @@
+import type { Difficulty } from "../../shared/difficulty";
 import type {
+  TwinArea,
   TwinCandidate,
   TwinDecision,
   TwinDelegateInput,
+  TwinEpisode,
   TwinSnapshot,
 } from "../../shared/twin";
 import type { TwinActivity } from "../../shared/twin-activity";
-import type { AttachmentReference } from "../core/attachment-reference";
+import { difficultyForTwin } from "../core/difficulty";
 import type { RunBudget } from "../core/session/budget";
-import type { Command, Event, ImagePart, RunResult, SessionEvent } from "../core/types";
+import type { Command, Event, RunResult, SessionEvent } from "../core/types";
 import { TwinInferenceError } from "../twin/inference-error";
 import { TwinRevisionLoopGuard } from "../twin/revision-loop";
+import { accountTwinUsage } from "./twin-accounting";
 import {
   dispatchTwinBargeIn,
-  evidenceForFinalReview,
   finalSummaryText,
   isRepetitionError,
   PASSIVE_CHECKPOINT_TOOLS,
-  TwinImageCollector,
   twinActivity,
   twinMessageText,
-} from "./session-twin-media";
-import { accountTwinUsage } from "./twin-accounting";
+} from "./twin-dispatch";
+import { TwinRecorder } from "./twin-recorder";
 
 type TwinDelegatePhase = TwinDelegateInput["phase"];
+type Target = "main" | "worker";
 
 export interface TwinRuntime {
   get(): Promise<TwinSnapshot>;
   delegate(input: TwinDelegateInput, signal: AbortSignal): Promise<TwinDecision>;
   observe?(
-    input: {
-      sessionId: string;
-      text: string;
-      precedingAssistant?: string | undefined;
-      reference?: string | undefined;
-    },
+    episode: TwinEpisode,
     signal?: AbortSignal,
   ): Promise<{ added: TwinCandidate[]; usage: TwinSnapshot["training"]["usage"] } | undefined>;
+  release?(chatId: string): Promise<void>;
 }
 
 export interface SessionTwinDriverOptions {
@@ -47,27 +46,40 @@ export interface SessionTwinDriverOptions {
   sendToWorker?: (command: Command) => Promise<unknown>;
   isWorkerRunning?: () => boolean;
   onMainFinal?(result: RunResult, review: TwinFinalReviewOutcome): void;
-  managedWorkerFinal?: boolean;
-  loadMedia?: (sessionId: string, refs: readonly AttachmentReference[]) => Promise<ImagePart[]>;
 }
 
 export type TwinFinalReviewOutcome =
   | { outcome: "pass" | "skip" | "exhausted" | "error" | "cancelled" }
   | { outcome: "revise" | "ask_user"; text: string };
 
+/** Steps of real work between two looks when Twin has not asked for another pace. */
 export const CHECKPOINT_STEP_INTERVAL = 6;
+/** Calls that steer the work or report on it, but are not the work. */
+const CONTROL_TOOLS = new Set(["worker", "done", "criterion", "ask_talker"]);
 
+interface Look {
+  phase: TwinDelegatePhase;
+  target: Target;
+  directive: string;
+  result?: string;
+  /** Called once Twin has started looking, or at once when it will not. */
+  started?: () => void;
+}
+
+/** Follows one chat for Twin: when to wake it, what to hand over, where its words go. */
 export class SessionTwinDriver {
   readonly #options: SessionTwinDriverOptions;
   readonly #userMessages: string[] = [];
-  readonly #evidence: string[] = [];
-  readonly #images = new TwinImageCollector();
-  readonly #runAssistant: Record<"main" | "worker", string> = { main: "", worker: "" };
+  readonly #recorder = new TwinRecorder();
+  readonly #runAssistant: Record<Target, string> = { main: "", worker: "" };
   readonly #revisionLoops = new TwinRevisionLoopGuard();
-  #lastAssistant = "";
   #lastWorkerAssistant = "";
   #currentTask = "";
-  #stepCount = 0;
+  #difficulty: Difficulty = "standard";
+  #areas: TwinArea[] = [];
+  #since: string | undefined;
+  #steps = 0;
+  #nextLookAt = CHECKPOINT_STEP_INTERVAL;
   #correctionsInRun = 0;
   #reviewGeneration = 0;
   #workerActive = false;
@@ -85,72 +97,47 @@ export class SessionTwinDriver {
 
   constructor(options: SessionTwinDriverOptions, history: readonly Event[] = []) {
     this.#options = options;
-    for (const event of history) this.#recordHistoryEvent(event);
+    for (const event of history) this.#replay(event);
   }
 
   note(event: Event): void {
-    this.#recordHistoryEvent(event);
     if (this.#disposed || !this.#options.twin) return;
-
-    if (
-      event.type === "session.started" &&
-      !event.internal &&
-      !event.resumed &&
-      !event.continuation &&
-      event.role !== "worker" &&
-      event.actor !== "twin"
-    ) {
-      this.#mainInternal = false;
-      this.#mainUsedWorker = false;
-      if (!this.#isWorkerActive()) {
-        this.#abortReview();
-        this.#stepCount = 0;
-        this.#correctionsInRun = 0;
-        this.#revisionLoops.reset();
-        this.#evidence.length = 0;
-        this.#images.clear();
-        this.#runAssistant.main = "";
-        this.#runAssistant.worker = "";
-        this.#lastWorkerAssistant = "";
-        this.#currentTask = event.prompt;
+    this.#noteDifficulty(event);
+    const words = humanWords(event);
+    if (words !== undefined) {
+      this.#remember(words);
+      this.#learn(this.#recorder.human(this.#options.sessionId(), words));
+      if (event.type === "session.started") {
+        this.#mainInternal = false;
+        this.#mainUsedWorker = false;
       }
-      this.#images.record(event.sessionId, event.attachments);
-      this.#observeUserMessage(event.prompt, this.#lastAssistant);
+      if (this.#isWorkerActive()) return;
+      this.#abortReview();
+      this.#revisionLoops.reset();
+      if (event.type !== "session.started") return;
+      this.#correctionsInRun = 0;
+      this.#runAssistant.main = "";
+      this.#runAssistant.worker = "";
+      this.#lastWorkerAssistant = "";
+      void this.#prepare();
       return;
     }
-
-    if (event.type === "steer.applied" && event.actor !== "twin") {
-      this.#images.record(event.sessionId, event.attachments);
-      if (!this.#isWorkerActive()) {
-        this.#abortReview();
-        this.#revisionLoops.reset();
-      }
-      this.#currentTask = event.text;
-      this.#observeUserMessage(event.text, this.#lastAssistant);
-      return;
-    }
-
-    if (event.type === "worker.event") {
-      this.#noteInnerEvent(event.event, "worker");
-      return;
-    }
-
-    this.#noteInnerEvent(event, "main");
+    if (event.type === "worker.event") this.#noteInnerEvent(event.event, "worker");
+    else this.#noteInnerEvent(event, "main");
   }
 
-  async reviewWorkerFinal(result: RunResult): Promise<TwinFinalReviewOutcome> {
-    this.#abortReview();
-    const summaryText = finalSummaryText(result.summary, this.#lastWorkerAssistant);
+  /** Starts the last look at finished work. Resolves once it runs; nobody waits for its verdict. */
+  beginWorkerFinal(result: RunResult): Promise<void> {
+    const summary = finalSummaryText(result.summary, this.#lastWorkerAssistant);
     this.#lastWorkerAssistant = "";
-    const evidence = evidenceForFinalReview(this.#evidence, summaryText);
-    return this.#runDelegation(
-      "final",
-      "worker",
-      "Inspect the agents' final output against my request and taste.",
-      summaryText,
-      evidence,
-      false,
-    );
+    return new Promise((started) => {
+      void this.#final(summary, "worker", started);
+    });
+  }
+
+  /** Whether Twin will judge the final result, so nobody else has to. */
+  async reviews(): Promise<boolean> {
+    return !this.#disposed && (await this.#enabledSnapshot()) !== undefined;
   }
 
   isBusy(): boolean {
@@ -164,6 +151,7 @@ export class SessionTwinDriver {
   dispose(): void {
     this.#disposed = true;
     this.#abortReview(false);
+    void this.#options.twin?.release?.(this.#options.sessionId()).catch(() => undefined);
   }
 
   #isWorkerActive(): boolean {
@@ -184,295 +172,297 @@ export class SessionTwinDriver {
     }
   }
 
-  #recordHistoryEvent(event: Event): void {
-    if (
-      event.type === "session.started" &&
-      !event.internal &&
-      !event.resumed &&
-      !event.continuation &&
-      event.role !== "worker" &&
-      event.actor !== "twin"
-    ) {
-      this.#userMessages.push(event.prompt);
-      if (this.#userMessages.length > 16) this.#userMessages.shift();
-      this.#currentTask = event.prompt;
-    } else if (event.type === "steer.applied" && event.actor !== "twin") {
-      this.#userMessages.push(event.text);
-      if (this.#userMessages.length > 16) this.#userMessages.shift();
-      this.#currentTask = event.text;
-    } else if (event.type === "message.finished" && event.text.trim()) {
-      this.#lastAssistant = event.text;
-    } else if (
-      event.type === "worker.event" &&
-      event.event.type === "message.finished" &&
-      event.event.text.trim()
-    ) {
-      this.#lastAssistant = event.event.text;
-    }
+  #noteDifficulty(event: Event): void {
+    const inner = event.type === "worker.event" ? event.event : event;
+    if (inner.type === "session.started" && inner.difficulty) this.#difficulty = inner.difficulty;
   }
 
-  #observeUserMessage(text: string, precedingAssistant: string): void {
-    const twin = this.#options.twin;
-    if (!twin?.observe) return;
-    const sessionId = this.#options.sessionId();
-    void twin
-      .observe({
-        sessionId,
-        text,
-        ...(precedingAssistant ? { precedingAssistant } : {}),
-        reference: `session:${sessionId}`,
-      })
-      .then((result) => {
-        if (!result || this.#disposed) return;
-        accountTwinUsage(this.#options.ledger, result.usage);
-      })
-      .catch(() => undefined);
+  #remember(words: string): void {
+    this.#userMessages.push(words.slice(0, 16_000));
+    if (this.#userMessages.length > 16) this.#userMessages.shift();
+    this.#currentTask = words.slice(0, 16_000);
   }
 
-  #noteInnerEvent(event: SessionEvent, target: "main" | "worker"): void {
-    if (event.type === "session.started") {
-      this.#runAssistant[target] = "";
-      if (target === "worker") {
-        this.#workerActive = true;
-        this.#images.record(event.sessionId, event.attachments);
-      } else {
-        this.#mainInternal = Boolean(event.internal);
-        this.#mainUsedWorker = false;
-      }
+  /** Rebuilds what a live session would know. Its episodes were learned when they happened. */
+  #replay(event: Event): void {
+    this.#noteDifficulty(event);
+    const words = humanWords(event);
+    if (words !== undefined) {
+      this.#remember(words);
+      this.#recorder.human(this.#options.sessionId(), words);
       return;
     }
+    const inner = event.type === "worker.event" ? event.event : event;
+    if (inner.type === "tool.finished" && !CONTROL_TOOLS.has(inner.call.name))
+      this.#recorder.step(inner.call.name, inner.call.args);
+    else if (inner.type === "message.finished" && inner.text.trim())
+      this.#recorder.reply(inner.text);
+    else if (inner.type === "session.finished") this.#recorder.finish();
+  }
 
-    if (event.type === "steer.applied" || event.type === "notice.applied") {
-      this.#images.record(event.sessionId, event.attachments);
-      return;
-    }
+  #learn(episodes: readonly TwinEpisode[]): void {
+    const observe = this.#options.twin?.observe;
+    if (!observe) return;
+    for (const episode of episodes)
+      void observe
+        .call(this.#options.twin, episode)
+        .then((result) => {
+          if (result && !this.#disposed) accountTwinUsage(this.#options.ledger, result.usage);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof TwinInferenceError && !this.#disposed)
+            accountTwinUsage(this.#options.ledger, error.usage);
+        });
+  }
 
-    if (event.type === "tool.started") {
-      if (target === "main" && event.call.name === "worker") this.#mainUsedWorker = true;
-      return;
-    }
-
-    if (event.type === "tool.finished") {
-      if (target === "main" && event.call.name === "worker") {
-        this.#mainUsedWorker = true;
-        return;
-      }
-      if (
-        event.call.name === "worker" ||
-        event.call.name === "done" ||
-        event.call.name === "criterion" ||
-        event.call.name === "ask_talker"
-      )
-        return;
-      this.#images.record(event.sessionId, event.result.attachments);
-      const summary = `${event.call.name}(${JSON.stringify(event.call.args).slice(0, 240)}): ${(event.result.ok ? event.result.output : (event.result.error ?? "failed")).slice(0, 600)}`;
-      this.#evidence.push(summary);
-      if (this.#evidence.length > 16) this.#evidence.shift();
-      if (!PASSIVE_CHECKPOINT_TOOLS.has(event.call.name)) {
-        this.#stepCount += 1;
-        if (this.#stepCount % CHECKPOINT_STEP_INTERVAL === 0 && !this.#activeReview) {
-          void this.#runDelegation("checkpoint", target, "Mid-work execution checkpoint.");
+  #noteInnerEvent(event: SessionEvent, target: Target): void {
+    switch (event.type) {
+      case "session.started":
+        this.#runAssistant[target] = "";
+        if (target === "worker") this.#workerActive = true;
+        else {
+          this.#mainInternal = Boolean(event.internal);
+          this.#mainUsedWorker = false;
         }
-      }
-      return;
+        return;
+      case "tool.started":
+        if (target === "main" && event.call.name === "worker") this.#mainUsedWorker = true;
+        return;
+      case "question.requested":
+        this.#recorder.asked(event.question);
+        return;
+      case "question.resolved":
+        this.#learn(this.#recorder.answered(this.#options.sessionId(), event.resolution));
+        return;
+      case "tool.finished":
+        if (target === "main" && event.call.name === "worker") this.#mainUsedWorker = true;
+        if (CONTROL_TOOLS.has(event.call.name)) return;
+        this.#recorder.step(event.call.name, event.call.args);
+        if (PASSIVE_CHECKPOINT_TOOLS.has(event.call.name)) return;
+        this.#steps += 1;
+        if (this.#steps >= this.#nextLookAt && !this.#activeReview) void this.#checkpoint(target);
+        return;
+      case "message.finished":
+        if (!event.text.trim()) return;
+        this.#runAssistant[target] = event.text;
+        this.#recorder.reply(event.text);
+        return;
+      case "run.interrupted":
+        if (target === "worker") this.#workerActive = false;
+        this.#abortReview(true);
+        return;
+      case "session.finished":
+        this.#finished(event.result, target);
     }
+  }
 
-    if (event.type === "message.finished" && event.text.trim()) {
-      this.#runAssistant[target] = event.text;
-      const entry = `assistant: ${event.text.slice(0, 800)}`;
-      if (this.#evidence.at(-1) !== entry) {
-        this.#evidence.push(entry);
-        if (this.#evidence.length > 16) this.#evidence.shift();
-      }
-      return;
+  #finished(result: RunResult, target: Target): void {
+    const reply = this.#runAssistant[target];
+    this.#runAssistant[target] = "";
+    if (target === "worker") {
+      this.#workerActive = false;
+      this.#lastWorkerAssistant = reply;
     }
-
-    if (event.type === "run.interrupted") {
-      if (target === "worker") this.#workerActive = false;
-      this.#stepCount = 0;
+    const waiting =
+      target === "main" && (this.#isWorkerActive() || this.#mainUsedWorker || this.#mainInternal);
+    if (!waiting) this.#learn(this.#recorder.finish());
+    if (["stopped", "error", "budget"].includes(result.stopReason)) {
       this.#abortReview(true);
       return;
     }
+    // A Worker's result goes through acceptance first; its owner calls `beginWorkerFinal`.
+    if (target === "worker" || waiting) return;
+    if (result.stopReason === "done" || result.stopReason === "end")
+      void this.#final(finalSummaryText(result.summary, reply), "main").then((review) =>
+        this.#options.onMainFinal?.(result, review),
+      );
+  }
 
-    if (event.type === "session.finished") {
-      this.#stepCount = 0;
-      const runAssistant = this.#runAssistant[target];
-      this.#runAssistant[target] = "";
-      if (target === "worker") {
-        this.#workerActive = false;
-        this.#lastWorkerAssistant = runAssistant;
-      }
-      if (
-        event.result.stopReason === "stopped" ||
-        event.result.stopReason === "error" ||
-        event.result.stopReason === "budget"
-      ) {
-        this.#abortReview(true);
-        return;
-      }
-      if (target === "worker" && this.#options.managedWorkerFinal) return;
-      if (
-        target === "main" &&
-        (this.#isWorkerActive() || this.#mainUsedWorker || this.#mainInternal)
-      )
-        return;
-      if (event.result.stopReason === "done" || event.result.stopReason === "end") {
-        void this.#runFinalReview(event.result, target, runAssistant);
-      }
-    }
+  /** Before the work takes shape: what I have corrected in this kind of work before. */
+  async #prepare(): Promise<void> {
+    const snapshot = await this.#enabledSnapshot();
+    // With an empty library there is nothing to say that the task itself does not say.
+    if (!snapshot?.entries.length) return;
+    await this.#look({
+      phase: "prepare",
+      target: this.#isWorkerActive() ? "worker" : "main",
+      directive: "I have just given this task. The agent is starting on it right now.",
+    });
+  }
+
+  async #checkpoint(target: Target): Promise<void> {
+    const seen = this.#steps;
+    this.#nextLookAt = seen + CHECKPOINT_STEP_INTERVAL;
+    await this.#look({ phase: "checkpoint", target, directive: "Work is under way." });
+  }
+
+  #final(result: string, target: Target, started?: () => void): Promise<TwinFinalReviewOutcome> {
+    this.#abortReview();
+    return this.#look({
+      phase: "final",
+      target,
+      directive: "The agent says it is done. Check the result itself.",
+      result: result.slice(0, 24_000),
+      ...(started ? { started } : {}),
+    });
   }
 
   async #enabledSnapshot(): Promise<TwinSnapshot | undefined> {
-    const twin = this.#options.twin;
-    if (!twin) return undefined;
     try {
-      const snapshot = await twin.get();
-      if (!snapshot.enabled) return undefined;
-      return snapshot;
+      const snapshot = await this.#options.twin?.get();
+      return snapshot?.enabled ? snapshot : undefined;
     } catch {
       return undefined;
     }
   }
 
-  async #runDelegation(
-    phase: TwinDelegatePhase,
-    target: "main" | "worker",
-    directive: string,
-    resultText?: string,
-    evidenceOverride?: readonly string[],
-    autoBargeIn = true,
-  ): Promise<TwinFinalReviewOutcome> {
+  async #look(look: Look): Promise<TwinFinalReviewOutcome> {
+    const { phase, started } = look;
     const twin = this.#options.twin;
-    if (!twin || this.#disposed || this.#activeReview) return { outcome: "skip" };
-    if (this.#options.ledger.stopReason()) return { outcome: "skip" };
     const generation = this.#reviewGeneration;
-    const snapshot = await this.#enabledSnapshot();
-    if (!snapshot || this.#disposed || this.#activeReview || generation !== this.#reviewGeneration)
+    const free = () =>
+      !this.#disposed && !this.#activeReview && generation === this.#reviewGeneration;
+    if (
+      !twin ||
+      !free() ||
+      this.#options.ledger.stopReason() ||
+      !(await this.#enabledSnapshot()) ||
+      !free()
+    ) {
+      started?.();
       return { outcome: "skip" };
-
+    }
     const sessionId = this.#options.sessionId();
     const controller = new AbortController();
     const corrections = this.#correctionsInRun;
     const active = { controller, sessionId, phase, corrections };
     this.#activeReview = active;
-    this.#emitActivity(
-      sessionId,
-      twinActivity(phase, "running", corrections, {
-        voice:
-          phase === "final"
-            ? "Checking the agents' summary against your standards..."
-            : "Watching the agents' work in progress...",
-      }),
-    );
-
+    this.#emitActivity(sessionId, twinActivity(phase, "running", corrections));
+    started?.();
+    const gone = () =>
+      this.#disposed || controller.signal.aborted || generation !== this.#reviewGeneration;
     try {
-      const evidence = [...(evidenceOverride ?? this.#evidence)];
-      const images = await this.#images.load(this.#options.loadMedia);
-      const decision = await twin.delegate(
-        {
-          phase,
-          userMessages: [...this.#userMessages],
-          task: this.#currentTask || (this.#userMessages.at(-1) ?? "Current task"),
-          directive,
-          evidence,
-          ...(resultText === undefined ? {} : { result: resultText }),
-          ...(images.length ? { images } : {}),
-        },
-        controller.signal,
-      );
-      accountTwinUsage(this.#options.ledger, decision.usage);
-      if (this.#disposed || controller.signal.aborted || generation !== this.#reviewGeneration)
-        return { outcome: "cancelled" };
-
+      const decision = await this.#decide(twin, look, controller.signal, gone);
+      if (!decision) return { outcome: "cancelled" };
       if (decision.verdict === "revise") {
         const loopHit = this.#revisionLoops.observe({
           phase,
           voice: decision.voice,
           instructions: decision.instructions,
-          resultText,
-          lastEvidence: evidence.at(-1),
+          resultText: look.result,
+          lastEvidence: this.#recorder.lastStep(),
         });
         if (loopHit) {
-          this.#emitActivity(
-            sessionId,
-            twinActivity(phase, "exhausted", corrections, {
-              voice: loopHit.reason,
-              entryIds: decision.entryIds,
-              provider: decision.provider,
-              model: decision.model,
-              usage: decision.usage,
-            }),
-          );
+          this.#emitDecision(phase, "exhausted", decision, corrections, loopHit.reason);
           return { outcome: "exhausted" };
         }
+        this.#correctionsInRun = corrections + 1;
       }
-
-      const nextCorrections = decision.verdict === "revise" ? corrections + 1 : corrections;
-      if (decision.verdict === "revise") this.#correctionsInRun = nextCorrections;
-      this.#emitActivity(
-        sessionId,
-        twinActivity(phase, decision.verdict, nextCorrections, {
-          emotion: decision.emotion,
-          voice: decision.voice,
-          instructions: decision.instructions,
-          entryIds: decision.entryIds,
-          provider: decision.provider,
-          model: decision.model,
-          usage: decision.usage,
-        }),
-      );
-
+      this.#emitDecision(phase, decision.verdict, decision, this.#correctionsInRun);
+      const text = twinMessageText(decision);
       if (decision.verdict === "revise") {
-        if (autoBargeIn) await dispatchTwinBargeIn(decision, phase, target, this.#options);
-        return { outcome: "revise", text: twinMessageText(decision) };
+        await dispatchTwinBargeIn(decision, phase, this.#workTarget(look.target), this.#options);
+        return { outcome: "revise", text };
       }
-      if (decision.verdict === "ask_user") {
-        return { outcome: "ask_user", text: twinMessageText(decision) };
-      }
-      return { outcome: "pass" };
+      return decision.verdict === "ask_user" ? { outcome: "ask_user", text } : { outcome: "pass" };
     } catch (error) {
-      if (this.#disposed || controller.signal.aborted) return { outcome: "cancelled" };
+      if (gone()) return { outcome: "cancelled" };
       const exhausted = isRepetitionError(error);
+      const failure = error instanceof TwinInferenceError ? error : undefined;
+      if (failure) accountTwinUsage(this.#options.ledger, failure.usage);
       this.#emitActivity(
         sessionId,
         twinActivity(phase, exhausted ? "exhausted" : "error", corrections, {
-          voice: error instanceof Error ? error.message : String(error),
-          provider: error instanceof TwinInferenceError ? error.provider : "",
-          model: error instanceof TwinInferenceError ? error.model : "",
-          ...(error instanceof TwinInferenceError ? { usage: error.usage } : {}),
+          voice: (error instanceof Error ? error.message : String(error)).slice(0, 4000),
+          ...(failure
+            ? { provider: failure.provider, model: failure.model, usage: failure.usage }
+            : {}),
         }),
       );
       return { outcome: exhausted ? "exhausted" : "error" };
     } finally {
-      if (this.#activeReview === active) {
-        this.#activeReview = undefined;
-      }
+      if (this.#activeReview === active) this.#activeReview = undefined;
     }
   }
 
-  async #runFinalReview(
-    result: RunResult,
-    target: "main" | "worker",
-    runAssistant: string,
-  ): Promise<void> {
-    this.#abortReview();
-    const summaryText = finalSummaryText(result.summary, runAssistant);
-    const evidence = evidenceForFinalReview(this.#evidence, summaryText);
-    const review = await this.#runDelegation(
-      "final",
-      target,
-      "Inspect the agents' final output against my request and taste.",
-      summaryText,
-      evidence,
+  /** The agent works on while Twin looks, so a remark about old steps is checked once more. */
+  async #decide(
+    twin: TwinRuntime,
+    look: Look,
+    signal: AbortSignal,
+    gone: () => boolean,
+  ): Promise<TwinDecision | undefined> {
+    let directive = look.directive;
+    for (let confirming = false; ; confirming = true) {
+      const steps = this.#steps;
+      const at = new Date().toISOString();
+      const decision = await twin.delegate(
+        {
+          phase: look.phase,
+          userMessages: [...this.#userMessages],
+          task: this.#currentTask || "Current task",
+          directive: [directive, difficultyForTwin(this.#difficulty)].filter(Boolean).join("\n\n"),
+          chatId: this.#options.sessionId(),
+          ...(look.result === undefined ? {} : { result: look.result }),
+          ...(this.#since ? { since: this.#since } : {}),
+          ...(this.#areas.length ? { areas: this.#areas } : {}),
+        },
+        signal,
+      );
+      accountTwinUsage(this.#options.ledger, decision.usage);
+      if (gone()) return undefined;
+      this.#since = at;
+      if (decision.areas?.length) this.#areas = decision.areas;
+      this.#nextLookAt = this.#steps + (decision.lookAgainAfter ?? CHECKPOINT_STEP_INTERVAL);
+      const moved = this.#steps - steps;
+      if (decision.verdict !== "revise" || look.phase !== "checkpoint" || !moved || confirming)
+        return decision;
+      directive = [
+        `The agent took ${moved} more step(s) while you were looking.`,
+        "Look at them. If what bothered you is already fixed or no longer matters, pass.",
+        "Otherwise answer again, adjusted to how things stand now. You wanted to say:",
+        twinMessageText(decision).slice(0, 9000),
+      ].join("\n");
+    }
+  }
+
+  /** Work may have moved to the Worker, or come back, while Twin was looking. */
+  #workTarget(planned: Target): Target {
+    return this.#isWorkerActive() ? "worker" : planned === "worker" ? "main" : planned;
+  }
+
+  #emitDecision(
+    phase: TwinDelegatePhase,
+    state: TwinActivity["state"],
+    decision: TwinDecision,
+    corrections: number,
+    voice = decision.voice,
+  ): void {
+    this.#emitActivity(
+      this.#options.sessionId(),
+      twinActivity(phase, state, corrections, {
+        emotion: decision.emotion,
+        voice,
+        instructions: state === "exhausted" ? "" : decision.instructions,
+        entryIds: decision.entryIds,
+        provider: decision.provider,
+        model: decision.model,
+        usage: decision.usage,
+      }),
     );
-    if (target === "main") this.#options.onMainFinal?.(result, review);
   }
 
   #emitActivity(sessionId: string, activity: TwinActivity): void {
-    this.#options.emit({
-      type: "twin.activity",
-      sessionId,
-      activity,
-    });
+    this.#options.emit({ type: "twin.activity", sessionId, activity });
   }
+}
+
+/** Text a person typed into this chat, never Twin's own or the harness's. */
+function humanWords(event: Event): string | undefined {
+  if (event.type === "steer.applied") return event.actor === "twin" ? undefined : event.text;
+  if (event.type !== "session.started") return undefined;
+  const { internal, resumed, continuation, role, actor, prompt } = event;
+  return internal || resumed || continuation || role === "worker" || actor === "twin"
+    ? undefined
+    : prompt;
 }

@@ -53,8 +53,8 @@ export default {
   "Training cancelled. Your existing character is unchanged.":
     "学習をキャンセルしました。現在の特徴は変更されていません。",
   "What is sent to the model?": "モデルには何が送信されますか？",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "ソースの検索はローカルで行います。学習時にはあなたのメッセージ、保存済みメモリ、直前のエージェントの応答が選択したプロバイダーへ送信されます。",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "ソースの検索はローカルで行います。学習時には、あなたのメッセージ、保存済みメモリ、エージェントの応答、その前後の手順（編集されたコードを含む）が選択したプロバイダーへ送信されます。",
   "Training model: {0} / {1}": ["学習に使うモデル: ", 0, " / ", 1, ""],
   "Twin agent activity": "Twinエージェントの動作",
   "Input: {0} tokens · Output: {1} tokens": ["入力: ", 0, "トークン · 出力: ", 1, "トークン"],
@@ -87,8 +87,8 @@ export default {
   "Use this when": "適用する場面",
   "Save character": "特徴を保存",
   "You, without repeating yourself.": "学習した特性と好み",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twinは、あなたが怒ること、気に入ること、感動することを学びます。強い表現も含め、あなた本来の言葉を保ちます。",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twinは、穏やかなものも含めたすべての修正を、その対象となった作業と合わせて学びます。強い表現も含め、あなた本来の言葉を保ちます。",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "学習した特徴はすぐに適用されます。自分らしくない部分は編集してください。",
   "Search your character": "あなたの特徴を検索",
@@ -122,4 +122,13 @@ export default {
   "Interact with Twin": "Twin と触れ合う",
   "Resume motion": "動きを再開",
   "Pause motion": "動きを止める",
+  "Calm edit": "穏やかな修正",
+  "Single case": "単独の事例",
+  "Your rule": "あなたのルール",
+  "Old summary": "古い要約",
+  Everywhere: "すべて",
+  "What it became": "修正後",
+  "Kind of work": "作業の種類",
+  "All kinds of work": "すべての作業",
+  "Repeated in {0} cases": ["", 0, "件の事例で確認"],
 } as const;

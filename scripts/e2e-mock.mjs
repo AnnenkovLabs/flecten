@@ -1,4 +1,6 @@
 import { conversationReply } from "../tests/helpers/conversation-provider.mjs";
+import { freshLookReply } from "../tests/helpers/fresh-look-provider.mjs";
+import { skillReply } from "../tests/helpers/skill-provider.mjs";
 import { subagentReply } from "../tests/helpers/subagent-provider.mjs";
 
 const port = Number(process.env.E2E_MOCK_PORT ?? 0);
@@ -110,8 +112,13 @@ const server = Bun.serve({
       return sse(
         `${event({ content: "A screenshot with a small test image." }, "stop")}data: [DONE]\n\n`,
       );
-    if (delayMs > 0) await Bun.sleep(delayMs);
     const system = body.messages?.find((message) => message?.role === "system")?.content ?? "";
+    const skillAnswer = skillReply(system);
+    if (skillAnswer) {
+      await Bun.sleep(400);
+      return sse(`${event({ content: JSON.stringify(skillAnswer) }, "stop")}data: [DONE]\n\n`);
+    }
+    if (delayMs > 0) await Bun.sleep(delayMs);
     const isTwinPrompt = typeof system === "string" && system.startsWith("# Twin:");
     if ((twinLearning && (!body.tools || body.tools.length === 0)) || isTwinPrompt) {
       if (twinLearning) {
@@ -139,6 +146,8 @@ const server = Bun.serve({
         `${event({ content: twinResponseOverride?.includes('"candidates"') ? twinResponseOverride : JSON.stringify({ candidates: [] }) }, "stop")}data: [DONE]\n\n`,
       );
     }
+    const opinion = freshLookReply(body);
+    if (opinion) return sse(`${event({ content: opinion }, "stop")}data: [DONE]\n\n`);
     if (replyOverride !== undefined && firstCalls.length === 0)
       return sse(`${event({ content: replyOverride }, "stop")}data: [DONE]\n\n`);
     const conversation =

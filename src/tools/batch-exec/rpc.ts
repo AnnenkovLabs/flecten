@@ -1,6 +1,7 @@
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ToolResult } from "../../core/types";
+import { settleChildPipe } from "../../util/child-pipe";
 import { isObject } from "../../util/json";
 import { runApplyPatch } from "../apply-patch/run";
 import { applyPatchSpec } from "../apply-patch/schema";
@@ -199,8 +200,8 @@ async function handleScratchToolRun(
     stderr: "pipe",
     env: prepared.env,
   });
-  proc.stdin.write(payload);
-  proc.stdin.end();
+  settleChildPipe(() => proc.stdin.write(payload));
+  settleChildPipe(() => proc.stdin.end());
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;

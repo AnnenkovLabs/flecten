@@ -7,12 +7,14 @@ import { createConversation } from "../../src/app/conversation";
 import { conversationOptions } from "../../src/app/conversation-options";
 import { HarnessConfigSchema } from "../../src/config/schema";
 import type { SessionOptions } from "../../src/core/session/options";
+import { createSubagentRuntime } from "../../src/core/subagents/factory";
 import type { Event } from "../../src/core/types";
 import { TransportError } from "../../src/providers/transport";
 import type { ModelEvent, ModelProvider } from "../../src/providers/types";
 import { eventSchema } from "../../src/store/events/read";
 import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
+import type { SubagentRunnerFactory } from "../../src/tools/task/run";
 import { scriptedProvider } from "../helpers/fake-provider";
 
 const fixtures: Array<{ cwd: string; session: Awaited<ReturnType<typeof createConversation>> }> =
@@ -55,7 +57,11 @@ async function until(predicate: () => boolean) {
     await Bun.sleep(5);
   }
 }
-async function fixture(worker: ModelProvider, talkerScripts: ModelEvent[][]) {
+async function fixture(
+  worker: ModelProvider,
+  talkerScripts: ModelEvent[][],
+  subagentRunnerFactory?: SubagentRunnerFactory,
+) {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-acceptance-"));
   await Bun.write(
     join(cwd, "source.txt"),
@@ -78,6 +84,7 @@ async function fixture(worker: ModelProvider, talkerScripts: ModelEvent[][]) {
     context: { window: 100_000, reserve: 2000 },
     loop: { ...config.loop, maxTurns: 20 },
     logDir: (id) => join(cwd, id, "logs"),
+    ...(subagentRunnerFactory ? { subagentRunnerFactory } : {}),
     onEvent: (event) => {
       stored.push(event);
     },
@@ -386,4 +393,89 @@ test("open and blocked criteria survive replay and are resumed without silently 
   expect(after.acceptance.assignment).toEqual(assignment);
   expect(after.acceptance.criteria[0]?.status).toBe("blocked");
   expect(after.acceptance.criteria[1]?.status).toBe("open");
+});
+
+test("a Worker that only announces its next step is not accepted without a review", async () => {
+  const worker = scriptedProvider([
+    call("read", { path: "source.txt" }),
+    ...Array.from({ length: 6 }, () => text("Now I will write the explanation.")),
+  ]);
+  const h = await fixture(worker, [
+    call("worker", {
+      operation: "start",
+      assignment: { ...assignment, acceptanceCriteria: assignment.acceptanceCriteria.slice(1) },
+    }),
+    text("Починаю."),
+    text("Робота не завершена."),
+  ]);
+  await h.session.send({
+    type: "run",
+    prompt: "Перевір джерело. Пиши українською. Не вигадуй фактів.",
+  });
+  await until(() => latest(h.events)?.acceptance.phase === "unconfirmed");
+  expect(latest(h.events)?.acceptance.criteria.every(({ status }) => status === "open")).toBe(true);
+  expect(worker.requests).toHaveLength(5);
+});
+
+test("the Worker gets the full mode, the Talker a companion note, and a restarted chat keeps both", async () => {
+  const worker = scriptedProvider([
+    text("<summary>Built.</summary>"),
+    text("<summary>Ok.</summary>"),
+  ]);
+  const start = () => call("worker", { operation: "start", assignment });
+  const h = await fixture(worker, [start(), text("Built."), start(), text("Built again.")]);
+  const contents = (provider: typeof worker, index: number) =>
+    (provider.requests[index]?.messages ?? [])
+      .flatMap((message) => (message.role === "user" ? [message.content] : []))
+      .join("\n");
+  await h.session.send({ type: "run", prompt: "Make a garage", difficulty: "ux-overthink" });
+  await until(() => worker.requests.length > 0);
+  expect(contents(h.talker, 0)).toContain("The user selected UX Overthink difficulty");
+  expect(contents(h.talker, 0)).not.toContain("This is yours.");
+  expect(contents(worker, 0)).toContain("## Difficulty: UX Overthink\n\nThis is yours.");
+  await until(() => h.talker.requests.length === 2 && !h.session.isBusy());
+  await h.session.flush?.();
+
+  const restored = await createConversation(
+    { ...h.options, sessionId: "acceptance-restored" },
+    { events: h.stored.filter((event) => event.type !== "worker.event"), configure: h.configure },
+  );
+  fixtures.push({ cwd: h.cwd, session: restored });
+  const seen = worker.requests.length;
+  await restored.send({ type: "run", prompt: "Another garage" });
+  await until(() => worker.requests.length > seen);
+  expect(contents(worker, seen)).toContain("## Difficulty: UX Overthink");
+});
+
+test("a Persistent Worker that stands by its answer reports the open objection to the Talker", async () => {
+  const worker = scriptedProvider([
+    text("<summary>The garage is ready.</summary>"),
+    text("<summary>A door was never requested.</summary>"),
+  ]);
+  const materials: string[] = [];
+  const { factory } = createSubagentRuntime({
+    runChild: async ({ messages }) => {
+      const [message] = messages;
+      materials.push(message?.role === "user" ? message.content : "");
+      return {
+        text: JSON.stringify({ verdict: "disagree", reason: "There is no door." }),
+        usage: { input: 0, output: 0, cached: 0 },
+      };
+    },
+  });
+  const h = await fixture(
+    worker,
+    [
+      call("worker", { operation: "start", task: "Build a garage with room for two cars" }),
+      text("Started."),
+      text("<summary>The garage is ready, but there is no door.</summary>"),
+    ],
+    factory,
+  );
+  await h.session.send({ type: "run", prompt: "Make a garage", difficulty: "persistent" });
+  const heard = () => JSON.stringify(h.talker.requests.at(-1)?.messages ?? []);
+  await until(() => heard().includes("There is no door.") && !h.session.isBusy());
+  expect(materials).toHaveLength(1);
+  expect(materials[0]).toContain("Build a garage with room for two cars");
+  expect(heard()).toContain("A door was never requested.");
 });

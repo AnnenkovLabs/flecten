@@ -14,6 +14,9 @@ export const EXTENSION_COMMANDS = [
   "skills.list",
   "skills.resource",
   "skills.reload",
+  "skills.cards",
+  "skills.cards.write",
+  "skills.cards.cancel",
 ] as const;
 export type ExtensionCommandType = (typeof EXTENSION_COMMANDS)[number];
 
@@ -60,5 +63,13 @@ export function extensionHandlers(app: AppService): Record<ExtensionCommandType,
     }),
     "skills.list": async () => ({ skills: await app.extensions.skills() }),
     "skills.reload": async () => ({ skills: await app.reloadSkills() }),
+    "skills.cards": async () => ({ skillCards: await app.skillCards.snapshot() }),
+    "skills.cards.write": async (command) => ({
+      skillCards: await app.skillCards.write(
+        command.model,
+        z.boolean().optional().parse(command.all) ?? false,
+      ),
+    }),
+    "skills.cards.cancel": async () => ({ skillCards: await app.skillCards.cancel() }),
   };
 }

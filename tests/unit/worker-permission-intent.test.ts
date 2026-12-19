@@ -11,6 +11,7 @@ import { PermissionEngine } from "../../src/security/permissions";
 import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import type { ToolContext } from "../../src/tools/types";
+import { untimed, untimedText } from "../helpers/message-time";
 
 const fixtures: { cwd: string; session: SessionHandle }[] = [];
 const limits = {
@@ -73,11 +74,12 @@ async function fixture(
     model: "talker-model",
     async *stream(request) {
       const message = request.messages.findLast(
-        (entry) => entry.role === "user" && pendingRequests.has(entry.content),
+        (entry) => entry.role === "user" && pendingRequests.has(untimedText(entry.content)),
       );
-      const operation = message?.role === "user" ? pendingRequests.get(message.content) : undefined;
-      if (operation && message) {
-        pendingRequests.delete(message.content);
+      const text = message && untimedText(message.content);
+      const operation = text === undefined ? undefined : pendingRequests.get(text);
+      if (operation && text !== undefined) {
+        pendingRequests.delete(text);
         yield {
           type: "tool_call",
           id: `delegate-${operation}`,
@@ -193,13 +195,13 @@ test("real Talker delegation sends raw human intent to Auto review without eleva
   expect(content).toContain(raw);
   expect(content).toContain("bun test");
   expect(content).not.toContain(task);
-  expect(f.work[0]?.messages[0]?.content).toBe(task);
+  expect(untimed(f.work[0]?.messages)[0]?.content).toBe(task);
   expect(f.executionIntents.map((read) => read?.())).toEqual([raw]);
   expect(workerEvents(f.events).some((event) => event.type === "approval.requested")).toBe(false);
   expect(workerEvents(f.events).find((event) => event.type === "session.started")).toMatchObject({
     role: "worker",
   });
-  expect(f.session.getHistory()[0]?.content).toBe(raw);
+  expect(untimed(f.session.getHistory())[0]?.content).toBe(raw);
 });
 
 test("revoked inherited authority falls back to a human instead of the delegated task", async () => {

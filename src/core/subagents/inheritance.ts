@@ -1,7 +1,10 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { SubagentRunnerFactory } from "../../tools/task/run";
+import type { RunClock } from "../session/run-clock";
 import type { ReasoningEffort } from "../types";
 
-export function withSubagentReasoning(
+/** What a child takes from the run that starts it: its time, the reasoning override and the Flash mode. */
+export function inheritByChildren(
   options: {
     subagentRunnerFactory?: SubagentRunnerFactory | undefined;
     providerId: string;
@@ -9,9 +12,12 @@ export function withSubagentReasoning(
     variant?: string | undefined;
   },
   reasoning: ReasoningEffort | undefined,
+  difficulty: Difficulty | undefined,
+  clock: RunClock,
 ): { subagentRunnerFactory?: SubagentRunnerFactory } {
   const factory = options.subagentRunnerFactory;
-  if (!factory || !reasoning) return {};
+  const flash = difficulty === "flash";
+  if (!factory) return {};
   const parent = {
     provider: options.providerId,
     model: options.model,
@@ -25,7 +31,9 @@ export function withSubagentReasoning(
         runChild: (request) =>
           invocation.runChild({
             ...request,
-            parentModel: { ...parent, ...request.parentModel, reasoning },
+            clock: clock.child(),
+            ...(reasoning ? { parentModel: { ...parent, ...request.parentModel, reasoning } } : {}),
+            ...(flash ? { difficulty: "flash" as const } : {}),
           }),
       };
     },

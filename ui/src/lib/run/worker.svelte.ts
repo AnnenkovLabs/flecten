@@ -37,7 +37,7 @@ export class WorkerView {
   stopping = $state(false);
 
   constructor(
-    private readonly thread: ThreadView,
+    readonly thread: ThreadView,
     private readonly questions?: QuestionsView,
   ) {}
 

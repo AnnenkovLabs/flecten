@@ -8,6 +8,8 @@ import { isObject } from "../../util/json";
 import { parseCompletionSignal } from "../goal/completion";
 import type { GoalState } from "../goal/state";
 import type { CompletionSignal, GoalTodo } from "../goal/types";
+import { messageTime, withTime } from "../message-time";
+import { publishedPageResult } from "../pages/runtime";
 import type { AssistantMessage, Message, ToolResult } from "../types";
 import { formatRepetitionLoop } from "./repetition";
 import type { StreamedTurn } from "./stream";
@@ -20,6 +22,10 @@ export const CONTINUE_REPETITION = repetitionLoopNotice.trim();
 export const TRUNCATED_CALL = truncatedCall.trim();
 const CONTINUE_GOAL = continueGoal.trim();
 const GOAL_NO_PROGRESS_LIMIT = 3;
+const PROTOCOL_STREAK_LIMIT = 3;
+// ponytail: a fixed ceiling stops a finished model that never signals completion. Replace it with
+// a check for new evidence between reminders if long runs start reaching it.
+const PROTOCOL_RUN_LIMIT = 12;
 
 export interface DoneResult {
   summary: string;
@@ -29,6 +35,15 @@ export interface DoneResult {
 export function pushSyntheticNotice(messages: Message[], text: string, options: LoopOptions): void {
   messages.push({ role: "user", content: text, synthetic: true });
   options.emit({ type: "notice.applied", text, internal: true });
+}
+
+/** A resumed pass continues the history as it is; the prompt is already in it. */
+export function openRun(messages: Message[], prompt: string, options: LoopOptions): void {
+  if (options.resume) return;
+  messages.push(initialMessage(prompt, options));
+  // The preflight is context the model keeps for the whole run. It is recorded as a notice,
+  // so a reopened session replays the same history instead of dropping it.
+  if (options.preflightText) pushSyntheticNotice(messages, options.preflightText, options);
 }
 
 /** Publish the already checkpointed deliverable without asking the model to reconstruct it. */
@@ -49,7 +64,7 @@ export function publishPageResult(
   const done = { summary: text, evidence: [] };
   messages.push({
     role: "assistant",
-    content: `<summary>${text}</summary>`,
+    content: publishedPageResult(text),
     reasoning: "",
     toolCalls: [],
   });
@@ -96,11 +111,13 @@ export function blockGoal(goal: GoalState | undefined, reason: string): void {
   if (goal?.status === "active") goal.markBlocked(reason);
 }
 
-export function initialMessage(prompt: string, options: LoopOptions): Message {
+function initialMessage(prompt: string, options: LoopOptions): Message {
   return {
     role: "user",
     content: prompt,
     ...(options.syntheticPrompt ? { synthetic: true } : {}),
+    ...(options.sentAt === undefined ? {} : { sentAt: options.sentAt }),
+    ...(options.difficulty ? { difficulty: options.difficulty } : {}),
     ...(options.userSource === undefined ? {} : { memorySource: options.userSource }),
     ...(options.language
       ? { workingLanguage: "en" as const, sourceLanguage: options.language.language }
@@ -168,7 +185,8 @@ export function goalProgressed(goal: GoalState, before: GoalProgress, usedTools:
 export class TurnContinuations {
   #lengthAttempts = 0;
   #emptyAttempts = 0;
-  #protocolAttempts = 0;
+  #protocolStreak = 0;
+  #protocolTotal = 0;
   #pageIncompleteAttempts = 0;
   #repetitionAttempts = 0;
   #sawToolCall = false;
@@ -176,6 +194,7 @@ export class TurnContinuations {
 
   resetForToolUse(): void {
     this.#sawToolCall = true;
+    this.#protocolStreak = 0;
     this.#lengthAttempts = 0;
     this.#emptyAttempts = 0;
     this.#pageIncompleteAttempts = 0;
@@ -206,10 +225,23 @@ export class TurnContinuations {
     return true;
   }
 
+  /** Text without a tool call or a completion signal: remind, as long as reminders still lead to work. */
   takeProtocol(): boolean {
-    if (!this.#sawToolCall || this.#protocolAttempts >= 1) return false;
-    this.#protocolAttempts += 1;
+    if (!this.#sawToolCall || this.#protocolExhausted()) return false;
+    this.#protocolStreak += 1;
+    this.#protocolTotal += 1;
     return true;
+  }
+
+  /** A run that ignored every reminder ends without its model ever having claimed completion. */
+  endReason(): "end" | "completion_missing" {
+    return this.#protocolExhausted() ? "completion_missing" : "end";
+  }
+
+  #protocolExhausted(): boolean {
+    return (
+      this.#protocolStreak >= PROTOCOL_STREAK_LIMIT || this.#protocolTotal >= PROTOCOL_RUN_LIMIT
+    );
   }
 
   noteGoalContinuation(): void {
@@ -251,10 +283,13 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
   const incoming = inbox?.notices();
   if (incoming) pushSyntheticNotice(messages, incoming, options);
   for (const steer of steered) {
+    const time =
+      steer.kind === "notice" ? undefined : messageTime(messages, { writtenAt: steer.writtenAt });
     const input = options.language ? await options.language.input(steer.text) : steer.text;
     messages.push({
       role: "user",
-      content: input,
+      content: withTime(input, time),
+      ...(time ? { sentAt: time.sentAt } : {}),
       ...(steer.kind !== "notice" && steer.actor !== "twin" && options.allowUserMemory
         ? { memorySource: steer.display ?? steer.text }
         : {}),
@@ -286,6 +321,7 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       type: "steer.applied",
       text: steer.display ?? steer.text,
       ...(input !== (steer.display ?? steer.text) ? { input } : {}),
+      ...(time ? { time } : {}),
       ...(steer.queueId ? { queueId: steer.queueId } : {}),
       ...(steer.actor ? { actor: steer.actor } : {}),
       ...(steer.attachmentRefs?.length ? { attachments: steer.attachmentRefs } : {}),

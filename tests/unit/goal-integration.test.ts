@@ -111,7 +111,7 @@ describe("goal integration", () => {
     }
   });
 
-  test("todo results replace criteria and record completed items as evidence", () => {
+  test("todo results update criteria and record completed items as evidence", () => {
     const goal = new GoalState({ id: "g", objective: "ship", criteria: [] });
 
     goal.applyTodos([
@@ -123,6 +123,11 @@ describe("goal integration", () => {
     expect(goal.evidence).toEqual(["Completed todo: run tests"]);
 
     goal.applyTodos([{ content: "run tests", status: "completed" }]);
+
+    expect(goal.criteria).toEqual(["write code"]);
+    expect(goal.evidence).toEqual(["Completed todo: run tests"]);
+
+    goal.applyTodos([{ content: "write code", status: "cancelled" }]);
 
     expect(goal.criteria).toEqual([]);
     expect(goal.evidence).toEqual(["Completed todo: run tests"]);

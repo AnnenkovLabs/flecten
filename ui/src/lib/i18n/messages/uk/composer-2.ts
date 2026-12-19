@@ -26,4 +26,21 @@ export default {
   "Invalid image reference. Remove it and attach the image again.":
     "Хибне посилання на зображення. Видаліть його й прикріпіть зображення ще раз.",
   "Clipboard image format is not supported.": "Формат зображення з буфера обміну не підтримується.",
+  Difficulty: "Складність",
+  "The usual way of working": "Звичайний режим роботи",
+  "Digs down to the real cause and fixes it there":
+    "Докопується до справжньої причини й виправляє саме її",
+  "Shortest path to a correct result, no extra steps":
+    "Найкоротший шлях до правильного результату без зайвих кроків",
+  "Adds its own small touches that make the result feel polished":
+    "Сам вигадує дрібниці, з якими річ здається доведеною до ладу",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "Робить, потім усерйоз намагається зламати й лагодить те, що не витримало",
+  "Keeps going while the result can still get noticeably better":
+    "Працює, доки результат можна зробити помітно кращим",
+  "{0} tokens": [0, " токенів"],
+  "Time and spend so far": "Скільки вже минуло й витрачено",
+  "Fresh look": "Свіжий погляд",
+  "A fresh look found the result unfinished": "Свіжий погляд вважає, що роботу не завершено",
+  "The fresh look did not take place": "Свіжий погляд не відбувся",
 } as const;

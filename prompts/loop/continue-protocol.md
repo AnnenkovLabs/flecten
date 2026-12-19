@@ -1,1 +1,1 @@
-You stopped after using tools without a completion signal. If the task is complete, finish now with the done tool or a single trailing <summary> block. If more work remains, continue it. Do not ask whether to proceed.
+You stopped after using tools without a completion signal. If the task is complete, finish now with the done tool or a single trailing <summary> block. If more work remains, make the next tool call in this reply: describing a step does not perform it. Do not ask whether to proceed.

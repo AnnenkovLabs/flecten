@@ -1,3 +1,4 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { CompactionState, ContextSummary } from "../../context";
 import type { ProviderResponse } from "../../providers/response";
 import type { ModelProvider } from "../../providers/types";
@@ -14,6 +15,7 @@ import type { HookRunner } from "../hooks/runner";
 import type { HookRun } from "../hooks/types";
 import type { MemoryDelivery } from "../memory/command";
 import type { MemoryRuntime } from "../memory/runtime";
+import type { MessageTime } from "../message-time";
 import type { PageWriter } from "../pages/writer";
 import type { ImagePart, Message, ReasoningEffort, ToolCall, ToolResult, Usage } from "../types";
 import type { ToolCalls } from "./calls";
@@ -76,6 +78,7 @@ export type LoopEvent =
       type: "steer.applied";
       text: string;
       input?: string;
+      time?: MessageTime;
       queueId?: string;
       actor?: "user" | "twin";
       attachments?: AttachmentReference[];
@@ -87,13 +90,17 @@ export type LoopEvent =
       text: string;
       internal?: boolean;
       moduleReferences?: import("../../../shared/modules").ModuleReference[];
+      skillReferences?: import("../../../shared/skills").SkillReference[];
       attachments?: AttachmentReference[];
     }
+  | { type: "clock.applied"; text: string }
   | {
       type: "context.compacted";
       summary: string;
       displaySummary?: string;
       contextSummary?: ContextSummary;
+      sentAt?: number;
+      difficulty?: Difficulty;
       pruned: number;
       before?: number;
       after?: number;
@@ -133,6 +140,7 @@ export interface LoopOptions {
   role?: "talker" | "worker";
   loadMedia?(references: AttachmentReference[]): Promise<ImagePart[]>;
   modules?: import("../modules/types").ModuleSessionPort;
+  skills?: import("../skills/types").SkillSessionPort;
   provider: ModelProvider;
   memory?: MemoryRuntime;
   dictionary?: DictionaryRuntime;
@@ -141,6 +149,10 @@ export interface LoopOptions {
   allowUserMemory?: boolean;
   /** True when the turn's prompt is a harness continuation rather than new user prose. */
   syntheticPrompt?: boolean;
+  /** When the prompt reached the model; its text already says so. */
+  sentAt?: number;
+  /** Mode the prompt carries or continues; stored with the message. */
+  difficulty?: Difficulty;
   language?: LanguageRun | undefined;
   tools: ToolRegistry;
   system: string;
@@ -180,7 +192,7 @@ export interface LoopOptions {
   hooks?: HookRunner;
   goal?: GoalState;
   /** Proof gate, stuck escalation, step reflection and cache-safe guards for this run. */
-  workerClock?: import("../session/worker-clock").WorkerClock;
+  clock?: import("../session/run-clock").RunClock;
   guards?: import("./run-guards").RunGuardOptions;
   /** Append compact per-turn resource meter (context/cache/elapsed/step) to tool notices. */
   turnMeter?: boolean;
@@ -188,6 +200,10 @@ export interface LoopOptions {
   shadowCheckCommand?: string;
   /** Run Stage 0 auto-test and Stage 1 independent fresh-context diff critic before completion. */
   critic?: boolean;
+  /** Whether this run answers to a fresh look in Persistent; false while Twin reviews it. */
+  freshLook?(): Promise<boolean>;
+  /** Continues a finished pass over the same `messages` instead of opening a new one. */
+  resume?: Pick<LoopResult, "turns" | "usage">;
   /** Raw task requirement passed to the independent diff critic (without preflight noise). */
   originalPrompt?: string;
   /** Optional Turn-1 zero-step preflight text appended as a synthetic notice after the verbatim user message. */
@@ -201,6 +217,8 @@ export interface SteeringMessage {
   kind?: "notice";
   actor?: "user" | "twin";
   queueId?: string;
+  /** When the user wrote it; a busy run takes it later. */
+  writtenAt?: number;
   /** What the user typed, shown in the thread; text may also carry attachment blocks. */
   display?: string;
   attachments?: ImagePart[];

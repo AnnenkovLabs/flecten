@@ -19,6 +19,7 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { TranslationClient } from "../../src/translation/client";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 const directories: string[] = [];
 const limits = {
@@ -98,7 +99,7 @@ describe("dictionary request context", () => {
     await run.session.send({ type: "run", prompt });
     const request = run.provider.requests[0];
     expect(request?.system).toBe("Project instructions.");
-    expect(request?.messages[0]?.content).toBe(prompt);
+    expect(untimed(request?.messages)[0]?.content).toBe(prompt);
     const [reference] = glossary(request);
     expect(reference?.content).toContain(glass.definition);
     expect(reference?.content).toContain(glass.clarification);
@@ -260,7 +261,9 @@ describe("dictionary request context", () => {
       },
     });
     await run.session.send({ type: "run", prompt: "ликвид гласс" });
-    expect(run.provider.requests[0]?.messages[0]?.content).toBe("Create the requested material.");
+    expect(untimed(run.provider.requests[0]?.messages)[0]?.content).toBe(
+      "Create the requested material.",
+    );
     expect(glossary(run.provider.requests[0])[0]?.content).toContain(glass.definition);
     expect(translator.requests).toHaveLength(2);
   });

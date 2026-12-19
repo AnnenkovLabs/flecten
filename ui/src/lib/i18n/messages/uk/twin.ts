@@ -53,8 +53,8 @@ export default {
   "Training cancelled. Your existing character is unchanged.":
     "Навчання скасовано. Поточний характер Twin збережено.",
   "What is sent to the model?": "Що надсилається моделі?",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "Пошук джерел виконується локально. Для навчання ваші повідомлення, збережена пам'ять харнесів і попередні відповіді агента надсилаються вибраному провайдеру.",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "Пошук джерел виконується локально. Для навчання вибраному провайдеру надсилаються ваші повідомлення, збережена пам'ять харнесів, відповіді агента та його кроки навколо них, зокрема змінений код.",
   "Training model: {0} / {1}": ["Модель навчання: ", 0, " / ", 1, ""],
   "Twin agent activity": "Робота агента Twin",
   "Input: {0} tokens · Output: {1} tokens": ["Вхід: ", 0, " токенів · Вихід: ", 1, " токенів"],
@@ -87,8 +87,8 @@ export default {
   "Use this when": "Коли застосовувати",
   "Save character": "Зберегти характер",
   "You, without repeating yourself.": "Вивчені риси та вподобання",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twin вчиться розуміти, що вас злить, що подобається і що захоплює. Зберігає ваш голос, зокрема міцні вислови.",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twin вчиться на кожній правці, спокійній чи ні, разом із роботою, якої вона стосувалася. Зберігає ваш голос, зокрема міцні вислови.",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "Засвоєні риси застосовуються одразу. Виправте все, що на вас не схоже.",
   "Search your character": "Пошук у характері",
@@ -122,4 +122,13 @@ export default {
   "Interact with Twin": "Пограти з Twin",
   "Resume motion": "Продовжити рух",
   "Pause motion": "Зупинити рух",
+  "Calm edit": "Спокійна правка",
+  "Single case": "Один випадок",
+  "Your rule": "Ваше правило",
+  "Old summary": "Старе узагальнення",
+  Everywhere: "Усюди",
+  "What it became": "Чим це стало",
+  "Kind of work": "Вид роботи",
+  "All kinds of work": "Усі види роботи",
+  "Repeated in {0} cases": ["Повторилося випадків: ", 0, ""],
 } as const;

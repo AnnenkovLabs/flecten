@@ -207,3 +207,58 @@ test("peer restrictions and pause replay into a child tab, then deletion removes
   expect(view.subagents.byId(info.id)).toBeUndefined();
   expect(view.subagents.items).toHaveLength(0);
 });
+
+test.each([false, true])(
+  "a fresh look started by the harness gets a card of its own; worker=%s",
+  (worker) => {
+    const view = new TaskView({ checkpointSaved() {} });
+    const wrap = (event: AgentEvent): AgentEvent =>
+      worker
+        ? {
+            type: "worker.event",
+            sessionId: "parent",
+            event: event as Extract<AgentEvent, { type: "worker.event" }>["event"],
+          }
+        : event;
+    view.restore([
+      {
+        type: "session.started",
+        sessionId: "parent",
+        provider: "test",
+        model: "test",
+        prompt: "Build a garage",
+      },
+      wrap({
+        type: "subagent.started",
+        sessionId: "parent",
+        subagent: {
+          id: "look",
+          callId: "call_look",
+          name: "Milo",
+          avatar: 0,
+          agent: "fresh-look",
+          prompt: "Look",
+        },
+      }),
+      wrap({
+        type: "subagent.finished",
+        sessionId: "parent",
+        id: "look",
+        cancelled: false,
+        result: {
+          ok: true,
+          summary: "There is no door.",
+          data: { verdict: "disagree", reason: "There is no door." },
+          usage: { input: 1, output: 1, cached: 0 },
+        },
+      }),
+    ]);
+    const run = view.thread.items.find((item) => item.kind === "run");
+    const card = run?.kind === "run" ? run.summary.list[0] : undefined;
+    expect(card?.subagent?.id).toBe("look");
+    expect(card?.state).toBe("succeeded");
+    expect(card?.running).toBe(false);
+    const notice = view.thread.items.find((item) => item.kind === "notice");
+    expect(notice?.kind === "notice" && notice.meta).toBe("There is no door.");
+  },
+);

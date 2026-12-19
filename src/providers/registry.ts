@@ -210,7 +210,17 @@ function createSingleProvider(
           ...(variant?.temperature === undefined ? {} : { temperature: variant.temperature }),
           ...(variant?.maxOutputTokens === undefined
             ? {}
-            : { maxTokens: Math.min(request.maxTokens, variant.maxOutputTokens) }),
+            : {
+                maxTokens: Math.min(request.maxTokens, variant.maxOutputTokens),
+                ...(request.unforcedMaxTokens === undefined
+                  ? {}
+                  : {
+                      unforcedMaxTokens: Math.min(
+                        request.unforcedMaxTokens,
+                        variant.maxOutputTokens,
+                      ),
+                    }),
+              }),
           tools: model?.tools === false ? [] : request.tools,
         },
         protocol,

@@ -26,7 +26,10 @@ export interface ModelRequest {
   reasoning?: ReasoningEffort;
   variant?: string;
   apiModel?: string;
+  /** "required" is sent as "auto" where the model cannot be forced, so a call can be missing. */
   toolChoice?: "auto" | "required" | "none";
+  /** Output limit for that "auto" request, where the model can think before its tool call. */
+  unforcedMaxTokens?: number;
   parallelToolCalls?: boolean;
   promptCacheKey?: string;
   responseFormat?: StructuredOutputFormat;

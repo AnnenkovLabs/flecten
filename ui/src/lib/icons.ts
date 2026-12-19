@@ -16,22 +16,28 @@ import BrushIcon from "@hugeicons/core-free-icons/BrushIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
 import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
+import CompassIcon from "@hugeicons/core-free-icons/CompassIcon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import CropIcon from "@hugeicons/core-free-icons/CropIcon";
+import DashboardSpeed02Icon from "@hugeicons/core-free-icons/DashboardSpeed02Icon";
 import Delete01Icon from "@hugeicons/core-free-icons/Delete01Icon";
 import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import Edit01Icon from "@hugeicons/core-free-icons/Edit01Icon";
 import EraserIcon from "@hugeicons/core-free-icons/EraserIcon";
 import File01Icon from "@hugeicons/core-free-icons/File01Icon";
+import FlashIcon from "@hugeicons/core-free-icons/FlashIcon";
 import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
 import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
+import Hammer01Icon from "@hugeicons/core-free-icons/Hammer01Icon";
 import HighlighterIcon from "@hugeicons/core-free-icons/HighlighterIcon";
+import HourglassIcon from "@hugeicons/core-free-icons/HourglassIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
 import KanbanIcon from "@hugeicons/core-free-icons/KanbanIcon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import MagicWand01Icon from "@hugeicons/core-free-icons/MagicWand01Icon";
 import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
@@ -199,6 +205,12 @@ export const ICONS = {
   search: Search01Icon,
   tasks: Task01Icon,
   brain: AiBrain01Icon,
+  gauge: DashboardSpeed02Icon,
+  compass: CompassIcon,
+  flash: FlashIcon,
+  wand: MagicWand01Icon,
+  hammer: Hammer01Icon,
+  hourglass: HourglassIcon,
   image: Image01Icon,
   settings: Settings01Icon,
   folder: Folder01Icon,

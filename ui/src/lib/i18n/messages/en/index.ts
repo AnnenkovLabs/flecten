@@ -32,6 +32,7 @@ import part8 from "./settings";
 import part9 from "./settings-2";
 import part10 from "./settings-3";
 import part11 from "./settings-4";
+import skillMetadata from "./skill-metadata";
 import storageMigration from "./storage-migration";
 import part12 from "./tasks";
 import themeColors from "./theme-colors";
@@ -48,6 +49,7 @@ export default {
   ...themeColors,
   ...providerProtection,
   ...storageMigration,
+  ...skillMetadata,
   ...workerAcceptance,
   ...projects,
   ...twin,

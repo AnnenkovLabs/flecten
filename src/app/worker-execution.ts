@@ -1,4 +1,5 @@
 import workerNotice from "../../prompts/worker-notice.md" with { type: "text" };
+import type { Difficulty } from "../../shared/difficulty";
 import { wrapUntrusted } from "../core/loop/tool-message";
 import type { SerializedQueue } from "../core/queue/types";
 import type { RunBudget } from "../core/session/budget";
@@ -21,6 +22,7 @@ const WORKER_FAILURE_TURN_REASONS = new Set([
   "goal_no_progress",
   "repetition_loop",
   "completion_deferred",
+  "completion_missing",
 ]);
 
 export interface WorkerExecutionContext {
@@ -35,73 +37,50 @@ export interface WorkerExecutionContext {
   readonly report: (error: unknown) => void;
 }
 
-/** Runs Worker, verifies acceptance criteria without false passes, and gates completion on Twin review. */
+/**
+ * Runs Worker and verifies acceptance criteria without false passes. Twin starts looking at an
+ * accepted result, but nobody waits for it: a remark arrives later as a message from the user.
+ */
 export async function runWorkerExecution(
   ctx: WorkerExecutionContext,
   input: {
     task: string;
     reasoning?: ReasoningEffort;
+    difficulty: Difficulty;
     resume?: "resumed" | "continuation";
     attached?: ResolvedWorkerAttachments;
   },
 ): Promise<void> {
   try {
-    let prompt = input.task;
-    let actor: "twin" | undefined;
-    let resume = input.resume;
-    let attached = input.attached;
-    while (ctx.isActive()) {
-      ctx.resetTurnReason();
-      const result = (await ctx.worker.send({
-        type: "run",
-        sessionId: ctx.workerId,
-        prompt,
-        ...(input.reasoning ? { reasoning: input.reasoning } : {}),
-        ...(resume ? { [resume]: true } : {}),
-        ...(actor ? { actor } : {}),
-        ...(attached?.attachments ? { attachments: attached.attachments } : {}),
-        ...(attached?.attachmentSnapshot
-          ? { attachmentSnapshot: attached.attachmentSnapshot }
-          : {}),
-      })) as RunResult;
-      if (!ctx.isActive()) return;
-      const reason = ctx.lastTurnReason();
-      const failedEnd =
-        result.stopReason === "end" &&
-        reason !== undefined &&
-        WORKER_FAILURE_TURN_REASONS.has(reason);
-      ctx.acceptance.reviewing(result, { failed: failedEnd });
-      if (
-        (result.stopReason !== "done" && result.stopReason !== "end") ||
-        failedEnd ||
-        ctx.acceptance.hasOpenCriteria()
-      ) {
-        ctx.publish({ ...result, pass: false });
-        return;
-      }
-      if (ctx.twinDriver) {
-        const review = await ctx.twinDriver.reviewWorkerFinal(result);
-        if (!ctx.isActive()) return;
-        if (review.outcome === "revise") {
-          ctx.acceptance.reopen(review.text);
-          prompt = review.text;
-          actor = "twin";
-          resume = undefined;
-          attached = undefined;
-          continue;
-        }
-        if (
-          review.outcome === "ask_user" ||
-          review.outcome === "error" ||
-          review.outcome === "cancelled"
-        ) {
-          ctx.publish({ ...result, pass: false });
-          return;
-        }
-      }
-      ctx.publish({ ...result, pass: true });
+    ctx.resetTurnReason();
+    const { attached, reasoning, resume } = input;
+    const result = (await ctx.worker.send({
+      type: "run",
+      sessionId: ctx.workerId,
+      prompt: input.task,
+      difficulty: input.difficulty,
+      ...(reasoning ? { reasoning } : {}),
+      ...(resume ? { [resume]: true } : {}),
+      ...(attached?.attachments ? { attachments: attached.attachments } : {}),
+      ...(attached?.attachmentSnapshot ? { attachmentSnapshot: attached.attachmentSnapshot } : {}),
+    })) as RunResult;
+    if (!ctx.isActive()) return;
+    const reason = ctx.lastTurnReason();
+    const failedEnd =
+      result.stopReason === "end" &&
+      reason !== undefined &&
+      WORKER_FAILURE_TURN_REASONS.has(reason);
+    ctx.acceptance.reviewing(result, { failed: failedEnd });
+    if (
+      (result.stopReason !== "done" && result.stopReason !== "end") ||
+      failedEnd ||
+      ctx.acceptance.hasOpenCriteria()
+    ) {
+      ctx.publish({ ...result, pass: false });
       return;
     }
+    await ctx.twinDriver?.beginWorkerFinal(result);
+    if (ctx.isActive()) ctx.publish({ ...result, pass: true });
   } catch (error) {
     if (ctx.isActive()) {
       ctx.acceptance.phase("error");

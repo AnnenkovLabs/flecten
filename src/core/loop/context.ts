@@ -9,6 +9,7 @@ import {
   type SummarizeContext,
 } from "../../context";
 import { HarnessError } from "../../errors";
+import { restateDifficulty } from "../difficulty";
 import { PageRuntime } from "../pages/runtime";
 import { continuationPage, type PageSummary, renderContinuation } from "../pages/summary";
 import { harnessServices } from "../services/contracts";
@@ -17,7 +18,7 @@ import { ServiceMessageSchema } from "../services/validation";
 import type { Message } from "../types";
 import { eventSchema } from "../types/event-schema";
 import { deepCutIndex, halfCutIndex } from "./context-cut";
-import { fromContextMessages, toContextMessages } from "./context-messages";
+import { carriedMetadata, fromContextMessages, toContextMessages } from "./context-messages";
 import {
   budgetPageToolOutputs,
   emergencyShrinkMessages,
@@ -430,25 +431,22 @@ async function defaultCompaction(
     request?.reason === "page_checkpoint" || recoveryBudget < 256
       ? ""
       : await buildWorkingSetRecovery({
-          ...(tc.cwd ? { cwd: tc.cwd } : {}),
-          ...(tc.reads ? { reads: tc.reads } : {}),
-          ...(tc.sandbox ? { sandbox: tc.sandbox } : {}),
-          ...(tc.permissions ? { permissions: tc.permissions } : {}),
-          ...(tc.secrets ? { secrets: tc.secrets } : {}),
-          ...(tc.providerProtection ? { providerProtection: tc.providerProtection } : {}),
+          ...tc,
           priorMessages: priorSnapshot,
           budgetTokens: recoveryBudget,
         });
-  const summaryText = `${outcome.summary}${recovery}`;
+  const mode = restateDifficulty(priorSnapshot, options.role);
+  const summaryText = `${outcome.summary}${recovery}${mode ? `\n\n${mode.note}` : ""}`;
   const page = usedWriter ? writer?.last : undefined;
   contextSummary = page?.contextSummary ?? contextSummary;
+  const carried = carriedMetadata(priorSnapshot, contextSummary, mode?.difficulty);
   messages.splice(
     0,
     messages.length,
     {
       role: "user",
       content: summaryText,
-      ...(contextSummary ? { contextSummary } : {}),
+      ...carried,
       ...(options.language
         ? { workingLanguage: "en", sourceLanguage: options.language.language }
         : {}),
@@ -475,7 +473,7 @@ async function defaultCompaction(
     type: "context.compacted",
     summary: summaryText,
     ...(options.language ? { displaySummary: await options.language.display(summaryText) } : {}),
-    ...(contextSummary ? { contextSummary } : {}),
+    ...carried,
     pruned: outcome.pruned,
     before: estimate,
     after,

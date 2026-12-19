@@ -192,7 +192,6 @@ test("skips bad quotes in multi-candidate/multi-batch training instead of aborti
                 ? {
                     candidates: [
                       {
-                        kind: "preference",
                         reaction: "like",
                         strength: 2,
                         voice: "Hallucinated quote",
@@ -202,7 +201,6 @@ test("skips bad quotes in multi-candidate/multi-batch training instead of aborti
                         evidence: [{ sourceMessageId: "source-claude-0", quote: "Does not exist" }],
                       },
                       {
-                        kind: "preference",
                         reaction: "like",
                         strength: 2,
                         voice: "Keep code concise 1",
@@ -218,7 +216,6 @@ test("skips bad quotes in multi-candidate/multi-batch training instead of aborti
                 : {
                     candidates: [
                       {
-                        kind: "preference",
                         reaction: "like",
                         strength: 2,
                         voice: "Keep code concise 120",

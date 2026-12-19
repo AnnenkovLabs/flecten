@@ -13,6 +13,7 @@ import { SandboxManager } from "../../src/sandbox/manager";
 import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 import { tempProject, tempRepo } from "../helpers/review";
 import { bunFileCommand } from "../helpers/shell-command";
 import { bunCommand, idleSource } from "../helpers/terminal-fixtures";
@@ -166,7 +167,7 @@ test("sprint changes only Worker effort and appends one clock per batch after to
   expect(results?.length).toBe(3);
   expect(results?.[0]?.content).not.toContain("[time:");
   for (const result of results?.slice(1) ?? []) expect(result.content).toEndWith("mode=sprint]");
-  expect(h.talker.requests[0]?.messages[0]?.content).toBe("Сделай быстро");
+  expect(untimed(h.talker.requests[0]?.messages)[0]?.content).toBe("Сделай быстро");
   expect(h.talker.requests[0]?.system).not.toContain("[time:");
 });
 
@@ -183,6 +184,22 @@ test("deadline aborts an in-flight model and never claims success", async () => 
   await until(() => !h.session.isBusy());
   expect(cancelled).toBe(true);
   expect((await h.status()).result).toMatchObject({ stopReason: "budget", pass: false });
+});
+
+test("a sprint passes its target and still delivers the result", async () => {
+  const worker = scriptedProvider([tools(call("read", { path: "a.txt" })), answer]);
+  const stream = worker.stream;
+  worker.stream = async function* (req, signal) {
+    if (worker.requests.length === 0) await Bun.sleep(1200);
+    signal.throwIfAborted();
+    yield* stream(req, signal);
+  };
+  const h = await chat(await project(), worker, { mode: "sprint", seconds: 1 });
+  h.scripts.push(answer);
+  await h.send("За секунду");
+  await until(() => !h.session.isBusy());
+  expect(worker.requests[1]?.messages.at(-1)?.content).toContain("left=0s, over=");
+  expect((await h.status()).result?.stopReason).not.toBe("budget");
 });
 
 test("an actual silent interactive command wakes Talker, only a live incident can close it", async () => {

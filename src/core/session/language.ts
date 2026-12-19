@@ -1,5 +1,6 @@
 import { translatedPromptStamp } from "../../translation/prompt";
 import { LanguageRun } from "../../translation/run";
+import { type MessageTime, withTime } from "../message-time";
 import type { Event, Message } from "../types";
 import { addUsage } from "../types/message";
 import { BUDGET_ABORT } from "./budget";
@@ -59,14 +60,15 @@ export async function translatedRunInput(
   language: LanguageRun | undefined,
   prompt: string,
   input: string,
+  time: MessageTime,
   history: Message[],
   options: SessionOptions,
   sessionId: string,
   emit: (event: Event) => void,
   resumed?: boolean,
 ) {
-  if (!language) return { modelInput: input, system: options.system };
-  const modelInput = await language.prepare(prompt, input, history, resumed);
+  if (!language) return { modelInput: withTime(input, time), system: options.system };
+  const modelInput = withTime(await language.prepare(prompt, input, history, resumed), time);
   const system = await language.system(options.system, options.systemParts);
   emit({
     type: "input.translated",

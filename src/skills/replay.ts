@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { SkillReferencesSchema } from "../../shared/skills";
 import type { Event } from "../core/types";
-import type { SkillActivations } from "./tool";
+import { deliveredActivation, type SkillActivations } from "./tool";
 
 const ActivationSchema = z.object({
   kind: z.literal("skill"),
@@ -19,6 +20,11 @@ const DeactivationSchema = z.object({
   all: z.boolean(),
 });
 
+const NeedSchema = z.object({
+  kind: z.literal("skill-need"),
+  references: SkillReferencesSchema,
+});
+
 /** Restrictions survive reopening because skill activation and deactivation events are durable. */
 export function replaySkillActivations(
   sessionId: string,
@@ -27,6 +33,12 @@ export function replaySkillActivations(
 ): void {
   let session = activations.get(sessionId);
   for (const event of events) {
+    if (event.type === "notice.applied" && event.skillReferences) {
+      session ??= new Map();
+      for (const reference of event.skillReferences)
+        session.set(reference.name, deliveredActivation(reference, true));
+      continue;
+    }
     if (event.type !== "tool.finished" || event.call.name !== "skill" || !event.result.ok) continue;
     const deactivated = DeactivationSchema.safeParse(event.result.data);
     if (deactivated.success) {
@@ -35,6 +47,13 @@ export function replaySkillActivations(
       } else {
         for (const name of deactivated.data.names) session?.delete(name);
       }
+      continue;
+    }
+    const found = NeedSchema.safeParse(event.result.data);
+    if (found.success) {
+      session ??= new Map();
+      for (const reference of found.data.references)
+        session.set(reference.name, deliveredActivation(reference, false));
       continue;
     }
     const parsed = ActivationSchema.safeParse(event.result.data);

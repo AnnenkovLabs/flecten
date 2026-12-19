@@ -30,7 +30,6 @@ async function fixture() {
         messages.indexOf("source-flecten-") + 39,
       );
       const candidate = {
-        kind: "preference",
         reaction: "like",
         strength: 2,
         voice: "Keep it inline.",
@@ -174,7 +173,7 @@ test("An interrupted on-disk import reopens as cancelled without losing existing
   const f = await fixture();
   const state = emptyTwinState();
   state.training.state = "learning";
-  await new TwinStateStore(f.cwd).save(state);
+  await new TwinStateStore(f.cwd, f.cwd).save(emptyTwinState(), state);
   const reopened = await projectTwin(f.options);
   try {
     expect((await reopened.get()).training).toMatchObject({ state: "cancelled", messages: 0 });

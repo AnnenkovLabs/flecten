@@ -61,6 +61,19 @@ export class DiagnosticsRuntime {
     });
   }
 
+  /** Installing a rejection listener suppresses the runtime's fatal exit. Restore it after the local write. */
+  monitorRejections(): void {
+    let terminating = false;
+    process.on("unhandledRejection", (reason) => {
+      if (terminating) return;
+      terminating = true;
+      process.exitCode = 1;
+      const exit = () => process.exit(1);
+      setTimeout(exit, 2_000);
+      void this.crash(reason).then(exit, exit);
+    });
+  }
+
   async crash(error: unknown): Promise<void> {
     const report = buildCrashReport({
       error,

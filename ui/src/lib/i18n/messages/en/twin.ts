@@ -53,8 +53,8 @@ export default {
   "Training cancelled. Your existing character is unchanged.":
     "Training cancelled. Your existing character is unchanged.",
   "What is sent to the model?": "What is sent to the model?",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.",
   "Training model: {0} / {1}": ["Training model: ", 0, " / ", 1, ""],
   "Twin agent activity": "Twin agent activity",
   "Input: {0} tokens · Output: {1} tokens": ["Input: ", 0, " tokens · Output: ", 1, " tokens"],
@@ -86,8 +86,8 @@ export default {
   "Use this when": "Use this when",
   "Save character": "Save character",
   "You, without repeating yourself.": "Learned traits and preferences",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "Learned traits apply immediately. Edit anything that does not sound like you.",
   "Search your character": "Search your character",
@@ -121,4 +121,13 @@ export default {
   "Interact with Twin": "Interact with Twin",
   "Resume motion": "Resume motion",
   "Pause motion": "Pause motion",
+  "Calm edit": "Calm edit",
+  "Single case": "Single case",
+  "Your rule": "Your rule",
+  "Old summary": "Old summary",
+  Everywhere: "Everywhere",
+  "What it became": "What it became",
+  "Kind of work": "Kind of work",
+  "All kinds of work": "All kinds of work",
+  "Repeated in {0} cases": ["Repeated in ", 0, " cases"],
 } as const;

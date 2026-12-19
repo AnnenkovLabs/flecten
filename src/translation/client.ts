@@ -15,6 +15,8 @@ const ResultSchema = z
   })
   .strict();
 const TOOL = "translation_result";
+/** Extra output for a model that thinks before its translation. */
+const THINKING_TOKENS = 4096;
 export interface TranslationUsage {
   usage: Usage;
   durationMs: number;
@@ -83,6 +85,7 @@ export class TranslationClient {
     signal: AbortSignal,
     onUsage: (value: TranslationUsage) => void,
   ) {
+    const maxTokens = Math.min(this.maxOutputTokens, Math.max(1024, texts.join("").length * 2));
     const combined = AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]);
     const started = performance.now();
     let response: z.infer<typeof ResultSchema> | undefined;
@@ -112,7 +115,8 @@ export class TranslationClient {
             },
           ],
           toolChoice: "required",
-          maxTokens: Math.min(this.maxOutputTokens, Math.max(1024, texts.join("").length * 2)),
+          maxTokens,
+          unforcedMaxTokens: Math.min(this.maxOutputTokens, maxTokens + THINKING_TOKENS),
           reasoning: "none",
         },
         combined,

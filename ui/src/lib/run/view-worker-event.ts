@@ -1,7 +1,9 @@
+import { FRESH_LOOK_AGENT } from "../../../../shared/fresh-look";
 import type { InlineImage } from "../../../../shared/inline-images";
 import type { SessionState } from "../../../../shared/session-state";
 import type { ContextMeter } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
+import { t } from "../i18n.svelte";
 import {
   messageDisplayText,
   messageImagesFromAttachments,
@@ -10,7 +12,7 @@ import {
   promptTitle,
 } from "../message-images";
 import { nowIso } from "../run-helpers";
-import type { AgentBudget, AgentEvent, AgentInfo, AgentRunResult } from "../types";
+import type { AgentBudget, AgentEvent, AgentInfo, AgentRunResult, AgentToolCall } from "../types";
 import { applyContextUsage } from "./context-view";
 import { type DeltaBatcher, tryBatchSubagentDelta, tryBatchWorkerDelta } from "./delta-batcher";
 import * as notices from "./notices";
@@ -28,6 +30,7 @@ type WorkerEnvelope = Extract<AgentEvent, { type: "worker.event" }>;
 
 export interface WorkerEventHost {
   deltas: DeltaBatcher;
+  thread: ThreadView;
   worker: WorkerView;
   workerContext: ContextMeter;
   subagents: SubagentsView;
@@ -38,15 +41,45 @@ export interface WorkerEventHost {
   checkpointSaved(): void;
 }
 
+/** The harness starts the fresh look itself, so no tool event announces its card. */
+function freshLookCall(event: SubagentEvent): AgentToolCall | undefined {
+  if (event.type !== "subagent.started" || event.subagent.agent !== FRESH_LOOK_AGENT) return;
+  const { callId, agent, prompt } = event.subagent;
+  return { id: callId, name: "task", args: { agent, prompt } };
+}
+
 export function applySubagentEvent(
-  host: Pick<WorkerEventHost, "subagents" | "syncSubagents">,
+  host: Pick<WorkerEventHost, "subagents" | "syncSubagents"> & {
+    thread: ThreadView;
+    startCall(call: AgentToolCall): void;
+  },
   event: SubagentEvent,
   timing: Pick<AgentEvent, "timestamp" | "reasoningStartedAt">,
 ): void {
   host.subagents.apply(event, timing);
+  const call = freshLookCall(event);
+  if (call) host.startCall(call);
   if (event.type === "subagent.started") host.syncSubagents([event.subagent.id]);
   else if (event.type === "subagent.finished" || event.event.type === "subagent.update")
     host.syncSubagents([event.id]);
+  if (event.type !== "subagent.finished" || event.cancelled) return;
+  if (host.subagents.byId(event.id)?.agent !== FRESH_LOOK_AGENT) return;
+  const notice = notices.freshLookNotice(event.result);
+  if (notice) host.thread.push(notice);
+}
+
+export function applyNotice(
+  thread: ThreadView,
+  event: Extract<AgentEvent, { type: "notice.applied" }>,
+  source: "main" | "worker",
+  coordinator = false,
+): void {
+  if (event.skillReferences?.length) {
+    const names = event.skillReferences.map(({ name }) => name).join(", ");
+    thread.note("spark", t("Skills added to the context"), names, event.text, source);
+  } else if (source === "main" && !coordinator && !event.internal) {
+    thread.note("terminal", t("The model received the background command result"), "", event.text);
+  }
 }
 
 export function applyWorkerEvent(
@@ -68,7 +101,14 @@ export function applyWorkerEvent(
       return;
     }
     if (!restoring) host.deltas.flush();
-    applySubagentEvent(host, inner, event);
+    const { subagents, syncSubagents } = host;
+    const { thread } = host.worker;
+    const startCall = (call: AgentToolCall) =>
+      host.worker.apply({
+        ...event,
+        event: { type: "tool.started", sessionId: inner.sessionId, call },
+      });
+    applySubagentEvent({ subagents, syncSubagents, thread, startCall }, inner, event);
     return;
   }
   if (
@@ -91,7 +131,8 @@ export function applyWorkerEvent(
   } else if (inner.type === "session.finished") {
     host.syncSubagents();
   }
-  if (inner.type === "context.usage") applyContextUsage(host.workerContext, inner, restoring);
+  if (inner.type === "notice.applied") applyNotice(host.thread, inner, "worker");
+  else if (inner.type === "context.usage") applyContextUsage(host.workerContext, inner, restoring);
   else if (inner.type === "context.compacted") host.workerContext.compacted();
   else if (inner.type === "tool.finished" && hasWorkerCheckpoint(inner.result) && !restoring) {
     host.checkpointSaved();

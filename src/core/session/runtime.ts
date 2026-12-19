@@ -1,3 +1,4 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { SessionState } from "../../../shared/session-state";
 import type { TerminalManager } from "../../terminal/manager";
 import type { AttachmentSnapshot } from "../attachment-reference";
@@ -21,6 +22,9 @@ export interface RunExtras {
   internal?: boolean;
   actor?: "user" | "twin";
   summaryWake?: true;
+  /** When a queued message was written. */
+  writtenAt?: number;
+  difficulty?: Difficulty;
   contexts?: ContextReference[];
   inlineImages?: import("../../../shared/inline-images").InlineImage[];
   attachmentSnapshot?: AttachmentSnapshot;

@@ -8,7 +8,7 @@ Status as of `2026-11-10`: all extension paths run through standard sessions, th
 
 ## Skills
 
-A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown instructions. Only names and short descriptions enter the initial catalog; the full body loads on explicit slash invocation or a `skill` tool call.
+A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown instructions. Names and descriptions enter the system prompt of Talker, Worker, and single-agent chats. The full body reaches a model in three ways: an explicit slash invocation, a `skill` tool call, or background selection.
 
 | Scope | Discovery roots (highest priority last or per override rule below) |
 |---|---|
@@ -22,8 +22,25 @@ Project skills override user skills, and user/project skills override built-in s
 - Project trust is verified before loading a skill body. Settings let users allow or block individual skills and inspect their source, revision, and bundled files.
 - Repeated activations are deduplicated. `allowed-tools` narrows the session tool registry (restored on reopen from durable tool events) and never expands permissions.
 - When a model batches `skill` activation alongside another tool call in the same turn, the activation constraint applies before subsequent calls in that batch.
-- `SKILL.md` is capped at 256 KiB and the catalog at 200 skills, with separate prompt-budget caps on catalog listings and descriptions.
+- `SKILL.md` is capped at 256 KiB and the catalog at 200 skills, and every installed, trusted skill is listed. Descriptions stay whole until together they exceed 24,000 characters; then only the longest ones are shortened, evenly.
 - The resource browser previews regular UTF-8 text files inside the skill directory after canonical-path, symlink, depth, file-count, and size checks; previewing never executes code.
+
+### Background Selection
+
+When the user sends a message, the Scout (`src/app/skill-scout.ts`) asks a model which skills fit. This is a separate request with its own cached prefix, so the chat's prefix does not change. In dual-role chats it runs while Talker writes the brief, and the Worker receives the result; in single-agent chats the agent itself does. Nothing waits for the answer.
+
+- Chosen skills are appended as one `# Working knowledge for this task` message, after the task or at the next step boundary. It is never presented as a tool call the model made. The author's text goes in verbatim; a skill that does not fit in 15% of the role's context is only named.
+- A new message replaces a selection still in progress. A correction, a continued Worker run, or a brief can add skills; those already delivered are not repeated, and compaction restores the ones it removed.
+- An agent can ask for know-how it has no name for with `skill({ need })`. The same selection runs and returns the matching skills.
+- Delivered skills do not activate `allowed-tools`, because the model did not choose the restriction. A skill whose `skill` permission is not automatic is never delivered.
+- A failed or timed-out selection changes nothing: the catalog and the `skill` tool still work.
+- `skills.scout.enabled` turns selection off. `skills.scout.model` picks its model; without it, the Talker's model answers with reasoning off unless the Talker has an explicit level. Usage is recorded as `small_tasks`.
+
+### Skill Metadata
+
+A skill's description is often too short to separate it from its neighbours. Flecten can write a card for each user and project skill: the situations it fits, what it changes, when it is the wrong choice, and how it differs from the closest skills. Only the Scout reads cards; `SKILL.md` files are never edited.
+
+While an agent is working, a window offers to write the missing cards with a model, variant, and reasoning level chosen there. Nothing is sent before the user presses **Write metadata**. Declining is remembered for those skills, and **Settings > Skills** keeps the same controls. Cards live in `~/.flecten/skill-cards.json` keyed by the SHA-256 of the skill file, so an edited skill needs a new card.
 
 ## MCP
 
@@ -79,7 +96,7 @@ Settings forms persist these exact shapes, and `docs:check` validates every JSON
 
 ```json
 {
-  "skills": { "sources": ["user-agents", "project-flecten"] },
+  "skills": { "sources": ["user-agents", "project-flecten"], "scout": { "enabled": true } },
   "mcp": {
     "servers": {
       "docs": { "command": "bun", "args": ["mcp/docs-server.ts"], "env": { "DOCS_ROOT": "./docs" }, "protocol": "auto", "timeoutMs": 60000, "maxTools": 64 }
@@ -117,7 +134,7 @@ Settings forms persist these exact shapes, and `docs:check` validates every JSON
 
 Windows AppContainer isolation and per-command Job Objects are not wired in yet. Persistent PTY uses Bun `1.4.2` native ConPTY; Windows path edge cases, native shells, CIM snapshots, and process-tree teardown require verification on a Windows runner. The sidecar enables Bun's `no-orphans` guard so child processes terminate when the parent exits. Signed release/update channels require CI signing certificates. Linux test fixtures do not substitute for native OS acceptance on those paths.
 
-Core test suites: `extension-runtime`, `skill-lifecycle`, `mcp-oauth`, `mcp-elicitation`, `modules`, `hooks`, `subagent-integration`, `attachments`, and `queue` under `tests/unit`, plus `tests/e2e/extensions.spec.ts`.
+Core test suites: `extension-runtime`, `skill-lifecycle`, `skill-scout`, `mcp-oauth`, `mcp-elicitation`, `modules`, `hooks`, `subagent-integration`, `attachments`, and `queue` under `tests/unit`, `skill-scout` and `skill-cards` under `tests/integration`, plus `tests/e2e/extensions.spec.ts` and `skill-metadata.spec.ts`.
 
 ## References
 

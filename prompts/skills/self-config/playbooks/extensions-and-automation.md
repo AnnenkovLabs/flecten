@@ -16,7 +16,8 @@
     ],
     "trust": {
       "some-skill": "untrusted"
-    }
+    },
+    "scout": { "enabled": true }
   }
 }
 ```
@@ -31,7 +32,8 @@
   6. `project-agents` (`.agents/skills`)
   7. `project-flecten` (`.flecten/skills`)
 - **Format (`<skill-name>/SKILL.md`, max 256 KiB):** YAML frontmatter with required `name`, `description`, optional `version`, `argument-hint`, `compatibility`, `license`, `metadata`, `allowed-tools` (space/comma list narrowing session tools immediately on activation; never expands permissions).
-- **Lazy loading:** Only name + short description enter the system prompt (catalog capped at 200 skills and 8,000 chars). Full `SKILL.md` loads on `skill({ name })` or `/skill-name` slash invocation; companion files load on demand via `skill({ name, resource })` or previewed in **Settings > Skills**.
+- **Background selection (`scout`, on by default):** After each user message a separate request picks matching skills and appends them to the agent's context. Optional `scout.model` (`provider`, `model`, `reasoning?`, `variant?`) overrides the default, which is the Talker's model. Skill metadata in **Settings > Skills** makes the choice more accurate.
+- **Lazy loading:** Names and descriptions of all installed skills enter the system prompt (at most 200 skills; the longest descriptions are shortened only when all of them exceed 24,000 chars). Full `SKILL.md` loads on `skill({ name })` or `/skill-name` slash invocation; companion files load on demand via `skill({ name, resource })` or previewed in **Settings > Skills**.
 - **Reloading:** Skills refresh automatically before each new run, when opening the `/` menu, or via **Reload skills** in Settings.
 
 ## 2. Custom Slash Commands (`commands`)

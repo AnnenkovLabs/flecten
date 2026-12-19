@@ -25,6 +25,7 @@ import { ToolRegistry } from "../../src/tools/registry";
 import { repairToolInput } from "../../src/tools/repair";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 import { infer } from "../../src/twin/inference-core";
+import { twinWorkspace } from "../../src/twin/workspace";
 
 const limits = {
   maxOutputBytes: 50_000,
@@ -371,12 +372,12 @@ describe("B6: stripCompactionToolCall providerData sync and Twin provider_data p
       },
     };
     const res = await infer(
-      { provider, providerId: "anthropic-stub", model: "claude-test", cwd, price: () => 0 },
+      { provider, providerId: "anthropic-stub", model: "claude-test", price: () => 0 },
       "sys",
       "check info.txt",
       new AbortController().signal,
       [],
-      { cwd },
+      { workspace: twinWorkspace({ cwd, desk: join(cwd, "desk"), network: false }) },
     );
     expect(res.value).toEqual({ ok: true });
     const assistantMsg = seenRequests[1]?.messages.find((m) => m.role === "assistant");

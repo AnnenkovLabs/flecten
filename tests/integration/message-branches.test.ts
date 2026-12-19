@@ -468,4 +468,19 @@ describe("message branch history", () => {
     for (const data of ["old-attachment-data", "old-context-data", "data:image/png"])
       expect(JSON.stringify(f.requests.at(-1))).not.toContain(data);
   }, 20_000);
+
+  test("an edited message runs in the chosen mode and the original branch keeps its own", async () => {
+    const f = await fixture();
+    const app = await createAppService(f.cwd);
+    cleanup.push(() => app.dispose());
+    const id = await run(app, "first");
+    const message = (await app.readMessageHistory(id)).messageVersions[0];
+    const original = message?.variants[0];
+    if (!message || !original) throw new Error("The message has no identity");
+    await edit(app, id, message.messageId, "first, quickly", { difficulty: "flash" });
+    expect(JSON.stringify(f.requests.at(-1)?.messages)).toContain("## Difficulty: Flash");
+    await app.selectMessageBranch(id, message.messageId, original);
+    await run(app, "second", id);
+    expect(JSON.stringify(f.requests.at(-1)?.messages)).not.toContain("## Difficulty");
+  });
 });

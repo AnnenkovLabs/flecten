@@ -19,6 +19,7 @@ async function fixture() {
   const requests: Record<string, unknown>[] = [];
   let fabricated = false;
   let traitId = "";
+  let voice = "Блядь, опять пять шагов? Я просил один экран.";
   const quote = "Блядь, опять пять шагов? Чекаут в один экран, без регистрации.";
   const server = Bun.serve({
     port: 0,
@@ -33,13 +34,19 @@ async function fixture() {
         ? {
             candidates: [
               {
-                kind: "preference",
+                layer: "case",
+                type: "web design",
+                subtype: "checkout",
                 reaction: "anger",
                 strength: 3,
                 voice: quote,
                 summary: "A checkout stays on one screen",
                 content: "Use one screen for checkout, with no registration requirement.",
                 appliesWhen: "Designing checkout in this project",
+                before: "Five steps with registration.",
+                after: "",
+                basis: [],
+                contradicts: [],
                 evidence: [
                   { sourceMessageId, quote: fabricated ? "Invented user preference" : quote },
                 ],
@@ -48,7 +55,7 @@ async function fixture() {
           }
         : {
             verdict: "revise",
-            voice: "Блядь, опять пять шагов? Я просил один экран.",
+            voice,
             instructions: "Collapse checkout into one screen and remove registration.",
             entryIds: traitId ? [traitId] : [],
             emotion: "furious",
@@ -135,6 +142,9 @@ async function fixture() {
     setFabricated: () => {
       fabricated = true;
     },
+    setVoice: (value: string) => {
+      voice = value;
+    },
     setTrait: (id: string) => {
       traitId = id;
     },
@@ -180,7 +190,6 @@ test("Twin automatically learns emotional voice from exact reactions plus preced
       task: "Build checkout",
       directive: "Use one screen",
       result: "Built five steps",
-      evidence: [],
     },
     new AbortController().signal,
   );
@@ -192,7 +201,14 @@ test("Twin automatically learns emotional voice from exact reactions plus preced
     entryIds: [entry.id],
   });
   expect(decision.voice).toContain("Блядь");
-  expect(JSON.stringify(f.requests.at(-1))).toContain(entry.voice);
+  // The library travels as a map of areas; the case itself is a file Twin opens when it fits.
+  const woken = JSON.stringify(f.requests.at(-1));
+  expect(woken).toContain("web design (1): checkout (1)");
+  expect(woken).not.toContain(entry.content);
+  const library = join(process.env.FLECTEN_TWIN_HOME ?? "", "library");
+  expect(
+    await Bun.file(join(library, "web-design/checkout/cases", `${entry.id}.md`)).text(),
+  ).toContain(entry.evidence[0]?.quote ?? "missing");
   await expect(
     f.app.twin.update({
       id: entry.id,
@@ -228,7 +244,7 @@ test("Twin automatically learns emotional voice from exact reactions plus preced
   await f.app.twin.forget({ id: entry.id, expectedRevision: 2 });
   expect((await f.app.twin.get()).entries).toHaveLength(0);
   const disk = await Bun.file(join(f.cwd, ".flecten/twin.json")).json();
-  expect(disk.version).toBe(2);
+  expect(disk.version).toBe(3);
   expect(await Bun.file(join(f.cwd, ".flecten/memory.json")).exists()).toBe(false);
 });
 
@@ -241,7 +257,6 @@ test("Twin rejects fabricated evidence atomically, accepts explicit teaching wit
       userMessages: ["Один экран"],
       task: "Checkout",
       directive: "",
-      evidence: [],
     },
     new AbortController().signal,
   );
@@ -280,8 +295,6 @@ test("Twin rejects fabricated evidence atomically, accepts explicit teaching wit
         userMessages: [],
         task: "",
         directive: "",
-        evidence: [],
-        question: "Taste?",
       },
       new AbortController().signal,
     ),
@@ -328,6 +341,28 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
     model: "test",
     prompt: "Сделай чекаут",
   });
+  // Before any work exists Twin already says what I corrected in this kind of task before.
+  for (let i = 0; i < 100 && chatCommands.length === 0; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  expect(chatCommands.splice(0)[0]).toMatchObject({
+    type: "queue.add",
+    mode: "steer",
+    actor: "twin",
+  });
+  expect(JSON.stringify(f.requests.at(-1))).toContain("# Moment: prepare");
+  f.setVoice("Куда опять пять шагов?");
+  driver.note({
+    type: "worker.event",
+    sessionId: "s_live",
+    event: {
+      type: "session.started",
+      sessionId: "s_live_worker",
+      provider: "test",
+      model: "test",
+      prompt: "Build the checkout",
+    },
+  });
   for (let step = 1; step <= 6; step += 1) {
     driver.note({
       type: "worker.event",
@@ -352,6 +387,24 @@ test("Twin learns live on the fly like Taste and barges into the chat thread whe
     actor: "twin",
   });
   expect(chatCommands).toHaveLength(0);
+
+  f.setVoice("Блядь, я просил один экран.");
+  driver.note({
+    type: "worker.event",
+    sessionId: "s_live",
+    event: {
+      type: "session.finished",
+      sessionId: "s_live_worker",
+      result: {
+        sessionId: "s_live_worker",
+        pass: true,
+        stopReason: "stopped",
+        summary: "",
+        turns: 1,
+        usage: { input: 1, output: 1, cached: 0 },
+      },
+    },
+  });
 
   // Final summary review barge-in: identical message.finished + result.summary must not duplicate
   const finalText = "Сделал чекаут в пять шагов с обязательной регистрацией.";

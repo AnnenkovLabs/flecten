@@ -52,6 +52,7 @@ export function mapLoopEvent(event: LoopEvent, sessionId: SessionId): Event {
     case "translation.failed":
     case "context.summary.failed":
     case "notice.applied":
+    case "clock.applied":
     case "model.fallback":
     case "provider.retry":
     case "provider.response":

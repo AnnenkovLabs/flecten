@@ -6,6 +6,7 @@ import type { QueueItem } from "../../src/core/queue/types";
 import { createSession } from "../../src/core/session/session";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 
 test("removing a queue item already taken for preparation fails without claiming cancellation", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-queue-remove-"));
@@ -61,7 +62,7 @@ test("removing a queue item already taken for preparation fails without claiming
     gate.resolve("queued");
     await finished.promise;
     expect(provider.requests).toHaveLength(2);
-    expect(provider.requests[1]?.messages.at(-1)).toMatchObject({
+    expect(untimed(provider.requests[1]?.messages).at(-1)).toMatchObject({
       role: "user",
       content: "queued",
     });

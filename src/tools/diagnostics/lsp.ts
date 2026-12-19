@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { settleChildPipe } from "../../util/child-pipe";
 import type { DiagnosticItem } from "./types";
 
 const COLD_TIMEOUT_MS = 15_000;
@@ -23,7 +24,7 @@ interface RawLspDiagnostic {
 }
 
 interface Waiter {
-  resolve(items: DiagnosticItem[]): void;
+  resolve(items: DiagnosticItem[] | undefined): void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -403,7 +404,7 @@ export class LspClient {
     if (!stdin || typeof stdin === "number") throw new Error("lsp stdin unavailable");
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
     const bytes = Buffer.byteLength(body, "utf8");
-    stdin.write(`Content-Length: ${bytes}\r\n\r\n${body}`);
+    settleChildPipe(() => stdin.write(`Content-Length: ${bytes}\r\n\r\n${body}`));
   }
 
   #notify(method: string, params: Record<string, unknown>): void {
@@ -459,9 +460,7 @@ export class LspClient {
       entry.reject(new Error(reason));
     }
     this.#responses.clear();
-    for (const waiter of this.#waiters.values()) {
-      clearTimeout(waiter.timer);
-    }
+    for (const waiter of this.#waiters.values()) waiter.resolve(undefined);
     this.#waiters.clear();
   }
 

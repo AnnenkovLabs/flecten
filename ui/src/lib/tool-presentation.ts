@@ -1,3 +1,4 @@
+import { FRESH_LOOK_AGENT } from "../../../shared/fresh-look";
 import type { MessageKey } from "./i18n/catalogs";
 import { t } from "./i18n.svelte";
 import type { AgentToolCall, IconName, RunAction, ThreadItem } from "./types";
@@ -139,6 +140,7 @@ export function toolName(name: string, args: unknown = {}): string {
       explore: "Researcher",
       implement: "Developer",
       review: "Reviewer",
+      [FRESH_LOOK_AGENT]: "Fresh look",
     };
     const role = own(roles, agent);
     return agent ? t("Subagent: {0}", [role ? t(role) : agent]) : t("Subagent");
@@ -206,7 +208,7 @@ export function toolSubject(call: AgentToolCall): string {
     return textArg(args, "query") || textArg(args, "summary") || textArg(args, "id");
   if (call.name === "worker") return textArg(args, "task") || textArg(args, "message");
   if (call.name === "skill") {
-    const name = textArg(args, "name");
+    const name = textArg(args, "name") || textArg(args, "need");
     const resource = textArg(args, "resource");
     return resource ? `${name}: ${resource}` : name;
   }

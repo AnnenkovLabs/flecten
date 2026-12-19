@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { environmentProblem, launchApp } from "./fixtures";
+import { environmentProblem, launchApp, savedTwin } from "./fixtures";
 
 test("Twin trains selected sources through the Electron bridge without a clone error", async () => {
   const problem = environmentProblem();
@@ -39,7 +39,7 @@ test("Twin trains selected sources through the Electron bridge without a clone e
     await expect(panel.getByRole("alert")).toHaveCount(0);
     await expect(source).toBeChecked();
 
-    const saved = JSON.parse(await readFile(join(h.cwd, ".flecten/twin.json"), "utf8"));
+    const saved = savedTwin(h.cwd);
     expect(saved.sourceIds).toEqual(["flecten"]);
     expect(saved.training).toMatchObject({
       state: "ready",
@@ -89,7 +89,7 @@ test("Twin recovers from cancellation and malformed training, learns fenced JSON
     const config = JSON.parse(await readFile(join(h.cwd, "flecten.config.json"), "utf8"));
     const control = new URL("/control/twin", config.providers.e2e.baseUrl);
     const requests = async () => (await (await fetch(control)).json()).requests as number;
-    const saved = async () => JSON.parse(await readFile(join(h.cwd, ".flecten/twin.json"), "utf8"));
+    const saved = async () => savedTwin(h.cwd);
     const { page } = h;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("button", { name: "Twin", exact: true }).click();
@@ -142,13 +142,19 @@ test("Twin recovers from cancellation and malformed training, learns fenced JSON
 
     const candidates = [
       {
-        kind: "preference",
+        layer: "case",
+        type: "web design",
+        subtype: "checkout",
         reaction: "anger",
         strength: 3,
         voice: quote,
         summary: "Guest checkout without registration",
         content: "Keep guest checkout on one screen.",
         appliesWhen: "Designing checkout",
+        before: "",
+        after: "",
+        basis: [],
+        contradicts: [],
         evidence: [
           {
             sourceMessageId: `source-flecten-${createHash("sha256").update(quote).digest("hex").slice(0, 24)}`,

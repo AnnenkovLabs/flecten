@@ -10,6 +10,7 @@ import type { RunResult } from "../../src/core/types";
 import { ToolRegistry } from "../../src/tools/registry";
 import { defineTool, type OsSandboxContext } from "../../src/tools/types";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimedText } from "../helpers/message-time";
 
 const dirs: string[] = [];
 const servers: Array<ReturnType<typeof Bun.serve>> = [];
@@ -126,7 +127,7 @@ describe("session sandbox context", () => {
       limits,
       maxOutputTokens: 1000,
       context: { window: 100_000, reserve: 1000 },
-      loop: { maxTurns: 4, continuations: 0, parallelTools: false },
+      loop: { maxTurns: 8, continuations: 0, parallelTools: false },
       osSandbox,
       logDir: (id) => join(cwd, ".flecten", "sessions", id, "logs"),
     });
@@ -318,7 +319,7 @@ describe("app service composition", () => {
       const firstUser = String(
         parent?.messages.find((message) => message.role === "user")?.content ?? "",
       );
-      expect(firstUser).toBe("check memory preference");
+      expect(untimedText(firstUser)).toBe("check memory preference");
       expect(
         parent?.messages.some((message) =>
           String(message.content).includes("Memory preference: keep answers short"),

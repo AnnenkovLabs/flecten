@@ -9,7 +9,8 @@ import { createGemini } from "../../src/providers/gemini";
 import { createOpenAiChat } from "../../src/providers/openai-chat";
 import { createOpenAiResponses } from "../../src/providers/openai-responses";
 import { TransportError } from "../../src/providers/transport";
-import { delegate } from "../../src/twin/inference-core";
+import { TWIN_EXTRACTION_FORMAT } from "../../src/twin/extraction";
+import { infer } from "../../src/twin/inference-core";
 import { collect, request } from "../helpers/provider-adapters";
 import { runtime } from "../helpers/runtime";
 
@@ -236,7 +237,7 @@ describe("Discovery URL normalization, metadata extraction, and filtering", () =
 describe("Twin structured output and 400 fallback", () => {
   test("passes responseFormat without toolChoice:none and falls back on HTTP 400", async () => {
     const seen: Array<{ toolChoice: string | undefined; hasFormat: boolean }> = [];
-    const decision = await delegate(
+    const result = await infer(
       {
         providerId: "test",
         model: "m1",
@@ -254,23 +255,21 @@ describe("Twin structured output and 400 fallback", () => {
             }
             yield {
               type: "text",
-              delta: JSON.stringify({
-                verdict: "pass",
-                voice: "ok",
-                instructions: "",
-                entryIds: [],
-                emotion: "calm",
-              }),
+              delta: JSON.stringify({ candidates: [] }),
             };
             yield { type: "done", reason: "end" };
           },
         },
       },
-      { phase: "final", userMessages: ["hi"], task: "t", directive: "d", evidence: [] },
-      [],
+      "system",
+      "data",
       new AbortController().signal,
+      [],
+      undefined,
+      undefined,
+      TWIN_EXTRACTION_FORMAT,
     );
-    expect(decision.verdict).toBe("pass");
+    expect(result.value).toEqual({ candidates: [] });
     expect(seen).toEqual([
       { toolChoice: undefined, hasFormat: true },
       { toolChoice: undefined, hasFormat: false },

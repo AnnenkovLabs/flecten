@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { readDaemonRecord } from "../../shared/daemon-protocol.cjs";
+import { untimedText } from "../helpers/message-time";
 import { type AppHarness, environmentProblem, launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
@@ -57,12 +58,15 @@ test("replaces the service, keeps this renderer and draft, and resumes an interr
     await page.setViewportSize({ width: 1480, height: 940 });
     await restart.click();
     await expect(overlay).toContainText("Restarting service");
-    await hiddenScreenshot(h, test.info().outputPath("restart-1480.png"));
     await page.keyboard.press("Escape");
     // The closed dialog is kept mounted for its outro. Wait for the handoff to the conversation.
     await expect(settings).toHaveCount(0);
     await expect(overlay).toHaveCount(1);
-    await expect(overlay).toContainText("Back online");
+    // Observe the brief confirmation while the hidden window repaints for the screenshot.
+    await Promise.all([
+      expect(overlay).toContainText("Back online"),
+      hiddenScreenshot(h, test.info().outputPath("restart-1480.png")),
+    ]);
     await expect
       .poll(() => identity(h))
       .toMatchObject({
@@ -103,7 +107,9 @@ test("replaces the service, keeps this renderer and draft, and resumes an interr
           content: unknown;
         }[][];
         return chats.some((messages) =>
-          messages.some((item) => item.role === "user" && item.content === second),
+          messages.some(
+            (item) => item.role === "user" && untimedText(String(item.content)) === second,
+          ),
         );
       })
       .toBe(true);

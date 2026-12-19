@@ -232,6 +232,7 @@ async function main(): Promise<void> {
     cachedInfo = app.info();
   };
   const diagnostics = new DiagnosticsRuntime(cwd);
+  diagnostics.monitorRejections();
   const telemetry = new TelemetryRuntime({
     cwd,
     getConfig: () => cachedConfig,

@@ -50,7 +50,7 @@ const todoRuntimeSchema = z.preprocess((raw) => {
 export const todoSpec = {
   name: "todo",
   description:
-    "Track a concise working checklist for multi-step work (3+ distinct steps). Send the complete list on every update, or pass an empty items array to clear. Emit alongside your next real tool call rather than spending a solo turn. Keep at most one item in_progress.",
+    "Track a concise working checklist for multi-step work (3+ distinct steps). Send the complete list on every update: unfinished items you leave out stay open until you send them as completed or cancelled. An empty items array clears the list. Emit alongside your next real tool call rather than spending a solo turn. Keep at most one item in_progress.",
   schema: todoRuntimeSchema,
   parametersSchema: todoParametersSchema,
 };

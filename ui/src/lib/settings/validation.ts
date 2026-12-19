@@ -33,6 +33,7 @@ export function settingsIssue(config: HarnessSettings): string {
     [t("Talker model"), config.conversation?.talker],
     [t("Worker model"), config.conversation?.worker],
     [t("Twin model"), config.twin?.model],
+    [t("Skill selection model"), config.skills?.scout?.model],
     ...Object.entries(config.subagents?.models ?? {}),
   ] as const) {
     const issue = agentModelIssue(config, choice);

@@ -52,3 +52,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+The difficulty modes in `prompts/difficulty/` are written for Flecten and contain no text from other projects. Flash draws on ideas from benjamin-plus-skill, nonhuman, ponytail and honey-for-devs. The idea of a Cardinal mode comes from Mera OS.
+
+Sources: https://github.com/JetBrains/benjamin-plus-skill, https://github.com/nagisanzenin/nonhuman, https://github.com/Green-PT/honey-for-devs

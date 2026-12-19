@@ -23,15 +23,26 @@ Talker acts as a semantic compiler (resolving user slang, shorthand, and implici
 | `rollback` | `checkpointId` | Undoes the latest observed file or shell checkpoint of this unfinished assignment while idle. |
 | `restart` | `incidentId`, `message` | Interrupts a looping Worker once and resumes its assignment with a new direction and fresh acceptance criteria. |
 
-At most one Worker runs per chat at a time (calling `start` while active is rejected in favor of `steer`). Talker has read/search tools and `skill` access, delegating all file mutations and shell execution to Worker (which enforces project instructions, permissions, sandboxing, and gates; Talker explicitly embeds any needed skill instructions into the brief).
+At most one Worker runs per chat at a time (calling `start` while active is rejected in favor of `steer`). Talker has read/search tools and `skill` access, delegating all file mutations and shell execution to Worker (which enforces project instructions, permissions, sandboxing, and gates; Worker also sees the skill catalog and can load skills itself). While Talker writes the brief, [background selection](EXTENSIONS.md#background-selection) picks skills for the Worker and appends them to its first request or the next step.
 
 ## Worker pacing
 
-Talker interprets timing requests in the user's language. On `start` or `resume`, it can supply `mode` (`standard` or `sprint`) and `seconds` (1 to 86400). For example, "сделай быстро" calls for `{"operation":"start","task":"Fix pagination","mode":"sprint"}`. An explicit duration alone selects sprint. Standard has no implicit deadline. Sprint defaults to 120 seconds. Both respect the configured wall-clock limit, token budget and cost budget.
+Talker interprets timing requests in the user's language. On `start` or `resume` it can supply `mode` (`standard` or `sprint`) and `seconds` (1 to 86400). `mode` is the pace. `seconds` is a target in a sprint and a limit at the standard pace.
 
-The clock starts at delegation. The runtime appends a line like `[time: elapsed=42s, left=1m18s, mode=sprint]` after the final tool result in each Worker batch. Unlimited runs show `left=unlimited`. This model-facing annotation leaves the raw tool output and system prompt intact. Sprint asks Worker to focus, verify at half time and wrap up during the final fifth. It lowers an explicitly selected reasoning effort by one supported level when available and keeps the selected provider. An unspecified effort stays at the provider default.
+| The user says | Talker sends | Worker |
+| --- | --- | --- |
+| "сделай быстро" | `mode: "sprint"` | Cuts everything but the result, aims at 120 seconds |
+| "сделай за пять минут" | `mode: "sprint"`, `seconds: 300` | Cuts everything but the result, aims at 5 minutes, keeps working past them |
+| "работай три часа" | `mode: "standard"`, `seconds: 10800` | Works at full depth, stops after 3 hours |
+| Nothing about time | Neither | No pace change and no limit of its own |
 
-The existing run budget aborts the active stream or foreground tool at expiry. Expiry is reported as a budget stop. Time spent on Twin revisions and watchdog restarts counts against the same deadline. The clock does not terminate independent jobs, bound the time of a separate Twin request or limit the final Talker response. An explicit resume starts a fresh run.
+A duration without `mode` is a limit at the standard pace. It never selects sprint. A sprint is never stopped by its own time, because half a result is slower than a late one. Both modes respect the configured wall-clock limit, token budget and cost budget.
+
+The clock starts at delegation. The runtime adds a line like `[time: now=2026-12-19 01:04, elapsed=42s, left=1m18s, mode=sprint]` after the final tool result in each batch. Unlimited runs show `left=unlimited`. A sprint past its target shows `left=0s, over=35s`. This model-facing line leaves the raw tool output and the system prompt intact. Talker, single-role chats and subagents get the same line from a clock of their own. A subagent starts with the time its parent has left and keeps its pace. It shares the target of a sprint and the deadline of a limited run.
+
+A limited run is told its limit up front. In standard mode the text says that the limit is not a request to hurry. Sprint asks Worker to take the shortest path, skip tests, type checks, linters, builds and reviews unless the task itself asks for them, and split large work between parallel subagents. The runtime also skips its own project check and diff critic. The report says that the result was not checked. Sprint lowers an explicitly selected reasoning effort by one supported level when available and keeps the selected provider. An unspecified effort stays at the provider default.
+
+When a limit expires, the existing run budget aborts the active stream or foreground tool. Expiry is reported as a budget stop. Time spent on Twin revisions and watchdog restarts counts against the same deadline. Subagents stop with it. The clock does not terminate independent jobs, bound the time of a separate Twin request or limit the final Talker response. An explicit resume starts a fresh run.
 
 ## Watchdog and recovery
 
@@ -47,7 +58,7 @@ Rollback requires an idle, unfinished assignment with no active jobs and a compl
 
 `task` provides a direct, zero-ceremony compiled brief (automatically preserving the user's latest verbatim quote in `userConstraints`), while `assignment` works uniformly across coding, research, writing, math, media, and desktop tasks when distinct `acceptanceCriteria` (`"tool_result"` or `"model_assertion"`), `expectedOutputs`, or step boundaries add clarity.
 
-Runtime acceptance automatically binds observed successful tool results from the current revision to open criteria on Worker completion, while rejecting completion when a `"tool_result"` criterion has no successful tool execution in the active revision. Worker can also call `criterion` explicitly to inspect criteria, bind a specific tool call ID, or mark an item `blocked` (with cause and required next action). User steering or Twin `revise` feedback bumps `revision` and reopens criteria so stale evidence from a superseded direction no longer counts. Acceptance state persists via `worker.acceptance` events and blocks Talker from emitting a final completion summary while Worker or Twin review is still running or while criteria remain `open`/`blocked` (Talker may still report status in plain Markdown).
+Runtime acceptance automatically binds observed successful tool results from the current revision to open criteria on Worker completion, while rejecting completion when a `"tool_result"` criterion has no successful tool execution in the active revision. Worker can also call `criterion` explicitly to inspect criteria, bind a specific tool call ID, or mark an item `blocked` (with cause and required next action). User steering or Twin `revise` feedback bumps `revision` and reopens criteria so stale evidence from a superseded direction no longer counts. Acceptance state persists via `worker.acceptance` events and blocks Talker from emitting a final completion summary while Worker is still running or while criteria remain `open`/`blocked` (Talker may still report status in plain Markdown).
 
 For modules, tool schemas restrict Talker to `list`, `status`, `tools`, and `read`, reserving `activate`, `call`, and `deactivate` for Worker while binding both roles and the **Computer** workspace tab to the same shared module instance (human Computer previews use a separate observation ID at one in-flight refresh at a time so they never overwrite Worker's action observation ID).
 

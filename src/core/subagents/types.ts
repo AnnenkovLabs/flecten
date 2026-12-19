@@ -35,6 +35,10 @@ export interface SubagentChildRequest {
   taskBudget?: import("../session/budget").RunBudget;
   /** Host-owned model of the invoking role, used only when this type has no override. */
   parentModel?: import("../../../shared/model-choice").ModelChoice;
+  /** Only Flash passes to a child: its parent already shapes the rest into the assignment. */
+  difficulty?: "flash";
+  /** Time the parent has left; the child cannot outlast it. */
+  clock?: import("../session/run-clock").RunClock;
   chat?: import("./chat").ChildChat;
   onEvent?: (event: LeafSessionEvent) => void;
   parentPermissions?: PermissionEngine;

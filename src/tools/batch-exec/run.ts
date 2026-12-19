@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolResult } from "../../core/types";
 import { foldCommandOutput, smartExcerptCommandOutput } from "../../terminal/output-fold";
+import { settleChildPipe } from "../../util/child-pipe";
 import { isObject } from "../../util/json";
 import type { ToolContext } from "../types";
 import { prepareScratch } from "../util/scratch";
@@ -109,11 +110,7 @@ export async function runBatchExec(
 
     const rpcTasks: Promise<void>[] = [];
     const sendReply = (reply: Record<string, unknown>): void => {
-      try {
-        proc.stdin.write(`${RPC_PREFIX}${JSON.stringify(reply)}\n`);
-      } catch {
-        // Subprocess already closed stdin.
-      }
+      settleChildPipe(() => proc.stdin.write(`${RPC_PREFIX}${JSON.stringify(reply)}\n`));
     };
 
     const handleLine = (line: string): void => {
@@ -246,11 +243,7 @@ export async function runBatchExec(
     } finally {
       clearTimeout(timer);
       context.signal.removeEventListener("abort", onAbort);
-      try {
-        proc.stdin.end();
-      } catch {
-        // Already closed.
-      }
+      settleChildPipe(() => proc.stdin.end());
     }
   } finally {
     await rm(runnerPath, { force: true }).catch(() => {});

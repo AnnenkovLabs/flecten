@@ -2,8 +2,14 @@ import { z } from "zod";
 import { ProviderProtectionSchema } from "../../shared/provider-protection";
 import { canDescribeImages } from "../../shared/vision";
 import { WebSearchConfigSchema } from "../../shared/web-search";
-import { REASONING_EFFORTS, THINKING_PARAMS } from "../core/types/reasoning";
+import { REASONING_EFFORTS } from "../core/types/reasoning";
 import { McpHttpServerConfigSchema, McpStdioServerConfigSchema } from "../mcp/config";
+import {
+  ForcedToolChoiceSchema,
+  ModelCompatSchema,
+  ReasoningReplaySchema,
+  ThinkingParamSchema,
+} from "./model-compat";
 import { ConversationConfigSchema, validateRoleModels } from "./model-roles";
 import { ModulesConfigSchema } from "./modules";
 import {
@@ -35,6 +41,7 @@ import { TwinConfigSchema } from "./twin";
 import { VisionConfigSchema } from "./vision";
 import { VoiceConfigSchema } from "./voice";
 
+export * from "./model-compat";
 export * from "./schema-sections";
 
 export const CONFIG_SCHEMA_VERSION = 4;
@@ -50,30 +57,11 @@ export const ReasoningEffortSchema = z.enum(REASONING_EFFORTS);
 
 export const ReasoningModeSchema = z.enum(["effort", "budget", "toggle", "none"]);
 
-export const ReasoningReplaySchema = z.enum(["auto", "always", "never", "alias"]);
-
-export const ThinkingParamSchema = z.enum(THINKING_PARAMS);
-
 export const ModelCostSchema = z.object({
   input: z.number().nonnegative(),
   output: z.number().nonnegative(),
   cacheRead: z.number().nonnegative().optional(),
   cacheWrite: z.number().nonnegative().optional(),
-});
-
-export const ModelCompatSchema = z.object({
-  reasoningReplay: ReasoningReplaySchema.optional(),
-  reasoningDetails: z.enum(["auto", "always", "never"]).optional(),
-  thinking: z.enum(["auto", "enabled", "disabled"]).optional(),
-  thinkingParam: ThinkingParamSchema.optional(),
-  thinkingKeep: z.enum(["auto", "all", "none"]).optional(),
-  clearThinking: z.enum(["auto", "keep", "clear"]).optional(),
-  preserveThinking: z.enum(["auto", "on", "off"]).optional(),
-  promptCaching: z.boolean().optional(),
-  promptCacheTtl: z.enum(["5m", "1h"]).optional(),
-  deferTools: z.boolean().optional(),
-  streamUsage: z.boolean().optional(),
-  strictTools: z.boolean().optional(),
 });
 
 export const ModelVariantSchema = z.object({
@@ -215,6 +203,7 @@ export const ProviderConfigSchema = z
     promptCacheTtl: z.enum(["5m", "1h"]).optional(),
     streamUsage: z.boolean().default(true),
     strictTools: z.boolean().default(false),
+    forcedToolChoice: ForcedToolChoiceSchema.optional(),
     parallelToolCalls: z.boolean().optional(),
     promptCacheKey: z.string().min(1).optional(),
     maxOutputTokens: z.number().int().positive().optional(),

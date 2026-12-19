@@ -1,3 +1,4 @@
+import type { MentionSpan } from "./prompt-document";
 import type { Attachment, AttachmentKind, MentionItem } from "./types";
 
 export interface PickedFile {
@@ -88,4 +89,17 @@ export function mentionEntries(files: readonly string[]): MentionItem[] {
     ...files.map((path) => ({ path, kind: "file" as const })),
     ...[...folders].sort().map((path) => ({ path, kind: "folder" as const })),
   ];
+}
+
+/** Every file a message refers to, each path once: chips first, then mentions in the text. */
+export function promptPaths(
+  attachments: readonly Attachment[],
+  mentions: readonly MentionSpan[],
+  typed: readonly string[] = [],
+): string[] {
+  const attached = attachments.flatMap((entry) => (entry.path ? [entry.path] : []));
+  const mentioned = mentions
+    .filter(({ kind }) => kind === "file" || kind === "folder" || kind === "image")
+    .map(({ path }) => path);
+  return [...new Set([...attached, ...mentioned, ...typed])];
 }

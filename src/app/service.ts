@@ -7,7 +7,7 @@ import { discoverProvider } from "../providers/discovery";
 import { inspectProviderGateway } from "../providers/gateway-detection";
 import { PermissionEngine } from "../security/permissions";
 import type { PermissionRule } from "../security/types";
-import type { SkillActivations } from "../skills/tool";
+import type { SkillActivations, SkillFinder } from "../skills/tool";
 import { loadSessionMedia, saveSessionMedia } from "../store/attachments";
 import { sessionPaths } from "../store/paths";
 import { saveQueue } from "../store/queue";
@@ -52,7 +52,7 @@ import {
 import { settingsActions } from "./service-settings";
 import type { AppInfo, AppService } from "./service-types";
 import { approvalTimeout, runBudgets, systemPrompt, terminalSettings } from "./session-config";
-import { sessionRetention } from "./session-history";
+import { savedSessions, sessionRetention } from "./session-history";
 import {
   configuredProvider,
   sessionModelOptions,
@@ -66,6 +66,7 @@ import { restoredSession } from "./session-restore";
 import { SessionStorage } from "./session-storage";
 import { CheckpointStore, pruneCheckpoints, ShellSnapshots } from "./shell-checkpoints";
 import { createSingleSession } from "./single-session";
+import { skillService } from "./skill-service";
 import { SmallTasksRuntime } from "./small-tasks";
 import { subagentChildRunner } from "./subagent-child";
 import { subagentModelFactory } from "./subagent-models";
@@ -98,12 +99,16 @@ export async function createAppService(
     checkpoints.init().catch(() => undefined),
   ]);
   const skillActivations: SkillActivations = new Map();
+  const findSkills: SkillFinder = (...need) => skillRuntime.find(...need);
+  const skillAccess = { skillActivations, findSkills };
   let extensions: AppExtensions = withSkills(
-    { ...deferredExtensions(skills), skillActivations },
+    deferredExtensions(skills, skillAccess),
     activeSkills(skills, trusted),
   );
   const extensionQueue = createSerializer();
   const extensionControl = extensionRuntime(cwd, () => extensions, refreshExtensions);
+  const connectExtensions = () =>
+    createExtensions(cwd, config, extensionControl.options, skillAccess, projectRoot);
   let mcpConfiguration = trusted ? JSON.stringify(config.mcp) : undefined;
   const modules = moduleService(
     cwd,
@@ -121,9 +126,7 @@ export async function createAppService(
   const models = sessionModels(logs);
   const [dictionary, loadedExtensions] = await Promise.all([
     projectDictionary(cwd, memory.port, () => configSecrets(config)),
-    trusted
-      ? createExtensions(cwd, config, extensionControl.options, skillActivations, projectRoot)
-      : Promise.resolve(extensions),
+    trusted ? connectExtensions() : Promise.resolve(extensions),
     modules.runtime.project.prepare(new AbortController().signal),
   ]);
   extensions = loadedExtensions;
@@ -199,13 +202,7 @@ export async function createAppService(
     const nextMcp = JSON.stringify(config.mcp);
     if (trusted && nextMcp !== mcpConfiguration) {
       await extensions.dispose();
-      extensions = await createExtensions(
-        cwd,
-        config,
-        extensionControl.options,
-        skillActivations,
-        projectRoot,
-      );
+      extensions = await connectExtensions();
       mcpConfiguration = nextMcp;
     }
     const discovery = await discoverAppSkills(cwd, config, projectRoot);
@@ -238,6 +235,7 @@ export async function createAppService(
     return {
       ...sessionModelOptions(current, current === config ? provider : undefined),
       modules: modules.runtime,
+      skills: skillRuntime.scout,
       language: models.conversation(config, sessionId) ? undefined : language(current),
       subagentRunnerFactory: subagentModelFactory(subagents.factory, current),
       secrets: () => configSecrets(config),
@@ -321,6 +319,16 @@ export async function createAppService(
     logs,
     publish: (event) => pool.publish(event),
   });
+  const skillRuntime = skillService({
+    cwd,
+    config: () => config,
+    models,
+    skills: () => extensions.skills.skills,
+    activations: skillActivations,
+    permissions: () => permissions,
+    logs,
+    publish: (event) => pool.publish(event),
+  });
   const retention = sessionRetention(
     cwd,
     () => config.sessions,
@@ -332,6 +340,7 @@ export async function createAppService(
     spend.note(event);
     models.note(event);
     smallTasks.note(event);
+    skillRuntime.scout.note(event);
     promptStability.note(event, prompt);
   });
 
@@ -393,7 +402,7 @@ export async function createAppService(
     trusted = decision === "trusted";
     if (!trusted) {
       await extensions.dispose();
-      extensions = { ...deferredExtensions(extensions.skills), skillActivations };
+      extensions = deferredExtensions(extensions.skills, skillAccess);
       mcpConfiguration = undefined;
     }
     await refreshExtensions();
@@ -412,6 +421,7 @@ export async function createAppService(
       return testHook(cwd, config, input);
     },
     extensions: extensionControl,
+    skillCards: skillRuntime.cards,
     async reloadSkills() {
       await refreshExtensions();
       return extensionControl.skills();
@@ -438,28 +448,12 @@ export async function createAppService(
     inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
     discover: (input) => discoverProvider(cwd, input),
     flushSessionIndex: () => pool.flush().then(() => logs.indexed()),
-    listSessions: async (options) => {
-      await retention.maintain();
-      return logs.list(options);
-    },
-    searchSessions: async (query, options) => {
-      await retention.maintain();
-      return logs.list({ ...options, query });
-    },
-    readSession: (id) => logs.read(id),
-    ...messageBranches(pool, logs, sessionOptions),
-    renameSession: (id, title) => smallTasks.renameSession(id, title),
-    async deleteSession(id, input) {
-      if (!(input === true || (typeof input === "object" && input.confirm === true)))
-        throw new Error("delete requires confirm: true");
-      if (pool.busy(id)) throw new Error("Stop the active run before deleting this task.");
-      await pool.close(id);
-      await logs.close(id);
+    ...savedSessions(retention, pool, logs, (id) => {
       promptStability.forget(id);
       spend.delete(id);
-      return logs.delete(id);
-    },
-    forkSession: (id, options) => logs.fork(id, options),
+    }),
+    ...messageBranches(pool, logs, sessionOptions),
+    renameSession: (id, title) => smallTasks.renameSession(id, title),
     test: providers.test,
     modelMetadata: providers.modelMetadata,
     registerDraft: providers.registerDraft,
@@ -479,6 +473,7 @@ export async function createAppService(
           Promise.all([
             review.dispose(),
             smallTasks.dispose(),
+            skillRuntime.dispose(),
             providerRefresh.dispose(),
             retention.settled(),
           ]),

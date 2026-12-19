@@ -1,3 +1,4 @@
+import { lastDifficulty } from "../../shared/difficulty";
 import { createEventBus } from "../core/session/event-bus";
 import { isPersistentEvent, SessionPersistence } from "../core/session/persistence";
 import { createSession, type SessionHandle, type SessionOptions } from "../core/session/session";
@@ -118,6 +119,7 @@ export async function createConversation(
     publish,
     report,
   });
+  run.difficulty = lastDifficulty(setup.events);
   function note(event: SessionEvent): void {
     if (muted || disposed) {
       if (event.type === "session.finished") run.result = event.result;
@@ -266,7 +268,7 @@ export async function createConversation(
     event.type === "worker.event" ? [{ seq: index + 1, event: event.event }] : [],
   );
   const isAccepted = !acceptance.state || acceptance.state.phase === "accepted";
-  run.result = restoreWorkerResult(setup.events, childEvents, notices.pending, isAccepted);
+  run.result = restoreWorkerResult(childEvents, notices.pending, isAccepted);
   const mapped = (event: Event): Event => ({
     type: "worker.event",
     sessionId: parentId,
@@ -285,7 +287,8 @@ export async function createConversation(
       childEvents,
       onEvent: () => persistence.flush(),
     }),
-    workerClock: () => run.clock,
+    clock: () => run.clock,
+    reviewedOutside: async () => (await twinDriver?.reviews()) ?? false,
     onWorkerStuck: watchdog.stuck,
     watchTerminal: watchdog.watchTerminal,
   });
@@ -336,8 +339,6 @@ export async function createConversation(
           return worker.send(c);
         },
         isWorkerRunning: () => run.executing || worker.isBusy(),
-        managedWorkerFinal: true,
-        ...(options.loadMedia ? { loadMedia: options.loadMedia } : {}),
       },
       setup.events,
     );
@@ -420,6 +421,7 @@ export async function createConversation(
         muted = false;
         if (command.attachments?.length) attachmentsRelay.noteCommandPaths(command.attachments);
         if (command.reasoning) run.pendingReasoning = command.reasoning;
+        if (command.difficulty) run.difficulty = command.difficulty;
         const canResume =
           !command.internal &&
           (command.resumed || command.continuation || command.prompt.trim() === RESUME_PROMPT) &&
@@ -438,8 +440,9 @@ export async function createConversation(
         acceptance.humanStart(command);
         const { reasoning: _r, ...talkerCmd } = command;
         if (!talker.isBusy()) return startTalker(talkerCmd);
+        const { difficulty: _d, ...steer } = talkerCmd;
         command = {
-          ...talkerCmd,
+          ...steer,
           type: "queue.add",
           text: command.prompt,
           mode: "steer",

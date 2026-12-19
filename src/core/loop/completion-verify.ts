@@ -1,6 +1,7 @@
 import { formatDiagnosticDelta } from "../../tools/diagnostics/types";
 import type { GoalState } from "../goal/state";
 import { shouldContinue } from "../goal/state";
+import { deliverSkills } from "../skills/delivery";
 import type { Message, ToolCall, ToolResult, Usage } from "../types";
 import {
   collectWorkspaceDiff,
@@ -67,6 +68,8 @@ export async function pushBetweenTurnNotices(
   options: LoopOptions,
   turns: number,
 ): Promise<void> {
+  // Before compaction, so a large skill counts toward the context it is about to occupy.
+  await deliverSkills(messages, options);
   if (turns <= 0) return;
   if (options.toolContext.reads) {
     const externalChanges = await options.toolContext.reads.detectExternalChanges();

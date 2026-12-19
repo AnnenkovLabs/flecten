@@ -22,10 +22,12 @@ import type { SessionMemory } from "./run-input";
 
 export interface SessionOptions {
   modules?: import("../modules/types").ModuleSessionPort;
+  /** Skills chosen in the background reach the run at its next step boundary. */
+  skills?: import("../skills/types").SkillSessionPort;
   cwd: string;
   progressProbe?(input: import("../progress/probe").ProbeInput): void;
   role?: "talker" | "worker";
-  workerClock?(): import("./worker-clock").WorkerClock | undefined;
+  clock?(): import("./run-clock").RunClock | undefined;
   reasoningLevels?: readonly ReasoningEffort[];
   onWorkerStuck?(kind: import("../loop/stuck-detector").StuckKind | undefined): void;
   watchTerminal?: ToolContext["watchTerminal"];
@@ -66,6 +68,8 @@ export interface SessionOptions {
   shadowVerify?: boolean;
   /** Enable Stage 0 auto-check and Stage 1 independent fresh-context diff critic. */
   critic?: boolean;
+  /** True while someone outside this session, such as Twin, reviews its final result. */
+  reviewedOutside?(): Promise<boolean>;
   /** Append compact per-turn resource meter line to tool notices. */
   turnMeter?: boolean;
   goal?: GoalBudget;

@@ -9,7 +9,7 @@ import { resetRateLimits } from "../../src/providers/rate-limit";
 import { createProvider } from "../../src/providers/registry";
 import { ToolRegistry } from "../../src/tools/registry";
 import { TranslationClient } from "../../src/translation/client";
-import { delegate } from "../../src/twin/inference";
+import { twinLook } from "../helpers/twin";
 
 test("auxiliary clients charge a real failed request once and ignore locally cached quota rejection", async () => {
   const calls: string[] = [];
@@ -103,16 +103,9 @@ test("auxiliary clients charge a real failed request once and ignore locally cac
       taskBudget: new RunBudget({}),
     };
     const callTwin = () =>
-      delegate(
+      twinLook(
         { provider, providerId: config.provider, model: config.model, price: () => 0 },
-        {
-          phase: "prepare",
-          userMessages: [],
-          task: "Inspect the artifact",
-          directive: "",
-          evidence: [],
-        },
-        [],
+        "Inspect the artifact",
         signal,
       );
     await expect(callTwin()).rejects.toThrow();
@@ -123,16 +116,15 @@ test("auxiliary clients charge a real failed request once and ignore locally cac
     definition.failoverModels = ["backup"];
     const fallback = createProvider({ ...config, model: "fallback" }).provider;
     const infer = () =>
-      delegate(
+      twinLook(
         {
           provider: fallback,
           providerId: config.provider,
           model: "fallback",
           price: () => 9,
-          priceFor: (_provider, model) => () => (model === "backup" ? 0.03 : 9),
+          priceFor: (_provider: string, model: string) => () => (model === "backup" ? 0.03 : 9),
         },
-        { phase: "prepare", userMessages: [], task: "Inspect", directive: "", evidence: [] },
-        [],
+        "Inspect",
         signal,
       );
     const result = await infer();

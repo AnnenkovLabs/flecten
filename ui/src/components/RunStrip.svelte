@@ -1,12 +1,17 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { formatLiveDuration } from "../lib/agent";
-  import { budgetMeters, budgetTone } from "../lib/run/budget";
+  import { budgetMeters, budgetTone, spentSoFar } from "../lib/run/budget";
   import { stopJob } from "../lib/run/intents";
   import type { AgentBudget, AgentJob } from "../lib/types";
   import Icon from "./Icon.svelte";
 
-  let { jobs, budget }: { jobs: AgentJob[]; budget: AgentBudget | null } = $props();
+  let { jobs, budget, persistentSince }: {
+    jobs: AgentJob[];
+    budget: AgentBudget | null;
+    /** Start of a working Persistent run. Nobody waits for it, so its price stays in sight. */
+    persistentSince: number | undefined;
+  } = $props();
 
   const running = $derived(jobs.filter((job) => job.status === "running"));
   const meters = $derived(budget ? budgetMeters(budget) : []);
@@ -15,15 +20,21 @@
   let now = $state(Date.now());
 
   $effect(() => {
-    if (running.length === 0) return;
+    if (running.length === 0 && persistentSince === undefined) return;
     now = Date.now();
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
 </script>
 
-{#if running.length > 0 || tone !== "ok"}
+{#if running.length > 0 || tone !== "ok" || persistentSince !== undefined}
   <div class="strip" role="group" aria-label={t("Background commands and run budget")}>
+    {#if persistentSince !== undefined}
+      <div class="spent" data-tooltip={t("Time and spend so far")}>
+        <Icon name="hourglass" size={13} />
+        {spentSoFar(now - persistentSince, budget)}
+      </div>
+    {/if}
     {#each running as job (job.id)}
       <div class="job" data-tooltip={`${job.command}\n${job.cwd}`}>
         <span class="job-dot" aria-hidden="true"></span>
@@ -70,12 +81,13 @@
     flex-wrap: wrap;
     gap: 8px;
     width: 100%;
-    max-width: var(--content-w);
+    max-width: calc(var(--content-w) + 56px);
     margin: 0 auto;
     padding: 6px 28px 0;
   }
 
   .job,
+  .spent,
   .budget {
     display: inline-flex;
     align-items: center;
@@ -88,6 +100,12 @@
     background: var(--surface);
     color: var(--text-body);
     font-size: 12px;
+  }
+
+  .spent {
+    padding-right: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 
   .job {

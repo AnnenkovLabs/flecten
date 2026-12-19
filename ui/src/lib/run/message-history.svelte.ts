@@ -1,3 +1,4 @@
+import type { Difficulty } from "../../../../shared/difficulty";
 import type { InlineImage } from "../../../../shared/inline-images";
 import { type MessageVersion, MessageVersionSchema } from "../../../../shared/message-branches";
 import type { ContextReference } from "../composer/context-types";
@@ -21,6 +22,7 @@ interface HistoryHost {
   connected(): boolean;
   modelReady(): Promise<void>;
   reasoning(): ReasoningChoice;
+  difficulty(): Difficulty;
   reload(id: string): Promise<void>;
 }
 
@@ -84,6 +86,7 @@ export class MessageHistory {
         retainedAttachments,
         ...(inlineImages.length ? { inlineImages } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
+        difficulty: this.host.difficulty(),
       }),
     );
     if (saved && this.#edits[id]?.key === edit.key) this.#clearEdit(id);

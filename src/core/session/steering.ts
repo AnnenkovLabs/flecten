@@ -49,6 +49,7 @@ async function prepareSteering(
       return {
         text: withRunContext(item.text, loaded.blocks, contexts),
         display: item.text,
+        writtenAt: item.createdAt,
         queueId: item.id,
         ...(item.actor ? { actor: item.actor } : {}),
         ...(loaded.parts.length ? { attachments: loaded.parts } : {}),

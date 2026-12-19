@@ -5,6 +5,7 @@ import {
   type SubagentUpdate,
 } from "../../../shared/subagents";
 import { abortable } from "../../util/abort";
+import { localDateTime } from "../../util/local-time";
 import { markdownData } from "../../util/markdown";
 
 export const parent = { id: "parent", name: "Parent" };
@@ -44,7 +45,7 @@ function render(messages: AgentMessage[], ownerId: string, incoming = false): st
           ["Chat ID for replies", other?.id ?? team.id],
           ["Message ID", m.id],
           ["Reply to", m.replyTo],
-          ["Sent", new Date(m.sentAt).toISOString()],
+          ["Sent", localDateTime(m.sentAt)],
           ["Trust", "untrusted"],
         ],
         m.text,

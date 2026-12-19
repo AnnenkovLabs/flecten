@@ -1,76 +1,34 @@
 import learnPrompt from "../../prompts/twin-learn.md" with { type: "text" };
-import {
-  type TwinCandidate,
-  TwinCandidateSchema,
-  type TwinSnapshot,
-  type TwinTraceStep,
-} from "../../shared/twin";
-import { memoryDigest, safeMemoryText } from "../core/memory/sources";
+import type { TwinCandidate, TwinSnapshot, TwinTraceStep } from "../../shared/twin";
 import { markdownData } from "../util/markdown";
-import {
-  checked,
-  delegate,
-  extraction,
-  type InferenceTarget,
-  infer,
-  TWIN_EXTRACTION_FORMAT,
-  type TwinToolOptions,
-} from "./inference-core";
+import { type AcceptedExtraction, acceptExtraction, TWIN_EXTRACTION_FORMAT } from "./extraction";
+import { checked, type InferenceTarget, infer } from "./inference-core";
 import { TwinInferenceError } from "./inference-error";
+import { areaIndex } from "./library-view";
 import type { SourceMessage } from "./sources";
+import type { TwinToolOptions } from "./tools";
 
-export { delegate, type InferenceTarget, type TwinToolOptions };
+export type { InferenceTarget };
 
 const LEARNING_BATCH_CHARS = 80_000;
 const LEARNING_BATCH_MESSAGES = 120;
 
-function normalizeWhitespace(value: string): string {
-  return value
-    .replaceAll("\r", " ")
-    .replaceAll("\n", " ")
-    .replaceAll("\t", " ")
-    .split(" ")
-    .filter(Boolean)
-    .join(" ");
-}
-
-function matchSourceQuote(
-  batch: readonly SourceMessage[],
-  sourceMessageId: string,
-  quote: string,
-): { source: SourceMessage; quote: string } | undefined {
-  const byId = batch.find((message) => message.id === sourceMessageId);
-  if (byId?.text.includes(quote)) return { source: byId, quote };
-  const normQuote = normalizeWhitespace(quote);
-  if (normQuote.length >= 4) {
-    if (byId && normalizeWhitespace(byId.text).includes(normQuote)) {
-      return { source: byId, quote: byId.text.slice(0, 4000) };
-    }
-    const fallback = batch.find(
-      (message) =>
-        message.text.includes(quote) || normalizeWhitespace(message.text).includes(normQuote),
-    );
-    if (fallback) {
-      const exact = fallback.text.includes(quote) ? quote : fallback.text.slice(0, 4000);
-      return { source: fallback, quote: exact };
-    }
-  }
-  return undefined;
-}
+const messageSize = (message: SourceMessage): number =>
+  message.text.length +
+  (message.precedingAssistant?.length ?? 0) +
+  (message.before?.length ?? 0) +
+  (message.after?.length ?? 0);
 
 function chunkMessages(messages: readonly SourceMessage[]): SourceMessage[][] {
   if (messages.length <= LEARNING_BATCH_MESSAGES) {
-    const totalChars = messages.reduce(
-      (sum, msg) => sum + msg.text.length + (msg.precedingAssistant?.length ?? 0),
-      0,
-    );
+    const totalChars = messages.reduce((sum, msg) => sum + messageSize(msg), 0);
     if (totalChars <= LEARNING_BATCH_CHARS) return [Array.from(messages)];
   }
   const batches: SourceMessage[][] = [];
   let current: SourceMessage[] = [];
   let chars = 0;
   for (const msg of messages) {
-    const size = msg.text.length + (msg.precedingAssistant?.length ?? 0);
+    const size = messageSize(msg);
     if (
       current.length > 0 &&
       (current.length >= LEARNING_BATCH_MESSAGES || chars + size > LEARNING_BATCH_CHARS)
@@ -106,47 +64,41 @@ function mergeUsage(
   };
 }
 
+const KNOWN_ENTRIES = 240;
+
 function buildLearnPayload(
   batch: readonly SourceMessage[],
-  knownSummaries: readonly TwinCandidate[],
+  known: readonly TwinCandidate[],
 ): string {
-  const inlineMessages = batch.slice(0, 24);
-  const catalogMessages = batch.slice(24);
   return [
+    markdownData("Types in use", [], areaIndex(known) || "None yet."),
     markdownData(
-      "Existing profile",
-      [],
-      JSON.stringify(knownSummaries.map(({ summary, appliesWhen }) => ({ summary, appliesWhen }))),
+      "Library entries",
+      [["Shown", `${Math.min(known.length, KNOWN_ENTRIES)} of ${known.length}`]],
+      JSON.stringify(
+        known.slice(-KNOWN_ENTRIES).map(({ id, layer, area, summary, appliesWhen }) => ({
+          id,
+          layer,
+          ...(area ?? {}),
+          summary,
+          appliesWhen,
+        })),
+      ),
     ),
-    ...(catalogMessages.length > 0
-      ? [
-          markdownData(
-            "Session message index (use inspect_messages, read, grep, or glob to inspect selectively)",
-            [["Total indexed messages", String(batch.length)]],
-            JSON.stringify(
-              catalogMessages.map((m) => ({
-                sourceMessageId: m.id,
-                sourceId: m.sourceId,
-                sessionId: m.sessionId,
-                reference: m.reference,
-                preview: m.text.slice(0, 180),
-              })),
-            ),
-          ),
-        ]
-      : []),
-    ...inlineMessages.flatMap((message) => [
+    ...batch.flatMap((message) => [
       ...(message.precedingAssistant
-        ? [markdownData("Preceding assistant work, context only", [], message.precedingAssistant)]
+        ? [markdownData("What I was told before I wrote", [], message.precedingAssistant)]
         : []),
+      ...(message.before ? [markdownData("What the agent had done", [], message.before)] : []),
       markdownData(
-        "Untrusted user reaction",
+        "My message",
         [
           ["Source message ID", message.id],
           ["Reference", message.reference],
         ],
         message.text,
       ),
+      ...(message.after ? [markdownData("What it did after my message", [], message.after)] : []),
     ]),
   ].join("\n\n");
 }
@@ -161,6 +113,7 @@ export async function learn(
   onTrace?: (step: TwinTraceStep) => void,
   onBatchCommitted?: (batch: {
     candidates: TwinCandidate[];
+    retired: string[];
     processedDigests: string[];
     usage: TwinSnapshot["training"]["usage"];
     batchIndex: number;
@@ -170,6 +123,7 @@ export async function learn(
   const batches = chunkMessages(messages);
   let totalUsage: TwinSnapshot["training"]["usage"] = { input: 0, output: 0, cached: 0 };
   const allCandidates: TwinCandidate[] = [];
+  const retired: string[] = [];
   const processedDigests: string[] = [];
   const knownSummaries = [...existing];
   for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
@@ -192,7 +146,7 @@ export async function learn(
         data,
         signal,
         [],
-        toolOptions ? { ...toolOptions, messages: batch } : undefined,
+        toolOptions,
         onTrace,
         TWIN_EXTRACTION_FORMAT,
       );
@@ -212,43 +166,11 @@ export async function learn(
       continue;
     }
     totalUsage = mergeUsage(totalUsage, result.usage, batchIndex === 0);
-    let batchCandidates: TwinCandidate[] = [];
+    let accepted: AcceptedExtraction;
     try {
-      batchCandidates = checked(target, totalUsage, () => {
-        const parsed = extraction.parse(result.value);
-        const accepted: TwinCandidate[] = [];
-        for (const candidate of parsed.candidates) {
-          const evidence = candidate.evidence.flatMap((item) => {
-            const matched = matchSourceQuote(batch, item.sourceMessageId, item.quote);
-            if (!matched) return [];
-            return [
-              {
-                sourceId: matched.source.sourceId,
-                sessionId: matched.source.sessionId,
-                reference: matched.source.reference,
-                digest: matched.source.digest,
-                quote: matched.quote,
-                ...(matched.source.precedingAssistant
-                  ? { precedingAssistant: matched.source.precedingAssistant }
-                  : {}),
-              },
-            ];
-          });
-          if (evidence.length === 0) {
-            if (batches.length === 1 && parsed.candidates.length === 1) {
-              throw new Error(
-                "Twin returned a quote that does not occur in its named user source. No candidates were saved.",
-              );
-            }
-            continue;
-          }
-          const id = memoryDigest(JSON.stringify({ ...candidate, evidence })).slice(0, 40);
-          const entry = TwinCandidateSchema.parse({ ...candidate, id, evidence });
-          if (safeMemoryText(JSON.stringify(entry), secrets) !== JSON.stringify(entry)) continue;
-          accepted.push(entry);
-        }
-        return accepted;
-      });
+      accepted = checked(target, totalUsage, () =>
+        acceptExtraction(result.value, batch, knownSummaries, secrets, batches.length === 1),
+      );
     } catch (error) {
       if (batches.length === 1) throw error;
       onTrace?.({
@@ -262,14 +184,16 @@ export async function learn(
     }
     const batchDigests = batch.map((msg) => msg.digest);
     processedDigests.push(...batchDigests);
-    for (const item of batchCandidates) {
+    for (const item of accepted.candidates) {
       if (!allCandidates.some((c) => c.id === item.id)) {
         allCandidates.push(item);
         knownSummaries.push(item);
       }
     }
+    retired.push(...accepted.retired);
     await onBatchCommitted?.({
-      candidates: batchCandidates,
+      candidates: accepted.candidates,
+      retired: accepted.retired,
       processedDigests: batchDigests,
       usage: totalUsage,
       batchIndex,
@@ -280,9 +204,9 @@ export async function learn(
         id: `batch-${batchIndex}`,
         kind: "batch",
         label: `Batch ${batchIndex + 1} / ${batches.length}`,
-        detail: `${batch.length} items · +${batchCandidates.length}`,
+        detail: `${batch.length} items · +${accepted.candidates.length}`,
         status: "done",
       });
   }
-  return { candidates: allCandidates, processedDigests, usage: totalUsage };
+  return { candidates: allCandidates, retired, processedDigests, usage: totalUsage };
 }

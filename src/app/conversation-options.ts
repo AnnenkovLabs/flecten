@@ -45,7 +45,7 @@ export interface ConversationOptions {
 
 const roleReads = new WeakMap<SessionOptions, { talker: ReadTracker; worker: ReadTracker }>();
 
-/** Keep presentation and skill discovery with the Talker; execution retains project rules. */
+/** Keep presentation with the Talker. Both roles see the skills and can load them. */
 export async function conversationOptions(
   options: SessionOptions,
   config: HarnessConfig,
@@ -107,7 +107,6 @@ export async function conversationOptions(
           (tool) =>
             tool.name !== "done" &&
             tool.name !== "context" &&
-            tool.name !== "skill" &&
             (options.memory || tool.name !== "memory"),
         ),
       ...(options.pages ? [contextTool] : []),
@@ -128,15 +127,10 @@ export async function conversationOptions(
     systemPrompt(cwd, talkerConfig, sections, talkerTools, "talker", projectRoot, {
       git: false,
     }),
-    systemPrompt(
-      cwd,
-      workerConfig,
-      sections.filter((section) => section.id !== "skills"),
-      workerTools,
-      "worker",
-      projectRoot,
-      { git: false, ...(includeRepoMap === undefined ? {} : { repoMap: includeRepoMap }) },
-    ),
+    systemPrompt(cwd, workerConfig, sections, workerTools, "worker", projectRoot, {
+      git: false,
+      ...(includeRepoMap === undefined ? {} : { repoMap: includeRepoMap }),
+    }),
   ]);
   const talker = promptStability
     ? promptStability.stabilizeRole(options.sessionId, "talker", rawTalker, talkerTools)

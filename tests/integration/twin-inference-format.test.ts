@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ModelProvider } from "../../src/providers/types";
-import { delegate, type InferenceTarget, learn } from "../../src/twin/inference";
+import { type InferenceTarget, learn } from "../../src/twin/inference";
 import { TwinInferenceError } from "../../src/twin/inference-error";
 import type { SourceMessage } from "../../src/twin/sources";
+import { twinWorkspace } from "../../src/twin/workspace";
+import { learned, twinLook } from "../helpers/twin";
 
 const decision = {
   verdict: "pass",
@@ -12,13 +17,6 @@ const decision = {
   emotion: "calm",
 };
 const json = JSON.stringify(decision);
-const input = {
-  phase: "final" as const,
-  userMessages: ["One screen"],
-  task: "Build checkout",
-  directive: "One screen",
-  evidence: [],
-};
 const usage = { input: 50, output: 30, cached: 2, costUsd: 0.001 };
 
 function fixture(response: string) {
@@ -53,13 +51,15 @@ test.each([
   ["BOM and whitespace", `\ufeff \n${json}\n`],
 ])("Twin accepts %s without changing the user's voice", async (_name, response) => {
   const f = fixture(response);
-  const result = await delegate(f.target, input, [], new AbortController().signal);
-  expect(result).toMatchObject({ ...decision, usage });
+  const result = await twinLook(f.target, "One screen", new AbortController().signal);
+  expect(result).toMatchObject({
+    ...decision,
+    usage: { costUsd: usage.costUsd, input: usage.input },
+  });
   expect(f.requests()).toBe(1);
 });
 
 test.each([
-  ["empty answer", ""],
   ["truncated JSON", `\u0060\u0060\u0060json\n{"verdict":`],
   ["multiple objects", `${json}\n${json}`],
   ["ambiguous code blocks", `~~~json\n${json}\n~~~\n~~~json\n${json}\n~~~`],
@@ -71,25 +71,34 @@ test.each([
   ["incomplete Unicode escape", json.replace("checkout", String.raw`\u12`)],
   ["literal newline in a string", json.replace("checkout", "check\nout")],
   ["unescaped inner quote", json.replace("checkout", '"checkout"')],
-  ["unknown citation", JSON.stringify({ ...decision, entryIds: ["invented"] })],
 ])("Twin rejects %s while retaining billed usage", async (_name, response) => {
   const f = fixture(response);
-  const error = await delegate(f.target, input, [], new AbortController().signal).catch(
+  const error = await twinLook(f.target, "One screen", new AbortController().signal).catch(
     (cause: unknown) => cause,
   );
   expect(error).toBeInstanceOf(TwinInferenceError);
-  expect((error as TwinInferenceError).usage).toEqual(usage);
-  expect(f.requests()).toBe(1);
+  // One request to repair the shape, then it gives up. Both were billed.
+  expect(f.requests()).toBe(2);
+  expect((error as TwinInferenceError).usage).toMatchObject({ input: 100, output: 60 });
 });
 
 test("An already cancelled Twin request never opens a provider stream", async () => {
   const f = fixture(json);
   const signal = AbortSignal.abort(new Error("Cancelled"));
-  await expect(delegate(f.target, input, [], signal)).rejects.toThrow("Cancelled");
+  await expect(twinLook(f.target, "One screen", signal)).rejects.toThrow("Cancelled");
   expect(f.requests()).toBe(0);
 });
 
-test("Twin agent selectively inspects indexed messages with base tools during training", async () => {
+test("The learner opens the original session itself with the same tools as any agent", async () => {
+  const desk = await mkdtemp(join(tmpdir(), "twin-learner-"));
+  const history = join(desk, "history");
+  await Bun.write(join(history, "events.jsonl"), "step 30: added a modal window\n");
+  const workspace = twinWorkspace({
+    cwd: desk,
+    desk: join(desk, "desk"),
+    roots: [history],
+    network: false,
+  });
   const toolOutputs: string[] = [];
   let turn = 0;
   const provider: ModelProvider = {
@@ -97,16 +106,18 @@ test("Twin agent selectively inspects indexed messages with base tools during tr
     model: "test",
     async *stream(req) {
       turn += 1;
+      yield { type: "usage", input: 40, output: 12, cached: 0 };
       if (turn === 1) {
-        const names = req.tools.map((t) => t.name);
-        expect(names).toEqual(["read", "grep", "glob", "inspect_messages"]);
+        // No tool made for one action: a shell where the system can confine it, files elsewhere.
+        expect(req.tools.map((tool) => tool.name)).toEqual(
+          workspace.sandbox ? ["bash", "read"] : ["read", "grep", "glob"],
+        );
         yield {
           type: "tool_call",
           id: "tc-1",
-          name: "inspect_messages",
-          args: { ids: ["msg-30"] },
+          name: "read",
+          args: { path: join(history, "events.jsonl") },
         };
-        yield { type: "usage", input: 40, output: 12, cached: 0 };
         yield { type: "done", reason: "tool_use" };
         return;
       }
@@ -116,41 +127,48 @@ test("Twin agent selectively inspects indexed messages with base tools during tr
         type: "text",
         delta: JSON.stringify({
           candidates: [
-            {
-              kind: "preference",
+            learned({
+              type: "Web design",
+              subtype: "Forms",
               reaction: "anger",
               strength: 3,
               voice: "Никаких модалок, только инлайн!",
-              summary: "Inline UI over modals",
-              content: "Always use inline editing instead of modals.",
-              appliesWhen: "Building forms",
               evidence: [{ sourceMessageId: "msg-30", quote: "Никаких модалок, только инлайн!" }],
-            },
+            }),
           ],
         }),
       };
-      yield { type: "usage", input: 55, output: 28, cached: 0 };
       yield { type: "done", reason: "end" };
     },
   };
-  const messages: SourceMessage[] = Array.from({ length: 30 }, (_, idx) => ({
-    id: `msg-${idx + 1}`,
-    sourceId: "flecten",
-    sessionId: "ses-1",
-    reference: `events.jsonl:${idx + 1}`,
-    text: idx + 1 === 30 ? "Никаких модалок, только инлайн!" : `Prompt ${idx + 1}`,
-    digest: `dig-${idx + 1}`,
-  }));
-  const result = await learn(
-    { provider, providerId: "test", model: "test", price: () => 0.002 },
-    messages,
-    [],
-    [],
-    new AbortController().signal,
-    { cwd: process.cwd(), messages },
-  );
-  expect(toolOutputs[0]).toContain("Никаких модалок, только инлайн!");
-  expect(result.candidates).toHaveLength(1);
-  expect(result.candidates[0]?.voice).toBe("Никаких модалок, только инлайн!");
-  expect(result.usage.input).toBe(95);
+  const messages: SourceMessage[] = [
+    {
+      id: "msg-30",
+      sourceId: "flecten",
+      sessionId: "ses-1",
+      reference: `${join(history, "events.jsonl")}:1`,
+      text: "Никаких модалок, только инлайн!",
+      digest: "dig-30",
+    },
+  ];
+  try {
+    const result = await learn(
+      { provider, providerId: "test", model: "test", price: () => 0.002 },
+      messages,
+      [],
+      [],
+      new AbortController().signal,
+      { workspace },
+    );
+    expect(toolOutputs[0]).toContain("added a modal window");
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]).toMatchObject({
+      layer: "case",
+      area: { type: "web design", subtype: "forms" },
+      voice: "Никаких модалок, только инлайн!",
+    });
+    expect(result.usage.input).toBe(80);
+  } finally {
+    await rm(desk, { recursive: true, force: true });
+  }
 });

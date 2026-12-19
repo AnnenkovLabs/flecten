@@ -1,3 +1,4 @@
+import { DifficultySchema } from "../../shared/difficulty";
 import { InlineImagesSchema } from "../../shared/inline-images";
 import { QuestionAnswerSchema } from "../../shared/question";
 import { ChatPostSchema } from "../../shared/subagents";
@@ -229,6 +230,7 @@ export function sessionHandlers(
         if (reasoning !== undefined && !isReasoningEffort(reasoning)) {
           throw new Error("reasoning is invalid");
         }
+        const difficulty = DifficultySchema.optional().parse(input.difficulty);
         const attachments = strings(input.attachments);
         const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
         const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
@@ -238,6 +240,7 @@ export function sessionHandlers(
             prompt,
             ...context,
             ...(reasoning ? { reasoning } : {}),
+            ...(difficulty ? { difficulty } : {}),
             ...(flag(input, "resumed") ? { resumed: true } : {}),
             ...(flag(input, "continuation") ? { continuation: true } : {}),
             ...(attachments.length > 0 ? { attachments } : {}),

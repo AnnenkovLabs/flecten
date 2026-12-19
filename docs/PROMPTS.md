@@ -8,11 +8,20 @@ Prompt templates live in `prompts/`, and system context assembly lives in `src/c
 
 1. `base.md`, `talker.md`, or `worker.md`: defines the session role and behavioral boundaries without duplicating tool schemas or generic coding boilerplate. Talker communication rules live in `talker.md`.
 2. `response-summary.md`: configures HTML summaries for final user-facing deliverables, inline UI controls, and references to native harness menus (simple facts use a plain HTML paragraph, while multi-part deliverables use structured sections, lists, tables, and actions; interim progress and questions stay in Markdown, and explicit user format requests take precedence). Excluded when `responseFormat: "structured"`; Worker receives Markdown-only `worker-response.md` instead.
-3. `# Environment`: working directory, OS platform, and current UTC date.
+3. `# Environment`: working directory, OS platform, the date and the time zone of the user (see [Time](#time)).
 4. `# Instructions`: discovered instruction files annotated with source tier, file path, and subtree scope.
 5. Explicit caller sections: subagent role prompt, required output JSON Schema, skills catalog, and MCP catalogs/instructions.
 
 Tool names, descriptions, and input JSON Schemas pass through native provider tool definitions: their token footprint counts toward prompt budget, but schemas are never duplicated inside system prompt prose. Prompt selection never branches on model name strings.
+
+## Time
+
+Every time the model reads is in the user's local zone, which is the system zone of the runtime (`src/util/local-time.ts`). Texts live in `prompts/time/`.
+
+- **Message time.** Each human message, assignment and steer ends with a note naming the local time, the zone, the pause since the previous message and, for a queued message, how long it waited. When the calendar day changed since the previous message, the note says so and gives the new date. The system prompt stays frozen for the prompt cache, so this is how a chat left open for days learns today's date.
+- **Storage.** `session.started.time` and `steer.applied.time` hold `sentAt` and the exact `note`. The user's words stay verbatim in `prompt` and `text`. The note is added after translation.
+- **Run clock.** Every run has a `RunClock` (`src/core/session/run-clock.ts`). A line like `[time: now=2026-12-19 01:04, elapsed=42s, left=1m18s, mode=standard]` follows the last result of each tool batch and is journaled as `clock.applied`, so replay rebuilds the same history.
+- **Limit.** A run with a wall-clock limit is told about it before its first request. A sprint gets a target instead, which the runtime never enforces. A subagent starts with the time its parent has left.
 
 ## Tool Contracts
 
@@ -38,7 +47,9 @@ Outputs from files, shell commands, web fetches, and MCP tools carry explicit pr
 
 ## Skills and MCP
 
-System prompts include only a compact catalog of available skills (`skills-catalog.md`), while full `SKILL.md` bodies load on demand via `skill` (or `skill-command.md` on slash invocation, without interpolating raw user strings into `base.md`). Untrusted skills cannot activate; an active skill's `allowedTools` can narrow subsequent tool calls within the session (cached per file revision) without expanding permissions.
+Talker, Worker, and single-agent system prompts include a catalog of available skills (`skills-catalog.md`), while full `SKILL.md` bodies load via `skill` (or `skill-command.md` on slash invocation, without interpolating raw user strings into `base.md`). Untrusted skills cannot activate; an active skill's `allowedTools` can narrow subsequent tool calls within the session (cached per file revision) without expanding permissions.
+
+Background selection uses `skill-scout.md` in its own request and appends its result with `skill-delivery.md`; `skill-card.md` writes the selection metadata. See [EXTENSIONS.md](EXTENSIONS.md#background-selection).
 
 MCP server instructions (`mcp-instructions.md`) and resource/prompt catalogs (`mcp-catalogs.md`) enter context as advisory external data bounded by explicit trust markers, leaving argument validation and permission checks intact on every call.
 
@@ -53,6 +64,8 @@ Child system prompts include `base.md`, project instructions, the role prompt fr
 | `Explore` | Read-only codebase reconnaissance (no writes or shell) | 12 turns, 24,000 tokens | `summary`, `files`, `findings`, `openQuestions` |
 | `Implement` | Code changes and verification in shared worktree | 40 turns, 96,000 tokens | `summary`, `filesChanged`, `testsRun`, `blockers` |
 | `Review` | Read-only audit with read-only Git inspection | 20 turns, 48,000 tokens | `verdict`, `findings`, `evidence` |
+
+The harness also starts `fresh-look` (`prompts/fresh-look/review.md`) by itself in Persistent difficulty. It is absent from the model-facing catalog, reads files only, and returns `verdict` and `reason`.
 
 Child outputs are schema-validated on completion; aborts, token exhaustion, or turn caps return structured incomplete results, and any call requiring interactive approval fails immediately rather than prompting the user.
 

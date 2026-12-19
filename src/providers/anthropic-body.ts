@@ -1,6 +1,7 @@
 import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
 import { isObject } from "../util/json";
+import { claudeStrictSchema } from "./claude-strict-schema";
 import {
   anthropicBudgetFor,
   apiModel,
@@ -13,6 +14,7 @@ import {
   promptCacheTtl,
   requestExtra,
 } from "./compat";
+import { documentedClaude, resolveToolChoice } from "./forced-tools";
 import { anthropicMedia } from "./input-media";
 import { anthropicSchema, strictSchema, structuredOutputFormat } from "./schema";
 import { orderToolsForCache } from "./tool-order";
@@ -164,7 +166,10 @@ export function anthropicThinkingConfig(
   if (explicitDisable) {
     // MiniMax M2/M4 and M3.1 always think and reject thinking.type: "disabled".
     if (isMandatoryMiniMaxThinking(request.model)) return {};
-    return { thinking: { type: "disabled" } };
+    const off = model?.compat?.thinkingOff ?? documentedClaude(request, model)?.thinkingOff;
+    // A model that always thinks gets its lowest effort instead.
+    if (off === "unavailable") return { output_config: { effort: "low" } };
+    return { thinking: { type: off ?? "disabled" } };
   }
   if (!effort) return {};
   if (!isAdaptiveAnthropic(request.model, model)) {
@@ -202,16 +207,27 @@ export function buildAnthropicBody(
   const caching = promptCacheEnabled(runtime, model);
   const ttl = promptCacheTtl(runtime, model);
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
+  const documented = documentedClaude(request, model);
+  const choice = resolveToolChoice(request, runtime, thinking);
+  const unforced = request.toolChoice === "required" && choice.toolChoice === "auto";
+  // Without a forced call, strict input is the remaining schema guarantee.
+  const strictFallback =
+    model?.compat?.strictTools ?? (runtime.config.strictTools || documented?.strictTools);
   const hasTools = request.tools.length > 0;
   const { orderedTools, cacheToolIndex } = orderToolsForCache(request.tools);
   const tools = hasTools
     ? orderedTools.map((tool, index) => {
-        const strict = strictTools ? strictSchema(tool.parameters) : undefined;
+        const strict = strictTools && !unforced ? strictSchema(tool.parameters) : undefined;
+        const schema = strict?.strict
+          ? strict.schema
+          : unforced && strictFallback
+            ? claudeStrictSchema(tool.parameters)
+            : undefined;
         return {
           name: tool.name,
           description: tool.description,
-          input_schema: strict?.strict ? strict.schema : anthropicSchema(tool.parameters),
-          ...(strict?.strict ? { strict: true } : {}),
+          input_schema: schema ?? anthropicSchema(tool.parameters),
+          ...(schema ? { strict: true } : {}),
           ...(tool.deferLoading ? { defer_loading: true } : {}),
           ...(caching && index === cacheToolIndex ? { cache_control: cacheControl(ttl) } : {}),
         };
@@ -250,7 +266,7 @@ export function buildAnthropicBody(
       : undefined;
   const body: Record<string, unknown> = {
     model: apiModel(request),
-    max_tokens: request.maxTokens,
+    max_tokens: choice.maxTokens,
     ...(systemBlocks !== undefined ? { system: systemBlocks } : {}),
     messages: convertAnthropicMessages(request.messages, caching, ttl),
     tools,
@@ -260,13 +276,9 @@ export function buildAnthropicBody(
       : { temperature: request.temperature }),
     ...(thinking.thinking ? { thinking: thinking.thinking } : {}),
     ...(Object.keys(outputConfig).length > 0 ? { output_config: outputConfig } : {}),
-    ...(hasTools && request.toolChoice === "required"
-      ? { tool_choice: { type: "any" } }
-      : hasTools && request.toolChoice === "none"
-        ? { tool_choice: { type: "none" } }
-        : hasTools && request.toolChoice === "auto"
-          ? { tool_choice: { type: "auto" } }
-          : {}),
+    ...(choice.toolChoice
+      ? { tool_choice: { type: choice.toolChoice === "required" ? "any" : choice.toolChoice } }
+      : {}),
     ...requestExtra(runtime, model, request),
   };
   body.stream = true;

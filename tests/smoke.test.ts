@@ -7,6 +7,7 @@ import type { Event } from "../src/core/types";
 import { builtinTools } from "../src/tools/builtin";
 import { ToolRegistry } from "../src/tools/registry";
 import { scriptedProvider } from "./helpers/fake-provider";
+import { untimed } from "./helpers/message-time";
 
 const limits = {
   maxOutputBytes: 50_000,
@@ -111,11 +112,11 @@ describe("agent session", () => {
         expect(first.result.repaired).toBe(true);
         expect(first.result.output).toContain("value");
         expect(provider.requests).toHaveLength(2);
-        const messages = provider.requests[1]?.messages;
-        expect(messages?.find((message) => message.role === "assistant")).toMatchObject({
+        const messages = untimed(provider.requests[1]?.messages);
+        expect(messages.find((message) => message.role === "assistant")).toMatchObject({
           toolCalls: [{ id: "call-1", name: "read", args: { path: "a.ts" } }],
         });
-        expect(messages?.find((message) => message.role === "tool")).toMatchObject({
+        expect(messages.find((message) => message.role === "tool")).toMatchObject({
           toolCallId: "call-1",
           content: first.result.output,
         });

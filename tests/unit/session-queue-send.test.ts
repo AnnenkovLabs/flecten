@@ -14,6 +14,7 @@ import { defineTool } from "../../src/tools/types";
 import type { AgentCommand, AgentEvent } from "../../ui/src/lib/types";
 import type * as Ui from "../fixtures/session-state-ui";
 import { scriptedProvider } from "../helpers/fake-provider";
+import { untimed } from "../helpers/message-time";
 import "../helpers/svelte-runes";
 
 const ui = (await import("../fixtures/session-state-ui")) as typeof Ui;
@@ -140,6 +141,7 @@ test("queue.send shows the message visually right away and delivers it at the ne
     connected: () => true,
     modelReady: () => Promise.resolve(),
     reasoning: () => "auto",
+    difficulty: () => "standard",
     reload: () => Promise.resolve(),
   });
   const unsubscribe = pool.subscribeStamped((event) => {
@@ -188,11 +190,11 @@ test("queue.send shows the message visually right away and delivers it at the ne
     await thirdTurnDone.promise;
 
     expect(requests).toHaveLength(3);
-    expect(requests[1]?.messages.at(-1)).toMatchObject({
+    expect(untimed(requests[1]?.messages).at(-1)).toMatchObject({
       role: "user",
       content: "send right now",
     });
-    expect(requests[2]?.messages.at(-1)).toMatchObject({
+    expect(untimed(requests[2]?.messages).at(-1)).toMatchObject({
       role: "user",
       content: "stay queued",
     });
@@ -262,7 +264,7 @@ test("queue.send runs the chosen queued message immediately when idle after a st
     await session.send({ type: "queue.send", id: "q2" });
     await finishedSecond.promise;
 
-    expect(requests.map((req) => req.messages.at(-1)?.content)).toEqual([
+    expect(requests.map((req) => untimed(req.messages).at(-1)?.content)).toEqual([
       "first",
       "chosen queued",
       "first queued",
@@ -363,7 +365,7 @@ test("queue.send works cleanly when scripted provider finishes normally on singl
     await session.send({ type: "queue.send", id: "q1" });
     await done.promise;
     expect(provider.requests).toHaveLength(1);
-    expect(provider.requests[0]?.messages.at(-1)).toMatchObject({
+    expect(untimed(provider.requests[0]?.messages).at(-1)).toMatchObject({
       role: "user",
       content: "start directly",
     });

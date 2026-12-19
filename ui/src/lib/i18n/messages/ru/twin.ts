@@ -53,8 +53,8 @@ export default {
   "Training cancelled. Your existing character is unchanged.":
     "Обучение отменено. Текущий характер Twin сохранён.",
   "What is sent to the model?": "Что отправляется модели?",
-  "Scanning is local. Learning sends your messages, saved harness memories, and preceding agent replies to the selected provider.":
-    "Поиск источников выполняется локально. Для обучения ваши сообщения, сохранённая память харнесов и предшествующие ответы агента отправляются выбранному провайдеру.",
+  "Scanning is local. Learning sends your messages, saved harness memories, agent replies and the agent's steps around them, including edited code, to the selected provider.":
+    "Поиск источников выполняется локально. Для обучения выбранному провайдеру отправляются ваши сообщения, сохранённая память харнесов, ответы агента и его шаги вокруг них, включая изменённый код.",
   "Training model: {0} / {1}": ["Модель обучения: ", 0, " / ", 1, ""],
   "Twin agent activity": "Работа агента Twin",
   "Input: {0} tokens · Output: {1} tokens": ["Вход: ", 0, " токенов · Выход: ", 1, " токенов"],
@@ -87,8 +87,8 @@ export default {
   "Use this when": "Когда применять",
   "Save character": "Сохранить характер",
   "You, without repeating yourself.": "Изученные черты и предпочтения",
-  "Twin learns what makes you angry, what you like and what delights you. It keeps your original voice, including strong language.":
-    "Twin учится понимать, что вас злит, что нравится и что восхищает. Сохраняет ваш голос, включая крепкие выражения.",
+  "Twin learns from every correction, calm or not, together with the work it was about. It keeps your original voice, including strong language.":
+    "Twin учится на каждой правке, спокойной или нет, вместе с работой, к которой она относилась. Сохраняет ваш голос, включая крепкие выражения.",
   "Learned traits apply immediately. Edit anything that does not sound like you.":
     "Усвоенные черты применяются сразу. Исправьте всё, что на вас не похоже.",
   "Search your character": "Поиск по характеру",
@@ -122,4 +122,13 @@ export default {
   "Interact with Twin": "Поиграть с Twin",
   "Resume motion": "Продолжить движение",
   "Pause motion": "Остановить движение",
+  "Calm edit": "Спокойная правка",
+  "Single case": "Один случай",
+  "Your rule": "Ваше правило",
+  "Old summary": "Старая выжимка",
+  Everywhere: "Везде",
+  "What it became": "Чем это стало",
+  "Kind of work": "Вид работы",
+  "All kinds of work": "Все виды работы",
+  "Repeated in {0} cases": ["Повторилось случаев: ", 0, ""],
 } as const;

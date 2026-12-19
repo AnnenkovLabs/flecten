@@ -1,3 +1,4 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { QuestionAnswer } from "../../../shared/question";
 import type { AttachmentSnapshot } from "../attachment-reference";
 import type { ContextReference } from "../context-reference";
@@ -11,6 +12,8 @@ export type Command =
       type: "run";
       prompt: string;
       reasoning?: ReasoningEffort;
+      /** Absent keeps the mode already in force for the chat. */
+      difficulty?: Difficulty;
       sessionId?: string;
       attachments?: string[];
       attachmentSnapshot?: AttachmentSnapshot;

@@ -1,4 +1,5 @@
 import type { DictionaryEntry, DictionarySnapshot } from "../../../shared/dictionary";
+import type { Difficulty } from "../../../shared/difficulty";
 import type { SessionState } from "../../../shared/session-state";
 import type { SubagentEnvelope } from "../../../shared/subagents";
 import type { TwinSnapshot } from "../../../shared/twin";
@@ -36,13 +37,6 @@ import type {
 } from "./types";
 
 export type { ContextSource, ContextUsage } from "./context-usage";
-export interface CustomCommandInfo {
-  name: string;
-  description?: string;
-  hint?: string;
-  source: "command" | "skill";
-}
-
 export interface AgentReplay {
   nextPage?: string;
   sessionId: string;
@@ -92,6 +86,7 @@ type AgentLeafEvent =
       attachmentSnapshot?: { media?: EventAttachmentRef[] };
       role?: "talker" | "worker";
       reasoning?: ReasoningEffort;
+      difficulty?: Difficulty;
       system?: AgentPromptStamp;
       queueId?: string;
       resumed?: boolean;
@@ -128,6 +123,7 @@ type AgentLeafEvent =
   | { type: "message.started"; sessionId: string }
   | { type: "message.delta"; sessionId: string; text: string }
   | { type: "reasoning.delta"; sessionId: string; text: string }
+  | { type: "clock.applied"; sessionId: string; text: string }
   | {
       type: "message.finished";
       sessionId: string;
@@ -236,6 +232,7 @@ type AgentLeafEvent =
       hookTest?: import("../../../shared/hooks").HookTestResult;
       mcp?: import("./settings/extension-types").McpStatus;
       skills?: import("./settings/extension-types").SkillMetadata[];
+      skillCards?: unknown;
       resource?: { name: string; path: string; text: string; truncated: boolean };
       authorization?: { server: string; url?: string; state: "pending" | "authorized" };
       contextReference?: ContextReference;
@@ -263,7 +260,7 @@ type AgentLeafEvent =
       files?: string[];
       file?: AgentFilePreview;
       sqlite?: import("../../../shared/file-preview").SqliteResult;
-      commands?: CustomCommandInfo[];
+      commands?: import("./agent-types").CustomCommandInfo[];
       context?: ContextUsage;
       /** context.compact: applied now (idle) or scheduled before the next request (busy). */
       compacted?: boolean;
@@ -294,6 +291,7 @@ type RunCommand = {
   type: "run";
   prompt: string;
   reasoning?: ReasoningEffort;
+  difficulty?: Difficulty;
   sessionId?: string;
   attachments?: string[];
   contexts?: ContextReference[];
@@ -333,7 +331,16 @@ export type AgentCommand =
       hook?: import("./types").HookCommandSettings;
       sample?: import("../../../shared/hooks").HookSample;
     }
-  | { type: "mcp.status" | "skills.list" | "skills.reload"; requestId: string }
+  | {
+      type: "mcp.status" | "skills.list" | "skills.reload" | "skills.cards" | "skills.cards.cancel";
+      requestId: string;
+    }
+  | {
+      type: "skills.cards.write";
+      model: import("../../../shared/model-choice").ModelChoice;
+      all?: boolean;
+      requestId: string;
+    }
   | { type: "skills.resource"; name: string; path: string; requestId: string }
   | { type: "mcp.reconnect"; requestId: string; id?: string }
   | { type: "mcp.oauth.start" | "mcp.oauth.cancel"; requestId: string; id: string }

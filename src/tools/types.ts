@@ -57,6 +57,7 @@ export interface OsSandboxContext {
   writablePaths?: string[];
   readOnlyPaths?: string[];
   readDeniedPaths?: string[];
+  isolated?: boolean;
 }
 
 export interface ToolContext {
@@ -78,6 +79,8 @@ export interface ToolContext {
   listTools?(): string[];
   callId?: string;
   subagents?: SubagentTasks;
+  /** Unfinished checklist items of this run that an update left out. */
+  omittedTodos?(items: readonly { content: string }[]): string[];
   childInbox?: import("../core/subagents/chat").Mailbox;
   subagentJournal?(): Promise<readonly import("../core/types").Event[]>;
   waitSignal?: AbortSignal;

@@ -26,4 +26,20 @@ export default {
     "Referência de imagem inválida. Remova-a e anexe a imagem novamente.",
   "Clipboard image format is not supported.":
     "O formato da imagem na área de transferência não é suportado.",
+  Difficulty: "Dificuldade",
+  "The usual way of working": "O jeito normal de trabalhar",
+  "Digs down to the real cause and fixes it there": "Vai até a causa real e corrige ali",
+  "Shortest path to a correct result, no extra steps":
+    "O caminho mais curto até um resultado correto, sem passos extras",
+  "Adds its own small touches that make the result feel polished":
+    "Acrescenta por conta própria pequenos detalhes que dão acabamento",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "Constrói, tenta quebrar de verdade e corrige o que falhar",
+  "Keeps going while the result can still get noticeably better":
+    "Continua enquanto o resultado ainda puder melhorar visivelmente",
+  "{0} tokens": [0, " tokens"],
+  "Time and spend so far": "Tempo e gasto até agora",
+  "Fresh look": "Novo olhar",
+  "A fresh look found the result unfinished": "Um novo olhar considera o resultado inacabado",
+  "The fresh look did not take place": "O novo olhar não aconteceu",
 } as const;

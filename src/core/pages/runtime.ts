@@ -18,6 +18,11 @@ interface PageState {
   dirty?: boolean;
 }
 
+/** The form in which the loop publishes a page's final result. */
+export function publishedPageResult(text: string): string {
+  return `<summary>${text}</summary>`;
+}
+
 /** Successful typed calls are the durable lifecycle; summaries carry an interrupted page. */
 export class PageRuntime {
   #checkpointed = false;
@@ -44,6 +49,15 @@ export class PageRuntime {
         calls.clear();
         otherCalls.clear();
       } else if (message.role === "assistant") {
+        // A published result is spent. Work after it must end with a result of its own.
+        if (
+          state.finalResult !== undefined &&
+          (message.content === state.finalResult ||
+            message.content === publishedPageResult(state.finalResult))
+        ) {
+          const { finalResult: _, ...rest } = state;
+          state = rest;
+        }
         for (const call of message.toolCalls) {
           if (call.name !== "context") {
             otherCalls.set(call.id, call.name);

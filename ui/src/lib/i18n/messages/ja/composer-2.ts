@@ -24,4 +24,20 @@ export default {
   "Invalid image reference. Remove it and attach the image again.":
     "画像の参照が無効です。削除して画像を添付し直してください。",
   "Clipboard image format is not supported.": "クリップボードの画像形式はサポートされていません。",
+  Difficulty: "難易度",
+  "The usual way of working": "いつもどおりの進め方",
+  "Digs down to the real cause and fixes it there": "本当の原因を突き止め、そこから直します",
+  "Shortest path to a correct result, no extra steps":
+    "余計な手順を省き、最短で正しい結果に到達します",
+  "Adds its own small touches that make the result feel polished":
+    "仕上がりを高める小さな工夫を自分で考えて加えます",
+  "Builds it, then tries hard to break it and fixes what fails":
+    "作ったあと本気で壊しにかかり、壊れた箇所を直します",
+  "Keeps going while the result can still get noticeably better":
+    "結果が目に見えて良くなる限り続けます",
+  "{0} tokens": [0, " トークン"],
+  "Time and spend so far": "これまでの時間と費用",
+  "Fresh look": "新しい視点",
+  "A fresh look found the result unfinished": "新しい視点では、まだ完成していないと判断されました",
+  "The fresh look did not take place": "新しい視点での確認は行われませんでした",
 } as const;

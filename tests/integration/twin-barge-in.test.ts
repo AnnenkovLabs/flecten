@@ -5,6 +5,13 @@ import { join } from "node:path";
 import { createAppService } from "../../src/app/service";
 import type { Event } from "../../src/core/types";
 
+/** Twin keeps one context per chat, so only the newest wake message tells the moment. */
+const moment = (body: string): string | undefined =>
+  ["prepare", "checkpoint", "final"]
+    .map((name) => ({ name, at: body.lastIndexOf(`# Moment: ${name}`) }))
+    .filter(({ at }) => at >= 0)
+    .sort((a, b) => b.at - a.at)[0]?.name;
+
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const task of cleanup.splice(0)) await task();
@@ -25,7 +32,15 @@ test.each([
         const body = (await request.json()) as Record<string, unknown>;
         const serialized = JSON.stringify(body);
         let content: string;
-        if (serialized.includes("Twin: act as the user")) {
+        if (moment(serialized) === "prepare") {
+          content = JSON.stringify({
+            verdict: "pass",
+            voice: "",
+            instructions: "",
+            entryIds: [],
+            emotion: "calm",
+          });
+        } else if (serialized.includes("Twin: act as the user")) {
           twinDelegateRequests.push(body);
           content = JSON.stringify(
             twinDelegateRequests.length === 1
@@ -157,7 +172,7 @@ test.each([
       async fetch(request) {
         const body = (await request.json()) as Record<string, unknown>;
         const serialized = JSON.stringify(body);
-        if (serialized.includes("Twin: act as the user")) {
+        if (moment(serialized) === "final") {
           twinStarted.resolve();
           await new Promise<void>((resolve) => {
             request.signal.addEventListener("abort", () => resolve(), { once: true });
@@ -166,7 +181,15 @@ test.each([
         }
         const content = serialized.includes("Twin: learn from user evidence")
           ? JSON.stringify({ candidates: [] })
-          : "Готово.";
+          : moment(serialized) === "prepare"
+            ? JSON.stringify({
+                verdict: "pass",
+                voice: "",
+                instructions: "",
+                entryIds: [],
+                emotion: "calm",
+              })
+            : "Готово.";
         return new Response(
           `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 40, completion_tokens: 10 } })}\n\ndata: [DONE]\n\n`,
           { headers: { "content-type": "text/event-stream" } },

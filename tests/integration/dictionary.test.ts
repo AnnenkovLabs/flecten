@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DictionarySnapshotSchema } from "../../shared/dictionary";
 import { createHandlers } from "../../src/app/server-handlers";
 import { createAppService } from "../../src/app/service";
+import { untimed } from "../helpers/message-time";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -153,7 +154,7 @@ test("bundled Oh My Pi survives an older cache and reaches the provider with con
   expect(request).toContain("A spelling match suggests a possible meaning, not proof of intent");
   expect(request).toContain("working directory, repository files");
   expect(request).toContain("OpenMP and other domain-specific expansions");
-  expect(f.app.session.getHistory()[0]?.content).toBe(prompt);
+  expect(untimed(f.app.session.getHistory())[0]?.content).toBe(prompt);
   expect(
     f.app.session.getHistory().some((message) => message.content.startsWith("# Dictionary")),
   ).toBe(false);

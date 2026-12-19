@@ -28,6 +28,7 @@ export type HistoryCommand =
       messageId: string;
       text: string;
       reasoning?: ReasoningEffort;
+      difficulty?: import("../../../../shared/difficulty").Difficulty;
       attachments?: string[];
       contexts?: ContextReference[];
       inlineImages?: import("../../../../shared/inline-images").InlineImage[];

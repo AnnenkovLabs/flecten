@@ -75,6 +75,7 @@ function launchQueueItem(
   void runtime.saveQueue();
   return run(next, {
     queueId: next.id,
+    writtenAt: next.createdAt,
     ...(next.actor ? { actor: next.actor } : {}),
     ...(next.attachmentSnapshot ? { attachmentSnapshot: next.attachmentSnapshot } : {}),
     ...(next.contexts ? { contexts: next.contexts } : {}),

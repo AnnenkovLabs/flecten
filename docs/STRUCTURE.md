@@ -19,16 +19,24 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `ui/src/components/StorageMigration.svelte`, `ui/src/lib/run/storage-migration.svelte.ts` | Non-dismissible migration screen, error retry, and handoff to live runtime status |
 | `shared/review*.ts`, `src/app/review/`, `src/app/review-handlers.ts`, `prompts/review/` | Independent read-only code review tab: git/area scope resolution, single/panel/swarm orchestration, deterministic checks, verification, scoring, and fix handoff; see [REVIEW.md](REVIEW.md) |
 | `ui/src/components/review/`, `ui/src/lib/review/`, `ui/src/lib/i18n/messages/*/review.ts` | Review tab interface: two-column panel with target, lens, mode, and model setup, saved custom lenses, polled run view with findings, coverage, and triage, run history, and seven locale catalogs |
-| `shared/twin*.ts`, `src/twin/`, `src/app/twin.ts`, `twin-handlers.ts`, `session-twin.ts` | User clone persona, filtered history sources, agentic trait learning, live Taste-style observation, background mid-work/summary barge-in, and typed dialogue; see [TWIN.md](TWIN.md) |
+| `shared/twin*.ts`, `src/app/twin.ts`, `twin-factory.ts`, `twin-handlers.ts` | Twin state, commands, training runs and the wire schemas; see [TWIN.md](TWIN.md) |
+| `src/app/session-twin.ts`, `twin-recorder.ts`, `twin-dispatch.ts` | When Twin wakes in a chat, which words belong to which work, and where its remarks go |
+| `src/app/twin-agent.ts`, `twin-watch.ts`, `src/twin/wake.ts`, `workspace.ts`, `browser.ts`, `tools.ts` | The background agent per chat: model fallback, wake message, confined workspace, `bash` and `read` |
+| `src/twin/library.ts`, `library-view.ts`, `state.ts` | Cases shared by all projects, their Markdown mirror, project switches and migration |
+| `src/twin/extraction.ts`, `inference.ts`, `episodes.ts`, `sources.ts` | Learning: history import with the work around each message, quote checks, and the rule that one event stays a case |
+| `src/security/isolated-sandbox.ts` | Read-only view of selected roots with home hidden, one writable folder and its own process namespace |
 | `src/app/service.ts`, `service-types.ts` | Dependency wiring and public application API |
 | `shared/access-mode.ts`, `src/app/access.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |
 | `src/app/conversation.ts`, `conversation-options.ts`, `worker-tool.ts`, `worker-references.ts` | Independent Talker/Worker sessions, routing, role models, scoped references, and Worker events |
 | `src/app/conversation-budget.ts`, `single-session.ts`, `twin-accounting.ts`, `src/core/session/run-accounting.ts` | Shared durable chat budget, primary and auxiliary call accounting, and missing-receipt tracking |
 | `src/app/worker-run.ts`, `worker-notices.ts`, `worker-watchdog.ts`, `worker-rollback.ts` | Worker execution lifecycle, Talker wake-ups, local incident handles, and checkpoint recovery |
-| `src/core/session/worker-clock.ts` | Monotonic assignment deadline, sprint effort and trailing Worker time updates |
+| `src/core/session/run-clock.ts` | Monotonic clock of every run: deadline, pace, child clocks and the time line after tool batches |
+| `src/core/message-time.ts`, `src/util/local-time.ts` | Local time, pause and date change delivered with each message; formatting in the user's zone |
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
+| `shared/difficulty.ts`, `src/core/difficulty.ts`, `src/core/subagents/inheritance.ts`, `prompts/difficulty/`, `ui/src/lib/run/difficulty.ts` | Per-chat difficulty mode: prompt delivery, restatement after compaction, Flash inheritance by subagents, and the composer choice; design in [DIFFICULTY.md](DIFFICULTY.md) |
+| `src/core/fresh-look/`, `shared/fresh-look.ts`, `prompts/fresh-look/` | Persistent: an independent read-only look at a finished result, and the loop that returns objections to the author |
 | `shared/task-progress.ts`, `src/core/progress/`, `src/app/task-progress-tracker.ts` | [Task progress](PROGRESS.md) snapshots, evidence, bounded model estimates and per-session lifecycle |
 | `src/app/event-journal.ts`, `session-logs.ts` | Cursor-based live event replay and durable JSONL persistence |
 | `src/app/session-history.ts`, `session-export.ts` | Retention policy, trash, and portable session export |
@@ -52,7 +60,10 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/core/types/` | Message, event, tool, command, and result types |
 | `src/core/attachments.ts`, `media.ts`, `audio-duration.ts`, `image.ts` | Multimodal content parts, modality checks, image magic-byte detection, and media token estimation |
 | `src/app/vision.ts`, `src/core/session/vision.ts`, `src/core/loop/vision.ts` | Vision helper selection, image description fallback for text-only models, caching, and cost accounting |
-| `src/skills/` | Skill discovery, SHA-256 trust, catalog, activation, `allowed-tools` scoping, resources, and replay |
+| `src/skills/` | Skill discovery, SHA-256 trust, catalog, activation, `allowed-tools` scoping, resources, replay, Scout request, and metadata writer |
+| `src/core/skills/` | Port and step-boundary delivery of background-selected skills |
+| `src/app/skill-scout.ts`, `skill-conversation.ts`, `skill-service.ts` | Background selection lifecycle, the conversation it reads, and service wiring |
+| `src/app/skill-cards.ts`, `src/store/skill-cards.ts` | User-started metadata job and its per-user card file |
 | `src/mcp/` | SDK transports, OAuth PKCE, health checks, tool/resource/prompt catalogs, and elicitation |
 | `src/modules/`, `src/core/modules/`, `src/app/modules.ts` | SDK/MCP module bundles, session/project platform services, hot-loading, dependency graph, trust, and append-only context |
 | `src/modules/marketplace.ts`, `marketplace-download.ts`, `shared/module-marketplace.ts` | Built-in and HTTPS module catalogs, package verification, dependency resolution, and marketplace IPC |
@@ -63,6 +74,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/security/provider-protection.ts`, `src/security/provider-secrets/`, `shared/provider-protection.ts` | Per-provider secret tagging, reversible placeholders, and bounded response checks; see [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md) |
 | `src/providers/gateway-detection.ts`, `gateway-signals.ts` | Unauthenticated detection of public New API / One API gateway signatures |
 | `src/providers/` | Four protocol adapters, HTTP/SSE transport, auth helpers, model catalog, probes, discovery, and failover |
+| `src/providers/forced-tools.ts`, `claude-strict-schema.ts`, `src/config/model-compat.ts` | Documented forced tool use limits, the tool choice each request sends, strict schemas within the Claude subset, and per-model compatibility settings |
 | `src/providers/model-metadata.ts`, `ui/src/lib/settings/model-metadata.ts` | Generation-free model capability/limit lookup from provider APIs and catalog |
 | `src/providers/model-identity.ts`, `model-version-order.ts` | Catalog metadata matching across canonical IDs, declared version/tier orders and uncensored/abliterated derivatives, preserving checkpoints and API precedence |
 | `src/translation/`, `src/app/translation.ts` | Streaming Markdown/text node translation, bounded cache, session agent language, localized view projection, and provider routing |
@@ -80,6 +92,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/security/shell-paths.ts`, `src/tools/util/mutation-path.ts` | Lexer-driven shell path extraction and pre-mutation canonical path re-verification |
 | `src/store/` | Durable event log, message queue, page archives, memory store, and file/shell checkpoints |
 | `src/util/abort.ts`, `mutex.ts`, `atomic.ts` | Abortable IO waits, async mutexes, and deadline-bounded atomic file writes |
+| `src/util/child-pipe.ts` | Child stdin writes whose broken-pipe rejection must never end the agent process |
 | `src/observability/` | Bounded structured logs, counters, trace IDs, crash reports, diagnostic bundles, and opt-in telemetry |
 | `src/util/`, `src/errors/` | Pure utility helpers and typed error hierarchy |
 
@@ -118,6 +131,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `ui/src/lib/thread-*` | Virtualized thread windowing, height measurement, and scroll-anchor preservation |
 | `ui/src/components/` | Svelte 5 components driven strictly by props and `ui/src/lib` stores |
 | `ui/src/components/settings/` | Settings sections: providers, trust, MCP, hooks, skills, modules, and diagnostics |
+| `ui/src/components/skills/`, `ui/src/lib/skill-cards.svelte.ts` | Skill metadata window, shared settings form, and job state |
 | `ui/src/components/permissions/`, `settings/PermissionsSettings.svelte`, `settings/SandboxSettings.svelte` | Unified Access view: modes, saved rules, action permissions, and OS sandbox settings |
 | `ui/src/components/ApprovalDock.svelte`, `ApprovalCard.svelte` | Pending approval dock above chat and IDE composers with action buttons and persisted history receipts |
 | `ui/src/components/ide/` | File tree, Monaco editor, and diff views |

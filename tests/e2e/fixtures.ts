@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -46,6 +46,18 @@ function electronExecutable(): string | undefined {
 
 function commandExists(command: string): boolean {
   return spawnSync(command, ["--help"], { stdio: "ignore" }).error === undefined;
+}
+
+const twinHome = (cwd: string): string => join(cwd, ".twin-home");
+
+/** Project switches and the shared cases, read from disk as one Twin state. */
+export function savedTwin(cwd: string) {
+  const library = join(twinHome(cwd), "library.json");
+  return {
+    entries: [],
+    ...JSON.parse(readFileSync(join(cwd, ".flecten/twin.json"), "utf8")),
+    ...(existsSync(library) ? JSON.parse(readFileSync(library, "utf8")) : {}),
+  };
 }
 
 export function environmentProblem(): string | undefined {
@@ -159,6 +171,7 @@ function configFor(
   conversation: LaunchOptions["conversation"] = false,
   permissionRules: LaunchOptions["permissionRules"] = [],
   onboardingRequired = false,
+  skills: LaunchOptions["skills"] = { scout: { enabled: false } },
 ): unknown {
   return {
     useDefaults: false,
@@ -194,6 +207,7 @@ function configFor(
     sandbox: { enabled: false },
     ...(conversation === null ? {} : { conversation: { enabled: conversation } }),
     ...(modules ? { modules } : {}),
+    skills,
     catalog: { autoRefresh: false, ttlMs: 43_200_000 },
   };
 }
@@ -218,6 +232,8 @@ function launchEnvironment(
   env.FLECTEN_CWD = cwd;
   env.FLECTEN_CONFIG = configPath;
   env.FLECTEN_HEADLESS = "1";
+  // The Twin library is shared by all projects of a person; a test run gets its own.
+  env.FLECTEN_TWIN_HOME = twinHome(cwd);
   if (onboardingRequired) delete env.FLECTEN_SKIP_ONBOARDING;
   else env.FLECTEN_SKIP_ONBOARDING = "1";
   if (user) {
@@ -260,6 +276,10 @@ export interface LaunchOptions {
   permissionRules?: Array<Record<string, unknown>>;
   /** Existing modules must be present at startup to exercise the project trust gate. */
   modules?: Pick<ModulesConfig, "dirs" | "trusted">;
+  /** Background skill selection stays off unless a test covers it: the mock would answer it too. */
+  skills?: Record<string, unknown>;
+  /** Isolated personal state instead of ~/.flecten. */
+  stateDir?: string;
   delayMs?: number;
   chunkMs?: number;
   summaryPauseMs?: number;
@@ -322,7 +342,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
       writeFileSync(join(cwd, "README.md"), `# Flecten E2E\n\n${README_MARKER}\n`);
       writeFileSync(
         configPath,
-        `${JSON.stringify(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired), null, 2)}\n`,
+        `${JSON.stringify(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired, options.skills), null, 2)}\n`,
       );
     }
     if (!options.projectless) setProjectTrust(userData, cwd, options.projectTrust ?? "trusted");
@@ -367,6 +387,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
     }
 
     const env = launchEnvironment(cwd, configPath, options.user, options.onboardingRequired);
+    if (options.stateDir) env.FLECTEN_STATE_DIR = options.stateDir;
     if (options.projectless) delete env.FLECTEN_CWD;
     if (options.appProfile) {
       delete env.FLECTEN_CONFIG;

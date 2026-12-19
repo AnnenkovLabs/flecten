@@ -9,6 +9,7 @@ This document specifies what Flecten stores locally, how to delete or export it,
 - Session attachments: copies of submitted images, PDFs, audio, and text attachments stored with mode `0600`. Events store metadata references rather than inline base64 so sessions can reopen or fork even if the original source file is deleted.
 - `.flecten/sessions/<id>/pages/N.md`: context compaction pages (`Changed`, `Where`, `Rules`, `Next`, `Risks`).
 - `.flecten/checkpoints/`: pre-image and post-image file snapshots.
+- `~/.flecten/skill-cards.json`: skill metadata written at the user's request, and the model last used for it.
 - `.flecten/diagnostics/`: bounded operational log, counters, recent errors, crash reports, and user-generated diagnostics bundles.
 - `.flecten/sessions/exports/` and `.flecten/exports/`: explicit user-initiated session exports.
 - Backend secret store: provider API keys and MCP OAuth tokens stored in the OS keychain or a mode-`0600` fallback file; the renderer receives only `isSet` and source metadata.
@@ -32,6 +33,8 @@ Core redaction rules live in `src/util/redact.ts`, with structured diagnostics w
 
 ## Crash Reports
 
+If a workspace runtime encounters an unhandled promise rejection, it allows up to two seconds to save a local report in `.flecten/diagnostics/crash.json` before exiting with an error.
+
 `buildCrashReport` captures error name, message, code, stack trace, `traceId`, `sessionId`, app version, and recent log lines after running stack traces and messages through redaction. Provider keys and auth headers are never included.
 
 ## Diagnostics Bundle
@@ -52,6 +55,8 @@ Generate a bundle via **Settings > About** (which reveals the local output path 
   - **Provider API mode**: sends up to 2 MiB of audio to `/audio/transcriptions` on the configured `voice.provider` (defaulting to the active provider) using its credentials and network settings.
   - **Local `faster-whisper` / `Vosk` mode**: converts audio in memory to 16 kHz mono PCM16 WAV (max 2,900,044 bytes) and pipes it via `stdin` to a local Python process with Hugging Face offline mode forced, telemetry disabled, and zero cloud fallback.
   - **Engine & model setup**: clicking **Install engine and model** downloads packages and weights from PyPI, Hugging Face (Whisper), or `alphacephei.com` (Vosk), exposing standard HTTP download metadata (IP address, package/model name) without ever sending user audio. Cache locations and cleanup are documented in [VOICE.md](VOICE.md).
+- **Twin** stores cases in the profile's shared library. The project retains its own source choices and switch. On migration, the previous project state stays in `.flecten/twin.json.v2.bak`. Training on selected histories can send messages and surrounding actions, including command arguments and code excerpts, to the configured model. Review the sources before starting an import. See [Twin](TWIN.md).
+- **Skill selection**: after each message, recent conversation text with secrets redacted and the names, descriptions, and metadata of installed skills go to the configured selection model. It is skipped for protected providers and when no user or project skill is installed; `skills.scout.enabled: false` turns it off. Writing metadata sends full skill texts to the model the user picks, only after they start it.
 - Automated redaction is defense-in-depth and does not replace human review before sharing a diagnostics bundle.
 - File checkpoints follow their own lifecycle independent of session deletion.
 - **Telemetry**: anonymous usage, reliability, and performance telemetry is enabled by default (`telemetry.enabled: true`, with independent `telemetry.diagnostics: true` and `telemetry.usage: true` categories) and sent via PostHog EU Cloud (`https://eu.i.posthog.com`) in personless mode (`$process_person_profile: false`) under a random `anon_<uuid>` ID stored in the desktop profile (`telemetry-id.json`). First-run onboarding lets you keep all telemetry on, switch off technical diagnostics (`diagnostics`) or feature usage (`usage`) independently, or disable telemetry altogether. You can change these choices anytime in **Settings > About** or by setting `DO_NOT_TRACK=1` or `FLECTEN_TELEMETRY=0` (automated headless, smoke, CI, and test runs disable telemetry automatically). Events carry only app version, OS/arch, startup and run timings, token/cache counts, subsystem health summaries (MCP server readiness counts, skill diagnostic counts, sandbox availability, provider test/probe status, hook failures, Worker acceptance criteria counts, background job exit status, turn resets, translation failures, and classified UI/shell/command/tool failure codes without raw error messages), crash codes, and high-level screen/feature usage, and never include prompts, model outputs, source code, file or folder paths, custom provider/MCP names, credentials, or personal details. Local `DiagnosticsRuntime` files stay on disk even when telemetry is turned off.

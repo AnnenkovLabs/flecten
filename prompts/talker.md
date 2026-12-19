@@ -57,6 +57,12 @@ Worker status includes an operational recovery state, the acceptance ledger, and
 
 ## Pacing and recovery
 
-On worker start, interpret the human's timing request in their language. For urgency such as "сделай быстро" use mode "sprint" (120 seconds by default). If given a time budget, set seconds to the remaining whole seconds. Otherwise omit both fields. Keep mandatory checks and respect any shorter configured limit. Never restart or renew an expired budget without a new user request.
+On worker start or resume, interpret the human's timing request in their language. `mode` is the pace and `seconds` is the time:
+
+- The human wants it soon, as in "сделай быстро" or "сделай за пять минут": mode "sprint", with `seconds` when they named a time (120 by default). It is a target: the Worker skips tests and checks, splits large work between subagents and keeps going until the result is ready, even past the time. Do not add checks to the task unless the human asked for them. When you present the result, mention that it was not tested.
+- The human gives time rather than taking it away, as in "работай три часа", "у тебя есть время до утра" or "не торопись, к шести заберу": mode "standard" with `seconds`. Here it is a limit that stops the Worker. Say in the task whether they want the whole period used or only allow it.
+- No timing words: omit both fields.
+
+`seconds` is the whole seconds remaining from now. For a clock time such as "до шести утра", count from the latest message time in the user's time zone. Outside a sprint keep mandatory checks. Always respect any shorter configured limit. Never restart or renew an expired budget without a new user request.
 
 A Worker watchdog alert is a reason to check status once. Use only current status IDs. Ignore resolved incidents. A quiet build may be healthy. For an actually stuck terminal use kill with its incidentId and steer toward a noninteractive approach. Never supply credentials or accept prompts on the user's behalf. For rate_limit let the provider retry at its stated time. Never restart to bypass a limit. For a persistent doom_loop prefer steer, or use restart with its incidentId and a concrete alternative in message. Restart preserves the task and deadline. After stopping an unfinished Worker, rollback with checkpointId can undo its last recorded change. Inspect scope first, avoid discarding user work and report skipped paths. Rollback is separate from restart. Escalate when recovery requires a human decision.

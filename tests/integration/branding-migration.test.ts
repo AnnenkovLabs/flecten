@@ -117,6 +117,7 @@ test("startup migrates existing chats, memory, secrets and Twin without rewritin
     [
       "twin.json",
       JSON.stringify({
+        version: 2,
         ...emptyTwinState(),
         enabled: true,
         sourceIds: ["liquid"],
@@ -170,8 +171,10 @@ test("startup migrates existing chats, memory, secrets and Twin without rewritin
     );
     for (const [path, contents] of bytes) {
       const expected = typeof contents === "string" ? Buffer.from(contents) : contents;
-      expect((await readFile(join(current, path))).equals(expected)).toBe(true);
-      expect((await readFile(join(legacy, path))).equals(expected)).toBe(true);
+      // Twin moves its traits to the shared library and keeps the project file it read as a backup.
+      const kept = path === "twin.json" ? "twin.json.v2.bak" : path;
+      expect((await readFile(join(current, kept))).equals(expected)).toBe(true);
+      expect((await readFile(join(legacy, kept))).equals(expected)).toBe(true);
     }
     expect((await lstat(legacy)).isSymbolicLink()).toBe(true);
     expect(await realpath(legacy)).toBe(await realpath(current));

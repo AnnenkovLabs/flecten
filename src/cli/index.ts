@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type AccessMode, AccessModeSchema } from "../../shared/access-mode";
+import { DIFFICULTIES, type Difficulty, DifficultySchema } from "../../shared/difficulty";
 import { lockProject } from "../app/project-lock";
 import { createAppService } from "../app/service";
 import type { HarnessArchetype } from "../core/session/model-profile";
@@ -38,6 +39,7 @@ export interface CliOptions {
   maxCostUsd?: number;
   timeoutMs?: number;
   reasoning?: ReasoningEffort;
+  difficulty?: Difficulty;
   baseUrl?: string;
   apiKey?: string;
 }
@@ -175,6 +177,11 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
       if (!isReasoningEffort(val)) throw new Error(`Invalid --reasoning: "${val}"`);
       opts.reasoning = val;
       i += 1;
+    } else if (arg === "--difficulty") {
+      const val = DifficultySchema.safeParse(nextValue(argv, i, arg));
+      if (!val.success) throw new Error(`Invalid --difficulty: "${argv[i + 1]}"`);
+      opts.difficulty = val.data;
+      i += 1;
     } else if (arg === "--base-url") {
       opts.baseUrl = nextValue(argv, i, arg);
       i += 1;
@@ -211,6 +218,7 @@ const HELP_TEXT = [
   "  --base-url <url>              Override active provider base URL",
   "  --api-key <key>               Override active provider API key",
   "  --reasoning <effort>          none | minimal | low | medium | high | xhigh | max",
+  `  --difficulty <mode>           ${DIFFICULTIES.join(" | ")}`,
   "  --output-format <fmt>         text | json | stream-json | atif (default: text)",
   "  --mode <mode>                 headless | acp | rpc (default: headless)",
   "  --single-session              Run single autonomous session (default in headless)",
@@ -334,6 +342,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         sessionId,
         prompt: finalPrompt,
         ...(opts.reasoning ? { reasoning: opts.reasoning } : {}),
+        ...(opts.difficulty ? { difficulty: opts.difficulty } : {}),
       })) as RunResult;
       if (opts.outputFormat === "atif") {
         const atif = buildAtifTrajectory({

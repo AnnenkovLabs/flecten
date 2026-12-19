@@ -58,7 +58,7 @@ async function pool(
         limits,
         maxOutputTokens: 1000,
         context: { window: 100_000, reserve: 1000 },
-        loop: { maxTurns: 4, continuations: 0, parallelTools: false },
+        loop: { maxTurns: 8, continuations: 0, parallelTools: false },
         logDir: (id) => join(cwd, ".flecten", "sessions", id, "logs"),
         permissions: new PermissionEngine({
           rules: [{ action: "shell", tool: "bash", policy: "ask" }],

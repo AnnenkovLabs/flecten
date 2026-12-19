@@ -5,6 +5,8 @@
   import type { ContextView } from "../lib/context-meter.svelte";
   import { REASONING_LABELS } from "../lib/settings-utils";
   import { themeState } from "../lib/theme.svelte";
+  import type { Difficulty } from "../../../shared/difficulty";
+  import { difficultyOptions } from "../lib/composer/difficulty-options";
   import type { ProviderInfo, ReasoningChoice, ReasoningEffort } from "../lib/types";
   import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
@@ -35,6 +37,7 @@
     provider: string;
     model: string;
     reasoning: ReasoningChoice;
+    difficulty: Difficulty;
     variant?: string | undefined;
     onSend: (mode: SendMode) => void;
     onAttach: () => void;
@@ -43,6 +46,7 @@
     onVoiceCancel: () => void;
     onModelSelect: (provider: string, model: string) => void;
     onReasoningChange: (value: ReasoningChoice) => void;
+    onDifficultyChange: (value: Difficulty) => void;
     onVariantChange: (value: string | undefined) => void;
     onStop: () => void;
     editing?: boolean;
@@ -70,6 +74,7 @@
     provider,
     model,
     reasoning,
+    difficulty,
     variant,
     onSend,
     onAttach,
@@ -78,6 +83,7 @@
     onVoiceCancel,
     onModelSelect,
     onReasoningChange,
+    onDifficultyChange,
     onVariantChange,
     onStop,
     editing = false,
@@ -192,6 +198,8 @@
           disabled={running || editPending} onChange={(value) => onReasoningChange(value as ReasoningChoice)} />
       {/if}
     {/if}
+    <ComposerSelect label={t("Difficulty")} value={difficulty} options={difficultyOptions()}
+      iconOnly={difficulty === "standard"} disabled={running || editPending} onChange={onDifficultyChange} />
   </div>
   <div class="composer-right">
     <ContextMeter view={context} {running} {onCompact} />

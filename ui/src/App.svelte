@@ -13,6 +13,7 @@
   import ProjectNavigation from "./components/ProjectNavigation.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toast from "./components/Toast.svelte";
+  import SkillCardsWindow from "./components/skills/SkillCardsWindow.svelte";
   import SubagentPane from "./components/SubagentPane.svelte";
   import ModuleSurface from "./components/ModuleSurface.svelte";
   import ModuleApprovals from "./components/ModuleApprovals.svelte";
@@ -61,6 +62,7 @@
     provider: run.provider,
     model: run.model,
     reasoning: run.reasoning,
+    difficulty: run.difficulty,
     variant: run.variant,
   });
   const startScreen = $derived(run.view.thread.items.length === 0 && !run.view.live);
@@ -370,6 +372,7 @@
                     onSelectVersion={(id, variant) => run.history.select(id, variant)}
                     onModelSelect={(provider, model) => run.setModel(provider, model)}
                     onReasoningChange={(value) => run.setReasoning(value)}
+                    onDifficultyChange={run.setDifficulty}
                     onVariantChange={(value) => run.setVariant(value)}
                     queued={run.view.queued}
                     sendMode={run.sendMode}
@@ -446,6 +449,7 @@
 {#if FileViewer}<FileViewer />{/if}
 {#if SettingsModal}<SettingsModal hookRuns={run.view.hookRuns} dictionary={run.dictionary} />{/if}
 <ExtensionRequests />
+<SkillCardsWindow {run} />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
 {#if !settings.open}<ServiceRecovery />{/if}
 <TooltipLayer />
@@ -468,13 +472,10 @@
     .project-sidebar { transition: visibility 220ms; }
   }
   .workspace {
-    grid-column: 2;
-    grid-row: 1;
+    grid-column: 2; grid-row: 1;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
     margin: 0 8px 8px 0;
     border-radius: 12px;
     overflow: hidden;

@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { DifficultySchema } from "../../../shared/difficulty";
 import { HookRunSchema } from "../../../shared/hooks";
 import { HistoryEditedSchema, HistorySelectedSchema } from "../../../shared/message-branches";
 import { ModelSelectedSchema } from "../../../shared/model-choice";
 import { ModuleReferencesSchema } from "../../../shared/modules";
 import { PendingQuestionSchema, QuestionResolutionSchema } from "../../../shared/question";
 import { SessionStateSchema } from "../../../shared/session-state";
+import { SkillReferencesSchema } from "../../../shared/skills";
 import {
   SubagentInfoSchema,
   SubagentResultSchema,
@@ -20,6 +22,11 @@ import { ContextReferencesSchema } from "../context-reference";
 import { MemoryReferencesSchema } from "../memory/command";
 import { ContextSummarySchema } from "../pages/summary";
 import { REASONING_EFFORTS } from "./index";
+
+const MessageTimeSchema = z.object({
+  sentAt: z.number().int().nonnegative(),
+  note: z.string(),
+});
 
 const usageSchema = z.object({
   input: z.number(),
@@ -147,10 +154,12 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     model: z.string(),
     prompt: z.string(),
     input: z.string().optional(),
+    time: MessageTimeSchema.optional(),
     attachments: AttachmentReferencesSchema.optional(),
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),
     contexts: ContextReferencesSchema.optional(),
     reasoning: z.enum(REASONING_EFFORTS).optional(),
+    difficulty: DifficultySchema.optional(),
     variant: z.string().optional(),
     system: z.unknown().optional(),
     queueId: z.string().optional(),
@@ -209,12 +218,14 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     sessionId: z.string(),
     text: z.string(),
     input: z.string().optional(),
+    time: MessageTimeSchema.optional(),
     actor: z.enum(["user", "twin"]).optional(),
     attachments: AttachmentReferencesSchema.optional(),
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),
     contexts: ContextReferencesSchema.optional(),
     queueId: z.string().optional(),
   }),
+  z.object({ type: z.literal("clock.applied"), sessionId: z.string(), text: z.string() }),
   z.object({
     type: z.literal("memory.context"),
     sessionId: z.string(),
@@ -227,6 +238,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     text: z.string(),
     internal: z.boolean().optional(),
     moduleReferences: ModuleReferencesSchema.optional(),
+    skillReferences: SkillReferencesSchema.optional(),
     attachments: AttachmentReferencesSchema.optional(),
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),
   }),
@@ -275,6 +287,8 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     summary: z.string(),
     displaySummary: z.string().optional(),
     contextSummary: ContextSummarySchema.optional(),
+    sentAt: z.number().int().nonnegative().optional(),
+    difficulty: DifficultySchema.optional(),
     pruned: z.number().int().nonnegative(),
     before: z.number().optional(),
     after: z.number().optional(),

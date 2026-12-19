@@ -1,4 +1,6 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { ModuleReference } from "../../../shared/modules";
+import type { SkillReference } from "../../../shared/skills";
 import type { ContextSummary } from "../../context";
 import type { AttachmentReference } from "../attachment-reference";
 import type { MemoryReference } from "../memory/command";
@@ -25,10 +27,15 @@ export interface UserMessage {
   memorySource?: string;
   /** Harness-injected notice, memory block or loop continuation, not a human turn. */
   synthetic?: boolean;
+  /** When it reached the model, in epoch milliseconds; `content` says the same in words. */
+  sentAt?: number;
+  /** Difficulty in force from this message on. */
+  difficulty?: Difficulty;
   /** Per-turn injected context (e.g. dictionary) excluded from prompt cache breakpoints. */
   ephemeral?: boolean;
   memoryReferences?: MemoryReference[];
   moduleReferences?: ModuleReference[];
+  skillReferences?: SkillReference[];
   images?: ImagePart[];
   /** Replay resolves these artifact references before sending history to a provider. */
   attachmentRefs?: AttachmentReference[];

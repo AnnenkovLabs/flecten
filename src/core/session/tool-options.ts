@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { ReadTracker } from "../../tools/util/read-tracker";
+import type { GoalState } from "../goal/state";
 import { allowedEnv } from "./failure";
 import { compileModelProfile } from "./model-profile";
 import type { SessionOptions } from "./options";
@@ -41,9 +42,10 @@ function sessionEnvironment(options: SessionOptions): { env?: Record<string, str
 }
 
 /** Live session configuration shared by built-in and module tool execution. */
-export function sessionToolOptions(options: SessionOptions, sessionId: string) {
+export function sessionToolOptions(options: SessionOptions, sessionId: string, goal?: GoalState) {
   return {
     sessionId,
+    ...(goal ? { omittedTodos: goal.omittedTodos.bind(goal) } : {}),
     ...(options.watchTerminal ? { watchTerminal: options.watchTerminal } : {}),
     ...(options.taskBudget ? { taskBudget: options.taskBudget } : {}),
     ...(options.approvalSessionId ? { approvalSessionId: options.approvalSessionId } : {}),

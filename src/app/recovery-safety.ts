@@ -48,6 +48,8 @@ export function safeToResume(events: readonly SessionEvent[]): boolean {
     .slice(start + 1)
     .findLast((event) => event.type === "turn.started" || event.type === "turn.finished");
   if (turn?.type === "turn.finished" && !CONTINUING_TURNS.has(turn.reason)) return false;
+  // A finished claim that was sent back for more work is followed by a new turn.
+  let completed = false;
   let lastState: Extract<Event, { type: "session.state" }>["state"] | undefined;
   for (const event of events.slice(start + 1)) {
     switch (event.type) {
@@ -71,8 +73,11 @@ export function safeToResume(events: readonly SessionEvent[]): boolean {
       case "task.budget":
         if (event.budget.exceeded) return false;
         break;
+      case "turn.started":
+        completed = false;
+        break;
       case "message.finished":
-        if (event.complete) return false;
+        completed = event.complete === true;
         for (const call of event.toolCalls) calls.add(call.id);
         break;
       case "tool.started":
@@ -117,6 +122,7 @@ export function safeToResume(events: readonly SessionEvent[]): boolean {
     }
   }
   return !(
+    completed ||
     calls.size ||
     approvals.size ||
     questions.size ||

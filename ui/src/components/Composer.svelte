@@ -4,7 +4,7 @@
   import { onMount, tick } from "svelte";
   import { isModifier } from "../lib/platform";
   import { preferences } from "../lib/preferences.svelte";
-  import { mentionedPaths, mentionEntries, type PickedFile } from "../lib/composer/attachments";
+  import { mentionedPaths, mentionEntries, type PickedFile, promptPaths } from "../lib/composer/attachments";
   import ComposerThemeChrome from "./themes/ComposerThemeChrome.svelte";
   import { resolveCommand } from "../lib/composer/commands";
   import { trackSlashCommand } from "../lib/telemetry";
@@ -19,6 +19,7 @@
   import { clearComposerDraft, composerDrafts, composerProject, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
   import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history";
   import { toast } from "../lib/toast.svelte";
+  import type { Difficulty } from "../../../shared/difficulty";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
   import type { ComposerEdit } from "../lib/message-types";
   import { COMPOSER_FOCUS_EVENT, consumeComposerFocus } from "../lib/ui-polish";
@@ -54,6 +55,7 @@
     provider: string;
     model: string;
     reasoning: ReasoningChoice;
+    difficulty: Difficulty;
     variant?: string | undefined;
     queued: QueuedMessage[];
     sendMode: SendMode;
@@ -68,6 +70,7 @@
     onCompact?: ((focus?: string) => void) | undefined;
     onModelSelect: (provider: string, model: string) => void;
     onReasoningChange: (value: ReasoningChoice) => void;
+    onDifficultyChange: (value: Difficulty) => void;
     onVariantChange: (value: string | undefined) => void;
     onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[], images: ReturnType<typeof inlineImageMentions>) => boolean | void;
     onQueueSend: (id: string) => void;
@@ -88,9 +91,9 @@
   let {
     running, isTalker, stopping = false, canContinue, controlCooldown, onContinue, focusToken,
     layout = "dock", placeholder = t("Message the agent…"), context, providers, provider, model,
-    reasoning, variant, queued, sendMode, files, contexts = [], commands = [], historyPrompts = [],
+    reasoning, difficulty, variant, queued, sendMode, files, contexts = [], commands = [], historyPrompts = [],
     onRequestFiles, onPickAttachments, onPasteImage, onCommand, onCompact, onModelSelect,
-    onReasoningChange, onVariantChange, onSend, onQueueSend, onQueueEdit, onQueueRemove, onSendModeChange,
+    onReasoningChange, onDifficultyChange, onVariantChange, onSend, onQueueSend, onQueueEdit, onQueueRemove, onSendModeChange,
     onStop, editing = null, editBlocked = false, onCancelEdit, onSaveEdit,
     twin, twinEnabled = false, onOpenTwin, onOpenModels,
   }: Props = $props();
@@ -275,10 +278,7 @@
     if (providers.length === 0) return;
     const images = inlineImageMentions(mentions);
     if (rejectInvalidPrompt(text, images)) return;
-    const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);
-    for (const path of [...mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path), ...mentionedPaths(text, knownPaths)]) {
-      if (!paths.includes(path)) paths.push(path);
-    }
+    const paths = promptPaths(attachments, mentions, mentionedPaths(text, knownPaths));
     if (onSend(text, mode, paths, mentions.flatMap((mention) => mention.context ? [mention.context] : []), images) === false) return;
     if (text.trim().length > 0) { recordPromptHistory(composerProject(), { text, mentions }); historyVersion += 1; }
     if (running && !isTalker) onSendModeChange(mode);
@@ -300,10 +300,9 @@
     if (rejectInvalidPrompt(text, images)) return;
     savingEdit = true;
     editError = false;
-    const paths = attachments.flatMap((attachment) => attachment.path ? [attachment.path] : []);
+    const paths = promptPaths(attachments, mentions);
     const retained = attachments.filter((attachment) => !attachment.path).map((attachment) => attachment.id);
     const references = mentions.flatMap((mention) => mention.context ? [mention.context] : []);
-    for (const path of mentions.filter((mention) => mention.kind === "file" || mention.kind === "folder" || mention.kind === "image").map((mention) => mention.path)) if (!paths.includes(path)) paths.push(path);
     try { editError = !(await onSaveEdit(text, paths, references, retained, images)); }
     catch { editError = true; }
     finally { savingEdit = false; }
@@ -480,9 +479,9 @@
       voicePending={voice.state === "requesting" || voice.state === "processing"}
       voiceActive={voice.active} voiceStatus={voice.status} voiceProvider={voice.provider}
       onVoiceStart={() => voice.start()} onVoiceStop={() => voice.stop()} onVoiceCancel={() => voice.cancel()}
-      {context} {onCompact} {providers} {provider} {model} {reasoning} {variant}
+      {context} {onCompact} {providers} {provider} {model} {reasoning} {difficulty} {variant}
       onSend={(mode) => sendDraft(mode)} onAttach={() => void pickFiles()}
-      {onModelSelect} {onReasoningChange} {onVariantChange} {onStop}
+      {onModelSelect} {onReasoningChange} {onDifficultyChange} {onVariantChange} {onStop}
     />
   </form>
   </div>

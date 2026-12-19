@@ -82,6 +82,9 @@ test("Twin can be rescued during goodbye, falls grey, and stays off after an app
     await expect(power).toBeEnabled();
     await expect(power).toHaveAttribute("aria-checked", "false");
     await expect(portrait).toHaveAttribute("data-power", "disabled");
+    // Finish compiling the software shader before starting the short revival animation.
+    await expect(canvas).toHaveAttribute("data-renderer", "webgl");
+    expect((await colors(canvas)).covered).toBeGreaterThan(100);
     await power.click();
     await expect(portrait).toHaveAttribute("data-power", "reviving");
     await expect

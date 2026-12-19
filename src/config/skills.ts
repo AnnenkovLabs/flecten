@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ModelChoiceSchema } from "../../shared/model-choice";
 
 export const SKILL_SOURCES = [
   "user-claude",
@@ -27,4 +28,8 @@ export const SkillsConfigSchema = z.object({
     .max(SKILL_SOURCES.length)
     .default([...SKILL_SOURCES]),
   builtin: z.boolean().optional(),
+  /** Background choice of skills for every task. An unset model follows the Talker. */
+  scout: z
+    .object({ enabled: z.boolean().default(true), model: ModelChoiceSchema.optional() })
+    .optional(),
 });

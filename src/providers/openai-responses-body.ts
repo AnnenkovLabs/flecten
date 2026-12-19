@@ -12,6 +12,7 @@ import {
   requestExtra,
   supportsPromptCacheKey,
 } from "./compat";
+import { resolveToolChoice } from "./forced-tools";
 import { responsesMedia } from "./input-media";
 import {
   jsonSchemaFormat,
@@ -123,6 +124,7 @@ export function buildResponsesBody(
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
   const reasoning = reasoningPayload(request, runtime, model);
+  const choice = resolveToolChoice(request, runtime, reasoning);
   const hasTools = request.tools.length > 0;
   const parallel = hasTools ? effectiveParallelTools(runtime, model, request) : undefined;
   const cacheEnabled = promptCacheEnabled(runtime, model) && supportsPromptCacheKey(runtime, model);
@@ -172,7 +174,7 @@ export function buildResponsesBody(
     stream: true,
     store: false,
     ...(model?.reasoning === false ? {} : { include: ["reasoning.encrypted_content"] }),
-    max_output_tokens: request.maxTokens,
+    max_output_tokens: choice.maxTokens,
     ...text,
     ...(request.temperature === undefined || model?.temperature === false
       ? {}
@@ -181,12 +183,7 @@ export function buildResponsesBody(
     ...(parallel === undefined ? {} : { parallel_tool_calls: parallel }),
     ...(cacheEnabled && cacheKey ? { prompt_cache_key: cacheKey } : {}),
     ...(cacheRetention ? { prompt_cache_retention: cacheRetention } : {}),
-    ...(hasTools &&
-    (request.toolChoice === "required" ||
-      request.toolChoice === "none" ||
-      request.toolChoice === "auto")
-      ? { tool_choice: request.toolChoice }
-      : {}),
+    ...(choice.toolChoice ? { tool_choice: choice.toolChoice } : {}),
     ...requestExtra(runtime, model, request),
   };
   body.stream = true;

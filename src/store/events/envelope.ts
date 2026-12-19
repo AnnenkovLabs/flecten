@@ -67,6 +67,7 @@ const KNOWN_EVENTS: Record<EventType, true> = {
   "tool.finished": true,
   "steer.applied": true,
   "notice.applied": true,
+  "clock.applied": true,
   "memory.context": true,
   "job.started": true,
   "job.finished": true,

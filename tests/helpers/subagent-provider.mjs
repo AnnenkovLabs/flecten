@@ -29,7 +29,9 @@ export async function subagentReply(body, enabled, released) {
     };
   const roster = body.messages.find((m) => m.tool_call_id === "child-list");
   if (roster && !body.messages.some((m) => m.tool_call_id === "child-send")) {
-    const peers = JSON.parse(roster.content).filter((entry) => entry.id !== "parent");
+    const peers = JSON.parse(roster.content.split("\n\n[time: ")[0]).filter(
+      (entry) => entry.id !== "parent",
+    );
     const recipient = peers.find((entry) => entry.name === "Kiki") ?? peers[0];
     if (recipient)
       return {

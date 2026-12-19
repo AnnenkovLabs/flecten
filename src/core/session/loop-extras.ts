@@ -2,11 +2,14 @@ import { HarnessError } from "../../errors";
 import type { FileDiagnostics } from "../../tools/diagnostics/types";
 import type { ReadTracker } from "../../tools/util/read-tracker";
 import type { RunGuardOptions } from "../loop/run-guards";
+import type { MessageTime } from "../message-time";
 import { buildZeroStepPreflight } from "../preflight";
 import type { Command, Event, Message, ReasoningEffort, SessionId } from "../types";
 import { dispatch, shouldWakeFromCommand } from "./commands";
 import { resolveCommandWake } from "./drain-queue";
 import type { SessionOptions } from "./options";
+import type { RunClock } from "./run-clock";
+import type { prepareSessionInput } from "./run-input";
 import type { RunExtras, SessionRuntime } from "./runtime";
 
 export async function prepareSessionPreflight(
@@ -16,6 +19,7 @@ export async function prepareSessionPreflight(
   prompt: string,
   reads: ReadTracker,
   diagnostics: FileDiagnostics,
+  pace: RunClock["mode"],
 ): Promise<{ preflightText?: string; shadowCheckCommand?: string }> {
   const enablePreflight =
     history.length === 0 &&
@@ -26,7 +30,9 @@ export async function prepareSessionPreflight(
     ? await buildZeroStepPreflight(options.cwd, prompt, reads).catch(() => undefined)
     : undefined;
   if (preflight?.preloadedFiles.length) diagnostics.warmup?.(preflight.preloadedFiles);
+  // A sprint skips the project check, in the background too.
   const shadowCheckCommand =
+    pace !== "sprint" &&
     (options.shadowVerify === true || process.env.FLECTEN_BENCHMARK === "1") &&
     preflight?.detectedCheckCommand
       ? preflight.detectedCheckCommand
@@ -37,16 +43,26 @@ export async function prepareSessionPreflight(
   };
 }
 
+/** Extension ports that may append context between the steps of a run. */
+export function sessionPorts(options: SessionOptions) {
+  return {
+    ...(options.modules ? { modules: options.modules } : {}),
+    ...(options.skills ? { skills: options.skills } : {}),
+  };
+}
+
 /** Working set and per-run guards; summary wakes, structured roles and the talker skip guards. */
 export function sessionLoopExtras(
   options: SessionOptions,
   summaryWake: boolean,
+  pace: RunClock["mode"],
 ): {
   progressProbe?: NonNullable<SessionOptions["progressProbe"]>;
   workingSetTokens?: number;
   guards?: RunGuardOptions;
   critic?: boolean;
   turnMeter?: boolean;
+  freshLook?: () => Promise<boolean>;
 } {
   const workingSet = options.context.workingSetTokens
     ? { workingSetTokens: options.context.workingSetTokens }
@@ -62,8 +78,9 @@ export function sessionLoopExtras(
       ? { progressProbe: options.progressProbe }
       : {}),
     ...workingSet,
-    ...(options.critic ? { critic: true } : {}),
+    ...(options.critic && pace !== "sprint" ? { critic: true } : {}),
     ...(options.turnMeter ? { turnMeter: true } : {}),
+    freshLook: async () => !(await options.reviewedOutside?.()),
     guards: {
       ...(options.onWorkerStuck ? { onStuck: options.onWorkerStuck } : {}),
       stepReflection: options.loop.stepReflection !== false,
@@ -130,15 +147,12 @@ export function buildSessionStartedEvent(
   sessionId: SessionId,
   options: SessionOptions,
   prompt: string,
-  input: string,
-  attached: {
-    media: import("../attachment-reference").AttachmentReference[];
-    snapshot: import("../attachment-reference").AttachmentSnapshot;
-  },
+  prepared: Awaited<ReturnType<typeof prepareSessionInput>> & { time: MessageTime },
   extras: RunExtras,
   budget: import("./budget").RunBudget,
   reasoning?: ReasoningEffort,
 ): Event {
+  const { input, attached, difficulty, time } = prepared;
   return {
     type: "session.started",
     sessionId,
@@ -147,10 +161,12 @@ export function buildSessionStartedEvent(
     ...(options.role ? { role: options.role } : {}),
     prompt,
     ...(input === prompt ? {} : { input }),
+    time,
     ...(attached.media.length > 0 ? { attachments: attached.media } : {}),
     attachmentSnapshot: attached.snapshot,
     ...(extras.contexts?.length ? { contexts: extras.contexts } : {}),
     ...(reasoning ? { reasoning } : {}),
+    ...(difficulty ? { difficulty } : {}),
     ...(options.variant ? { variant: options.variant } : {}),
     ...(options.promptStamp && !options.language ? { system: options.promptStamp } : {}),
     ...(extras.queueId ? { queueId: extras.queueId } : {}),

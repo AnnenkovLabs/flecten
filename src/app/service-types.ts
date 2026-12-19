@@ -119,6 +119,8 @@ export interface AppService {
   ideTerminal: import("./ide-terminal").IdeTerminal;
   testHook(input: unknown): ReturnType<typeof import("./hook-test").testHook>;
   extensions: import("./extension-runtime").ExtensionRuntime;
+  /** Selection metadata for skills, written only when the user starts it. */
+  skillCards: import("./skill-cards").SkillCards;
   reloadSkills(): ReturnType<import("./extension-runtime").ExtensionRuntime["skills"]>;
   voice: ReturnType<typeof import("./voice").voiceService>;
   /** Every task has its own handle; commands name their session or go to the focused one. */

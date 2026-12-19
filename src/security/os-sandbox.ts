@@ -5,6 +5,7 @@ import { killProcessTree } from "../terminal/process-tree";
 import { ResourceMonitor, withResourceLimits } from "../terminal/resources";
 import type { TerminalResourceLimits } from "../terminal/settings";
 import { canonicalPath } from "../util/canonical-path";
+import { buildIsolatedBubblewrapArgs, isolatedDeniedPaths } from "./isolated-sandbox";
 import { createOutputState, finalizeOutput, startSandboxCollector } from "./os-sandbox-output";
 import { bubblewrapProtectionArgs, sandboxProtection } from "./sandbox-protection";
 
@@ -52,6 +53,8 @@ export type SandboxPolicy = {
   readDeniedPaths?: string[];
   envAllowlist?: string[];
   temporaryDirectory?: string;
+  /** Hide the home folder and keep every listed root read-only; only `workspaceRoot` is writable. */
+  isolated?: boolean;
 };
 
 export type SandboxCommandOptions = SandboxPolicy & {
@@ -133,6 +136,7 @@ function gitWorktreeDirs(workspaceRoot: string): string[] {
 }
 
 export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
+  if (options.isolated) return buildIsolatedBubblewrapArgs(options);
   // envAllowlist is applied to Bun.spawn's env: bwrap inherits a sanitized
   // environment, so values never appear in argv or the process list.
   const hostTmpWritable = (options.writablePaths ?? []).includes("/tmp");
@@ -223,7 +227,9 @@ export function buildSeatbeltProfile(policy: SandboxPolicy): string {
     ")",
   ];
 
-  if (readOnly.length > 0) {
+  // The last matching rule wins, and the writable desk sits inside a read-only root. Everything
+  // else is already closed by the default deny, so an isolated view needs no second one.
+  if (readOnly.length > 0 && !policy.isolated) {
     lines.push(
       "",
       "(deny file-write*",
@@ -231,11 +237,15 @@ export function buildSeatbeltProfile(policy: SandboxPolicy): string {
       ")",
     );
   }
-  if (protection.readDenied.length > 0)
+  const readDenied = uniquePaths([
+    ...protection.readDenied,
+    ...(policy.isolated ? isolatedDeniedPaths(policy).map(canonicalPath) : []),
+  ]);
+  if (readDenied.length > 0)
     lines.push(
       "",
       "(deny file-read*",
-      ...protection.readDenied.map((path) => `  (subpath ${JSON.stringify(path)})`),
+      ...readDenied.map((path) => `  (subpath ${JSON.stringify(path)})`),
       ")",
     );
 

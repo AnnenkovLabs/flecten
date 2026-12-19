@@ -3,6 +3,7 @@ import {
   type TaskProgress,
   TaskProgressSchema,
 } from "../../shared/task-progress";
+import type { TwinActivity } from "../../shared/twin-activity";
 import type { WorkerAcceptance } from "../../shared/worker-assignment";
 import {
   type ProgressObservation,
@@ -52,7 +53,9 @@ export class TaskProgressTracker {
   #task: TaskProgressEstimator | undefined;
   #sessionId = "";
   #revision = 0;
-  #reviewing = false;
+  /** Twin is at its last look; an accepted Worker result waits here for its verdict. */
+  #looking = false;
+  #accepted: TaskOutcome | undefined;
   #singleRun = false;
   #pending: RunResult | undefined;
   readonly #waits = new Map<string, "approval" | "question">();
@@ -75,13 +78,8 @@ export class TaskProgressTracker {
     if (this.mode === "worker") {
       if (event.type === "worker.acceptance") this.#acceptance(event.sessionId, event.acceptance);
       else if (event.type === "worker.event") this.#work(event.event);
-      else if (
-        event.type === "twin.activity" &&
-        this.#reviewing &&
-        event.activity.phase === "final" &&
-        event.activity.state === "pass"
-      )
-        this.#observe({ type: "gate", gate: "review", passed: true });
+      else if (event.type === "twin.activity" && event.activity.phase === "final")
+        this.#twinFinal(event.activity.state);
       return;
     }
     if (event.type === "worker.event") return;
@@ -131,6 +129,19 @@ export class TaskProgressTracker {
     );
   }
 
+  /** The Worker's result stands without Twin, but only its verdict closes the last gate. */
+  #twinFinal(state: TwinActivity["state"]): void {
+    if (state === "running") {
+      this.#looking = true;
+      return;
+    }
+    this.#looking = false;
+    if (state === "pass") this.#observe({ type: "gate", gate: "review", passed: true });
+    const outcome = this.#accepted;
+    this.#accepted = undefined;
+    if (outcome) this.#finish(state === "revise" ? "unconfirmed" : outcome);
+  }
+
   stopReview(): void {
     if (this.#pending) this.#finish("stopped");
   }
@@ -151,7 +162,6 @@ export class TaskProgressTracker {
       this.#revision = revision;
     }
     if (taskId !== this.#task?.progress.taskId || revision !== this.#revision) return;
-    this.#reviewing = phase === "reviewing";
     if (phase === "running" && !state.legacy && state.criteria.length > 1) {
       const completed = state.criteria.filter((item) => item.status === "met").length;
       this.#observe({
@@ -164,8 +174,11 @@ export class TaskProgressTracker {
     const passed = state.criteria.every((item) => item.status === "met");
     this.#observe({ type: "gate", gate: "criteria", passed });
     if (phase === "reviewing") this.#observe({ type: "claimed" });
-    else if (phase === "accepted") this.#finish(passed ? "approved" : "unconfirmed");
-    else if (phase === "unconfirmed") this.#finish("unconfirmed");
+    else if (phase === "accepted") {
+      const outcome = passed ? "approved" : "unconfirmed";
+      if (this.#looking) this.#accepted = outcome;
+      else this.#finish(outcome);
+    } else if (phase === "unconfirmed") this.#finish("unconfirmed");
     else if (phase === "stopped" || phase === "error")
       this.#finish(phase === "error" ? "failed" : "stopped");
   }
@@ -230,7 +243,7 @@ export class TaskProgressTracker {
     this.#observe({ type: "settled", outcome });
     this.#task = undefined;
     this.#pending = undefined;
-    this.#reviewing = false;
+    this.#accepted = undefined;
     this.#waits.clear();
     this.#shell.clear();
   }

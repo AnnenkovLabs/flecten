@@ -9,6 +9,7 @@ export interface AgentNotice {
   text: string;
   internal?: boolean;
   moduleReferences?: import("../../../shared/modules").ModuleReference[];
+  skillReferences?: import("../../../shared/skills").SkillReference[];
 }
 
 export interface AgentSessionSummary {
@@ -306,4 +307,11 @@ export interface AgentMemoryContext {
   sessionId: string;
   text: string;
   references: { id: string; revision: number; level: "index" | "full" | "invalidated" }[];
+}
+
+export interface CustomCommandInfo {
+  name: string;
+  description?: string;
+  hint?: string;
+  source: "command" | "skill";
 }

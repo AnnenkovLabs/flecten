@@ -1,3 +1,4 @@
+import type { Difficulty } from "../../../shared/difficulty";
 import type { HistoryEdited, HistorySelected } from "../../../shared/message-branches";
 import type { ModelSelected } from "../../../shared/model-choice";
 import type { PendingQuestion, QuestionResolution } from "../../../shared/question";
@@ -14,6 +15,7 @@ import type { AttachmentReference, AttachmentSnapshot } from "../attachment-refe
 import type { ContextReference } from "../context-reference";
 import type { HookRun } from "../hooks/types";
 import type { MemoryDelivery } from "../memory/command";
+import type { MessageTime } from "../message-time";
 import type { PromptStamp } from "../prompt";
 import type { SessionId } from "./ids";
 import type { Usage } from "./message";
@@ -82,6 +84,10 @@ export type LeafSessionEvent =
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
       reasoning?: ReasoningEffort;
+      /** When the message reached the model. The model read `note` right after the message. */
+      time?: MessageTime;
+      /** Mode in force for this run; absent in chats that never left Standard. */
+      difficulty?: Difficulty;
       variant?: string;
       /** Version, hash and budget of the system prompt this run used. */
       system?: PromptStamp;
@@ -163,6 +169,7 @@ export type LeafSessionEvent =
       sessionId: SessionId;
       text: string;
       input?: string;
+      time?: MessageTime;
       actor?: "user" | "twin";
       attachments?: AttachmentReference[];
       attachmentSnapshot?: AttachmentSnapshot;
@@ -176,8 +183,15 @@ export type LeafSessionEvent =
       text: string;
       internal?: boolean;
       moduleReferences?: import("../../../shared/modules").ModuleReference[];
+      skillReferences?: import("../../../shared/skills").SkillReference[];
       attachments?: AttachmentReference[];
       attachmentSnapshot?: AttachmentSnapshot;
+    }
+  | {
+      /** Time, elapsed and remaining, as the model read it after the last result of a tool batch. */
+      type: "clock.applied";
+      sessionId: SessionId;
+      text: string;
     }
   | { type: "job.started"; sessionId: SessionId; job: JobView }
   | {
@@ -202,6 +216,10 @@ export type LeafSessionEvent =
       summary: string;
       displaySummary?: string;
       contextSummary?: ContextSummary;
+      /** Time of the latest message inside `summary`. */
+      sentAt?: number;
+      /** Mode restated inside `summary`. */
+      difficulty?: Difficulty;
       pruned: number;
       before?: number;
       after?: number;
