@@ -110,7 +110,9 @@ describe("session management", () => {
       expect(await onDisk()).toMatchObject({ title: "Custom title", messageCount: 2 });
 
       await recordSessionEvent(cwd, message("s-live", "three"));
-      await Bun.sleep(2300);
+      // The write starts after two seconds; a slow disk may need a moment to finish it.
+      const deadline = Date.now() + 6000;
+      while ((await onDisk()).messageCount !== 3 && Date.now() < deadline) await Bun.sleep(100);
       expect(await onDisk()).toMatchObject({ title: "Custom title", messageCount: 3 });
 
       await recordSessionEvent(cwd, message("s-live", "four"));

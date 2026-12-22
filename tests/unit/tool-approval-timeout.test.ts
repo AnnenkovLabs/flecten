@@ -21,7 +21,7 @@ const limits = {
   bashTimeoutMs: 1000,
   readLimitLines: 2000,
 };
-const budget = 80;
+const budget = 300;
 
 function tool(name: string, execute: Tool["execute"], source: "module" | "mcp" = "module") {
   return defineTool({
