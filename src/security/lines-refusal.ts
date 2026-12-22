@@ -26,8 +26,13 @@ export function linesRefusal(
   const normal = (list: readonly string[]) =>
     list.flatMap((path) => {
       const plain = fold(permissionPath(path, "/"));
-      const real = fold(permissionPath(canonicalPath(path), "/"));
-      return plain === real ? [plain] : [plain, real];
+      try {
+        const real = fold(permissionPath(canonicalPath(path), "/"));
+        return plain === real ? [plain] : [plain, real];
+      } catch {
+        // macOS and Windows refuse to resolve some of these places; the name still protects them.
+        return [plain];
+      }
     });
   const closed = normal(paths.closed);
   const readOnly = normal(paths.readOnly);

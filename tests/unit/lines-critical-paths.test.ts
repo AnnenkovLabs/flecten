@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, setSystemTime, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AccessMode } from "../../shared/access-mode";
 import { selectProject } from "../../shared/project-index.cjs";
@@ -8,14 +9,18 @@ import { linesPolicy } from "../../src/app/lines-policy";
 import { permissionRules } from "../../src/app/service-policy";
 import { defaultConfig } from "../../src/config/defaults";
 import { type CriticalPathInput, criticalPaths } from "../../src/security/critical-paths";
+import { linesRefusal } from "../../src/security/lines-refusal";
 import { runSandboxed } from "../../src/security/os-sandbox";
+import { permissionPath } from "../../src/security/permission-request-key";
 import { PermissionEngine } from "../../src/security/permissions";
+import { sandboxProtection } from "../../src/security/sandbox-protection";
 import type { PermissionRequest } from "../../src/security/types";
+import { canonicalPath } from "../../src/util/canonical-path";
 
 const roots: string[] = [];
 afterAll(() => Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))));
-const scratch = async (parent = "/var/tmp") => {
-  const root = await mkdtemp(join(parent, "flecten-lines-paths-"));
+const scratch = async (parent = process.platform === "win32" ? tmpdir() : "/var/tmp") => {
+  const root = await realpath(await mkdtemp(join(parent, "flecten-lines-paths-")));
   roots.push(root);
   return root;
 };
@@ -125,8 +130,39 @@ describe("the permission engine for lines", () => {
         policy: "deny",
         reason: expect.stringContaining("This location is always closed to Lines."),
       });
-    await symlink(join(home, ".ssh"), join(root, "innocent"));
+    await symlink(join(home, ".ssh"), join(root, "innocent"), "junction");
     expect(check({ path: join(root, "innocent", "id_ed25519") }).policy).toBe("deny");
+  });
+
+  test("a place the system refuses to resolve stays closed and does not stop the policy", async () => {
+    const root = await scratch();
+    const locked = join(root, "locked");
+    await mkdir(join(locked, "vault"), { recursive: true });
+    await chmod(locked, 0);
+    try {
+      const refuse = linesRefusal(
+        { closed: [join(locked, "vault")], readOnly: [], writable: [] },
+        () => [],
+      );
+      const request = { action: "read", tool: "read", cwd: root } as const;
+      if (process.platform !== "win32")
+        expect(() => canonicalPath(join(locked, "vault"))).toThrow("EACCES");
+      await chmod(locked, 0o700);
+      expect(refuse(request, join(locked, "vault", "key"))?.policy).toBe("deny");
+    } finally {
+      await chmod(locked, 0o700);
+    }
+  });
+
+  test("the critical places of this computer build the policy and the sandbox", async () => {
+    const root = await scratch();
+    const where = { platform: process.platform, home: root, env: process.env, profile: root };
+    const paths = criticalPaths(where);
+    expect(() => linesPolicy(defaultConfig(), () => true, where)).not.toThrow();
+    const protection = sandboxProtection({ workspaceRoot: root, readDeniedPaths: paths.closed });
+    expect(protection.readDenied).toEqual(
+      expect.arrayContaining(paths.closed.map((path) => permissionPath(path, "/"))),
+    );
   });
 
   test("read-only places can be read but not written, except the temporary folder", async () => {

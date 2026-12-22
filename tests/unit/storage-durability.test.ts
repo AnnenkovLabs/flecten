@@ -81,9 +81,10 @@ describe("storage durability acknowledgements", () => {
     const logs = new SessionLogs(cwd, () => []);
     const order: string[] = [];
     const hook = await syncHook(async (handle) => {
-      const info = await handle.stat();
-      if (!info.isFile() || info.size === 0) return;
-      const journal = await stat(sessionPaths(cwd, "s_sync_order").events);
+      // Windows file ids do not fit in a number.
+      const info = await handle.stat({ bigint: true });
+      if (!info.isFile() || info.size === 0n) return;
+      const journal = await stat(sessionPaths(cwd, "s_sync_order").events, { bigint: true });
       order.push(info.ino === journal.ino && info.dev === journal.dev ? "journal" : "index");
     });
     try {

@@ -9,9 +9,15 @@ directories:
 
 files:
   # CI pins update-public-key.pem here before packaging; runtime never trusts a remote key.
-  - shell/**
-  - shared/*.cjs
-  - shared/remote.ts
+  # `shell` and `shared` are sets of their own: electron-builder drops from the app every path
+  # that `extraResources` also names, and it compares paths from the root of the set.
+  - from: shell
+    to: shell
+  - from: shared
+    to: shared
+    filter:
+      - "*.cjs"
+      - remote.ts
   - ui/dist/**
   - package.json
 

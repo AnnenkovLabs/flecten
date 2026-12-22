@@ -25,7 +25,13 @@ function resources(paths: readonly string[], root: string): string[] {
     const full = permissionPath(path, root);
     result.add(full);
     if (existsSync(full)) {
-      result.add(canonicalExistingPath(full));
+      try {
+        result.add(canonicalExistingPath(full));
+      } catch (error) {
+        // macOS refuses to resolve places such as /private/var/root; the path itself is protected.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EACCES" && code !== "EPERM") throw error;
+      }
     } else if (isSymlink(full)) {
       try {
         const target = readlinkSync(full);

@@ -30,6 +30,15 @@ function tell(frame: Frame) {
   return FlamewakeTellSchema.safeParse(frame.message.tell).data;
 }
 
+/** Windows starts only programs, so the script engine gets a command file there. */
+async function fakeEngine(profile: string) {
+  const script = join(import.meta.dir, "../helpers/fake-flamewake.ts");
+  if (process.platform !== "win32") return script;
+  const command = join(profile, "fake-flamewake.cmd");
+  await Bun.write(command, `@"${process.execPath}" "${script}"\r\n`);
+  return command;
+}
+
 async function fixture(profile: string, cwd = profile) {
   setSecretBackend("file");
   const logs: string[] = [];
@@ -43,7 +52,7 @@ async function fixture(profile: string, cwd = profile) {
       PATH: process.env.PATH,
       HOME: profile,
       FLAMEWAKE_HOME: join(profile, "engine"),
-      FLECTEN_FLAMEWAKE: join(import.meta.dir, "../helpers/fake-flamewake.ts"),
+      FLECTEN_FLAMEWAKE: await fakeEngine(profile),
     },
   });
   const { id } = await client.open(cwd);

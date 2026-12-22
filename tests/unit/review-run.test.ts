@@ -200,9 +200,12 @@ describe("review runs", () => {
     const cwd = await tempProject({ "src/pay.ts": PAY });
     let flying = 0;
     let peak = 0;
+    const together = Promise.withResolvers<void>();
     const child = fakeChild(async (request) => {
       flying += 1;
       peak = Math.max(peak, flying);
+      if (flying === 2) together.resolve();
+      await Promise.race([together.promise, pause(2_000)]);
       await pause(15);
       flying -= 1;
       if (role(request) === "v") return verdicts(request);

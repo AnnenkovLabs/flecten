@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { selectProject } from "../../shared/project-index.cjs";
 import { RemotePairingSchema } from "../../shared/remote";
@@ -28,7 +28,7 @@ async function freePort() {
 async function start(files: Record<string, string> = {}) {
   const serverProfile = await tempDirectory("flecten-server-");
   const localProfile = await tempDirectory("flecten-computer-");
-  const project = await tempDirectory("flecten-shared-");
+  const project = await realpath(await tempDirectory("flecten-shared-"));
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   await Bun.write(

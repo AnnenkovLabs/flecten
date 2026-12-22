@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { selectProject } from "../../shared/project-index.cjs";
 import { RemotePairingSchema, RemoteSessionSchema } from "../../shared/remote";
@@ -9,7 +10,7 @@ afterEach(cleanupDaemons);
 
 test("pair a browser, reach a saved workspace and revoke its live socket", async () => {
   const profile = await tempDirectory("flecten-remote-");
-  const cwd = await tempDirectory("flecten-project-");
+  const cwd = await realpath(await tempDirectory("flecten-project-"));
   selectProject(profile, cwd);
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null) });
   const port = probe.port;

@@ -32,7 +32,7 @@ export async function scenario(
   } finally {
     await stop();
     github.stop();
-    await rm(profile, { recursive: true, force: true });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
