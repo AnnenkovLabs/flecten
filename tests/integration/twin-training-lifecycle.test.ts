@@ -86,11 +86,12 @@ async function fixture() {
     async settled() {
       // A failed atomic replacement on Windows retries for one second per save.
       // Wait beyond that recovery window before asserting the final training state.
-      const deadline = Date.now() + 5_000;
+      const deadline = Date.now() + 12_000;
       while (Date.now() < deadline) {
         const snapshot = await twin.get();
         if (!["reading", "learning"].includes(snapshot.training.state)) return snapshot;
-        await Bun.sleep(5);
+        // On Windows an open reader blocks the replacement, so tight polling delays the save itself.
+        await Bun.sleep(50);
       }
       throw new Error("Twin learning never settled");
     },

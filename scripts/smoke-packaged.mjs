@@ -16,7 +16,8 @@ const isRosettaSmoke =
   process.platform === "darwin" &&
   process.arch === "arm64" &&
   process.env.FLECTEN_TARGET_ARCH?.trim() === "x64";
-const timeoutMs = isRosettaSmoke ? 240_000 : 45_000;
+// The first launch translates Electron and the agent: 75 to 236 seconds on healthy runners.
+const timeoutMs = isRosettaSmoke ? 480_000 : 45_000;
 
 function findExecutable() {
   const candidates = [

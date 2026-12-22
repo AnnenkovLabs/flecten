@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, setSystemTime, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { AccessMode } from "../../shared/access-mode";
 import { selectProject } from "../../shared/project-index.cjs";
 import { configWithAccessMode } from "../../src/app/access";
@@ -166,9 +166,11 @@ describe("the permission engine for lines", () => {
   });
 
   test("read-only places can be read but not written, except the temporary folder", async () => {
+    // Resolved here, because on Windows the temporary project can sit on another drive.
+    const hosts = resolve("/etc/hosts");
     const { check } = await fixture();
-    expect(check({ path: "/etc/hosts" }).policy).not.toBe("deny");
-    expect(check({ action: "write", tool: "write", path: "/etc/hosts" })).toMatchObject({
+    expect(check({ path: hosts }).policy).not.toBe("deny");
+    expect(check({ action: "write", tool: "write", path: hosts })).toMatchObject({
       policy: "deny",
       reason: expect.stringContaining("System location: read only for Lines."),
     });

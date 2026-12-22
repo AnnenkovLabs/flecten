@@ -77,7 +77,7 @@ test("Twin previews bounded real source quotes only during training and never pe
     release.resolve();
     let finished = await twin.get();
     for (let attempt = 0; attempt < 200 && finished.training.state === "learning"; attempt++) {
-      await Bun.sleep(5);
+      await Bun.sleep(50);
       finished = await twin.get();
     }
     expect(finished.training.state).toBe("ready");

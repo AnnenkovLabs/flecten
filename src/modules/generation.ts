@@ -35,6 +35,10 @@ export class ModuleGeneration {
         event,
         hooks.map((hook) => ({
           ...hook,
+          // cmd.exe leaves `$NAME` as it is, so the documented variable gets its own spelling there.
+          ...(process.platform === "win32" && hook.command
+            ? { command: hook.command.replaceAll("$FLECTEN_MODULE_ROOT", "%FLECTEN_MODULE_ROOT%") }
+            : {}),
           source: {
             type: "module" as const,
             name: module.manifest.name,

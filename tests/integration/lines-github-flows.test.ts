@@ -113,6 +113,8 @@ test("a conflicted pull request is merged by the runtime, resolved by a task and
     },
     async (profile, path) => {
       bare = await remote(profile, path, true);
+      // The default of Git for Windows: the sandbox gets CRLF files, the commit must not.
+      await git(path, "config", "core.autocrlf", "true");
     },
   );
 }, 120_000);

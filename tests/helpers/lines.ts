@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AppService, createAppService } from "../../src/app/service";
@@ -21,7 +21,7 @@ export async function fixture(
     model: ReturnType<typeof scriptedProvider>,
   ) => Promise<void>,
 ) {
-  const profile = await mkdtemp(join(tmpdir(), "lines-"));
+  const profile = await realpath(await mkdtemp(join(tmpdir(), "lines-")));
   const home = join(profile, "lines");
   const project = join(profile, "project");
   const before = {

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { git } from "../../sandbox/git";
 import type { SandboxRecord } from "../../sandbox/registry";
 import type { Line } from "../line";
 import { botIdentity, Scratch } from "./git";
@@ -12,6 +13,16 @@ const failure = (what: string, out: { stderr: string }) =>
   new Error(
     what + (out.stderr.trim() ? `: ${out.stderr.trim().split("\n").slice(-3).join(" ")}` : "."),
   );
+
+/** The sandbox was checked out with the person's line endings, and `Scratch` ignores their settings. */
+async function lineEndings(path: string) {
+  const args: string[] = [];
+  for (const key of ["core.autocrlf", "core.eol"]) {
+    const value = await git(path, ["config", "--get", key]);
+    if (value.ok) args.push("-c", `${key}=${value.stdout.trim()}`);
+  }
+  return args;
+}
 
 /** Turns what the sandbox holds into one commit inside the scratch repository. The sandbox is only read. */
 async function commit(
@@ -29,7 +40,7 @@ async function commit(
   };
   for (const args of [
     ["read-tree", box.base],
-    ["add", "-A"],
+    [...(await lineEndings(box.path)), "add", "-A"],
   ]) {
     const out = await scratch.run(args, env, box.path);
     if (!out.ok) throw failure("Could not read the sandbox", out);
