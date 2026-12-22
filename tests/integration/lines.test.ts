@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linesHandlers } from "../../src/app/lines-handlers";
@@ -16,7 +16,7 @@ import { scriptedProvider } from "../helpers/fake-provider";
 import { fixture, person, reply, tool } from "../helpers/lines";
 
 test("Lines gates events, wakes on due threads, releases messages on return and scopes delegated tasks", async () => {
-  const profile = await mkdtemp(join(tmpdir(), "flecten-lines-"));
+  const profile = await realpath(await mkdtemp(join(tmpdir(), "flecten-lines-")));
   const home = join(profile, "lines");
   const project = join(profile, "project");
   const before = {

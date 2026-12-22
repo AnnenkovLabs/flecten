@@ -148,7 +148,10 @@ test("pass starts a normal project session and reports acceptance then its last 
       { type: "session.finished", sessionId, result: { stopReason: "end", summary: "Done" } },
     ],
   });
-  await waitFor(() => socket.frames.filter((frame) => tell(frame)?.type === "answer").length === 2);
+  await socket.next((frame) => {
+    const event = tell(frame);
+    return event?.type === "answer" && event.text === "project: All clear.";
+  });
   expect(socket.frames.map(tell).filter((event) => event?.type === "answer")).toMatchObject([
     { text: "Accepted." },
     { text: "project: All clear." },
