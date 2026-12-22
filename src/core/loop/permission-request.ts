@@ -17,6 +17,7 @@ const FILE_ACTIONS: Record<string, PermissionAction> = {
   write: "write",
   edit: "write",
   apply_patch: "write",
+  generate_image: "write",
 };
 const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "agent_chat", "todo"]);
 const TERMINAL_READ = new Set(["read", "list"]);
@@ -34,6 +35,8 @@ function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction 
       : "read";
   if (tool.name === "memory")
     return ["save", "forget", "reconcile"].includes(String(args.operation)) ? "write" : "read";
+  if (tool.name === "atlas")
+    return ["write", "card"].includes(String(args.operation)) ? "write" : "read";
   if (tool.name === "worker") return args.operation === "status" ? "read" : "write";
   if (tool.name === "terminal") return TERMINAL_READ.has(String(args.op)) ? "read" : "shell";
   if (tool.name === "jobs") {
@@ -69,11 +72,17 @@ async function canonical(path: string): Promise<string> {
 
 function pathsFor(name: string, args: Record<string, unknown>): string[] {
   if (name === "memory") return [".flecten/memory.json"];
+  // Atlas paths are relative to an Atlas space, not to cwd.
+  if (name === "atlas") return [];
   if (name === "apply_patch")
     return parseApplyPatch(String(args.patch)).flatMap((file) => [
       file.path,
       ...(file.moveTo ? [file.moveTo] : []),
     ]);
+  if (name === "generate_image") {
+    const inputs = [...(Array.isArray(args.images) ? args.images : []), args.mask];
+    return [args.path ?? "generated-images", ...inputs].filter((path) => typeof path === "string");
+  }
   if (typeof args.path === "string") return [args.path];
   if (name === "grep" || name === "glob") return ["."];
   return [];
@@ -140,7 +149,9 @@ export async function permissionRequest(
   }
   const known =
     FILE_ACTIONS[tool.name] !== undefined ||
-    ["memory", "todo", "bash", "terminal", "jobs", "worker", "context"].includes(tool.name);
+    ["atlas", "memory", "todo", "bash", "terminal", "jobs", "worker", "context"].includes(
+      tool.name,
+    );
   const bounded =
     ((native && known && (action === "read" || action === "write")) || tool.source === "skill") &&
     [...resources].every((path) => isInside(context.cwd, path, context.authorizedExternalPaths));
@@ -171,7 +182,13 @@ export async function permissionRequest(
         (tool.name === "batch_exec" ? (args.why ?? "batch_exec") : undefined))
       : paths.length
         ? paths.join(" → ")
-        : (args.url ?? args.query ?? args.name ?? args.id ?? args.operation ?? args.op);
+        : ((tool.name === "atlas" ? (args.path ?? args.board) : undefined) ??
+          args.url ??
+          args.query ??
+          args.name ??
+          args.id ??
+          args.operation ??
+          args.op);
   if (typeof target === "string") request.target = target;
   if (action === "shell" && command !== undefined) {
     const risks = await shellRisks(

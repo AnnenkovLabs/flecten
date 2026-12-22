@@ -108,6 +108,12 @@ export type ProviderCommand =
     }
   | { type: "provider.draft"; requestId: string; provider: ProviderSettings; providerId?: string }
   | {
+      type: "images.models";
+      requestId: string;
+      service: string;
+      images?: import("../../../../shared/image-generation").ImagesConfig;
+    }
+  | {
       type: "websearch.test";
       requestId: string;
       providerId: import("../../../../shared/web-search").WebSearchProviderId;

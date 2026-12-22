@@ -71,7 +71,9 @@ export async function pushBetweenTurnNotices(
   // Before compaction, so a large skill counts toward the context it is about to occupy.
   await deliverSkills(messages, options);
   if (turns <= 0) return;
-  if (options.toolContext.reads) {
+  // Only a session that can edit files has to know that they changed under it.
+  const edits = ["edit", "write", "apply_patch"].some((name) => options.tools.get(name));
+  if (edits && options.toolContext.reads) {
     const externalChanges = await options.toolContext.reads.detectExternalChanges();
     if (externalChanges.length > 0) {
       const list = externalChanges.map((item) => `- ${item.path} (${item.status})`).join("\n");

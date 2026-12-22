@@ -39,6 +39,7 @@ export interface AppInfo {
   update: UpdateSettings;
   providers: ProviderView[];
   webSearch?: { provider: WebSearchProviderId; providers: WebSearchProviderInfo[] };
+  images?: import("../../shared/image-generation").ImageServiceInfo[];
   reasoning?: ReasoningEffort;
   variant?: string;
   cost?: number;
@@ -111,6 +112,9 @@ export interface ModelChoiceInput {
 }
 
 export interface AppService {
+  lines?: import("../lines/runtime").LinesRuntime | undefined;
+  atlas: import("../atlas/atlas").Atlas;
+  memory: import("../core/memory/types").MemoryPort;
   twin: Awaited<ReturnType<typeof import("./twin").projectTwin>>;
   dictionary: Awaited<ReturnType<typeof import("./dictionary").projectDictionary>>;
   /** Code review runs: targets, read-only reviewers, verification, saved results. */
@@ -130,6 +134,8 @@ export interface AppService {
   listCommands(): Promise<SlashEntry[]>;
   settings(): SettingsPayload;
   saveSettings(input: SaveSettingsInput): Promise<AppInfo>;
+  /** The API-key providers by name, keys included, for copying them to a server. */
+  exportProviders(names: string[]): Record<string, ProviderConfig>;
   setAccessMode(mode: AccessMode): Promise<AppInfo>;
   setModel(input: ModelChoiceInput): Promise<AppInfo>;
   flushSessionIndex(): Promise<void>;
@@ -205,6 +211,10 @@ export interface AppService {
     query?: string;
     config?: unknown;
   }): Promise<WebSearchTestResult>;
+  /** Checks an image service and lists the models it offers. Generates nothing. */
+  imageModels(
+    command: Record<string, unknown>,
+  ): Promise<import("../../shared/image-generation").ImageModelsResult>;
   /**
    * Marks runs the previous process left mid-way as interrupted and resumes them once
    * (sessions.autoResume). Called after the UI subscribed, so it sees the resumed runs.

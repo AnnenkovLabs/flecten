@@ -33,6 +33,7 @@ export async function canReadSearchPath(
       path: resource,
       cwd: context.cwd,
       safety: "bounded",
+      ...(context.sessionId ? { sessionId: context.sessionId } : {}),
     });
     if (decision?.policy === "deny" || decision?.humanOnly) return false;
   }

@@ -239,8 +239,9 @@ describe("summary messages", () => {
     expect(SUMMARY_CSP).toContain("connect-src 'none'");
     expect(SUMMARY_CSP).toContain("img-src data: blob:");
     expect(SUMMARY_CSP).not.toContain("img-src data: blob: https:");
+    const summaryProtocol = new URL("../../shell/summary-protocol.mjs", import.meta.url);
+    expect(await Bun.file(summaryProtocol).text()).toContain(SUMMARY_CSP);
     const shell = await Bun.file(new URL("../../shell/main.mjs", import.meta.url)).text();
-    expect(shell).toContain(SUMMARY_CSP);
     expect(shell).toContain('protocol.handle("flecten-summary"');
   });
 });

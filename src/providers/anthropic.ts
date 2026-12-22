@@ -126,7 +126,12 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       const extendedCache =
         promptCacheEnabled(runtime, model) && promptCacheTtl(runtime, model) === "1h";
       const hasDeferredTools = request.tools.some((tool) => tool.deferLoading === true);
+      const body = buildAnthropicBody(request, runtime);
+      const effortChanged = (body.messages as { role: string }[]).some(
+        (message) => message.role === "system",
+      );
       const betas = [
+        ...(effortChanged ? ["mid-conversation-output-config-2026-07-01"] : []),
         ...(typeof thinking.beta === "string" && model?.interleavedReasoning !== false
           ? [thinking.beta]
           : []),
@@ -143,7 +148,7 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
         onRateLimit,
         url: endpoint(runtime.baseUrl, "/v1/messages"),
         headers,
-        body: buildAnthropicBody(request, runtime),
+        body,
         signal,
         providerId: runtime.providerId,
         model: apiModel(request),

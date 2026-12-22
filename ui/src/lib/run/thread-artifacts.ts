@@ -8,6 +8,7 @@ import {
 } from "../agent";
 import { answerBody } from "../markdown/answer-body";
 import { splitAnswerStream } from "../markdown/summary-stream";
+import type { MessageImage } from "../message-types";
 import { nextId, nowIso } from "../run-helpers";
 import type {
   AgentToolResult,
@@ -277,4 +278,20 @@ export function summaryFiles(files: ReadonlyMap<string, DiffFile>): RunSummary["
     add: file.add,
     ...(file.del === undefined ? {} : { del: file.del }),
   }));
+}
+
+export function userMessage(
+  text: string,
+  at?: string,
+  actor?: "user" | "twin",
+  images?: MessageImage[],
+): ThreadItem {
+  return {
+    kind: "message",
+    id: nextId("msg"),
+    text,
+    ...(actor ? { actor } : {}),
+    ...(at ? { at } : {}),
+    ...(images?.length ? { images } : {}),
+  };
 }

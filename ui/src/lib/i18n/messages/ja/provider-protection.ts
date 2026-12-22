@@ -7,7 +7,7 @@ export default {
   "AI sees placeholders instead of detected keys and passwords. The app restores real values in commands and file changes.":
     "検出したキーやトークンを送信前にプレースホルダーへ置換し、ローカルでの編集・コマンド実行時に元の値へ戻します。",
   "The agent asks for your approval before running commands, changing files or visiting websites.":
-    "コマンドの実行、ファイルの変更、ウェブサイトへのアクセスの前に、エージェントがあなたの許可を求めます。",
+    "コマンドの実行、ファイルの変更、ウェブサイトへのアクセスの前に、エージェントがあなたの許可を求めます（フルアクセス時を除く）。",
   "Applies only to this API. You can turn it off later in its Advanced tab.":
     "このプロバイダーにのみ適用されます。「詳細」タブからいつでも変更できます。",
   "Why this warning?": "この警告が表示される理由",
@@ -24,5 +24,5 @@ export default {
   "Provider protection": "キーとパスワードの保護",
   "Hide keys and passwords from this API": "この API に送信するシークレットをマスクする",
   "Hides detected secrets from AI. The agent asks for your approval before running commands, changing files or visiting websites.":
-    "送信リクエスト内の検出シークレットをマスクし、ファイル編集・コマンド実行・Web 取得の前に承認を求めます。",
+    "送信リクエスト内の検出シークレットをマスクし、ファイル編集・コマンド実行・Web 取得の前に承認を求めます（フルアクセス時を除く）。",
 } as const;

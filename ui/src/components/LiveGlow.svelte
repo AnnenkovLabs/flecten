@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { reducedMotion } from "../lib/media.svelte";
   import { fallbackToken } from "../lib/markdown/tokens";
+  import { themeState } from "../lib/theme.svelte";
 
   const VERT = `
     attribute vec2 p;
@@ -152,6 +153,15 @@
     return gl.getUniformLocation(program, name);
   }
 
+  function paintAccent(): void {
+    if (!gl) return;
+    const style = getComputedStyle(document.documentElement);
+    for (const [name, token] of [["uAccent", "--primary"], ["uAccentHover", "--primary-hover"]] as const) {
+      const hex = style.getPropertyValue(token).trim() || fallbackToken(token);
+      gl.uniform3fv(uniform(name), [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255));
+    }
+  }
+
   function init(): boolean {
     gl = canvas.getContext("webgl", {
       alpha: true,
@@ -185,13 +195,7 @@
     gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
     gl.useProgram(program);
 
-    if (variant === "row") {
-      const style = getComputedStyle(document.documentElement);
-      for (const [name, token] of [["uAccent", "--primary"], ["uAccentHover", "--primary-hover"]] as const) {
-        const hex = style.getPropertyValue(token).trim() || fallbackToken(token);
-        gl.uniform3fv(uniform(name), [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255));
-      }
-    }
+    if (variant === "row") paintAccent();
 
     const res = uniform("uRes");
     const time = uniform("uTime");
@@ -288,6 +292,14 @@
       program = null;
       uniforms = null;
     };
+  });
+
+  $effect(() => {
+    void themeState.current;
+    void themeState.colors;
+    if (!gl || variant !== "row") return;
+    paintAccent();
+    draw(performance.now());
   });
 
   $effect(() => {

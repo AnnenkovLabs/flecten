@@ -1,7 +1,9 @@
 import { canonicalPath } from "../util/canonical-path";
 import { newId } from "../util/ids";
 import {
+  explainRule,
   hasScopedPermitRule,
+  isBaselineRule,
   POLICY_ORDER,
   resolveActionRule,
   ruleSpecificity,
@@ -17,6 +19,7 @@ import { type SessionGrant, SessionGrantSchema, sessionGrantFor } from "./sessio
 import type {
   ApprovalChoice,
   ApprovalDecision,
+  LinesPolicy,
   PendingApproval,
   PermissionAction,
   PermissionDecision,
@@ -42,6 +45,7 @@ export class PermissionEngine {
   private readonly listeners = new Set<() => void>();
   private version = 0;
   private grantEpoch: string | undefined;
+  private lines: LinesPolicy | undefined;
   get revision(): string {
     return `${this.version}:${this.parent?.revision ?? ""}`;
   }
@@ -53,12 +57,17 @@ export class PermissionEngine {
     this.onRemember = options.onRemember;
     this.parent = parent;
     this.grantEpoch = options.grantEpoch;
+    this.lines = options.lines;
+  }
+  linesPolicy(sessionId: string | undefined): LinesPolicy | undefined {
+    return this.lines?.owns(sessionId) ? this.lines : this.parent?.linesPolicy(sessionId);
   }
 
   /** Security changes apply to the next action in an already running session. */
   replaceRules(
-    options: Pick<PermissionEngineOptions, "rules" | "destructive" | "grantEpoch">,
+    options: Pick<PermissionEngineOptions, "rules" | "destructive" | "grantEpoch" | "lines">,
   ): void {
+    this.lines = options.lines;
     if (
       this.grantEpoch &&
       options.grantEpoch === this.grantEpoch &&
@@ -176,18 +185,35 @@ export class PermissionEngine {
     return { policy: "ask", reason, approvalId: approval.id, ...metadata };
   }
   private actionPolicy(request: PermissionRequest, path?: string): PermissionDecision {
+    const refused = path
+      ? this.lines?.owns(request.sessionId) && this.lines.refuse(request, path)
+      : undefined;
+    if (refused) return refused;
     const matches = [
       ...this.rules,
+      ...(this.linesPolicy(request.sessionId)?.rules ?? []),
       ...(this.directoryGrants.get(request.sessionId ?? "") ?? []),
       ...(request.action === "external_path"
         ? (this.parent?.sharedDirectoryRules(request.sessionId ?? "") ?? [])
         : []),
     ].filter((rule) => rule.risk === undefined && matchesPermissionRule(rule, request, path));
-    return resolveActionRule(matches, request, (rule, req) => this.explain(rule, req));
+    // Full access answers provider protection, but never a background desktop request.
+    const full = request.humanOnly && this.fullAccess && request.tool !== "desktop";
+    const effective = full ? { ...request, humanOnly: false } : request;
+    return resolveActionRule(matches, effective, explainRule);
+  }
+  private get fullAccess(): boolean {
+    if (this.parent) return this.parent.fullAccess;
+    const baseline = this.rules.filter(isBaselineRule);
+    return (
+      this.destructive === "allow" &&
+      baseline.length > 0 &&
+      baseline.every((rule) => rule.policy === "allow")
+    );
   }
   private sharedDirectoryRules(sessionId: string): PermissionRule[] {
     return [
-      ...this.rules.filter(
+      ...[...this.rules, ...(this.lines?.owns(sessionId) ? this.lines.rules : [])].filter(
         (rule) =>
           rule.action === "external_path" &&
           rule.policy === "allow" &&
@@ -470,15 +496,5 @@ export class PermissionEngine {
     const decision = this.decisions.get(id);
     this.decisions.delete(id);
     return decision;
-  }
-
-  private explain(rule: PermissionRule, request: PermissionRequest): string {
-    const policy = {
-      deny: "denied by rule",
-      ask: "approval required",
-      auto: "allowed automatically by rule",
-      allow: "allowed by rule",
-    }[rule.policy];
-    return `${request.tool} (${request.action}): ${policy}.${rule.note ? ` Note: ${rule.note}.` : ""}`;
   }
 }

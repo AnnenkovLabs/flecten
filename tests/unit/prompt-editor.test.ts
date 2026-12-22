@@ -1,61 +1,174 @@
 import { describe, expect, it } from "bun:test";
-import { getSchema } from "@tiptap/core";
-import { readPromptClipboard, selectionSnapshot } from "../../ui/src/lib/composer/prompt-clipboard";
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { Node } from "@tiptap/pm/model";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
+import { rememberFormatted } from "../../ui/src/lib/composer/formatted";
+import { copiedSelection, readPromptClipboard } from "../../ui/src/lib/composer/prompt-clipboard";
 import {
-  editorPosition,
   type MentionSpan,
   promptContent,
+  promptDoc,
+  promptSchema,
   promptSnapshot,
-  sourceOffset,
 } from "../../ui/src/lib/composer/prompt-document";
+import { newline } from "../../ui/src/lib/composer/prompt-keys";
+import { promptMarkdown, voiceShare } from "../../ui/src/lib/composer/prompt-markdown";
 import { promptExtensions } from "../../ui/src/lib/composer/prompt-schema";
 import { computeCaretGeometry, snapDevicePx } from "../../ui/src/lib/composer/smooth-caret";
 import { popoverPlacement } from "../../ui/src/lib/popover";
 
+const schema = getSchema(promptExtensions);
+const build = (...content: JSONContent[]) => Node.fromJSON(schema, { type: "doc", content });
+const text = (value: string, ...marks: string[]): JSONContent => ({
+  type: "text",
+  text: value,
+  ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}),
+});
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+const plain = (value: string) => Node.fromJSON(schema, promptContent(value));
+
 describe("composer document", () => {
-  it("copies selected atoms and validates structured clipboard data before restoring them", () => {
-    const snapshot = {
-      text: "See @src/a.ts now",
-      mentions: [{ start: 4, end: 13, path: "src/a.ts", kind: "file" as const }],
-    };
-    const selected = selectionSnapshot(snapshot, 4, 13);
-    expect(selected).toEqual({
-      text: "@src/a.ts",
-      mentions: [{ start: 0, end: 9, path: "src/a.ts", kind: "file" }],
+  it("round-trips literal Markdown, whitespace, duplicate basenames and paths with spaces", () => {
+    const source =
+      "  2 * 3 * 4 __init__ **not bold**\n\n# not a heading @src/a file.ts\n@tests/a file.ts  \n";
+    const mentions: MentionSpan[] = ["src/a file.ts", "tests/a file.ts"].map((path) => {
+      const start = source.indexOf(`@${path}`);
+      return { start, end: start + path.length + 1, path, kind: "file" };
     });
-    expect(readPromptClipboard(JSON.stringify(selected), selected.text)).toEqual(selected);
-    expect(readPromptClipboard(JSON.stringify(selected), "different text")).toBeNull();
-    expect(
-      readPromptClipboard(
-        JSON.stringify({ ...selected, mentions: [{ ...selected.mentions[0], end: 999 }] }),
-        selected.text,
-      ),
-    ).toBeNull();
-    expect(readPromptClipboard("{", "")).toBeNull();
-  });
-  it("round-trips literal text, whitespace, duplicate basenames and paths containing spaces", () => {
-    const text = "  Проверь @src/a file.ts\nи @tests/a file.ts  ";
-    const mentions: MentionSpan[] = [
-      { start: 10, end: 24, path: "src/a file.ts", kind: "file" },
-      { start: 27, end: 43, path: "tests/a file.ts", kind: "file" },
-    ].map((mention) => {
-      const start = text.indexOf(`@${mention.path}`);
-      return { ...mention, start, end: start + mention.path.length + 1, kind: "file" };
-    });
-    const doc = getSchema(promptExtensions).nodeFromJSON(promptContent(text, mentions));
-    expect(promptSnapshot(doc)).toEqual({ text, mentions });
-    expect(doc.firstChild?.childCount).toBe(5);
-    for (let offset = 0; offset <= text.length; offset += 1) {
-      if (mentions.some((mention) => mention.start < offset && offset < mention.end)) continue;
-      expect(sourceOffset(editorPosition(offset, mentions), mentions)).toBe(offset);
-    }
+    const doc = Node.fromJSON(promptSchema(), promptContent(source, mentions));
+    expect(promptSnapshot(doc)).toEqual({ text: source, mentions });
+    expect(promptSnapshot(plain("@src/code.ts user@example.com")).mentions).toEqual([]);
   });
 
-  it("keeps arbitrary @ text literal without an explicit mention record", () => {
-    const text = "@src/code.ts <script>bad()</script> user@example.com";
-    const doc = getSchema(promptExtensions).nodeFromJSON(promptContent(text, []));
-    expect(promptSnapshot(doc)).toEqual({ text, mentions: [] });
-    expect(doc.firstChild?.childCount).toBe(1);
+  it("splits a large text into blocks of whole lines without changing a character", () => {
+    const source = `${"line of text\n".repeat(500)}end`;
+    const doc = plain(source);
+    expect(doc.childCount).toBeGreaterThan(10);
+    expect(promptMarkdown(doc).text).toBe(source);
+    expect(promptSnapshot(doc).doc).toBeUndefined();
+  });
+
+  it("writes marks, blocks, lists and tables as Markdown and keeps chip offsets", () => {
+    const chip = { type: "mention", attrs: { path: "a.ts", kind: "file" } };
+    const item = (checked: boolean | null, ...content: JSONContent[]) => ({
+      type: "listItem",
+      attrs: { checked },
+      content,
+    });
+    const cell = (...content: JSONContent[]) => ({ type: "tableCell", content });
+    const doc = build(
+      { type: "heading", attrs: { level: 2 }, content: [text("Title")] },
+      paragraph(text("a "), text("bold ", "bold"), text("both", "bold", "italic"), text(" x")),
+      paragraph(text("one\ntwo ", "strike"), text("a`b", "code")),
+      {
+        type: "bulletList",
+        content: [
+          item(null, paragraph(text("top ")), {
+            type: "orderedList",
+            attrs: { start: 9 },
+            content: [item(true, paragraph(chip))],
+          }),
+        ],
+      },
+      { type: "blockquote", content: [paragraph(text("q\nr "), chip)] },
+      { type: "codeBlock", attrs: { language: "md" }, content: [text("```\nx")] },
+      {
+        type: "table",
+        content: [
+          { type: "tableRow", content: [cell(text("h|i")), cell(text("j"))] },
+          { type: "tableRow", content: [cell(text("1\n2 "), chip)] },
+        ],
+      },
+      paragraph(),
+    );
+    const out = promptMarkdown(doc);
+    expect(out.text).toBe(
+      [
+        "## Title",
+        "a **bold *both*** x",
+        "~~one~~",
+        "~~two~~ ``a`b``",
+        "- top ",
+        "  9. [x] @a.ts",
+        "> q",
+        "> r @a.ts",
+        "````md",
+        "```",
+        "x",
+        "````",
+        "| h\\|i | j |",
+        "| --- | --- |",
+        "| 1<br>2 @a.ts |  |",
+      ].join("\n"),
+    );
+    expect(out.mentions.map((m) => out.text.slice(m.start, m.end))).toEqual([
+      "@a.ts",
+      "@a.ts",
+      "@a.ts",
+    ]);
+  });
+
+  it("counts dictated characters and treats dictation alone as something worth keeping", () => {
+    const doc = build(paragraph(text("say ", "dictated"), text("then typed it")));
+    expect(voiceShare(promptMarkdown(doc))).toBe(24);
+    expect(voiceShare(promptMarkdown(plain("")))).toBe(0);
+    expect(promptSnapshot(doc)).toMatchObject({ text: "say then typed it", doc: doc.toJSON() });
+  });
+
+  it("restores formatting only from a document that says exactly the same text", () => {
+    const doc = build(paragraph(text("hi", "bold")));
+    expect(
+      promptDoc({ text: "**hi**", mentions: [], doc: doc.toJSON() }).eq(plain("**hi**")),
+    ).toBeFalse();
+    const forged = promptDoc({ text: "other", mentions: [], doc: doc.toJSON() });
+    expect(promptMarkdown(forged).text).toBe("other");
+    expect(promptDoc({ text: "**typed**", mentions: [] }).firstChild?.firstChild?.marks).toEqual(
+      [],
+    );
+    rememberFormatted("**hi**", doc.toJSON());
+    expect(
+      promptDoc({ text: "**hi**", mentions: [] }).firstChild?.firstChild?.marks[0]?.type.name,
+    ).toBe("bold");
+  });
+
+  it("copies a selection with its formatting and reads it back only against the same text", () => {
+    const doc = plain("See this now").type.schema.nodeFromJSON(
+      build(paragraph(text("See "), text("this", "bold"), text(" now"))).toJSON(),
+    );
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, 5, 9) });
+    const copied = copiedSelection(state.selection);
+    expect(copied.text).toBe("**this**");
+    const raw = JSON.stringify({ ...copied, content: undefined, slice: copied.slice.toJSON() });
+    expect(
+      readPromptClipboard(doc.type.schema, raw, "**this**")?.slice.content.firstChild?.marks,
+    ).toHaveLength(1);
+    expect(readPromptClipboard(doc.type.schema, raw, "different")).toBeNull();
+    expect(readPromptClipboard(doc.type.schema, "{", "")).toBeNull();
+    const chip = { start: 4, end: 9, path: "a.ts", kind: "file" };
+    const older = JSON.stringify({ text: "See @a.ts", mentions: [chip] });
+    expect(
+      readPromptClipboard(doc.type.schema, older, "See @a.ts")?.slice.content.firstChild
+        ?.childCount,
+    ).toBe(2);
+  });
+
+  it("breaks a line the way the block under the caret expects", () => {
+    const press = (doc: Node, at: number) => {
+      let state = EditorState.create({ doc, selection: TextSelection.create(doc, at) });
+      newline(state, (tr) => {
+        state = state.apply(tr);
+      });
+      return promptMarkdown(state.doc).text;
+    };
+    expect(press(plain("ab"), 2)).toBe("a\nb");
+    const list = build({
+      type: "bulletList",
+      content: [{ type: "listItem", content: [paragraph(text("ab"))] }],
+    });
+    expect(press(list, 4)).toBe("- a\n- b");
+    const code = build({ type: "codeBlock", content: [text("x\n")] });
+    // Out of the block onto a line of its own, which is not sent while it stays empty.
+    expect(press(code, 3)).toBe("```\nx\n```");
   });
 });
 

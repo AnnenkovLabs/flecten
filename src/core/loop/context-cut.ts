@@ -1,4 +1,20 @@
-import { type ContextMessage, estimateMessages, PROFILE_4 } from "../../context";
+import { type ContextMessage, estimateMessages, PROFILE_4, pageStartIndex } from "../../context";
+
+/** Less new history than this and a summary is no smaller than what it replaces. */
+export const MIN_COMPACTABLE_TOKENS = 400;
+
+/**
+ * Whether compaction has anything to work on: enough history before the cut that was not
+ * summarized already. Without this a chat still over the limit would compact again at once.
+ */
+export function compactable(messages: readonly ContextMessage[], keepTokens: number): boolean {
+  if (messages.length < 2) return false;
+  const cut = Math.max(pageStartIndex(messages), deepCutIndex(messages, keepTokens));
+  const fresh = messages
+    .slice(0, cut)
+    .filter((message) => message.role !== "user" || !message.contextSummary);
+  return estimateMessages(fresh, PROFILE_4).tokens >= MIN_COMPACTABLE_TOKENS;
+}
 
 /**
  * Cut point inside the current page for ladder step 4. The tail starts at an assistant

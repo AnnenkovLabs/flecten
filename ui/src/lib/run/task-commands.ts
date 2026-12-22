@@ -1,3 +1,4 @@
+import type { CompactReply } from "../../../../shared/compaction";
 import type { QuestionAnswer } from "../../../../shared/question";
 import type { ChatPost } from "../../../../shared/subagents";
 import type { SummaryInteraction } from "../../../../shared/summary-interaction";
@@ -8,7 +9,7 @@ import { toast } from "../toast.svelte";
 import type { ApprovalChoice } from "./intents";
 import type { TaskView } from "./view.svelte";
 
-type Response = Extract<AgentEvent, { type: "response" }>;
+type Response = Extract<AgentEvent, { type: "response" }> & CompactReply;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -214,17 +215,49 @@ export class TaskCommands {
     }
   }
 
+  /** The thread row shows progress and failures; only "nothing to do" needs an answer here. */
   async compact(focus?: string): Promise<void> {
+    if (!this.#sessionId()) return void toast.show(t("The chat is still short"));
     const current = this.#currentView();
     try {
       const response = await requestAgent<Response>(
         { type: "context.compact", ...this.#routed(), ...(focus ? { focus } : {}) },
-        120_000,
+        900_000,
       );
-      if (!current()) return;
-      if (response.context) this.#view.context.apply(response.context);
-      if (response.scheduled) toast.show(t("Context will be compacted before the next request"));
-      else toast.show(response.compacted ? t("Context compacted") : t("Nothing to compact yet"));
+      if (!current() || response.compacted || response.scheduled || response.running) return;
+      if (!response.reason || response.reason === "nothing_to_compact")
+        toast.show(t("The chat is still short"));
+    } catch (error) {
+      toast.error(message(error));
+    }
+  }
+
+  /** `check` asks whether there is anything to compact; `cancel` drops a waiting request. */
+  async controlCompaction(action: "check" | "cancel"): Promise<void> {
+    if (action === "check") await this.#checkCompaction();
+    else await this.#cancelCompaction();
+  }
+
+  async #checkCompaction(): Promise<void> {
+    if (!this.#sessionId()) return;
+    const current = this.#currentView();
+    try {
+      const response = await requestAgent<Response>(
+        { type: "context.compact", ...this.#routed(), action: "check" },
+        10_000,
+      );
+      if (current()) this.#view.thread.compactions.compactable = response.compactable !== false;
+    } catch {
+      // Unknown stays allowed: compacting answers with the reason itself.
+    }
+  }
+
+  async #cancelCompaction(): Promise<void> {
+    try {
+      await requestAgent<Response>(
+        { type: "context.compact", ...this.#routed(), action: "cancel" },
+        10_000,
+      );
     } catch (error) {
       toast.error(message(error));
     }

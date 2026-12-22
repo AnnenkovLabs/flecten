@@ -1,0 +1,26 @@
+import { describeDroppedFiles } from "../desktop";
+import { t } from "../i18n.svelte";
+import { toast } from "../toast.svelte";
+import type { PickedFile } from "./attachments";
+
+/**
+ * The files a paste carries, or null when it carries none and the editor should handle it.
+ * `preventDefault` runs before the first await, so the editor never inserts the raw clipboard.
+ */
+export async function pastedFiles(
+  event: ClipboardEvent,
+  pasteImage: () => Promise<PickedFile | null>,
+): Promise<PickedFile[] | null> {
+  const pasted = [...(event.clipboardData?.files ?? [])];
+  const hasImage = [...(event.clipboardData?.items ?? [])].some((item) =>
+    item.type.startsWith("image/"),
+  );
+  if (pasted.length === 0 && !hasImage) return null;
+  event.preventDefault();
+  const { accepted } = await describeDroppedFiles(pasted);
+  if (accepted.length > 0) return accepted;
+  const image = await pasteImage();
+  if (image) return [image];
+  if (hasImage) toast.error(t("Clipboard image format is not supported."));
+  return [];
+}

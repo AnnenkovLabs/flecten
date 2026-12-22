@@ -7,7 +7,7 @@
 </picture>
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.9%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.9 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.10%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.10 Beta"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-7c65b8?style=flat-square" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platform-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="Platforms: Windows, Linux, macOS">
   <a href="docs/i18n/README.ru.md"><img src="https://img.shields.io/badge/lang-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-a6c19f?style=flat-square" alt="Читать на русском"></a>
@@ -410,6 +410,30 @@ Existing `~/.liquidharness`, `.liquidharness/`, and `liquid.config.json` project
 
 ---
 
+## Atlas
+
+Keep notes, specs, plans, milestones, boards and canvases in `.atlas/` alongside your code. Link a page in chat with `[[Title]]` and review agent edits to your pages before applying them. [Atlas](docs/ATLAS.md) also has a personal space shared across projects.
+
+## Lines
+
+Lines is a teammate that keeps track of open threads, watches things for you and works in your projects while you are away. Each line has its own role and projects, speaks only through short messages, and reaches you in the app or on the phone. See [Lines](docs/LINES.md).
+
+[Flamewake](docs/DAEMON.md#flamewake) is an optional voice agent for your desktop. Ask it to work on your screen, send a message to a line or start a chat in a saved project. Its notes live in your personal Atlas.
+
+## Run it on a server
+
+Lines can live on a small VPS so they keep working while your computer sleeps. One command installs it, and your computer and phone link to it:
+
+```bash
+curl -fsSL https://github.com/AnnenkovLabs/flecten/releases/download/v<version>/server.sh | sudo bash
+```
+
+See [Server](docs/SERVER.md).
+
+## Use it from your phone
+
+Enable remote control in desktop settings, choose a route and scan a pairing code. See [Remote control](docs/REMOTE.md) for HTTPS, notifications and background operation.
+
 ## Documentation
 
 | Guide | Topic |
@@ -418,6 +442,8 @@ Existing `~/.liquidharness`, `.liquidharness/`, and `liquid.config.json` project
 | [Talker and Worker](docs/TALKER-WORKER.md) | Dual-agent split, live steering, phase acceptance |
 | [Memory](docs/MEMORY.md) | Quote-verified durable memory & secret protection |
 | [Dictionary](docs/DICTIONARY.md) | Zero-latency slang, glossary & keyboard-layout repair |
+| [Lines](docs/LINES.md) | Teammates with threads, watches, tasks, digest & channels |
+| [Server](docs/SERVER.md) | Headless install on a VPS, linking computers & phone |
 | [Modules](docs/MODULES.md) | Hot-load plugins, custom tools & UI replacement |
 | [Computer Use](docs/COMPUTER-USE.md) | Screen, mouse & keyboard automation module |
 | [Voice](docs/VOICE.md) | Local Whisper & Groq push-to-talk dictation |

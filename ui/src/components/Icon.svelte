@@ -35,7 +35,7 @@
   }
 
   let { name, size = 18, stroke = 1.7, class: className = "" }: Props = $props();
-  const strokeProps = $derived(name === "mark" ? {} : { strokeWidth: stroke });
+  const strokeProps = $derived(name === "mark" || name === "lines" || name === "flamewake" ? {} : { strokeWidth: stroke });
   const usePrism = $derived(themeState.current === "obsidian-prism" && PRISM_ICONS.has(name));
 </script>
 

@@ -2,6 +2,7 @@
   import "./kanban.css";
   import "./kanban-cards.css";
   import "./kanban-controls.css";
+  import { phone } from "../../lib/phone.svelte";
   import { tick } from "svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
   import { navigateChoice } from "../../lib/kanban/selection";
@@ -33,9 +34,12 @@
     kanban: KanbanStore;
     run: RunStore;
     onClose: () => void;
+    milestones: string[];
+    onNew: () => void;
+    onDelete: () => void;
   }
 
-  let { kanban, run, onClose }: Props = $props();
+  let { kanban, run, onClose, milestones, onNew, onDelete }: Props = $props();
 
   let query = $state("");
   let boardModal = $state<{ open: boolean; board: KanbanBoard | null }>({ open: false, board: null });
@@ -51,6 +55,7 @@
   let dragSession = $state<{ cardId: string; width: number } | null>(null);
   let dragGhostStyle = $state("");
   let dropTarget = $state<CardDropTarget | null>(null);
+  let columnIndex = $state(0);
   let boardScrollEl = $state<HTMLDivElement | null>(null);
 
   const board = $derived(kanban.activeBoard);
@@ -96,6 +101,7 @@
     if (id === board.id) return;
     query = "";
     kanban.selectBoard(id);
+    if (phone.current) boardScrollEl?.scrollTo(0,0);
   }
 
   async function confirmDelete(): Promise<void> {
@@ -103,7 +109,7 @@
     const target = pendingDelete;
     pendingDelete = null;
     if (target.kind === "board") {
-      kanban.deleteBoard(board.id);
+      onDelete();
       boardModal = { open: false, board: null };
       query = "";
     } else {
@@ -170,7 +176,7 @@
           aria-haspopup="dialog"
           aria-label={t("New Kanban board")}
           data-tooltip={t("New Kanban board")}
-          onclick={() => (boardModal = { open: true, board: null })}
+          onclick={onNew}
         >
           <Icon name="plus" size={14} />
         </button>
@@ -222,7 +228,7 @@
         class="kb-btn kb-btn--primary"
         aria-haspopup="dialog"
         type="button"
-        onclick={() => (cardModal = { open: true, columnId: firstColumnId, card: null })}
+        onclick={() => (cardModal = { open: true, columnId: phone.current ? board.columns[columnIndex]?.id ?? firstColumnId : firstColumnId, card: null })}
       >
         <Icon name="plus" size={14} />
         <span>{t("New task")}</span>
@@ -239,7 +245,7 @@
         <Icon name="settings" size={15} />
       </button>
 
-      <button
+      {#if !phone.current}<button
         class="kb-icon-btn"
         type="button"
         aria-label={t("Close")}
@@ -247,11 +253,19 @@
         onclick={onClose}
       >
         <Icon name="x" size={15} />
-      </button>
+      </button>{/if}
     </div>
   </header>
 
-  <div class="kb-board-scroll" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${board.id}`}
+  {#if phone.current}
+    <div class="kb-pager">
+      {#each board.columns as column, index (column.id)}
+        <button aria-label={column.title} aria-current={columnIndex === index}
+          onclick={() => boardScrollEl?.scrollTo({left:index * boardScrollEl.clientWidth})}><span></span></button>
+      {/each}
+    </div>
+  {/if}
+  <div onscroll={(event) => { if (phone.current) columnIndex = Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth); }} class="kb-board-scroll" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${board.id}`}
     bind:this={boardScrollEl} use:boardPan>
     {#if noResults}
       <div class="kb-no-results">
@@ -363,14 +377,10 @@
   <KanbanBoardModal
     board={boardModal.board}
     projects={run.projects}
-    canDelete={kanban.boards.length > 1}
+    canDelete
     onSave={(data) => {
       if (boardModal.board) kanban.updateBoard(boardModal.board.id, data);
-      else {
-        kanban.createBoard(data);
-        query = "";
-        void tick().then(() => tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
-      }
+
       boardModal = { open: false, board: null };
     }}
     onDelete={boardModal.board ? () => pendingDelete = { kind: "board" } : undefined}
@@ -380,7 +390,7 @@
 
 {#if cardModal.open}
   <KanbanCardModal
-    {board}
+    {board} {milestones}
     card={cardModal.card}
     defaultColumnId={cardModal.columnId || firstColumnId}
     defaultProjectPath={defaultProjectPathForBoard(board, run.info?.cwd ?? null, run.projects)}

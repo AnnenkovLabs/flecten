@@ -23,6 +23,7 @@ import {
 } from "./available-tools";
 import { BUDGET_ABORT, RunBudget } from "./budget";
 import { runCommandExtras } from "./commands";
+import { compactAfterRun } from "./compact-command";
 import { SessionCompaction } from "./compaction";
 import { drainQueue, settleQueueAfterRun } from "./drain-queue";
 import { createEventBus } from "./event-bus";
@@ -108,18 +109,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     if (!options.onEvent || !isPersistentEvent(event)) return;
     persistence.event(event);
   }
-  function saveQueue(): Promise<void> {
-    const sessionId = currentSessionId;
-    if (sessionId === undefined || !options.saveQueue) return Promise.resolve();
-    const snapshot = queue.serialize();
-    return persistence.queue(sessionId, snapshot);
-  }
-  function delivered(queueId: string): void {
-    try {
-      queue.markSent(queueId);
-      void saveQueue();
-    } catch {}
-  }
+  const saveQueue = () => persistence.saveQueue(queue, currentSessionId);
   function applyOptions(next: Partial<SessionOptions>): void {
     if (next.system !== undefined && next.system !== options.system) resetStablePrefix(history);
     Object.assign(options, next);
@@ -141,9 +131,16 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     }
     notifyJobHook(options.hooks, options.cwd, event, emit, options.modules);
     if ((event.type === "session.started" || event.type === "steer.applied") && event.queueId) {
-      delivered(event.queueId);
+      persistence.delivered(queue, currentSessionId, event.queueId);
     }
     if (changed) statePublisher.publish(runtime);
+  }
+  async function adoptHistory(sessionId = currentSessionId): Promise<Message[]> {
+    if (sessionId === undefined || historyOf === sessionId) return history;
+    const loaded = [...((await options.loadHistory?.(sessionId)) ?? [])];
+    // Re-checked: a run may have adopted it while this read was in flight.
+    if (historyOf !== sessionId) [history, historyOf] = [loaded, sessionId];
+    return history;
   }
   async function prepareRun(
     prompt: string,
@@ -156,10 +153,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     const selected = requestedSessionId ?? (historyOf === undefined ? currentSessionId : undefined);
     const sessionId: SessionId = selected ?? newId("s");
     if (selected) {
-      if (historyOf !== sessionId) {
-        history = options.loadHistory ? [...(await options.loadHistory(sessionId))] : [];
-        historyOf = sessionId;
-      }
+      await adoptHistory(sessionId);
     } else {
       historyOf = sessionId;
       history = [];
@@ -206,7 +200,8 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     const assigned = options.clock?.();
     const limits = assigned?.limits(options.budgets) ?? options.budgets ?? {};
     const clock = assigned ?? new RunClock({}, limits.maxWallClockMs);
-    const time = messageTime(history, { writtenAt: extras.writtenAt, limit: clock.brief() });
+    const { writtenAt, voiceShare } = extras;
+    const time = messageTime(history, { writtenAt, voiceShare, limit: clock.brief() });
     const budget = new RunBudget(limits, options.price, Date.now, options.taskBudget);
     const state: ActiveRun = {
       sessionId,
@@ -385,14 +380,16 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     }
     emit({ type: "session.finished", sessionId, result });
     const aborted = controller.signal.aborted || state.stop.signal.aborted;
-    settleQueueAfterRun(
-      runtime,
-      result,
-      Boolean(extras.summaryWake),
-      aborted,
-      holdQueue,
-      (m) => startQueuedRun(sessionId, m),
-      () => statePublisher.publish(runtime),
+    compactAfterRun(runtime, sessionId, aborted, () =>
+      settleQueueAfterRun(
+        runtime,
+        result,
+        Boolean(extras.summaryWake),
+        aborted,
+        holdQueue,
+        (m) => startQueuedRun(sessionId, m),
+        () => statePublisher.publish(runtime),
+      ),
     );
     return result;
   }
@@ -419,26 +416,30 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     terminals,
     reads: () => readsFor(currentSessionId ?? "", options.reads),
     active: () => active,
-    busy: () => active !== undefined || starting,
+    busy: () => active !== undefined || starting || compaction.running,
     state: () => statePublisher.snapshot(runtime),
     sessionId: () => currentSessionId,
     reserveSessionId: () => (currentSessionId ??= newId("s")),
     history: () => history,
+    loadHistory: () => adoptHistory(),
     goal: () => goalState,
     emit,
     saveQueue,
   };
+  compaction.onIdle = () => statePublisher.publish(runtime);
   return {
-    isBusy: (): boolean => active !== undefined || starting,
+    isBusy: (): boolean => runtime.busy(),
     getSessionId: (): SessionId | undefined => currentSessionId,
     peek: (): SessionPeek => statePublisher.peek(runtime),
     waitsFor: (id: string): boolean =>
       approvals.pendingIds().includes(id) || questions.pendingIds().includes(id),
     getHistory: (): readonly Message[] => [...history],
     appendHistory: (...messages: Message[]): void => void history.push(...messages),
-    flush: () => compaction.settled().then(() => persistence.flush()),
+    flush: () => persistence.flush(),
+    settled: () => compaction.settled(),
     async dispose(): Promise<void> {
       holdQueue = true;
+      await compaction.dispose();
       const mods = options.modules;
       await disposeSessionResources({
         controller: preparing ?? active?.controller,
@@ -467,6 +468,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
         preparing?.abort("stopped");
         if (command.mode !== "graceful") subagents.stopAll();
       }
+      if (command.type === "queue.add" && compaction.running) holdQueue = false;
       if (command.type !== "run") {
         return runNonRunCommand(
           runtime,

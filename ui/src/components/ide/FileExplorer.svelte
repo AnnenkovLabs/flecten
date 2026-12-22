@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../../lib/remote/state.svelte";
   import { untrack } from "svelte";
   import { copyText } from "../../lib/clipboard.svelte";
   import { revealPath } from "../../lib/desktop";
@@ -106,11 +107,11 @@
       <button type="button" aria-label={t("New folder")} data-tooltip={t("New folder")} onclick={() => onOperation("create-folder", parent)}><Icon name="folder-plus" size={14} /></button>
       <button type="button" aria-label={t("Refresh files")} data-tooltip={t("Refresh files")} onclick={() => void ide.requestRefresh()}><Icon name="refresh" size={13} /></button>
       <button type="button" aria-label={t("Collapse folders")} data-tooltip={t("Collapse folders")} onclick={() => (expanded = [])}><Icon name="layers" size={13} /></button>
-      <button type="button" class="open-folder" aria-label={openLabel}
+      {#if !browser}<button type="button" class="open-folder" aria-label={openLabel}
         data-tooltip={partialNotice ? `${openLabel}\n${partialNotice}` : openLabel} onclick={onChooseProject}>
         <Icon name="folder" size={14} />
         {#if partialNotice}<span class="index-indicator" id={partialId} role="img" aria-label={partialNotice}>!</span>{/if}
-      </button>
+      </button>{/if}
     </div>
   </div>
   <div class="filter">
@@ -146,7 +147,7 @@
     <button role="menuitem" tabindex="-1" type="button" onclick={() => act("create-file")}><Icon name="plus" size={14} />{t("New file")}</button>
     <button role="menuitem" tabindex="-1" type="button" onclick={() => act("create-folder")}><Icon name="folder-plus" size={14} />{t("New folder")}</button>
     <button role="menuitem" tabindex="-1" type="button" onclick={() => { dismiss(); void copyText(selected); }}><Icon name="copy" size={14} />{t("Copy path")}</button>
-    <button role="menuitem" tabindex="-1" type="button" onclick={() => { dismiss(); void revealPath(selected).catch((error) => toast.error(error instanceof Error ? error.message : String(error))); }}><Icon name="folder" size={14} />{t("Open in file manager")}</button>
+    {#if !browser}<button role="menuitem" tabindex="-1" type="button" onclick={() => { dismiss(); void revealPath(selected).catch((error) => toast.error(error instanceof Error ? error.message : String(error))); }}><Icon name="folder" size={14} />{t("Open in file manager")}</button>{/if}
     <button role="menuitem" tabindex="-1" type="button" onclick={() => act("rename")}><Icon name="edit" size={14} />{t("Rename / move")}<kbd>F2</kbd></button>
     <div class="ide-menu-divider"></div>
     <button role="menuitem" tabindex="-1" class="danger" type="button" onclick={() => act("trash")}><Icon name="trash" size={14} />{t("Delete")}<kbd>Del</kbd></button>

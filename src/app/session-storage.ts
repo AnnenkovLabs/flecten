@@ -7,7 +7,11 @@ import type {
   SessionListOptions,
   StorageRequest,
 } from "../core/services/storage";
+import type { SessionOptions } from "../core/session/session";
 import type { Event } from "../core/types";
+import type { PermissionEngine } from "../security/permissions";
+import type { SkillActivations } from "../skills/tool";
+import { loadSessionMedia, saveSessionMedia } from "../store/attachments";
 import { projectBranches } from "../store/events/branches";
 import { envelopeSchema, readTolerant } from "../store/events/envelope";
 import {
@@ -20,8 +24,12 @@ import {
 } from "../store/events/index";
 import { eventSchema } from "../store/events/read";
 import { sessionPaths } from "../store/paths";
+import { saveQueue } from "../store/queue";
+import { originFields } from "./line-origin";
 import { redactSecrets } from "./provider-secrets";
 import { SessionLogs } from "./session-logs";
+import { sessionPages } from "./session-pages";
+import { sessionModelHistory } from "./session-replay";
 
 /** Every product read/write uses the same backend, including replay and recovery. */
 export class SessionStorage {
@@ -33,6 +41,20 @@ export class SessionStorage {
     readonly prepare: () => Promise<void>,
   ) {
     this.logs = new SessionLogs(cwd, secrets);
+  }
+  sessionFiles(skillActivations: SkillActivations, permissions: PermissionEngine) {
+    const cwd = this.cwd;
+    return {
+      pages: sessionPages(cwd, this, this.secrets),
+      readJournal: (id) => this.read(id),
+      logDir: (sessionId) => sessionPaths(cwd, sessionId).logs,
+      loadHistory: (sessionId) =>
+        sessionModelHistory(cwd, sessionId, skillActivations, this, permissions),
+      saveMedia: (sessionId, parts) => saveSessionMedia(cwd, sessionId, parts),
+      loadMedia: (sessionId, refs) => loadSessionMedia(cwd, sessionId, refs),
+      saveQueue: (sessionId, queue) => saveQueue(cwd, sessionId, queue),
+      onEvent: (event) => this.persist(event),
+    } satisfies Partial<SessionOptions>;
   }
   readonly #local = async (request: StorageRequest, damaged?: () => void): Promise<unknown> => {
     switch (request.operation) {
@@ -92,7 +114,11 @@ export class SessionStorage {
         const parsed = eventSchema.safeParse(event);
         if (!parsed.success) return [];
         return [
-          { ...parsed.data, ...(schemaVersion > 0 ? { timestamp: Date.parse(ts) } : {}) } as Event,
+          {
+            ...parsed.data,
+            ...originFields(event),
+            ...(schemaVersion > 0 ? { timestamp: Date.parse(ts) } : {}),
+          } as Event,
         ];
       },
     );

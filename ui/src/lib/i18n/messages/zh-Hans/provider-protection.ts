@@ -7,7 +7,7 @@ export default {
   "AI sees placeholders instead of detected keys and passwords. The app restores real values in commands and file changes.":
     "在请求发出前将检测到的密钥与令牌替换为占位符，并在本地修改文件和执行命令时还原真实值。",
   "The agent asks for your approval before running commands, changing files or visiting websites.":
-    "执行命令、修改文件或访问网站前，代理会先征求您的许可。",
+    "执行命令、修改文件或访问网站前，代理会先征求您的许可（完全访问模式除外）。",
   "Applies only to this API. You can turn it off later in its Advanced tab.":
     "仅对此提供商生效，随时可在其“高级”标签页中更改。",
   "Why this warning?": "为什么出现此提醒？",
@@ -20,5 +20,5 @@ export default {
   "Provider protection": "密钥和密码保护",
   "Hide keys and passwords from this API": "向此 API 屏蔽密钥与密码",
   "Hides detected secrets from AI. The agent asks for your approval before running commands, changing files or visiting websites.":
-    "在出站请求中屏蔽检测到的密钥，并在修改文件、运行命令或访问网页前要求确认。",
+    "在出站请求中屏蔽检测到的密钥，并在修改文件、运行命令或访问网页前要求确认（完全访问模式除外）。",
 } as const;

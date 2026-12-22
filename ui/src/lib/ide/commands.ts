@@ -1,5 +1,6 @@
 import { t } from "../i18n.svelte";
 import { modLabel } from "../platform";
+import { browser } from "../remote/state.svelte";
 import type { EditorAction } from "./editor-actions";
 export type CommandId =
   | EditorAction
@@ -39,7 +40,7 @@ export interface IdeCommand {
 }
 const mod = modLabel;
 export function ideCommands(): IdeCommand[] {
-  return [
+  const commands: IdeCommand[] = [
     {
       id: "new-file",
       label: t("New file"),
@@ -299,6 +300,7 @@ export function ideCommands(): IdeCommand[] {
       shortcut: `${mod}+Shift+\u0060`,
     },
   ];
+  return browser ? commands.filter((item) => item.id !== "open-folder") : commands;
 }
 
 export function commandShortcut(event: KeyboardEvent): CommandId | null {

@@ -19,7 +19,7 @@ export function attachDraftFiles(
   if (current) current.insertImages(images);
   else if (images.length) {
     const updated = appendImageMentions(snapshot, images);
-    writeComposerDraft(updated.text, updated.mentions, task);
+    writeComposerDraft(updated.text, updated.mentions, task, updated.doc);
   }
   const next = addAttachments(
     existing,

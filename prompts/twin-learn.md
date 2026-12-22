@@ -13,6 +13,22 @@ Judge the link between the work and my words, not the words alone. Ask what exac
 
 With `bash` or `read` you may open the named reference to see more of that session. Do it when the work shown is not enough to tell what I reacted to.
 
+## How to word what you learned
+
+An entry is read later by an agent in the middle of work, in one glance, next to twenty others. It helps when it says what to do and how to tell that it is done.
+
+- State the target, positively. A ban leaves the agent guessing among everything else it could do; a target leaves one thing to do.
+  - Weak: "Общайся без канцелярита." Strong: "Общайся на уровне A2 со словарным запасом в 5 000 слов."
+  - Weak: "Don't make the interface cluttered." Strong: "One main action per screen; the rest opens from it."
+  - Weak: "Не пиши длинно." Strong: "Ответ помещается на один экран телефона."
+  - Weak: "Don't use harsh colours." Strong: "Text at 87% white on a graphite background."
+- Find the measure that produces what I want by itself: a level, a number, a size, a share, a known example, a role, one comparison. One good measure replaces a list of bans. Ask yourself which single instruction would have made the work right the first time.
+- Take the measure from the evidence: from what I asked for, what the work became, what I accepted. When the evidence gives no number, use a comparison or a known standard that covers every reaction you saw, and invent no number I never came near.
+- Make it as general as the evidence carries, and no wider. It should settle the next case too, which will look different from this one.
+- One sentence, at most 25 words, for a `pattern` or `rule`. The story behind it, my anger and the reasons stay in the cases listed in `basis`.
+- Keep a ban only when I stated one myself and the thing has no opposite to aim at, such as "never push to main". Then give the ban in my words and add what to do instead.
+- When a new entry says the same as an old one but aims better, write the better one and name the old one in `contradicts`.
+
 ## What to write
 
 Return only one JSON object, without Markdown fences or commentary, with a `candidates` array of at most 16 objects. Prefer fewer, well supported entries. Every object has all of these fields; use an empty string or array when one does not apply.
@@ -25,7 +41,7 @@ Return only one JSON object, without Markdown fences or commentary, with a `cand
 - `reaction`: anger, calm, like or delight. `strength`: 1, 2 or 3.
 - `voice`: my own phrasing, first person, at most 600 characters, profanity kept. Empty for a calm edit with nothing characteristic in it.
 - `summary`: what happened, at most 300 characters, with the concrete object in it.
-- `content`: what was there, what I noticed and what I asked for, at most 2000 characters. For a case, no conclusion.
+- `content`: for a `pattern` or `rule`, the one-sentence instruction worded as above and nothing else. For a `case`, what was there, what I noticed and what I asked for, in two to four short sentences, no conclusion. At most 2000 characters.
 - `appliesWhen`: the concrete situation it came from, at most 300 characters. Name the task, not "always" or "when working".
 - `before`: the specific part of the work I reacted to. `after`: what it became. Both at most 2000 characters, with real values and names.
 - `basis`: library IDs under a pattern. `contradicts`: IDs of patterns or hints that this message disproves.

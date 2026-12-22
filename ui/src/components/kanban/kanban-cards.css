@@ -238,8 +238,9 @@ body.kb-is-dragging * {
 
 .kb-composer-left { flex: 1; flex-wrap: wrap; }
 
-.kb-composer-bar .model-picker .model-button,
-.kb-composer-bar .composer-select .select-button {
+.kb-composer-bar .model-picker { max-width: var(--model-width); }
+
+.kb-composer-bar .model-picker .model-button {
   height: max(28px, var(--control-sm-h));
   padding: 0 7px;
   border-radius: 7px;

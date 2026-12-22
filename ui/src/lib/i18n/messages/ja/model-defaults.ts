@@ -35,5 +35,6 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "推論レベルを変更すると、継承したモデルがこの役割に固定されます。",
   "Default: no reasoning": "既定：推論なし",
+  "Default: low": "既定：低",
   "Reasoning is set by the model variant.": "推論レベルはモデルのバリアントで設定されています。",
 } as const;

@@ -10,7 +10,7 @@ import {
   ModuleStateSchema,
   type ModuleView,
 } from "../../../../shared/modules";
-import { pickModule, requestAgent, revealPath } from "../desktop";
+import { getDesktop, pickModule, requestAgent, revealPath } from "../desktop";
 import { t } from "../i18n.svelte";
 import { settings } from "../settings.svelte";
 
@@ -142,7 +142,7 @@ export class ModulesSettingsStore {
   async installFromDrop(files: FileList | readonly File[]): Promise<void> {
     if (this.locked) return;
     const paths = [...files]
-      .map((file) => window.desktop?.pathForFile?.(file) ?? "")
+      .map((file) => getDesktop()?.pathForFile?.(file) ?? "")
       .filter((path, index, all) => path.length > 0 && all.indexOf(path) === index);
     if (paths.length === 0) {
       this.error = t("Drop a local module folder from your computer.");

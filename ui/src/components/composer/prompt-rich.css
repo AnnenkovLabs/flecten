@@ -1,0 +1,99 @@
+/* Structure inside a prompt, shared by the editor and the sent message. Colours follow the text
+   colour of whatever surface it sits on, so it reads on every theme and every bubble. */
+.prompt-rich p { margin: 0; white-space: pre-wrap; }
+/* A blank line has no text to give it height outside the editor. */
+.prompt-rich p:empty { min-height: 1lh; }
+.prompt-rich :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-size: 1em; font-weight: 700; line-height: inherit; white-space: pre-wrap; }
+.prompt-rich h1 { font-size: 1.3em; }
+.prompt-rich h2 { font-size: 1.18em; }
+.prompt-rich h3 { font-size: 1.08em; }
+.prompt-rich strong { font-weight: 700; }
+/* The interface font has no italic face, so italic is slanted by the browser. */
+.prompt-rich em { font-style: italic; font-synthesis: style; }
+.prompt-rich a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.prompt-rich code {
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.prompt-rich pre {
+  margin: 2px 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  line-height: 1.5;
+  white-space: pre;
+}
+.prompt-rich pre code { padding: 0; background: none; font-size: var(--code-font-size, 13px); }
+.prompt-rich pre[data-language]::before {
+  display: block;
+  content: attr(data-language);
+  font: 500 11px/1.6 var(--mono);
+  opacity: 0.65;
+  user-select: none;
+}
+.prompt-rich blockquote {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.prompt-rich :is(ul, ol) { margin: 0; padding-inline-start: 1.6em; }
+.prompt-rich ul { list-style: disc; }
+.prompt-rich ol { list-style: decimal; }
+.prompt-rich li.is-task { position: relative; list-style: none; }
+.prompt-rich li.is-task::before {
+  position: absolute;
+  inset-block-start: 0.32em;
+  inset-inline-start: -1.35em;
+  box-sizing: border-box;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 3px;
+  content: "";
+}
+.prompt-rich li.is-task[data-checked="true"]::before {
+  border-color: currentColor;
+  background: currentColor;
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+.prompt-rich .prompt-table { max-width: 100%; margin: 2px 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.prompt-rich table { border-collapse: collapse; font-size: 0.875em; line-height: 1.4; }
+.prompt-rich :is(th, td) {
+  position: relative;
+  min-width: 6ch;
+  max-width: 34ch;
+  padding: 3px var(--space-2);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.prompt-rich th { background: color-mix(in srgb, currentColor 7%, transparent); font-weight: 600; }
+.prompt-rich .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--primary) 25%, transparent);
+  content: "";
+  pointer-events: none;
+}
+/* A chunk of a large text is skipped by layout and paint while it is off screen. */
+.prompt-rich .is-bulk {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--lines) * 1lh);
+}
+.prompt-rich .ProseMirror-gapcursor { display: none; position: absolute; pointer-events: none; }
+.prompt-rich .ProseMirror-gapcursor::after {
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid var(--primary);
+  content: "";
+}
+.prompt-rich.ProseMirror-focused .ProseMirror-gapcursor { display: block; }

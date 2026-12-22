@@ -12,7 +12,6 @@ import type { ModelInfo } from "../../ui/src/lib/types";
 import { acceptStorageUpgrade } from "./storage-ready";
 
 const here = dirname(fileURLToPath(import.meta.url));
-
 export const repoRoot = resolve(here, "../..");
 export const README_MARKER = "E2E_README_MARKER: flecten read tool";
 
@@ -278,6 +277,7 @@ export interface LaunchOptions {
   modules?: Pick<ModulesConfig, "dirs" | "trusted">;
   /** Background skill selection stays off unless a test covers it: the mock would answer it too. */
   skills?: Record<string, unknown>;
+  images?: Record<string, unknown>;
   /** Isolated personal state instead of ~/.flecten. */
   stateDir?: string;
   delayMs?: number;
@@ -342,7 +342,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
       writeFileSync(join(cwd, "README.md"), `# Flecten E2E\n\n${README_MARKER}\n`);
       writeFileSync(
         configPath,
-        `${JSON.stringify(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired, options.skills), null, 2)}\n`,
+        `${JSON.stringify({ ...(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired, options.skills) as object), images: options.images }, null, 2)}\n`,
       );
     }
     if (!options.projectless) setProjectTrust(userData, cwd, options.projectTrust ?? "trusted");

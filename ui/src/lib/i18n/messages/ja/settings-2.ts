@@ -72,6 +72,8 @@ export default {
   "Paused by environment": "環境変数により停止",
   "Not configured in this build": "このビルドでは未設定",
   "Anonymous ID": "匿名 ID",
+  "Rotate ID": "ID を変更",
+  "Could not rotate the ID": "ID を変更できませんでした",
   "PostHog host": "PostHog ホスト",
   "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
     "すべてのワークスペースでテレメトリーを無効にするには DO_NOT_TRACK=1 または FLECTEN_TELEMETRY=0 を設定してください。",

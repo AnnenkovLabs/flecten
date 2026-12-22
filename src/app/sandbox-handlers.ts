@@ -1,6 +1,7 @@
 import { productEnv } from "../../shared/environment.cjs";
 import { loadConfig } from "../config/load";
 import { SandboxManager } from "../sandbox/manager";
+import { sandboxPatch } from "../sandbox/worktree";
 import { settleChatSandbox } from "./sandbox-session";
 import { flag, required } from "./server-input";
 import type { Handler } from "./server-session-handlers";
@@ -45,9 +46,16 @@ export function sandboxHandlers(app: AppService): Record<SandboxCommandType, Han
       await manager.reconcile();
       return { sandboxes: await manager.list() };
     },
-    "sandboxes.apply": async (input) => ({
-      apply: await sandboxes().apply(required(input, "id")),
-    }),
+    "sandboxes.apply": async (input) => {
+      const manager = sandboxes();
+      const id = required(input, "id");
+      const apply = await manager.apply(id);
+      if (apply.applied && input.includePatch === true) {
+        const tree = (await manager.list()).find((s) => s.id === id);
+        if (tree) return { apply: { ...apply, repo: tree.repo, patch: await sandboxPatch(tree) } };
+      }
+      return { apply };
+    },
     "sandboxes.remove": async (input) => {
       const id = required(input, "id");
       const project = app.info().cwd;

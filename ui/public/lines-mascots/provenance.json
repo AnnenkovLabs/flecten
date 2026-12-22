@@ -1,0 +1,6 @@
+{
+  "source": "ui/src/lib/lines/mascot/{mascot.frag,shapes.glsl,characters.ts,gl.ts}",
+  "pose": "name.webp: rest pose turned 0.14 rad, eyes open. name-asleep.webp: leaning, eyes shut, for paused lines. Detail 0.8",
+  "render": "384 px on the shared WebGL2 canvas, extent 1.2, downscaled to 176 px, WebP quality 0.88",
+  "use": "Picture.svelte shows these only when WebGL2 is unavailable or the context is lost. Regenerate them after a change to the shader or the colours."
+}

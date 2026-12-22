@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { formatCursor } from "../../shared/daemon-protocol.cjs";
+import type { Connection } from "./remote/devices";
 import { sseMessage, streamHello } from "./wire";
 import type { Workspace } from "./workspace";
 
@@ -26,20 +27,30 @@ export function eventStream(
   after: string | undefined,
   signal: AbortSignal,
   heartbeatMs: number = SSE_HEARTBEAT_MS,
+  clientId: string = `sse-${randomUUID()}`,
+  connect?: (close: () => void) => Connection,
 ): Response {
-  const clientId = `sse-${randomUUID()}`;
   const encoder = new TextEncoder();
   let end = (): void => undefined;
+  let level: string | undefined;
   const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (level) {
+        controller.enqueue(encoder.encode(level));
+        level = undefined;
+      }
+    },
     start(controller) {
       let open = true;
       let detach = (_released: boolean): void => undefined;
       let timer: ReturnType<typeof setInterval> | undefined;
+      const connection = connect?.(() => end());
       end = () => {
         if (!open) return;
         open = false;
         clearInterval(timer);
         signal.removeEventListener("abort", end);
+        connection?.detach();
         detach(false);
         try {
           controller.close();
@@ -62,6 +73,12 @@ export function eventStream(
       for (const entry of resumption.entries) push(sseMessage(epoch, entry.cursor, entry.line));
       detach = workspace.attach({
         clientId,
+        local: !connect,
+        live(line, meter) {
+          const text = `event: message\ndata: ${line}\n\n`;
+          if (meter && (controller.desiredSize ?? 0) <= 0) level = text;
+          else push(text);
+        },
         deliver: (entry) => push(sseMessage(epoch, entry.cursor, entry.line)),
         close: () => end(),
       });

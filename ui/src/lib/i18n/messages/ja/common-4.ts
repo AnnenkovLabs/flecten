@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  "Auto-compaction at {0}%": [0, "%で自動圧縮"],
   "Input tokens": "入力トークン",
   "Output tokens": "出力トークン",
   "Reasoning tokens": "推論トークン",

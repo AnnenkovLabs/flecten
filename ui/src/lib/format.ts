@@ -10,7 +10,7 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(i18n.locale).format(value);
 }
 
-type CountKind = "file" | "model" | "action" | "request";
+type CountKind = "file" | "model" | "action" | "request" | "check" | "message";
 type Forms = readonly [string, string, string];
 const WORDS: Record<Locale, Record<CountKind, Forms>> = {
   en: {
@@ -18,42 +18,56 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     model: ["model", "models", "models"],
     action: ["action", "actions", "actions"],
     request: ["request", "requests", "requests"],
+    check: ["check", "checks", "checks"],
+    message: ["message", "messages", "messages"],
   },
   "zh-Hans": {
     file: ["个文件", "个文件", "个文件"],
     model: ["个模型", "个模型", "个模型"],
     action: ["次操作", "次操作", "次操作"],
     request: ["个请求", "个请求", "个请求"],
+    check: ["次检查", "次检查", "次检查"],
+    message: ["条消息", "条消息", "条消息"],
   },
   "pt-BR": {
     file: ["arquivo", "arquivos", "arquivos"],
     model: ["modelo", "modelos", "modelos"],
     action: ["ação", "ações", "ações"],
     request: ["solicitação", "solicitações", "solicitações"],
+    check: ["verificação", "verificações", "verificações"],
+    message: ["mensagem", "mensagens", "mensagens"],
   },
   es: {
     file: ["archivo", "archivos", "archivos"],
     model: ["modelo", "modelos", "modelos"],
     action: ["acción", "acciones", "acciones"],
     request: ["solicitud", "solicitudes", "solicitudes"],
+    check: ["comprobación", "comprobaciones", "comprobaciones"],
+    message: ["mensaje", "mensajes", "mensajes"],
   },
   ja: {
     file: ["ファイル", "ファイル", "ファイル"],
     model: ["モデル", "モデル", "モデル"],
     action: ["操作", "操作", "操作"],
     request: ["リクエスト", "リクエスト", "リクエスト"],
+    check: ["確認", "確認", "確認"],
+    message: ["メッセージ", "メッセージ", "メッセージ"],
   },
   uk: {
     file: ["файл", "файли", "файлів"],
     model: ["модель", "моделі", "моделей"],
     action: ["дія", "дії", "дій"],
     request: ["запит", "запити", "запитів"],
+    check: ["перевірка", "перевірки", "перевірок"],
+    message: ["повідомлення", "повідомлення", "повідомлень"],
   },
   ru: {
     file: ["файл", "файла", "файлов"],
     model: ["модель", "модели", "моделей"],
     action: ["действие", "действия", "действий"],
     request: ["запрос", "запроса", "запросов"],
+    check: ["проверка", "проверки", "проверок"],
+    message: ["сообщение", "сообщения", "сообщений"],
   },
 };
 

@@ -313,10 +313,10 @@ export class OnboardingStore {
     }
   }
 
-  selectTheme(id: ThemeId): void {
+  selectTheme(id: ThemeId, from?: Element): void {
     this.error = "";
     this.selectedTheme = id;
-    setTheme(id, { persist: false });
+    setTheme(id, { persist: false, from });
   }
 
   revertTheme(): void {

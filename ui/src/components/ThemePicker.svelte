@@ -7,7 +7,7 @@
 
   interface Props {
     value: ThemeId;
-    onchange: (theme: ThemeId) => void;
+    onchange: (theme: ThemeId, card: Element) => void;
     surface?: "settings" | "onboarding";
   }
 
@@ -63,7 +63,7 @@
       role="radio"
       aria-checked={active}
       tabindex={active ? 0 : -1}
-      onclick={() => onchange(item.id)}
+      onclick={(event) => onchange(item.id, event.currentTarget)}
       onkeydown={radioKeydown}
     >
       <div class="preview" data-preview={item.id} aria-hidden="true">

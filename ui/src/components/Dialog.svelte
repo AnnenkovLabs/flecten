@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { phone } from "../lib/phone.svelte";
+  import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
   import type { Snippet } from "svelte";
@@ -27,7 +30,7 @@
     onDismiss();
   }}
 >
-  <h2 id={`${id}-title`}>{title}</h2>
+  <h2 id={`${id}-title`}>{#if phone.current}<button aria-label={t("Back")} onclick={onDismiss}><Icon name="back" size={20} /></button>{/if}{title}</h2>
   {#if description}<p id={`${id}-description`} class="description">{description}</p>{/if}
   {#if children}<div class="content">{@render children()}</div>{/if}
   <footer>{@render actions()}</footer>

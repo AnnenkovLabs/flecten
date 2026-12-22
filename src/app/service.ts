@@ -1,19 +1,16 @@
 import { productEnv } from "../../shared/environment.cjs";
+import { Atlas } from "../atlas/atlas";
 import { loadConfig, saveConfig } from "../config/load";
 import type { HarnessConfig } from "../config/schema";
 import type { SessionOptions } from "../core/session/session";
+import { LinesRuntime } from "../lines/runtime";
 import { catalogStatus, providerFromCatalog, syncCatalog } from "../providers/catalog";
 import { discoverProvider } from "../providers/discovery";
 import { inspectProviderGateway } from "../providers/gateway-detection";
 import { PermissionEngine } from "../security/permissions";
 import type { PermissionRule } from "../security/types";
 import type { SkillActivations, SkillFinder } from "../skills/tool";
-import { loadSessionMedia, saveSessionMedia } from "../store/attachments";
-import { sessionPaths } from "../store/paths";
-import { saveQueue } from "../store/queue";
 import { appInfo } from "./app-info";
-import { createConversation } from "./conversation";
-import { conversationOptions } from "./conversation-options";
 import { projectDictionary } from "./dictionary";
 import { extensionRuntime } from "./extension-runtime";
 import {
@@ -27,8 +24,11 @@ import {
 } from "./extensions";
 import { testHook } from "./hook-test";
 import { IdeTerminal } from "./ide-terminal";
+import { imageModels } from "./image-ops";
+import { linesPolicyOf } from "./lines-policy";
 import { projectMemory } from "./memory";
 import { messageBranches } from "./message-branches";
+import { hydrateModels } from "./model-families";
 import { moduleService } from "./modules";
 import { permissionAuthority } from "./permission-authority";
 import { configWithRememberedRules } from "./permission-persistence";
@@ -37,7 +37,6 @@ import { hasConfiguredHooks, PromptStability } from "./prompt-stability";
 import { providerAutoRefresh } from "./provider-auto-refresh";
 import { providerOps } from "./provider-ops";
 import { configSecrets } from "./provider-secrets";
-import { hydrateActiveModel } from "./provider-state";
 import { reviewService } from "./review/service";
 import { RunSpend } from "./run-spend";
 import { slashCommands } from "./service-commands";
@@ -59,13 +58,10 @@ import {
   sessionModelTools,
 } from "./session-model-options";
 import { sessionModels } from "./session-models";
-import { sessionPages } from "./session-pages";
 import { SessionPool } from "./session-pool";
-import { sessionModelHistory } from "./session-replay";
-import { restoredSession } from "./session-restore";
+import { openSession } from "./session-restore";
 import { SessionStorage } from "./session-storage";
 import { CheckpointStore, pruneCheckpoints, ShellSnapshots } from "./shell-checkpoints";
-import { createSingleSession } from "./single-session";
 import { skillService } from "./skill-service";
 import { SmallTasksRuntime } from "./small-tasks";
 import { subagentChildRunner } from "./subagent-child";
@@ -81,18 +77,21 @@ export async function createAppService(
   cwd: string,
   projectRoot: string | null = cwd,
   onRefresh?: () => void,
+  linesProvider?: import("../providers/types").ModelProvider,
 ): Promise<AppService> {
+  if (process.env.FLECTEN_LINES === "1") projectRoot = null;
   let config: HarnessConfig = await loadConfig(cwd, productEnv("CONFIG"));
   const voice = voiceService(() => config);
   const ideTerminal = new IdeTerminal(cwd, () => terminalSettings(config));
   const language = translationOptions();
+  const atlas = new Atlas(cwd, projectRoot);
   const memory = projectMemory(cwd, () => configSecrets(config));
   const checkpoints = new CheckpointStore({ cwd });
   const trustRequired = projectRoot !== null;
   let trustState = projectTrust(cwd, projectRoot);
   let trusted = trustState === "trusted";
   const [, , skills, authority] = await Promise.all([
-    hydrateActiveModel(config, cwd).catch(() => undefined),
+    hydrateModels(config, cwd),
     memory.port.list().catch(() => undefined),
     discoverAppSkills(cwd, config, projectRoot),
     permissionAuthority(cwd, config),
@@ -130,7 +129,7 @@ export async function createAppService(
     modules.runtime.project.prepare(new AbortController().signal),
   ]);
   extensions = loadedExtensions;
-  let tools = registryFor(() => extensions, config, modules.runtime.tool);
+  let tools = registryFor(() => extensions, config, modules.runtime.tool, atlas);
   const writes = createSerializer();
   const serialized = writes.run;
   function rememberRule(rules: readonly PermissionRule[], signal: AbortSignal): Promise<void> {
@@ -142,7 +141,11 @@ export async function createAppService(
       config = next;
     });
   }
-  const permissions = new PermissionEngine({ ...authority, onRemember: rememberRule });
+  const permissions = new PermissionEngine({
+    ...authority,
+    lines: linesPolicyOf(cwd, config),
+    onRemember: rememberRule,
+  });
   let sandbox = sandboxFor(config, cwd);
   let osSandbox = osSandboxFor(config, cwd);
   const pruning = pruneCheckpoints(checkpoints, config).catch(() => undefined);
@@ -207,7 +210,7 @@ export async function createAppService(
     }
     const discovery = await discoverAppSkills(cwd, config, projectRoot);
     extensions = withSkills(extensions, activeSkills(discovery, trusted));
-    tools = registryFor(() => extensions, config, modules.runtime.tool);
+    tools = registryFor(() => extensions, config, modules.runtime.tool, atlas);
     subagents = subagentsFor();
     subagentToolCatalog(tools, subagents);
     const reuseGit = promptStability.frozen(target);
@@ -265,52 +268,33 @@ export async function createAppService(
     cwd,
     ...liveOptions(sessionId),
     checkpoints,
-    pages: sessionPages(cwd, logs, () => configSecrets(config)),
+    ...logs.sessionFiles(skillActivations, permissions),
     expandPrompt: commands.expand,
     takeSummaryContext: (id) => pool.takeSummaryContext(id),
-    readJournal: (id) => logs.read(id),
-    logDir: (sessionId) => sessionPaths(cwd, sessionId).logs,
-    loadHistory: (sessionId) =>
-      sessionModelHistory(cwd, sessionId, skillActivations, logs, permissions),
-    saveMedia: (sessionId, parts) => saveSessionMedia(cwd, sessionId, parts),
-    loadMedia: (sessionId, refs) => loadSessionMedia(cwd, sessionId, refs),
-    saveQueue: (sessionId, queue) => saveQueue(cwd, sessionId, queue),
-    onEvent: (event) => logs.persist(event),
   });
   const pool: SessionPool = new SessionPool({
+    atlas,
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
     onEvict: (id) => logs.close(id),
     beforeRun: async (sessionId) => {
+      if (lines) return;
       await refreshExtensions(false, sessionId);
       void dictionary.refresh();
     },
     secrets: () => configSecrets(config),
-    async create(sessionId) {
-      if (sessionId) await models.load(sessionId);
-      const options = {
-        ...sessionOptions(sessionId),
-        ...(await restoredSession(cwd, sessionId, logs)),
-      };
-      const events = sessionId ? await logs.read(sessionId) : [];
-      if (models.conversation(config, sessionId)) {
-        return createConversation(options, {
-          events,
-          twin,
-          configure: (current, execute) =>
-            conversationOptions(
-              current,
-              config,
-              extensions.sections,
-              execute,
-              projectRoot,
-              models.choice(current.sessionId ?? sessionId),
-              promptStability,
-              repoMapReady ? undefined : false,
-            ),
-        });
-      }
-      return createSingleSession({ ...options, twin }, events);
-    },
+    create: (id) =>
+      openSession(id, {
+        lines,
+        logs,
+        models,
+        sessionOptions,
+        twin,
+        projectRoot,
+        promptStability,
+        config: () => config,
+        sections: () => extensions.sections,
+        repoMap: () => repoMapReady,
+      }),
   });
 
   const spend = new RunSpend();
@@ -331,7 +315,7 @@ export async function createAppService(
   });
   const retention = sessionRetention(
     cwd,
-    () => config.sessions,
+    () => (lines ? undefined : config.sessions),
     pool,
     logs,
     (id) => spend.delete(id),
@@ -339,6 +323,7 @@ export async function createAppService(
   pool.subscribe((event) => {
     spend.note(event);
     models.note(event);
+    if (lines) return;
     smallTasks.note(event);
     skillRuntime.scout.note(event);
     promptStability.note(event, prompt);
@@ -347,7 +332,7 @@ export async function createAppService(
   const info = (sessionId?: string): AppInfo => ({
     ...appInfo({
       cwd,
-      projectRoot,
+      projectRoot: lines ? cwd : projectRoot,
       config: models.config(config, sessionId),
       cost: spend.get(sessionId ?? pool.getSessionId())?.cost,
       trustRequired,
@@ -364,7 +349,8 @@ export async function createAppService(
 
   async function apply(): Promise<void> {
     ({ provider, configError } = configuredProvider(config));
-    permissions.replaceRules(await permissionAuthority(cwd, config));
+    const next = await permissionAuthority(cwd, config);
+    permissions.replaceRules({ ...next, lines: linesPolicyOf(cwd, config) });
     sandbox = sandboxFor(config, cwd);
     osSandbox = osSandboxFor(config, cwd);
     tools.setLimits(config.tools);
@@ -379,7 +365,7 @@ export async function createAppService(
         if (next === config) return;
       }
       await saveConfig(cwd, next, { clearSecrets });
-      config = await loadConfig(cwd, productEnv("CONFIG"));
+      config = await hydrateModels(await loadConfig(cwd, productEnv("CONFIG")), cwd);
       await apply();
     });
   }
@@ -409,7 +395,24 @@ export async function createAppService(
     return info();
   };
 
+  const lines: LinesRuntime | undefined =
+    process.env.FLECTEN_LINES === "1"
+      ? await new LinesRuntime({
+          cwd,
+          pool,
+          logs,
+          atlas,
+          catalog: modules.runtime.catalog,
+          sessionOptions,
+          config: () => config,
+          provider: linesProvider,
+          change: (settings) => commit(() => ({ ...config, lines: settings })),
+        }).init()
+      : undefined;
   return {
+    lines,
+    atlas,
+    memory: memory.port,
     twin,
     dictionary,
     review,
@@ -452,7 +455,7 @@ export async function createAppService(
       promptStability.forget(id);
       spend.delete(id);
     }),
-    ...messageBranches(pool, logs, sessionOptions),
+    ...messageBranches(pool, logs, sessionOptions, atlas),
     renameSession: (id, title) => smallTasks.renameSession(id, title),
     test: providers.test,
     modelMetadata: providers.modelMetadata,
@@ -466,9 +469,11 @@ export async function createAppService(
     probeModel: providers.probeModel,
     actualizeProvider: providers.actualizeProvider,
     testWebSearch: (input) => runWebSearchTest(input, config, cwd),
+    imageModels: (command) => imageModels(command, config, cwd),
     resumeInterrupted: () => resumeInterruptedSessions(cwd, config, logs, pool, canResume),
     dispose: () =>
       disposeAppService([
+        () => lines?.stop(),
         () =>
           Promise.all([
             review.dispose(),
@@ -478,6 +483,7 @@ export async function createAppService(
             retention.settled(),
           ]),
         () => {
+          atlas.close();
           voice.dispose();
           extensionControl.close();
         },

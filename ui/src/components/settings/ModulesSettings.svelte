@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { browser } from "../../lib/remote/state.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { ModulesSettingsStore } from "../../lib/settings/modules.svelte";
@@ -27,7 +28,7 @@
       <button class="st-btn st-btn--quiet" class:current={manager.tab === "marketplace"} aria-pressed={manager.tab === "marketplace"} type="button" onclick={() => manager.tab = "marketplace"}>{t("Marketplace")}</button>
       <button class="st-btn st-btn--quiet" class:current={manager.tab === "installed"} aria-pressed={manager.tab === "installed"} type="button" onclick={() => manager.tab = "installed"}>{t("Installed")} <span class="module-count">{manager.snapshot.modules.length}</span></button>
     </nav>
-    {#if manager.tab === "marketplace"}
+    {#if !browser && manager.tab === "marketplace"}
       <button class="st-btn st-btn--quiet module-add-folder" type="button" disabled={manager.locked} onclick={() => manager.pickAndInstall()}>
         <Icon name="folder-open" size={15} />
         {t("Install from folder")}

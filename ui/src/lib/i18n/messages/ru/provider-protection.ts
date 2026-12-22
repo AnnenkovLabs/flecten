@@ -22,7 +22,7 @@ export default {
   "AI sees placeholders instead of detected keys and passwords. The app restores real values in commands and file changes.":
     "Заменяет найденные ключи и токены метками до отправки запроса и подставляет реальные значения локально при правке файлов и запуске команд.",
   "The agent asks for your approval before running commands, changing files or visiting websites.":
-    "Перед запуском команд, правкой файлов и обращением к сайтам агент спросит ваше разрешение.",
+    "Перед запуском команд, правкой файлов и обращением к сайтам агент спросит ваше разрешение, если не включён полный доступ.",
   "Hides detected secrets from AI. The agent asks for your approval before running commands, changing files or visiting websites.":
-    "Маскирует обнаруженные секреты в исходящих запросах и требует подтверждения перед правкой файлов, командами и веб-запросами.",
+    "Маскирует обнаруженные секреты в исходящих запросах и требует подтверждения перед правкой файлов, командами и веб-запросами, если не включён полный доступ.",
 } as const;

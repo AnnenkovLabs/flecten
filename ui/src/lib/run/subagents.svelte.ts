@@ -148,7 +148,7 @@ export class SubagentsView {
         thread.explainTool(event.callId, event.explanation);
         return;
       case "tool.output":
-        thread.toolOutput(event.callId, event.text);
+        thread.toolOutput(event.callId, event.text, event.image);
         return;
       case "tool.finished":
         thread.finishTool(event.call, event.result, "main", timing.timestamp);

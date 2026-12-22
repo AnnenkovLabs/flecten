@@ -1,5 +1,6 @@
 import { spawn as spawnProcess } from "node:child_process";
 import { createRequire } from "node:module";
+import { setTimeout as sleep } from "node:timers/promises";
 import { watchAgentOutput } from "./agent-output.mjs";
 
 const { DAEMON_PROTOCOL_VERSION, readDaemonRecord, waitForReplacement } = createRequire(import.meta.url)(
@@ -11,7 +12,7 @@ const OPEN_TIMEOUT_MS = 10_000;
 /** A cold start of the compiled core under emulation can take minutes. */
 const READY_TIMEOUT_MS = 240_000;
 
-async function call(record, method, path, body, timeoutMs, fetchImpl) {
+export async function call(record, method, path, body, timeoutMs, fetchImpl) {
   const response = await fetchImpl(`${record.url}${path}`, {
     method,
     headers: {
@@ -59,6 +60,11 @@ export async function restartDaemon(profile, record, deps = {}) {
     throw error;
   }
   return observeRestart(profile, record, deps);
+}
+
+export async function waitForRelease(profile, record) {
+  const signal = AbortSignal.timeout(30_000);
+  while (readDaemonRecord(profile)?.epoch === record.epoch) await sleep(100, undefined, { signal });
 }
 
 export async function observeRestart(profile, record, deps) {
@@ -136,7 +142,7 @@ export function spawnDaemon({
  * owned its pipe; a runtime that already works is joined live and asked for its state.
  */
 export async function openWorkspace(record, workspace, { fetch: fetchImpl = globalThis.fetch } = {}) {
-  const body = { cwd: workspace.cwd, projectless: workspace.projectless };
+  const body = { cwd: workspace.cwd, projectless: workspace.projectless, ...(workspace.location ? { location: workspace.location } : {}) };
   const reply = await call(record, "POST", "/v1/workspaces", body, OPEN_TIMEOUT_MS, fetchImpl);
   const info = reply?.workspace;
   const id = info?.id;

@@ -2,6 +2,8 @@
   import { i18n, t } from "../lib/i18n.svelte";
   import { formatNumber, formatTokens } from "../lib/format";
   import { formatModelName } from "../lib/model-name";
+  import { modelLabel } from "../lib/models/choice";
+  import { REASONING_LABELS } from "../lib/settings-utils";
   import { modelIssues } from "../lib/settings/validation";
   import type { ModelInfo } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -19,7 +21,11 @@
 
   let { modelId, model, current, selected, onselect, onedit, onkeydown }: Props = $props();
 
-  const name = $derived(model.name || formatModelName(modelId));
+  const name = $derived.by(() => {
+    const own = model.name && model.name !== formatModelName(modelId) ? model.name : "";
+    const { name: base, level } = modelLabel({ [modelId]: model }, modelId);
+    return own || (level ? `${base} · ${REASONING_LABELS[level]}` : base);
+  });
   const firstIssue = $derived(Object.values(modelIssues(model))[0] ?? "");
   const badges = $derived.by(() => {
     const result: Array<{ label: string; title: string }> = [];

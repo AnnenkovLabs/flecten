@@ -56,6 +56,7 @@ export function mapLoopEvent(event: LoopEvent, sessionId: SessionId): Event {
     case "model.fallback":
     case "provider.retry":
     case "provider.response":
+    case "context.compaction":
     case "context.compacted":
     case "context.rewound":
     case "context.usage":

@@ -22,6 +22,8 @@ export function extractToolMutationPaths(
   if (canonicalName === "edit" || canonicalName === "write") {
     return typeof args.path === "string" && args.path.trim().length > 0 ? [args.path] : undefined;
   }
+  // Files are created exclusively under a free name, so pictures can be made side by side.
+  if (canonicalName === "generate_image") return [];
   if (canonicalName !== "apply_patch" || typeof args.patch !== "string") return undefined;
   const paths: string[] = [];
   for (const rawLine of args.patch.split("\n")) {

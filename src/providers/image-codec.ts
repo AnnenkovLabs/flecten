@@ -167,7 +167,7 @@ function decodePng(bytes: Buffer): RawRgbaImage | undefined {
   return { width, height, data: rgba };
 }
 
-function encodePng(image: RawRgbaImage): Buffer {
+export function encodePng(image: RawRgbaImage): Buffer {
   const { width, height, data } = image;
   let hasAlpha = false;
   for (let i = 3; i < data.length; i += 4) {
@@ -291,7 +291,7 @@ export function downscaleRgba(
   return { width: targetWidth, height: targetHeight, data: dst };
 }
 
-function decodeEncodedImage(bytes: Buffer, mediaType: string): RawRgbaImage | undefined {
+export function decodeEncodedImage(bytes: Buffer, mediaType: string): RawRgbaImage | undefined {
   if (mediaType === "image/png") return decodePng(bytes);
   if (mediaType === "image/jpeg") {
     const orientation = jpegExifOrientation(bytes);

@@ -1,4 +1,5 @@
-import { applyContextRewind } from "../../core/loop/page-compact";
+import { lastEffort } from "../../core/loop/context-messages";
+import { applyContextRewind } from "../../core/loop/context-rewind";
 import { appendStamp, toolMessage } from "../../core/loop/tool-message";
 import { withTime } from "../../core/message-time";
 import type { Event, Message, ToolCall, ToolResult, Usage } from "../../core/types";
@@ -45,9 +46,11 @@ function compactReplayed(
   if (kept === undefined) return;
   let start = Math.max(0, messages.length - kept);
   while (start < messages.length && messages[start]?.role === "tool") start += 1;
+  const effort = lastEffort(messages);
   messages.splice(0, start, {
     role: "user",
     content: summary,
+    ...(effort ? { effort } : {}),
     ...carried,
   });
 }
@@ -113,6 +116,7 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
           ...(event.continuation ? { synthetic: true } : {}),
           ...(event.time ? { sentAt: event.time.sentAt } : {}),
           ...(event.difficulty ? { difficulty: event.difficulty } : {}),
+          ...(event.effort ? { effort: event.effort } : {}),
           ...(eligibleUserSource && !event.continuation ? { memorySource: event.prompt } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });
@@ -157,6 +161,7 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
             : {}),
           content: withTime(event.input ?? event.text, event.time),
           ...(event.time ? { sentAt: event.time.sentAt } : {}),
+          ...(event.effort ? { effort: event.effort } : {}),
           ...(eligibleUserSource && event.actor !== "twin" ? { memorySource: event.text } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });

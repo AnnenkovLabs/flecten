@@ -61,7 +61,7 @@ export function withExternalAccess(context: ToolContext): ToolContext {
     ]),
   ].sort();
   const deniedRoots = context.permissions?.externalDeniedRoots(context.cwd) ?? [];
-  return {
+  const result: ToolContext = {
     ...context,
     authorizedExternalPaths: paths,
     ...(context.sandbox && paths.join("\0") !== context.sandbox.externalPaths.join("\0")
@@ -88,6 +88,31 @@ export function withExternalAccess(context: ToolContext): ToolContext {
           },
         }
       : {}),
+  };
+  const lines = context.permissions?.linesPolicy(sessionId);
+  const os = result.osSandbox;
+  if (!lines || !os) return result;
+  // A line's commands may write anywhere on the computer, but not in its critical places.
+  const merged = (own: string[] | undefined, extra: readonly string[]) => [
+    ...new Set([...(own ?? []), ...extra]),
+  ];
+  return {
+    ...result,
+    osSandbox: {
+      ...os,
+      // Saved projects are listed so their protected files (.env, .git, secrets.json) get the same
+      // read-only and masked entries as the current workspace. shortcut: a project nobody saved is
+      // not covered, only the listed critical places and the file tools' name rule are.
+      writablePaths: merged(os.writablePaths, [
+        "/",
+        ...lines.writable,
+        ...lines
+          .projects()
+          .filter((root) => !lines.refuse({ action: "write", tool: "write", cwd: root }, root)),
+      ]),
+      readOnlyPaths: merged(os.readOnlyPaths, lines.readOnly),
+      readDeniedPaths: merged(os.readDeniedPaths, lines.closed),
+    },
   };
 }
 

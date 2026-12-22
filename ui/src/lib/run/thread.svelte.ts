@@ -14,6 +14,7 @@ import type {
   TerminalLine,
   ThreadItem,
 } from "../types";
+import { CompactionRows } from "./compaction-rows.svelte";
 import { isInternalCoordinationTool } from "./internal-tools";
 import {
   appendAnswerText,
@@ -25,9 +26,10 @@ import {
   resetAnswerTracker,
   resetStreamingAnswer,
   settleMainAnswer,
+  userMessage,
 } from "./thread-artifacts";
 import * as reasoningState from "./thread-reasoning";
-import type { ContinuationSnapshot, RunSegment, RunSource } from "./thread-segments";
+import type { ContinuationSnapshot, ImageProgress, RunSegment, RunSource } from "./thread-segments";
 import * as seg from "./thread-segments";
 
 /**
@@ -68,13 +70,16 @@ export class ThreadView {
   #files = new Map<string, DiffFile>();
   #ignoredCallIndices = new Set<number>();
   #continuationSnapshot: ContinuationSnapshot | null = null;
-
+  readonly compactions = new CompactionRows((at) =>
+    seg.sealIdleSegment(this.#activeSegment, this.restoring, at),
+  );
   get hasAnswer(): boolean {
     return this.#answer.index !== null;
   }
 
   clear(): void {
     this.items = [];
+    this.compactions.clear();
     this.#actionNotices = [];
     this.resetSession();
   }
@@ -121,14 +126,7 @@ export class ThreadView {
     this.#runStarted = timestamp;
     if (prompt === null) return;
     this.#currentPrompt = prompt;
-    this.push({
-      kind: "message",
-      id: nextId("msg"),
-      text: prompt,
-      ...(actor ? { actor } : {}),
-      ...(at ? { at } : {}),
-      ...(images?.length ? { images } : {}),
-    });
+    this.push(userMessage(prompt, at, actor, images));
   }
 
   /** Continues the active run seamlessly without adding a user message to the thread. */
@@ -330,11 +328,11 @@ export class ThreadView {
     if (owner) this.#refresh(owner);
   }
 
-  toolOutput(callId: string, text: string): void {
+  toolOutput(callId: string, text: string, image?: ImageProgress): void {
     const action = this.#allActions.get(callId);
     if (!action) return;
     // Action is reactive ($state) and shared with summary.list and turns; mutate detail in place.
-    seg.appendActionOutput(action, text);
+    seg.appendActionOutput(action, text, image);
   }
 
   /** Syncs a single action (e.g. a subagent task call) in O(1) via segment ownership maps. */
@@ -380,7 +378,7 @@ export class ThreadView {
     if (lines) this.terminalLines = lines;
   }
 
-  /** An inline lifecycle note inside the run, such as "Context compacted". */
+  /** An inline lifecycle note inside the run, such as a fallback model. */
   note(
     icon: IconName,
     label: string,
@@ -404,6 +402,7 @@ export class ThreadView {
   }
 
   interruptTools(): void {
+    this.compactions.lost();
     seg.interruptLiveSegments(this.#segments);
   }
 
@@ -432,6 +431,7 @@ export class ThreadView {
 
   finishRun(result: AgentRunResult, timestamp?: number): void {
     this.#continuationSnapshot = null;
+    this.compactions.settle();
     reasoningState.clearAllReasoning(this.#reasoning);
     seg.finalizeRunAnswer(
       currentAnswer(this.items, this.#answer),

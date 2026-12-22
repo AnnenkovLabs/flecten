@@ -252,6 +252,24 @@ const guide = await flecten.read("pacing");
 
 Surface iframes run on an opaque origin with `sandbox="allow-scripts allow-forms"` and a strict CSP (`form-action 'none'`, no direct network, filesystem, Node, nested frames, or top-level navigation; up to 8 MiB per HTML bundle with `data:`/`blob:` assets). See [studio-harness](../tests/fixtures/modules/studio-harness/) and [MODULE-EXAMPLES.md](MODULE-EXAMPLES.md).
 
+## Lines Channels and Events
+
+A module can run a local process for [Lines](LINES.md) with an optional manifest field:
+
+```json
+"daemon": {
+  "entry": "channel.mjs",
+  "channels": [{ "id": "echo", "title": "Echo" }],
+  "events": [{ "id": "ping", "title": "Ping" }]
+}
+```
+
+The Lines runtime starts `entry` with Bun for modules that are enabled and trusted, and stops it when the module is disabled or changed. A crashed process restarts after 1, 2, 4, 8 and then 30 seconds. Messages are JSON lines on stdio, each validated against a schema.
+
+To the plugin: `{"type":"start","config":{}}` once, then `{"type":"send","channel":"<id>","text":"<plain>","markdown":"<markdown>"}` for every delivered Lines message routed to that channel. A plugin that sent `reactTo` also gets `{"type":"react","channel":"<id>","reactTo":"<value>","emoji":"<one emoji, empty to remove>"}` when a line reacts to that message.
+
+From the plugin: `{"type":"inbound","channel":"<id>","text":"...","from":"..."}` becomes a person message with channel `<module>/<id>` (add `"reactTo":"<id of the message on the platform>"` if the platform has reactions; without it a reaction stays in Flecten), and `{"type":"event","event":"<id>","data":{...}}` starts the watches whose `when.event` is `plugin:<module>/<id>`. With no listening watch it goes to the first line as a `plugin` event through the gate. A line receives a channel's messages when its `channels` lists `<module>/<id>`, otherwise the first line does. The process runs with the account's access and speaks as the person, so enable only modules you trust.
+
 ## The `module` Agent Tool
 
 | `operation` | Purpose |

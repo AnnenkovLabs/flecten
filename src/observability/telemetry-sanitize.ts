@@ -17,6 +17,7 @@ const BUILTIN_TOOLS = new Set([
   "ask",
   "web_fetch",
   "web_search",
+  "generate_image",
   "terminal",
   "bash",
   "jobs",

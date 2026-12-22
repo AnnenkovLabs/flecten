@@ -77,6 +77,7 @@ const KNOWN_EVENTS: Record<EventType, true> = {
   "approval.resolved": true,
   "question.requested": true,
   "question.resolved": true,
+  "context.compaction": true,
   "context.compacted": true,
   "context.rewound": true,
   "context.usage": true,

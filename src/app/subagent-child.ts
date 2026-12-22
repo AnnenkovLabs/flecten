@@ -93,7 +93,11 @@ export function subagentChildRunner(runtime: ChildRuntime) {
         ...tools
           .list()
           .filter(
-            (tool) => allowed.has(tool.name) && tool.name !== "task" && tool.name !== "agent_chat",
+            (tool) =>
+              allowed.has(tool.name) &&
+              tool.name !== "atlas" &&
+              tool.name !== "task" &&
+              tool.name !== "agent_chat",
           )
           .filter((tool) => tool.name !== "memory" || runtime.memory !== undefined)
           .map((tool) => {

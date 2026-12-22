@@ -3,6 +3,7 @@ export interface RememberedProject {
   path: string;
   name: string;
   trust: ProjectTrust;
+  location?: "server";
   lastOpenedAt?: string;
 }
 export interface ProjectIndex {
@@ -20,3 +21,4 @@ export function readProjectIndex(profile: string): ProjectIndex;
 export function selectProject(profile: string, path: string | null, now?: Date): ProjectIndex;
 export function removeProject(profile: string, path: string): ProjectIndex;
 export function setProjectTrust(profile: string, path: string, trust: ProjectTrust): ProjectIndex;
+export function addServerProject(profile: string, path: string, name: string): ProjectIndex;

@@ -6,6 +6,7 @@ Canonical built-in definitions live in `src/tools/builtin.ts`. Models receive ex
 
 | Tool | Arguments | Contract and limits |
 |---|---|---|
+| `atlas` | `operation`, `space?` and operation fields | [Atlas](ATLAS.md) for Talker, Worker and single sessions. Use `list`, `read` with a path, `search` with a query and optional limit, `write` with path, text and summary, or `card` with board and `id`, `title`, `status` (a column id), `description`, `priority` and `milestone`. A new card needs `title` and `status`; with the id of an existing card only the fields sent change. `read` with `boards/<slug>/cards/<id>.md` returns the whole card. `list`, `read` and `search` count as reading for permissions. Edits to user pages become proposals. Only status can change on user cards. |
 | `memory` | `operation` plus operation-specific fields | Project memory (`topics`, `list`, `read`, `sources`, `save`, `forget`, `reconcile`): canonical `key`, CAS `expectedRevision`, verified quote evidence, and bounded auto-delivery. See below and [MEMORY.md](MEMORY.md). |
 | `read` | `path`, `offset`, `characterOffset?`, `limit`, `pages?`, `focus?` | Reads UTF-8 text, directories, Jupyter notebooks (`.ipynb`), PDFs (via `pdftotext` with `pages`), or images (`PNG`, `JPEG`, `WebP`, `GIF`, `AVIF` <= 10 MiB); 1-based line numbers (negative `offset` reads the last N lines from EOF), default 2,000 lines / 50,000 bytes, `limit` <= 10,000. Truncates individual lines > 2,000 chars in place, aligns slices to nearby symbol boundaries, lists remaining file symbols on truncation, surfaces scoped nested `AGENTS.md`/`CLAUDE.md`/`.flecten/rules/*.md` on first visit, suggests near-match filenames on `ENOENT`, and returns continuation `offset` plus `nextCursor` (`characterOffset`) on long lines. Delivers raw images to vision models or describes them via `vision` (`focus` asks a targeted question on non-vision models). |
 | `write` | `path`, `content`, `why` | Creates a file (including parent directories) or overwrites an existing file; overwriting requires a current `read` in the session. Hidden for patch-native models (GPT-5+/Codex) that use `apply_patch`. |
@@ -18,6 +19,7 @@ Canonical built-in definitions live in `src/tools/builtin.ts`. Models receive ex
 | `ask` | `questions`, `background?` | Structured question prompt (`1` to `6` questions with `header`, `question`, structured `options`, `multiple?`, and `allowCustom?`). By default pauses execution until the user submits answers or dismisses the dock; with `background: true` returns immediately so the agent continues independent work and receives the user's reply asynchronously as a steering/follow-up message. Never grants tool approvals. Hidden in headless/non-interactive contexts. |
 | `web_fetch` | `url`, `timeoutMs` | Fetches public `http`/`https` URLs (default 20s timeout, max 60s, 2 MiB cap) and converts HTML into clean Markdown (preserving headings, resolved links, fenced code, lists, and tables while stripping chrome) without executing JavaScript. |
 | `web_search` | `query`, `maxResults`, `freshness?`, `depth?`, `topic?`, `category?`, `language?`, `region?`, `allowedDomains`, `blockedDomains` | Searches via configured AI or web search provider (Tavily, Exa, Perplexity, Linkup, Parallel, You.com, Firecrawl, Jina, Kagi, Valyu, Brave, Serper, SerpApi, Google CSE, Bing, Mojeek, SearXNG, DuckDuckGo, Custom) with configurable per-provider defaults, fallback, freshness, topic/category, language/region, depth, and domain allow/block filtering (default 8, max 20 results); verify claims by opening target pages with `web_fetch`. |
+| `generate_image` | `prompt`, `model?`, `images?`, `mask?`, `aspectRatio?`, `resolution?`, `quality?`, `background?`, `count?`, `path?`, `why?` | Creates, edits or combines pictures with the image models from Settings. Exists only when at least one model is configured. See [Image Generation](#image-generation). |
 | `lsp` | `operation`, `path`, `symbol?`, `line?`, `column?`, `query`, `includeWarnings` | Interactive Language Server Protocol queries (`definition`, `references`, `hover`, `documentSymbol`, `workspaceSymbol`, `implementation`, `diagnostics`) over persistent stdio language servers plus an automatic TypeScript `tsserver` fallback. Resolves `symbol` (or `symbol#N`) server-side to exact 1-based line/column coordinates so models never count character offsets. |
 | `terminal` | `op`, `id`, `command`, `input`, `cwd`, `timeoutMs`, `verification` | Internal compatibility interface for a persistent interactive PTY (`run`, `write`, `read`, `kill`, `list`, plus internal `resize` compatibility); waits up to 600s (timeout leaves process alive; non-zero exit on `run` reports an error). |
 | `bash` | `op`, `id`, `interactive`, `input`, `command`, `cwd`, `timeoutMs`, `background`, `expectedOutputs`, `verification` | Fresh shell per call (`cd` and env do not persist); default 120s timeout, max 600s. Foreground timeout sends `SIGTERM` with a 1.5s grace period before `SIGKILL`; collects head + rolling tail up to 2 MiB inline while streaming full output to disk; `background: true` returns a job ID. `verification: true` marks a foreground check for [task progress](PROGRESS.md). Foreground `expectedOutputs` verifies regular-file existence, min byte size, and optional SHA-256 separately from exit code `0`. |
@@ -28,6 +30,35 @@ Canonical built-in definitions live in `src/tools/builtin.ts`. Models receive ex
 | `module` | `operation` plus operation-specific fields | Session-scoped module gateway (`list`, `activate`, `deactivate`, `status`, `tools`, `call`, `read`) loading instructions, MCP/SDK tools, hooks, and surfaces without mutating provider tool definitions ([MODULES.md](MODULES.md)). |
 
 `grep` defaults to regular-expression search with BM25 multi-term fallback on zero exact hits unless `literal: true` is passed, supports cross-line matching via `multiline: true`, and gives `filesWithMatches` precedence over line `count`. For `ask`, silence or elapsed time never implies user consent.
+
+## Image Generation
+
+Settings, Models, Image generation holds an ordered list of image models. Each entry names a service, a model and the user's own text on when to use it. The list goes into the tool description, the agent picks `model` by that text, and the first entry is the default.
+
+Results are saved under `generated-images/` or at `path`. An existing file is never replaced: the next free name gets a number. The extension follows the real format of the file. Results up to 10 MiB, or a smaller copy of larger ones, are also kept with the chat, so a picture stays visible after its file moves. Models that see images receive the result as an attachment. Drafts from the service travel in `tool.output.image`, are shown only in the interface and are not written to the session log.
+
+Saving follows the `write` permission. Paths outside the project, input pictures and the mask go through the same path checks. The tool is hidden when the sandbox turns the network off. Rate limits are retried because nothing was produced yet; no other paid request is repeated on its own, and another model is never chosen without the agent saying so.
+
+The time limit of a service counts time without progress: it restarts when the reported stage, progress or draft changes and when a picture arrives. A job that keeps progressing is ended after 6 hours.
+
+| Service | API format |
+| --- | --- |
+| OpenAI, OpenRouter, xAI, ByteDance Seedream, Recraft, MiniMax, Azure OpenAI, any compatible gateway | `openai-images` |
+| Gateways with the `image_generation` tool | `openai-responses` |
+| Gateways that return images from chat completions | `openai-chat` |
+| Google Gemini | `gemini` |
+| Black Forest Labs, fal, Replicate: queued jobs; fal and Replicate jobs are cancelled together with the call | `black-forest-labs`, `fal`, `replicate` |
+| Ideogram, Alibaba Qwen Image, Stability AI | `ideogram`, `dashscope`, `stability` |
+| Local ComfyUI, with the standard workflow or your own in API format with `{{prompt}}`, `{{width}}`, `{{height}}`, `{{seed}}`, `{{model}}` and `{{image}}` | `comfyui` |
+| Local AUTOMATIC1111 and compatible forks | `automatic1111` |
+
+A mask is a PNG that is transparent where the picture may change. Adapters convert it for services that expect white areas. An option a service does not know is reported in the result; a mask or input picture it cannot take, and a mask without a picture, is an error before anything is paid for.
+
+## Lines Tools
+
+The conversation of a [line](LINES.md) has its own tool set instead of the catalog above: `say`, `threads`, `delegate`, `tasks`, `watch`, `skill_propose` and, for a line with GitHub on, `github` are new, and `atlas`, `ask`, `read`, `grep`, `glob`, `web_search`, `web_fetch` and `module` are the regular tools. Descriptions live in `prompts/tool-description-lines-<name>.md`. A scout session for a watch gets `read`, `grep`, `glob`, `web_search`, `web_fetch`, `atlas` (`list`, `read`, `search`), `tasks` (`projects`, `list`, `unfinished`, `status`), `notes` (`read`, `list`, `checkpoint` inside its own folder) and `report` (once per run). The `watch` tool cannot set a watch's `check` command.
+
+When Flamewake is starting or on, the line conversation also has `desktop`. Operation `do` takes `text`, records the action and returns a task `id`. The result wakes the line. Background work needs the person's approval first. Operation `status` shows the engine activity and this line's pending tasks. Operation `stop` takes an `id` to withdraw one of them.
 
 ## Subagents
 

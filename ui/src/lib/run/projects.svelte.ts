@@ -19,6 +19,9 @@ export interface ProjectsChanged {
 }
 
 export interface ProjectSessions {
+  lines?: boolean;
+  /** Where the project lives; absent for projects of this computer. */
+  location?: "server";
   path: string;
   projectRoot: string | null;
   name: string;
@@ -102,7 +105,7 @@ export class Projects {
     sessions: AgentSessionSummary[],
     status: (session: AgentSessionSummary) => TaskStatusKind,
   ): Project[] {
-    const entries = this.#entries(info, sessions);
+    const entries = this.#entries(info, sessions).filter((entry) => !entry.lines);
     return entries.map((entry) => {
       const current = entry.path === info?.cwd;
       const list = current && (!this.switching || sessions.length) ? sessions : entry.sessions;
@@ -129,6 +132,7 @@ export class Projects {
         name,
         current,
         trust: entry.trust,
+        ...(entry.location ? { location: entry.location } : {}),
         ...(entry.lastOpenedAt ? { lastOpenedAt: entry.lastOpenedAt } : {}),
         ...(entry.error ? { error: entry.error } : {}),
       } as Project;

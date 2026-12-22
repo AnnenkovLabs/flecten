@@ -61,6 +61,15 @@ export function writeStoredWorkspaceLayout(layout: WorkspaceLayout): void {
 }
 
 export class Workspace {
+  listenLayout(canSplit: () => boolean) {
+    const onLayoutEvent = (event: Event) => {
+      const next = (event as CustomEvent<WorkspaceLayout>).detail;
+      if (next === "focus" || next === "split") this.setLayout(next, canSplit());
+    };
+    window.addEventListener(WORKSPACE_LAYOUT_EVENT, onLayoutEvent);
+    return () => window.removeEventListener(WORKSPACE_LAYOUT_EVENT, onLayoutEvent);
+  }
+
   surface = $state<WorkspaceSurface>("thread");
   panel = $state<TabId>("changes");
   layout = $state<WorkspaceLayout>("focus");

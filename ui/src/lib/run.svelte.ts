@@ -157,7 +157,8 @@ export class RunStore implements TaskHost, ModelHost {
       questionDismiss: (sessionId, id, note) => void this.task.dismissQuestion(sessionId, id, note),
       cancelTool: (callId) => void this.task.cancelTool(callId),
       continueTask: () => this.controls.continue(),
-      compactContext: () => void this.task.compact(),
+      compactContext: (focus) => void this.task.compact(focus),
+      controlCompaction: (a) => (a === "stop" ? this.stop() : void this.task.controlCompaction(a)),
       stopJob: (id) => void this.task.stopJob(id),
     });
     const offModules = this.modules.watch(() => this.connection === "ready");
@@ -223,16 +224,20 @@ export class RunStore implements TaskHost, ModelHost {
     attachments: string[] = [],
     contexts: ContextReference[] = [],
     inlineImages: InlineImage[] = [],
+    origin?: import("../../../shared/lines").LinesMessageOrigin,
+    voiceShare?: number,
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
     const sessionId = this.#sessionId;
     if (serviceRecovery.blocked || this.history.changing) return false;
     if (!this.view.busy || !sessionId)
-      return this.start(text, attachments, contexts, false, inlineImages);
+      return this.start(text, attachments, contexts, false, inlineImages, origin, voiceShare);
     if (rejectInvalidPrompt(text, inlineImages)) return false;
     const generation = this.view.generation;
     const type = mode === "steer" ? "steer" : "queue.add";
     const extra = promptAttachments(attachments, contexts, inlineImages);
+    if (origin && type === "steer") Object.assign(extra, { origin });
+    if (voiceShare) Object.assign(extra, { voiceShare });
     requestAgent({ type, sessionId, id: uniqueId("q"), text, ...extra }, 10_000)
       .then((response) => {
         if (this.#sessionId === sessionId && this.view.generation === generation)
@@ -248,6 +253,8 @@ export class RunStore implements TaskHost, ModelHost {
     contexts: ContextReference[] = [],
     continuation = false,
     inlineImages: InlineImage[] = [],
+    origin?: import("../../../shared/lines").LinesMessageOrigin,
+    voiceShare?: number,
   ): boolean {
     if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
     if (rejectInvalidPrompt(text, inlineImages)) return false;
@@ -255,18 +262,17 @@ export class RunStore implements TaskHost, ModelHost {
     const clientId = continuation
       ? this.view.beginContinuation()
       : this.view.begin(text, inlineImages);
-    this.sessions = sessionList.startedInlineSessions(
-      this.sessions,
-      sessionId,
-      continuation ? "" : text,
-      inlineImages,
-    );
+    const prompt = continuation ? "" : text;
+    const list = this.sessions;
+    this.sessions = sessionList.startedInlineSessions(list, sessionId, prompt, inlineImages);
     const project = this.#projectSequence;
     const dispatch = (): boolean => {
       if (project !== this.#projectSequence) return false;
       const sent = sendAgent({
         type: "run",
         prompt: text,
+        ...(origin ? { origin } : {}),
+        ...(voiceShare ? { voiceShare } : {}),
         sessionId,
         clientId,
         requestId: clientId,
@@ -400,15 +406,7 @@ export class RunStore implements TaskHost, ModelHost {
     if (event.type === "model.selected") this.#models.selected(event);
     const isStart = event.type === "session.started" && !event.internal;
     const userStart = isStart && !event.resumed && !event.continuation;
-    if (isStart) this.sessions = sessionList.startedEventSessions(this.sessions, event);
-    else if (event.type === "session.finished")
-      this.sessions = sessionList.finishedSessions(
-        this.sessions,
-        event.sessionId,
-        event.result.stopReason,
-      );
-    else if (event.type === "session.titled")
-      this.sessions = sessionList.titledSessions(this.sessions, event.sessionId, event.title);
+    this.sessions = sessionList.sessionsAfter(this.sessions, event);
     if (
       event.sessionId === this.#sessionId &&
       !this.#buffer &&

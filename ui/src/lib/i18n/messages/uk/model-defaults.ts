@@ -35,5 +35,6 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "Зміна рівня міркування закріпить успадковану модель за цією роллю.",
   "Default: no reasoning": "Типово: без міркування",
+  "Default: low": "Типово: низьке",
   "Reasoning is set by the model variant.": "Рівень міркування задано варіантом моделі.",
 } as const;

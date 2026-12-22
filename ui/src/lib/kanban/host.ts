@@ -1,9 +1,10 @@
+import { getDesktop } from "../desktop";
 import { t } from "../i18n.svelte";
 import type { RunStore } from "../run.svelte";
 import { KanbanStore } from "./store.svelte";
 
 async function switchWorkspace(projectPath: string | null): Promise<void> {
-  const desktop = window.desktop;
+  const desktop = getDesktop();
   if (!desktop?.selectProject) return;
   const ready = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -37,7 +38,7 @@ export function createKanbanRuntime(
         payload.projectPath === null
           ? run.info?.projectRoot !== null
           : run.info?.cwd !== payload.projectPath;
-      if (needsSwitch && window.desktop?.selectProject) {
+      if (needsSwitch && getDesktop()?.selectProject) {
         await switchWorkspace(payload.projectPath);
       }
       run.newTask();
@@ -61,7 +62,7 @@ export function createKanbanRuntime(
     openSession: async (projectPath, sessionId) => {
       const needsSwitch =
         projectPath === null ? run.info?.projectRoot !== null : run.info?.cwd !== projectPath;
-      if (needsSwitch && window.desktop?.selectProject) {
+      if (needsSwitch && getDesktop()?.selectProject) {
         if (run.ide.dirty) return;
         await switchWorkspace(projectPath);
       }

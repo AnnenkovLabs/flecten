@@ -22,7 +22,7 @@ export default {
   "AI sees placeholders instead of detected keys and passwords. The app restores real values in commands and file changes.":
     "Replaces detected keys and tokens with placeholders before requests leave your machine, then restores real values locally in edits and commands.",
   "The agent asks for your approval before running commands, changing files or visiting websites.":
-    "The agent asks for your approval before running commands, changing files or visiting websites.",
+    "The agent asks for your approval before running commands, changing files or visiting websites, unless Full access is on.",
   "Hides detected secrets from AI. The agent asks for your approval before running commands, changing files or visiting websites.":
-    "Masks detected secrets in outbound requests and requires approval before edits, commands, or web fetches.",
+    "Masks detected secrets in outbound requests and requires approval before edits, commands, or web fetches, unless Full access is on.",
 } as const;

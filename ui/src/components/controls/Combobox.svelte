@@ -7,9 +7,10 @@
   interface Props extends Omit<HTMLInputAttributes, "value" | "type" | "list" | "oninput" | "onfocus" | "onblur" | "onkeydown" | "onclick"> {
     value: string;
     options: readonly { value: string; label: string; lang?: string }[];
+    onchoose?: (value: string) => void;
   }
   const uid = $props.id();
-  let { value = $bindable(), options, disabled = false, class: className = "", ...attributes }: Props = $props();
+  let { value = $bindable(), options, onchoose, disabled = false, class: className = "", ...attributes }: Props = $props();
   let input = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLDivElement>();
   let open = $state(false);
@@ -24,6 +25,7 @@
   const label = $derived(String(attributes["aria-label"] ?? input?.labels?.[0]?.textContent?.trim() ?? ""));
 
   $effect(() => { if (disabled) open = false; });
+  $effect(() => { if (!value) query = ""; });
 
   function close(): void { open = false; active = -1; }
 
@@ -45,6 +47,7 @@
     value = option.value;
     close();
     input?.focus({ preventScroll: true });
+    onchoose?.(option.value);
   }
 
   function keydown(event: KeyboardEvent): void {
@@ -100,7 +103,7 @@
         <button id={`${uid}-option-${index}`} type="button" role="option" tabindex="-1"
           aria-selected={option.value === value} class:is-active={active === index} lang={option.lang} data-index={index}
           onpointerdown={(event) => event.preventDefault()} onclick={(event) => { event.stopPropagation(); choose(index); }}>
-          <span>{option.label}</span><span class="combobox-code">{option.value}</span>
+          <span>{option.label}</span>{#if option.value !== option.label}<span class="combobox-code">{option.value}</span>{/if}
         </button>
       {/each}
     </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { overlayPresence } from "../../lib/overlay-presence";
   import { t } from "../../lib/i18n.svelte";
+  import { phone } from "../../lib/phone.svelte";
   import { filterCommands } from "../../lib/composer/commands";
   import type { CommandItem, SkillCommand } from "../../lib/composer/types";
   import { suggestionList } from "../../lib/composer/suggestion-list";
@@ -15,7 +16,8 @@
   }
 
   let { id = "slash-menu", query, commands = [], onSelect, onClose }: Props = $props();
-  const matches = $derived(filterCommands(query, commands));
+  const matches = $derived(filterCommands(query, commands).filter(item =>
+    !phone.current || item.source !== "builtin" || (item.name !== "terminal" && item.name !== "permissions")));
   let active = $derived.by(() => {
     void matches;
     return 0;

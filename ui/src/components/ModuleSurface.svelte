@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { protocolUrl } from "../lib/remote/state.svelte";
   import { ModuleFrameRequestSchema, type ModuleSurface } from "../../../shared/modules";
   import { requestAgent } from "../lib/desktop";
   import { moduleFrame } from "../lib/modules/frame";
@@ -100,7 +101,7 @@
       </div>
     </div>
   {:else if html}
-    <iframe bind:this={frame} title={surface.title} sandbox="allow-scripts allow-forms" src="flecten-summary://module" referrerpolicy="no-referrer"></iframe>
+    <iframe bind:this={frame} title={surface.title} sandbox="allow-scripts allow-forms" src={protocolUrl("flecten-summary","module")} referrerpolicy="no-referrer"></iframe>
   {:else}
     <div class="module-state">
       <p class="module-loading" role="status"><Icon name="layers" size={18} />{t("Loading module surface…")}</p>

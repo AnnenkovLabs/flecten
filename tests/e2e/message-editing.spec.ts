@@ -96,15 +96,13 @@ async function selectRevisionModel(page: Page): Promise<void> {
   const picker = page.getByRole("dialog", { name: "Select model", exact: true });
   await picker.getByRole("combobox").fill("Revision model");
   await picker.getByRole("option").filter({ hasText: "Revision model" }).click();
+  const high = picker.getByRole("radio", { name: "high", exact: true });
+  await high.click();
+  await expect(high).toBeChecked();
+  await picker.getByRole("button", { name: "Switch", exact: true }).click();
   await expect(page.locator(".model-button")).toContainText("Revision model");
-  const effort = page.getByRole("button", { name: /^Model reasoning level:/ });
-  await expect(effort).toBeEnabled();
-  await effort.click();
-  await page
-    .getByRole("listbox", { name: "Model reasoning level", exact: true })
-    .getByRole("option", { name: "high", exact: true })
-    .click();
-  await expect(effort).toContainText("high");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".model-button")).toContainText("high");
 }
 
 async function pasteImage(h: AppHarness, png = PNG): Promise<void> {

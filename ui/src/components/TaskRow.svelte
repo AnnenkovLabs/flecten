@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { useLines } from "../lib/lines/store.svelte";
+  import Picture from "./lines/Picture.svelte";
   import { t } from "../lib/i18n.svelte";
   import { tick } from "svelte";
   import { absoluteTime } from "../lib/ui-polish";
   import type { Task, TaskStatusKind } from "../lib/types";
   import TaskMenu from "./TaskMenu.svelte";
   import TaskStatusIcon from "./TaskStatusIcon.svelte";
+  const lines = useLines();
 
   interface Props {
     task: Task;
@@ -16,6 +19,7 @@
   }
 
   let { task, active, onSelect, onRename, onDelete, actions = true }: Props = $props();
+  const owner = $derived(task.lineId && lines?.find(task.lineId));
 
   const labels: Record<TaskStatusKind, string> = $derived({
     working: t("running"),
@@ -102,6 +106,7 @@
     <span class="task-status {task.status}" data-tooltip={menuOpen ? undefined : statusLabel}>
       <TaskStatusIcon status={task.status} />
     </span>
+    {#if owner}<Picture line={owner.line} size={16} />{/if}
     <span class="task-title">{task.title}</span>
   </button>
   {#if actions}

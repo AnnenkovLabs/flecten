@@ -19,6 +19,9 @@ const RESTARTS_LOCKED: ReadonlySet<string> = new Set(["hello", "run"]);
 export interface WorkspaceSink {
   readonly clientId: string;
   deliver(entry: RingEntry): void;
+  live?(line: string, level: boolean): void;
+  local?: boolean;
+  onDetach?(): void;
   /** The workspace was closed: end the connection. */
   close(restarting?: boolean): void;
 }
@@ -33,7 +36,15 @@ export interface WorkspaceOptions {
   projectless: boolean;
   epoch: string;
   retain: Retention;
+  lines?: boolean;
+  location?: "server";
   spawn: RuntimeSpawner;
+  daemon?(
+    command: WireCommand,
+    requestId: string,
+    stream?: WorkspaceSink,
+  ): Promise<Record<string, unknown>> | undefined;
+  observe?(workspace: Workspace, message: Record<string, unknown>): void;
   nextCursor: () => number;
   /** The daemon-wide cursor when the workspace opened: older positions cannot resume here. */
   floor: number;
@@ -56,6 +67,8 @@ export class Workspace {
   readonly id: string;
   readonly cwd: string;
   readonly projectless: boolean;
+  /** `server` when the folder belongs to the linked server and its runtime is the link. */
+  readonly location: "server" | undefined;
   readonly #options: WorkspaceOptions;
   readonly #ring: EventRing;
   readonly #sinks = new Set<WorkspaceSink>();
@@ -77,6 +90,7 @@ export class Workspace {
     this.id = options.id;
     this.cwd = options.cwd;
     this.projectless = options.projectless;
+    this.location = options.location;
     this.#options = options;
     this.#ring = new EventRing(options.nextCursor, options.floor, options.ring);
     this.#restarts = new RestartPolicy(options.restartDelaysMs);
@@ -96,6 +110,8 @@ export class Workspace {
       id: this.id,
       cwd: this.cwd,
       projectless: this.projectless,
+      ...(this.#options.lines ? { lines: true as const } : {}),
+      ...(this.#options.location ? { location: this.#options.location } : {}),
       state,
       clients: this.#sinks.size,
       cursor: this.#ring.head,
@@ -138,12 +154,25 @@ export class Workspace {
       if (!attached) return;
       attached = false;
       this.#sinks.delete(sink);
+      sink.local = false;
+      sink.onDetach?.();
       this.#release(released);
     };
   }
 
+  retainTask() {
+    this.#hold();
+    return () => this.#release(false);
+  }
+
   /** A command of an attached client; its reply comes back on that client's streams. */
-  command(command: WireCommand, clientId: string): void {
+  command(command: WireCommand, clientId: string, stream?: WorkspaceSink): void {
+    const response = this.#options.daemon?.(command, command.requestId ?? "", stream);
+    if (response) {
+      if (command.requestId !== undefined)
+        void response.then((reply) => this.reply(clientId, reply));
+      return;
+    }
     const refusal = this.#refusal(command, command.requestId);
     if (refusal !== null) {
       if (command.requestId !== undefined) {
@@ -160,8 +189,13 @@ export class Workspace {
   }
 
   /** A command over plain HTTP: resolves with the `response` line of the runtime. */
-  request(command: WireCommand, timeoutMs: number): Promise<string> {
+  request(command: WireCommand, timeoutMs: number, clientId?: string): Promise<string> {
     const requestId = command.requestId ?? `http-${randomUUID()}`;
+    const stream = clientId
+      ? [...this.#sinks].find((s) => s.local && s.clientId === clientId)
+      : undefined;
+    const response = this.#options.daemon?.(command, requestId, stream);
+    if (response) return response.then((reply) => JSON.stringify(reply));
     const refusal = this.#refusal(command, requestId);
     if (refusal !== null) return Promise.reject(new DaemonError(409, "command_refused", refusal));
     return this.#request(command, requestId, timeoutMs);
@@ -181,6 +215,10 @@ export class Workspace {
       this.#backlog.length
     )
       return false;
+    return this.restartable();
+  }
+
+  async restartable(): Promise<boolean> {
     if (!this.#runtime) return true;
     if (!this.#ready) return false;
     const probe = { type: "status", forRestart: true };
@@ -211,6 +249,8 @@ export class Workspace {
           reject(error);
         },
       });
+      if (command.type === "run" && command.origin === "lines")
+        this.#options.observe?.(this, command);
       this.#forward(JSON.stringify({ ...command, requestId }));
     }).finally(() => this.#release(false));
   }
@@ -218,6 +258,15 @@ export class Workspace {
   /** A message for one client only, such as the refusal of its own command. */
   reply(clientId: string, message: Record<string, unknown>): void {
     this.#deliver(this.#ring.append(JSON.stringify(message), clientId));
+  }
+
+  /** A daemon message for every stream of the workspace. */
+  announce(message: Record<string, unknown>): void {
+    this.#broadcast(JSON.stringify(message));
+  }
+
+  live(line: string, level: boolean) {
+    for (const sink of this.#sinks) sink.live?.(line, level);
   }
 
   /** Ends every stream and stops the runtime for good. */
@@ -284,6 +333,8 @@ export class Workspace {
       this.#broadcast(JSON.stringify(protocolError()));
       return;
     }
+    this.#options.observe?.(this, message);
+    if (this.#options.lines && message.type === "lines.push") return;
     if (message.type === "response" && typeof message.requestId === "string") {
       const owner = this.#pending.get(message.requestId);
       if (owner === undefined) return;
@@ -298,6 +349,8 @@ export class Workspace {
       typeof message.message === "string"
     ) {
       this.#locked = message.message;
+    } else if (message.type === "error" && message.code === "startup_failed") {
+      this.#options.log(`[${this.id}] runtime did not start: ${String(message.message)}`);
     } else if (message.type === "status") {
       this.#locked = null;
       this.#ready = true;
@@ -327,6 +380,7 @@ export class Workspace {
       const idle = this.#runtime === null && this.#stopping === null;
       if (idle && !this.#closed && this.#locked === null) this.#spawn();
     });
+    if (!planned) this.#options.observe?.(this, { type: "runtime.exhausted" });
     if (!planned) this.#options.log(`[${this.id}] runtime keeps exiting; waiting for a command`);
   }
 

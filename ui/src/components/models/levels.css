@@ -1,0 +1,266 @@
+/* The reasoning column and the footer of the combined model popup. */
+.model-picker .picker-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.model-picker .picker-models {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.model-picker .level-column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 180px;
+  min-height: 0;
+  padding: 0 4px 4px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+
+.model-picker .level-title {
+  flex: none;
+  min-height: 32px;
+  margin: 0;
+  padding: 9px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.model-picker .level-empty {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.model-picker .level-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.model-picker .level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-align: left;
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+}
+
+.model-picker .level:hover:not(:disabled) {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.model-picker .level:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.model-picker .level[aria-checked="true"] {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--text);
+  opacity: 1;
+}
+
+.model-picker .level-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  transition: box-shadow var(--t-touch) var(--ease);
+}
+
+.model-picker .level[aria-checked="true"] .level-mark {
+  box-shadow: inset 0 0 0 3px var(--primary);
+}
+
+.model-picker .level-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-picker .level:focus-visible,
+.model-picker .segments button:focus-visible,
+.model-picker .warning-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.model-picker .picker-speed,
+.model-picker .picker-warning {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+
+.model-picker .picker-speed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+}
+
+.model-picker .speed-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.model-picker .segments {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.model-picker .segments button {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-picker .segments button[aria-checked="true"] {
+  background: var(--raised-hover);
+  color: var(--text);
+}
+
+.model-picker .picker-warning {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+  animation: picker-warning-in var(--t-touch) var(--ease);
+}
+
+.model-picker .picker-warning p {
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.model-picker .warning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.model-picker .warning-gap {
+  flex: 1;
+}
+
+.model-picker .warning-button {
+  min-height: 30px;
+  max-width: 100%;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-picker .warning-button:hover {
+  background: var(--raised);
+}
+
+.model-picker .warning-button.is-quiet {
+  box-shadow: none;
+  color: var(--text-2);
+}
+
+.model-picker .warning-button.is-primary {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+@keyframes picker-warning-in {
+  from { opacity: 0; translate: 0 6px; }
+}
+
+/* Obsidian Prism: a starlit violet track climbs to the chosen level, crystal for auto. */
+html[data-theme="obsidian-prism"] .model-picker .level-mark {
+  width: 12px;
+  height: 12px;
+}
+
+html[data-theme="obsidian-prism"] .model-picker .level[aria-checked="true"] {
+  background:
+    radial-gradient(circle at 64% 30%, #fff 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 74% 70%, rgba(255, 255, 255, 0.9) 0 0.6px, transparent 1.4px),
+    radial-gradient(circle at 84% 36%, #fff 0 0.9px, transparent 2px),
+    radial-gradient(circle at 93% 64%, rgba(255, 255, 255, 0.8) 0 0.6px, transparent 1.4px),
+    linear-gradient(90deg, #3c2580 0%, #6f3ef5 62%, #a662ff 100%);
+  box-shadow: 0 0 16px rgba(147, 92, 255, 0.42);
+  color: #fff;
+}
+
+html[data-theme="obsidian-prism"] .model-picker .level[aria-checked="true"] .level-mark {
+  background: radial-gradient(circle at 38% 35%, #fff 0%, #edf1ff 75%, #dce5ff 100%);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.82), 0 0 16px rgba(165, 138, 248, 0.55);
+}
+
+html[data-theme="obsidian-prism"] .model-picker .level.is-auto[aria-checked="true"] {
+  background: linear-gradient(115deg, #2a3142 0%, #637089 34%, #8d9ab5 46%, #485268 66%, #30384c 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(230, 240, 255, 0.34);
+}
+
+@media (pointer: coarse) {
+  .model-picker .level,
+  .model-picker .segments button,
+  .model-picker .warning-button { min-height: 44px; }
+}
+
+/* Phone: the levels become a strip under the list. */
+@media (max-width: 560px) {
+  .model-picker .picker-body { flex-direction: column; }
+  .model-picker .level-column {
+    width: auto;
+    padding: 0 4px 6px;
+    overflow: hidden;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .model-picker .level-title { min-height: 28px; }
+  .model-picker .level-list { flex-direction: row; gap: 4px; overflow-x: auto; }
+  .model-picker .level { flex: none; gap: 6px; }
+  .model-picker .level-mark { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-picker .picker-warning { animation: none; }
+  .model-picker .level,
+  .model-picker .level-mark { transition: none; }
+}

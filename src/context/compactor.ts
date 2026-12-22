@@ -299,6 +299,9 @@ export async function compactMessages(
   try {
     rawSummary = await input.summarize(prunedOld.messages, summaryContext);
   } catch {
+    // A stopped run is not a failing summarizer and must not open the breaker.
+    if (input.signal?.aborted)
+      return failed(breaker, "aborted", "compaction aborted while summarizing", false);
     return failed(breaker, "summarize_failed", "summarizer threw during compaction", true);
   }
 

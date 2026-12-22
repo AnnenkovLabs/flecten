@@ -35,7 +35,7 @@
 </script>
 
 {#if turns.length >= 2}
-  <nav class="minimap" bind:this={rail} bind:clientHeight={height} aria-label={t("Conversation")}>
+  <nav class="minimap" data-private bind:this={rail} bind:clientHeight={height} aria-label={t("Conversation")}>
     {#each turns as turn, index (turn.id)}
       <button
         class="minimap-tick"

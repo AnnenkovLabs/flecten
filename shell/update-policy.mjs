@@ -50,3 +50,8 @@ export function backgroundCheckDelayMs(failures) {
   if (failures <= 0) return CHECK_INTERVAL_MS;
   return Math.min(CHECK_INTERVAL_MS, RETRY_BASE_MS * 2 ** (failures - 1));
 }
+
+/** An update failure with a `code`, like the ones electron-updater throws; telemetry classifies by it. */
+export function updateError(code, message) {
+  return Object.assign(new Error(message), { code });
+}

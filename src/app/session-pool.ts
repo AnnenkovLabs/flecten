@@ -10,6 +10,7 @@ import { SummaryInteractions } from "./summary-interactions";
 export type StampedListener = (event: StampedEvent) => void;
 
 export interface SessionPoolOptions {
+  atlas?: import("../atlas/atlas").Atlas;
   /** Builds a handle for a session (restoring its queue) or for a new task. */
   create(sessionId: SessionId | undefined): Promise<SessionHandle>;
   /** How many tasks may run at the same time (sessions.maxConcurrent). */
@@ -116,6 +117,21 @@ export class SessionPool implements SessionHandle {
     if (target && this.#editing.has(target)) throw new Error("Conversation history is changing");
     if (target && (command.type === "run" || command.type === "stop"))
       this.#intervened?.add(target);
+    if (
+      this.#options.atlas &&
+      (command.type === "run" || command.type === "queue.add") &&
+      command.actor !== "twin" &&
+      !command.attachmentSnapshot &&
+      (command.type !== "run" || !command.internal)
+    ) {
+      const prompt = command.type === "run" ? command.prompt : command.text;
+      const mentions = await this.#options.atlas.mentions(prompt, AbortSignal.timeout(30_000));
+      if (mentions.length)
+        command = {
+          ...command,
+          attachments: [...(command.attachments ?? []), ...mentions.map((file) => file.path)],
+        };
+    }
     if (command.type === "run") return this.#run(command);
     if (command.type === "stop" && target && !command.target)
       this.#summaryInteractions.cancelPending(target);

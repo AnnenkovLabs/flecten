@@ -1,10 +1,12 @@
 import part0 from "./activity";
 import part1 from "./activity-2";
 import approvals from "./approvals";
+import atlas from "./atlas";
 import part2 from "./common";
 import part3 from "./common-2";
 import part4 from "./common-3";
 import part5 from "./common-4";
+import compaction from "./compaction";
 import part6 from "./composer";
 import part7 from "./composer-2";
 import context from "./context";
@@ -12,12 +14,19 @@ import dictionary from "./dictionary";
 import part17 from "./editor";
 import part18 from "./editor-2";
 import part19 from "./editor-3";
+import flamewake from "./flamewake";
 import hooks from "./hooks";
 import imageEditor from "./image-editor";
+import imageGeneration from "./image-generation";
+import imageResults from "./image-results";
 import kanban from "./kanban";
+import lines from "./lines";
+import linesAwareness from "./lines-awareness";
+import linesGithub from "./lines-github";
 import marketplace from "./marketplace";
 import messageHistory from "./message-history";
 import modelDefaults from "./model-defaults";
+import modelPopup from "./model-popup";
 import modules from "./modules";
 import onboarding from "./onboarding";
 import projects from "./projects";
@@ -26,8 +35,10 @@ import part13 from "./providers";
 import part14 from "./providers-2";
 import part15 from "./providers-3";
 import part16 from "./providers-4";
+import remote from "./remote";
 import review from "./review";
 import reviewSetup from "./review-setup";
+import server from "./server";
 import part8 from "./settings";
 import part9 from "./settings-2";
 import part10 from "./settings-3";
@@ -36,6 +47,7 @@ import skillMetadata from "./skill-metadata";
 import storageMigration from "./storage-migration";
 import part12 from "./tasks";
 import themeColors from "./theme-colors";
+import threadNew from "./thread-new";
 import toolDocks from "./tool-docks";
 import tools from "./tools";
 import twin from "./twin";
@@ -45,8 +57,16 @@ import webSearch from "./web-search";
 import workerAcceptance from "./worker-acceptance";
 
 export default {
+  ...atlas,
+  ...lines,
+  ...linesGithub,
+  ...linesAwareness,
+  ...remote,
+  ...server,
+  ...flamewake,
   ...onboarding,
   ...themeColors,
+  ...threadNew,
   ...providerProtection,
   ...storageMigration,
   ...skillMetadata,
@@ -63,13 +83,17 @@ export default {
   ...reviewSetup,
   ...vision,
   ...webSearch,
+  ...imageGeneration,
+  ...imageResults,
   ...modelDefaults,
+  ...modelPopup,
   ...modules,
   ...marketplace,
   ...messageHistory,
   ...toolDocks,
   ...tools,
   ...context,
+  ...compaction,
   ...part0,
   ...part1,
   ...part2,

@@ -2,10 +2,10 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-qU00rffexZZUbEQvH/UofMGEvWmT+Hc1aMsJ+WtatHg='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: flecten-media:; media-src 'self' blob: flecten-media:; connect-src 'self' ws:; worker-src 'self' blob:; frame-src blob: flecten-summary: flecten-media:; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'sha256-qU00rffexZZUbEQvH/UofMGEvWmT+Hc1aMsJ+WtatHg='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: flecten-media:; media-src 'self' blob: flecten-media:; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-src 'self' blob: flecten-summary: flecten-media:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
     <link
@@ -22,6 +22,10 @@
       type="font/woff2"
       crossorigin
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#171717" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Flecten</title>
   </head>
   <body>

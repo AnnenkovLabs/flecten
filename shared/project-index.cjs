@@ -18,6 +18,7 @@ const projectSchema = z.object({
   path: z.string().min(1).refine(isAbsolute),
   name: z.string().min(1),
   trust: z.enum(["unknown", "trusted", "untrusted"]),
+  location: z.literal("server").optional(),
   lastOpenedAt: z.string().datetime().optional(),
 });
 const indexSchema = z.object({
@@ -192,7 +193,17 @@ function setProjectTrust(profile, path, trust) {
   return saveProjectIndex(profile, index);
 }
 
+/** A repository cloned by a Flecten server: trusted, because the person chose its address. */
+function addServerProject(profile, path, name) {
+  const canonical = canonicalProjectPath(path);
+  const index = readProjectIndex(profile);
+  index.projects = index.projects.filter((project) => !sameProjectPath(project.path, canonical));
+  index.projects.push({ path: canonical, name, trust: "trusted", location: "server" });
+  return saveProjectIndex(profile, index);
+}
+
 module.exports = {
+  addServerProject,
   canonicalProjectPath,
   sameProjectPath,
   readProjectIndex,

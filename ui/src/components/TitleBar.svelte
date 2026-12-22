@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Connection from "./remote/Connection.svelte";
+  import { browser } from "../lib/remote/state.svelte";
   import { t } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
   import { controlWindow, type UpdaterStatus } from "../lib/desktop";
@@ -10,16 +12,17 @@
 
   interface Props {
     sidebarHidden: boolean;
+    inLines?: boolean;
     onToggleSidebar: () => void;
     onOpenSettings: () => void;
-    mode: "agent" | "ide";
-    onModeChange: (mode: "agent" | "ide") => void;
+    mode: "agent" | "ide" | "atlas";
+    onModeChange: (mode: "agent" | "ide" | "atlas") => void;
   }
 
-  let { sidebarHidden, onToggleSidebar, onOpenSettings, mode, onModeChange }: Props = $props();
+  let { inLines, sidebarHidden, onToggleSidebar, onOpenSettings, mode, onModeChange }: Props = $props();
 
   const sidebarLabel = $derived(
-    mode === "ide" ? (sidebarHidden ? t("Show files") : t("Hide files")) : (sidebarHidden ? t("Show projects panel") : t("Collapse projects panel")),
+    mode === "atlas" ? t("Pages") : mode === "ide" ? (sidebarHidden ? t("Show files") : t("Hide files")) : (sidebarHidden ? t("Show projects panel") : t("Collapse projects panel")),
   );
 
   const updaterStatus = $derived(updater.status);
@@ -90,7 +93,7 @@
     >
       <MorphIcon name={sidebarHidden ? "panel-left-open" : "panel-left-close"} />
     </button>
-    {#if mode === "ide" || sidebarHidden}
+    {#if mode !== "agent" || sidebarHidden}
       <button class="tb-btn" type="button" aria-label={t("Settings")} data-tooltip={t("Settings")} onclick={onOpenSettings}>
         <Icon name="settings" />
       </button>
@@ -111,8 +114,9 @@
       </button>
     {/if}
   </div>
-  <WorkspaceMode {mode} onChange={onModeChange} />
+  <WorkspaceMode mode={inLines ? null : mode} onChange={onModeChange} />
   <div class="tb-right">
+    {#if browser}<Connection />{:else}
     <button
       class="win-btn"
       type="button"
@@ -137,6 +141,7 @@
     >
       <Icon name="x" />
     </button>
+    {/if}
   </div>
 </header>
 

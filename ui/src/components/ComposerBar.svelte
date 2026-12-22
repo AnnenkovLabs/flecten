@@ -3,20 +3,19 @@
   import { t } from "../lib/i18n.svelte";
   import type { SendMode } from "../lib/composer/types";
   import type { ContextView } from "../lib/context-meter.svelte";
-  import { REASONING_LABELS } from "../lib/settings-utils";
   import { themeState } from "../lib/theme.svelte";
   import type { Difficulty } from "../../../shared/difficulty";
   import { difficultyOptions } from "../lib/composer/difficulty-options";
-  import type { ProviderInfo, ReasoningChoice, ReasoningEffort } from "../lib/types";
+  import type { ProviderInfo, ReasoningChoice } from "../lib/types";
   import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import MorphIcon from "./MorphIcon.svelte";
   import ContextMeter from "./composer/ContextMeter.svelte";
   import ComposerSelect from "./composer/ComposerSelect.svelte";
-  import PrismEffortControl from "./themes/PrismEffortControl.svelte";
   import "./composer/composer-bar.css";
 
   interface Props {
+    lineChat?: boolean;
     running: boolean;
     isTalker: boolean;
     stopping: boolean;
@@ -68,6 +67,7 @@
     voiceActive,
     voiceStatus,
     voiceProvider,
+    lineChat = false,
     context,
     onCompact,
     providers,
@@ -90,35 +90,14 @@
     editPending = false,
   }: Props = $props();
 
-  const activeModel = $derived(
-    providers.find((entry) => entry.id === provider)?.models[model],
-  );
-  const toggle = $derived(activeModel?.reasoningMode === "toggle");
-  const levels = $derived<ReasoningEffort[]>(
-    toggle
-      ? ["none"]
-      : activeModel?.reasoningLevels && activeModel.reasoningLevels.length > 0
-        ? activeModel.reasoningLevels
-        : ["low", "medium", "high"],
-  );
-  const hasReasoning = $derived(activeModel?.reasoning !== false);
-  const variants = $derived(
-    activeModel?.variants ? Object.entries(activeModel.variants) : [],
-  );
-  const current = $derived(
-    reasoning !== "auto" && levels.includes(reasoning) ? reasoning : "auto",
-  );
-  const reasoningOptions = $derived([
-    { value: "auto", label: t("auto") },
-    ...levels.map((level) => ({ value: level, label: REASONING_LABELS[level] ?? level })),
-  ]);
-  const variantOptions = $derived([
-    { value: "", label: t("Default variant") },
-    ...variants.map(([id, entry]) => ({ value: id, label: entry.name ?? id })),
-  ]);
-
   const action = $derived(
-    editing ? "save" : running ? "stop" : canContinue && !hasDraft ? "continue" : "send",
+    editing
+      ? "save"
+      : running && !(lineChat && hasDraft)
+        ? "stop"
+        : canContinue && !hasDraft
+          ? "continue"
+          : "send",
   );
   const split = $derived(action === "stop" && hasDraft);
   const actionLabel = $derived({
@@ -171,38 +150,29 @@
       onclick={onAttach}
       disabled={editPending}
     >
-      <Icon name={themeState.current === "obsidian-prism" ? "plus" : "attachment"} size={15} />
+      <Icon name={lineChat || themeState.current === "obsidian-prism" ? "plus" : "attachment"} size={lineChat ? 18 : 15} />
     </button>
-    <ModelPicker
-      {providers}
-      {provider}
-      {model}
-      disabled={running || editPending}
-      listenOpenRequests
-      onSelect={onModelSelect}
-    />
-    {#if variants.length > 0}
-      <ComposerSelect label={t("Model variant")} value={variant ?? ""} options={variantOptions}
-        disabled={running || editPending} onChange={(value) => onVariantChange(value || undefined)} />
+    {#if !lineChat}
+      <ModelPicker
+        {providers}
+        {provider}
+        {model}
+        {reasoning}
+        {variant}
+        {context}
+        onCompact={onCompact ? () => onCompact() : undefined}
+        disabled={running || editPending}
+        listenOpenRequests
+        onSelect={onModelSelect}
+        {onReasoningChange}
+        {onVariantChange}
+      />
+      <ComposerSelect label={t("Difficulty")} value={difficulty} options={difficultyOptions()}
+        iconOnly={difficulty === "standard"} disabled={running || editPending} onChange={onDifficultyChange} />
     {/if}
-    {#if hasReasoning}
-      {#if themeState.current === "obsidian-prism" && !running && !editPending}
-        <PrismEffortControl
-          label={t("Model reasoning level")}
-          value={current}
-          options={reasoningOptions}
-          onchange={(value) => onReasoningChange(value as ReasoningChoice)}
-        />
-      {:else}
-        <ComposerSelect label={t("Model reasoning level")} value={current} options={reasoningOptions}
-          disabled={running || editPending} onChange={(value) => onReasoningChange(value as ReasoningChoice)} />
-      {/if}
-    {/if}
-    <ComposerSelect label={t("Difficulty")} value={difficulty} options={difficultyOptions()}
-      iconOnly={difficulty === "standard"} disabled={running || editPending} onChange={onDifficultyChange} />
   </div>
   <div class="composer-right">
-    <ContextMeter view={context} {running} {onCompact} />
+    {#if !lineChat}<ContextMeter view={context} {running} {onCompact} />{/if}
     <div class="composer-voice-cancel" class:is-revealed={voiceActive} inert={!voiceActive} aria-hidden={!voiceActive ? true : undefined}>
       <button class="voice-cancel" type="button" aria-label={t("Cancel")}
         data-tooltip={t("Cancel voice input (Escape)")} onclick={onVoiceCancel}>

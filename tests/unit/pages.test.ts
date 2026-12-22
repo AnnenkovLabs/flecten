@@ -279,7 +279,7 @@ describe("manual compaction", () => {
     expect(await session.send({ type: "context.compact" })).toEqual({ compacted: false });
   });
 
-  test("a context too small to shrink reports that instead of pretending", async () => {
+  test("a chat too short to shrink says so without asking the model", async () => {
     const cwd = await workspace();
     const provider = scriptedProvider([answer("short"), answer(FIELDS)]);
     const session = createSession({
@@ -302,7 +302,8 @@ describe("manual compaction", () => {
       reason?: string;
     };
     expect(reply.compacted).toBe(false);
-    expect(reply.reason).toBe("no_reduction");
+    expect(reply.reason).toBe("nothing_to_compact");
+    expect(provider.requests).toHaveLength(2);
   });
 
   test("warm compaction retries with a cache-preserving tail append when the first stream emits a tool call", async () => {

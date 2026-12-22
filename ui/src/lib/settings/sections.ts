@@ -2,6 +2,8 @@ import { t } from "../i18n.svelte";
 import type { IconName } from "../icons";
 
 export type SettingsSectionId =
+  | "remote"
+  | "server"
   | "general"
   | "appearance"
   | "themes"
@@ -67,6 +69,41 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
   },
   {
+    id: "remote",
+    get label() {
+      return t("Remote access");
+    },
+    icon: "server",
+    get fields() {
+      return [
+        t("Devices"),
+        t("Pair a device"),
+        "Cloudflare",
+        "Tailscale",
+        t("Notifications on this device"),
+      ];
+    },
+  },
+  {
+    id: "server",
+    get label() {
+      return t("Server");
+    },
+    icon: "server",
+    get fields() {
+      return [
+        t("Server address"),
+        t("Pairing code"),
+        t("Connect"),
+        t("Disconnect"),
+        t("Projects the server can use"),
+        t("Models on the server"),
+        t("Projects on the server"),
+        t("Move lines to the server"),
+      ];
+    },
+  },
+  {
     id: "themes",
     get label() {
       return t("Themes");
@@ -106,6 +143,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         "Twin",
         t("Small tasks"),
         t("Image understanding"),
+        t("Image generation"),
         "reasoning",
         "smallTasks",
         "vision",
@@ -321,5 +359,7 @@ export function searchSettingsSections(query: string): SettingsSearchMatch[] {
       matches.push({ id: section.id, label: section.label, icon: section.icon, fields });
     }
   }
-  return matches;
+  // A section named by the query comes before one that only has a matching field.
+  const named = (match: SettingsSearchMatch) => match.label.toLowerCase().includes(needle);
+  return matches.sort((a, b) => Number(named(b)) - Number(named(a)));
 }

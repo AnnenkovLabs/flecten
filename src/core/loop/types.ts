@@ -18,6 +18,7 @@ import type { MemoryRuntime } from "../memory/runtime";
 import type { MessageTime } from "../message-time";
 import type { PageWriter } from "../pages/writer";
 import type { ImagePart, Message, ReasoningEffort, ToolCall, ToolResult, Usage } from "../types";
+import type { SentEffort } from "../types/reasoning";
 import type { ToolCalls } from "./calls";
 import type { CompactionRequest } from "./context";
 
@@ -71,7 +72,12 @@ export type LoopEvent =
       name?: string;
       delta?: string;
     }
-  | { type: "tool.output"; callId: string; text: string }
+  | {
+      type: "tool.output";
+      callId: string;
+      text: string;
+      image?: import("../../../shared/image-generation").ImageProgress;
+    }
   | { type: "tool.started"; call: ToolCall }
   | { type: "tool.finished"; call: ToolCall; result: ToolResult }
   | {
@@ -79,6 +85,8 @@ export type LoopEvent =
       text: string;
       input?: string;
       time?: MessageTime;
+      effort?: SentEffort;
+      voiceShare?: number;
       queueId?: string;
       actor?: "user" | "twin";
       attachments?: AttachmentReference[];
@@ -94,8 +102,12 @@ export type LoopEvent =
       attachments?: AttachmentReference[];
     }
   | { type: "clock.applied"; text: string }
+  | ({ type: "context.compaction" } & import("../../../shared/compaction").CompactionProgress)
   | {
       type: "context.compacted";
+      id?: string;
+      trigger?: import("../../../shared/compaction").CompactionTrigger;
+      fallback?: boolean;
       summary: string;
       displaySummary?: string;
       contextSummary?: ContextSummary;
@@ -219,6 +231,7 @@ export interface SteeringMessage {
   queueId?: string;
   /** When the user wrote it; a busy run takes it later. */
   writtenAt?: number;
+  voiceShare?: number;
   /** What the user typed, shown in the thread; text may also carry attachment blocks. */
   display?: string;
   attachments?: ImagePart[];

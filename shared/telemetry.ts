@@ -69,6 +69,8 @@ export const TELEMETRY_SURFACES = [
   "settings:hooks",
   "settings:skills",
   "settings:modules",
+  "settings:remote",
+  "settings:server",
   "settings:about",
 ] as const;
 export type TelemetrySurface = (typeof TELEMETRY_SURFACES)[number];

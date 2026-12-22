@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
-  import { requestAgent } from "../lib/desktop";
+  import { useLines } from "../lib/lines/store.svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { server } from "../lib/server/store.svelte";
+  import { selectProjectAt } from "../lib/server/open";
+  import { getDesktop, requestAgent } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import type { RunStore } from "../lib/run.svelte";
   import { deleteTask, renameTask } from "../lib/run-tasks";
@@ -8,17 +11,18 @@
   import type { Project } from "../lib/types";
   import ProjectTrust from "./ProjectTrust.svelte";
   import Sidebar from "./Sidebar.svelte";
+  const lines=useLines();
 
-  let { run, hidden, onSelectTask, onNewTask, twinActive, onOpenTwin, kanbanActive, onOpenKanban, reviewActive, onOpenReview, onOpenSettings }: {
-    run: RunStore; hidden: boolean; onSelectTask: (id: string) => void; onNewTask: () => void;
+  let { run, hidden, onNavigate, onSelectTask, onNewTask, twinActive, onOpenTwin, kanbanActive, onOpenKanban, reviewActive, onOpenReview, linesActive, onOpenSettings }: {
+    run: RunStore; hidden: boolean; onNavigate: () => void; onSelectTask: (id: string) => void; onNewTask: () => void;
     twinActive: boolean; onOpenTwin: () => void;
     kanbanActive: boolean; onOpenKanban: () => void;
-    reviewActive: boolean; onOpenReview: () => void;
+    reviewActive: boolean; onOpenReview: () => void; linesActive: boolean;
     onOpenSettings: () => void;
   } = $props();
   let requested = $state(false);
   let dismissed = $state<string | null>(null);
-  const prompt = $derived(run.info && run.info.projectRoot !== null && (requested || run.info.trustState === "unknown" && dismissed !== run.info.cwd));
+  const prompt = $derived(run.info && run.info.projectRoot !== null && !lines?.inside && (requested || run.info.trustState === "unknown" && dismissed !== run.info.cwd));
 
   let cancelSelection: (() => void) | undefined;
   function cancelPending(): void {
@@ -26,22 +30,25 @@
     cancelSelection = undefined;
   }
   onDestroy(cancelPending);
+  onMount(() => server.connect());
 
   async function select(project: Project, taskId?: string, trust = false): Promise<void> {
     if (run.ide.dirty) { toast.show(t("Save or close modified files in the IDE before switching projects")); return; }
     cancelPending();
     try {
       if (!project.current) {
-        if (!window.desktop?.selectProject) throw new Error(t("Folder selection is available in the app"));
+        const desktop=getDesktop();
+        if (!desktop?.selectProject) throw new Error(t("Folder selection is available in the app"));
         // The shell already opens a requested session on status. Only new-task and
         // trust actions need a renderer callback after the workspace is ready.
         if (taskId) {
-          await window.desktop.selectProject(project.projectRoot ?? null, taskId);
+          onNavigate();
+          await selectProjectAt(project, taskId);
           return;
         }
         const ready = new Promise<boolean>((resolve, reject) => {
           const timer = setTimeout(() => reject(new Error(t("Could not open project. Select the folder again."))), 20_000);
-          const stop = window.desktop?.agent?.onEvent((event) => {
+          const stop = getDesktop()?.agent?.onEvent((event) => {
             if (event.type === "status" && event.cwd === project.path) resolve(true);
             if (event.type === "project.changed" && event.cwd !== project.path) resolve(false);
           });
@@ -49,7 +56,7 @@
         });
         const cancel = cancelSelection;
         try {
-          const [opened] = await Promise.all([ready, window.desktop.selectProject(project.projectRoot ?? null)]);
+          const [opened] = await Promise.all([ready, selectProjectAt(project)]);
           if (!opened || cancel !== cancelSelection) return;
         } finally {
           cancel?.();
@@ -63,7 +70,7 @@
   async function remove(project: Project): Promise<void> {
     if (!project.path) return;
     if (project.current && run.ide.dirty) { toast.show(t("Save or close modified files in the IDE before switching projects")); return; }
-    try { await window.desktop?.removeProject?.(project.path); await run.directories.refresh(); }
+    try { await getDesktop()?.removeProject?.(project.path); await run.directories.refresh(); }
     catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
   }
   async function resolve(trusted: boolean): Promise<void> {
@@ -83,7 +90,7 @@
   onSelectProject={(project, taskId) => void select(project, taskId)}
   onRemoveProject={(project) => void remove(project)}
   onProjectTrust={(project) => void select(project, undefined, true)}
-  {twinActive} {onOpenTwin} {kanbanActive} {onOpenKanban} {reviewActive} {onOpenReview} />
+  {twinActive} {onOpenTwin} {kanbanActive} {onOpenKanban} {reviewActive} {onOpenReview} {linesActive} />
 {#if prompt && run.info}
   {#key run.info.cwd}<ProjectTrust info={run.info} onResolve={resolve} onClose={close} />{/key}
 {/if}

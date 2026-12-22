@@ -84,6 +84,61 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 
 | Command | Session | Fields | Response |
 |---|---|---|---|
+| `atlas.tree` | no | `space` | `AtlasTree` with root, existence and entries |
+| `atlas.read` | no | `space`, `path` | `AtlasDocument` with text, revision, backlinks, outdated sources and proposal count |
+| `atlas.write` | no | `space`, `path`, `text`, `expectedRevision` (null to create) | `revision` |
+| `atlas.move` | no | `space`, `from`, `to` | ACK after moving and updating wiki links |
+| `atlas.delete` | no | `space`, `path` | ACK after moving to trash |
+| `atlas.search` | no | `query`, `space?`, `limit?` | `hits` across selected or both spaces, titles first, default limit 30 |
+| `atlas.link` | no | `space`, `path`, `sessionId` | ACK after linking the session once |
+| `atlas.board.get` | no | `space`, `path` | `AtlasBoard` with cards |
+| `atlas.board.save` | no | `space`, `path`, `board` | ACK after saving board metadata |
+| `atlas.card.save` | no | `space`, `board`, `card` | `revision`, checking the supplied card revision |
+| `atlas.card.delete` | no | `space`, `board`, `id` | ACK after moving the card to trash |
+| `atlas.proposals.list` | no | `space?`, `path?` | `proposals` awaiting review |
+| `atlas.proposals.accept` | no | `id`, `text?` | `revision` after applying the proposal or edited text against the base revision |
+| `atlas.proposals.reject` | no | `id` | ACK after discarding the proposal |
+| `atlas.unfinished` | no | none | `items` for unfinished sessions and unapplied sandboxes |
+| `atlas.import.kanban` | no | `state` | `boards` with id, space and path for each new board |
+| `flamewake.state` | no | none | Daemon snapshot with `status` (missing, off, starting, on, failed), `error` or null, and `history` |
+| `flamewake.enable` | no | `on` (boolean) | Save the switch and return the same snapshot |
+| `flamewake.ask` | no | `ask` (`FlamewakeAsk` in `shared/flamewake.ts`) | ACK. Only the daemon sends `ready`. Setting `key` stores the Fireworks key in profile secrets |
+| `lines.state` | no | none | `LinesState` (`shared/lines.ts`): settings, pause, every line with threads, watches, tasks, journal, digest, activity, rhythm, presence, plugins, inbox, templates and active snoozes. A profile that never used Lines answers with an empty state (no lines, the templates) and does not create the Lines home; the first other Lines command opens it |
+| `lines.inbox.respond` | no | `itemId`, `response` | ACK after an approval (`approval` of `allow_once` or `deny`, optional `feedback`), question or ask (`answers`) or thread closure (`thread` of `done` or `cancelled`, `reason`) |
+| `lines.send` | no | `lineId`, `text`, `context` (array of `LinesContext`), `origin`, optional `attachments` (paths) and `inlineImages` as in `run` | ACK for the person message with up to 20,000 characters of attached text |
+| `lines.undo` | no | `lineId`, `entryId` | ACK after undoing an action once within seven days |
+| `lines.snooze` | no | `lineId`, `toolCallId`, `until` (`at` timestamp, `back: true` or `desk: true`) | ACK after scheduling the reminder |
+| `lines.settings.change` | no | `patch` (`LinesSettingsPatchSchema`) | ACK after saving the shared Lines settings |
+| `lines.line.create` | no | `name`, `shape?`, `role?`, `projects?`, `template?` | `line` with template defaults and watches installed before the first run |
+| `lines.line.update` | no | `id`, `patch` (`LinesLinePatchSchema`) | ACK |
+| `lines.line.delete` | no | `id` | ACK; refused for the last line; stops its tasks and watches and removes its runtime files and session |
+| `lines.line.reorder` | no | `ids` | ACK; `ids` lists every line once |
+| `lines.read` | no | `lineId`, `unread`, `known` | ACK; lowers the line's unread count to `unread`, plus what arrived after the client saw `known` |
+| `lines.pause` | no | `lineId?` | `results` of stopping tasks; one line with `lineId`, all lines without |
+| `lines.resume` | no | `lineId?` | `results`; resumes the watches that pause stopped |
+| `lines.threads.save` | no | `lineId`, `thread` | `thread`; same validation as the `threads` tool except the quote check |
+| `lines.threads.close` | no | `lineId`, `id`, `status` (`done` / `cancelled`), `reason` | ACK |
+| `lines.watches.save` | no | `lineId`, `watch` | `id`; the only path that may set `check` |
+| `lines.watches.delete` | no | `lineId`, `id` | ACK |
+| `lines.watches.run` | no | `lineId`, `id` | ACK; the scout runs in the background |
+| `lines.actions` | no | `device`, `now`, `actions` | ACK; kept in memory for the next message of that device |
+| `link.connect` | no | `url`, `code` | `state`: pairs this computer with a server using its pairing code, stores the device secret in this profile and opens the link. A failure answers `ok: false` with the text in `error` and a stable `code`: `bad_address` (not https, or http outside the loopback), `unreachable` (no answer, refused, timeout), `tls` (the certificate was not accepted), `bad_code` (wrong, used or expired pairing code), `version` (not a Flecten server, or one too old to pair) or `refused` (the server declined the pairing or the link). Translate the `code`, never the text. See [SERVER.md](SERVER.md) |
+| `link.disconnect` | no | none | `state`: closes the link, forgets the secret and asks the server to drop this computer |
+| `link.migrate` | no | none | `state`: moves `lines/` and the personal Atlas `lines/` pages to the server and, only after the server confirmed the number of files and their hash, renames the local folder to the backup `lines.moved-<date and time>`; refused when the server already has lines. See [SERVER.md](SERVER.md) |
+| `link.share` | no | `paths` | `state`: the local projects the server may reach; none by default |
+| `link.state` | no | none | `state`: `ServerLinkState` (`shared/server.ts`): `status`, `url`, `serverName`, `serverVersion`, `shared`, `error?` |
+| `lines.feedback` | no | `lineId`, `toolCallId`, `value` (`like` / `dislike`), `reason?` | ACK after updating the journal and the line's `what-lands.md` |
+| `lines.github.state` | no | none | `github`: `LinesGitHubState` (`shared/lines.ts`): `connected`, `appSlug?`, `botLogin?`, `personLogin?` and `installations` with each repository's `fullName`, owning `lineId` and `project`. Refreshes the installations first when older than a minute |
+| `lines.github.connect` | no | none | `url`: a page on `127.0.0.1` that sends GitHub the App manifest; open it in the browser, then poll `lines.github.state` until `connected`. The listener closes after the redirect or ten minutes |
+| `lines.github.disconnect` | no | none | `url`: where to delete the App on GitHub; the key, the webhook secret and the installations are forgotten here |
+| `lines.github.login` | no | `login` | ACK; the person's own GitHub login, which makes their comments `principal` and selects their pull requests. Defaults to the account of a personal installation |
+| `lines.github.comment` | no | `lineId`, `repo`, `id` | `comment`: `{ url, author, text }` of a comment in a repository that line owns, fetched through the App, for the "Fix in Flecten" context |
+| `lines.github.pulls` | no | `lineId`, `repo` | `pulls`: open pull requests `{ repo, number, title, url, state: "open" }` of a repository that line owns, for "Link pull request" on an Atlas card; the UI then saves the card with `pullRequest` |
+| `lines.skill.approve` | no | `lineId`, `name` | ACK after moving the proposal to the user skills folder |
+| `lines.skill.discard` | no | `lineId`, `name` | ACK after deleting the proposal |
+| `lines.event` | no | `kind`, `source`, `trust`, `body`, `dedupeKey`, `threadId?` | daemon only: task, incident, watch and plugin events for the Lines runtime, verified GitHub webhook deliveries (`github.delivery`) and task progress (`task.progress`) |
+| `memory.list` | no | none | active project `records` with id, topic, text, kind, sources and creation time |
+| `memory.forget` | no | `id` | ACK after writing the memory tombstone |
 | `storage.status` | no | none | current `migration` snapshot, or `null` once accepted |
 | `storage.migrate` | no | none | immediate ACK, followed by live `storage.migration` progress events |
 | `storage.accept` | no | none | ACK after verification and durable acceptance, then core startup |
@@ -108,9 +163,14 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `review.list` | no | none | `review.runs`: saved run summaries, newest first |
 | `review.triage` | no | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (fix prompt for a new chat) when `triage` is `fixing` |
 | `review.delete` | no | `id` | `review.runs` after removing the saved run |
+| `server.clone` | no | `url`, `name?` | `project`: clones a repository into `<profile>/projects/<name>` on the server with the system `git` and saves it as a server project |
+| `server.providers.copy` | no | `providers` | `providers`: copies the API-key credentials of the named providers to the server; sign-ins are not copied |
+| `server.remove` | no | `path` | ACK: removes a cloned server project once its workspaces are idle |
+| `server.state` | no | none | `state`: `ServerState` (`shared/server.ts`): `name`, `version`, `url`, `computers`, `projects`, `providers`, `migratedAt` |
 | `sessions.export` | no | `id` | `exported.path`: atomic redacted JSONL + attachments bundle in `.flecten/exports/` |
 | `context.pull-request` | no | `url` | `contextReference`: public GitHub PR metadata and summary |
 | `diagnostics.export` | no | none | `diagnostics.path`, `diagnostics.report` |
+| `telemetry.rotate` | no | none | `telemetry`: status with the new anonymous ID, stored for the whole profile |
 | `telemetry.send` | no | none | flushes queued PostHog telemetry and sends a test ping when enabled |
 | `telemetry.track` | no | `event`, `properties` | records schema-validated anonymous UI or shell telemetry |
 | `hooks.test` | no | `event`, `index` | `hookTest`: dry-run execution result for a configured hook |
@@ -136,11 +196,11 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
-| `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?` | acknowledges `requestId` if present; streams task events |
+| `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?`, `origin?`, `voiceShare?` | acknowledges `requestId` if present; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
-| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; injects message into active run (`steer.applied`) |
-| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?` | `result`; enqueues message for next run |
+| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `origin?`, `voiceShare?` | `result`; injects message into active run (`steer.applied`) |
+| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `voiceShare?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
 | `queue.remove` | yes | `id` | `result` |
 | `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
@@ -157,12 +217,12 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `checkpoint.list` | yes | none | `checkpoints` |
 | `checkpoint.diff` | yes | `id` | `diff` |
 | `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?`, `currentTaskOnly?` | `restore` |
-| `context.compact` | yes | `focus?` | compaction result: `pruned`, `before`, `after`, `summary` |
+| `context.compact` | yes | `focus?`, `action?` (`cancel`, `check`) | `compacted`, `scheduled`, `running`, `reason`, `context`; `cancel` answers `cancelled`, `check` answers `compactable`. Progress and result arrive as events |
 | `events.replay` | yes | `sessionId`, `paged?`, `pageToken?` | `replay` (with `nextPage` when `paged: true` spans multiple responses) |
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id`, `paged?`, `pageToken?`, `versionsOnly?` | `events`, `messageVersions` for the active branch (or `messageVersions` only when `versionsOnly: true`; `nextPage` when `paged: true` spans multiple responses) |
-| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
+| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `voiceShare?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |
@@ -189,6 +249,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `provider.draft` | no | `provider`, `providerId?` | `result` with temporary draft token |
 | `provider.test` | no | `model` plus `providerId` or `draftToken` | `result` |
 | `websearch.test` | no | `providerId`, `query?`, `config?` | `result`: web search connectivity and sample results |
+| `images.models` | no | `service`, `images?` (unsaved draft) | `result`: whether the image service answers and the models it lists; generates nothing |
 | `model.metadata` | no | `model`, `providerId` or `draftToken`, `refresh?` | `result.model`, `result.warnings` (read-only API/catalog lookup without generation or saving) |
 | `provider.reauthorize` | no | `id`, `model` | `result`; refreshes auth-command token cache and probes model |
 | `provider.actualize` | no | `id` | `result`, `info`; followed by `status` |
@@ -207,9 +268,16 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `files.write` | no | `path`, `text`, `expectedHash` | updated `file` snapshot |
 | `commands.list` | no | none | `commands` |
 
+[Atlas](ATLAS.md) uses the schemas in `shared/atlas.ts`. Paths are relative to the selected `project` or `personal` space. Failed Atlas operations can return `ok: false` with the same string in `error` and `code`. Codes include `invalid_path`, `not_found`, `exists` and `conflict`. A conflict includes the current `revision` or null for a missing file.
+
+[Flamewake](DAEMON.md#flamewake) history contains the latest hello, state, notes, spend, check per subject and active countdown, plus up to 300 ordered speech, action and answer records. Each action keeps its latest state per `said` and `id`. Replacing the engine or sending `clear` resets the snapshot.
+
+[Lines](LINES.md) commands are handled by the Lines workspace; other workspaces refuse them. `origin` (`LinesMessageOriginSchema`: `device`, `input`, `channel?`) tells a Lines conversation where a person message came from and is ignored elsewhere; a missing `origin` means the desktop app by text. Sessions started by Lines carry `origin: "lines"` on `session.started`.
+
 Field semantics:
 
 - `reasoning`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`; defaults to config when omitted and clamps to the nearest level supported by the model.
+- `voiceShare`: whole percent, 0 to 100, of a message that was dictated. From 7 up the model reads a note about it after the message (part of `time.note`); the stored words stay verbatim. A line keeps it in `origin.voiceShare`, and `origin.input` is `voice` from 7 up.
 - `difficulty`: `standard`, `cardinal`, `flash`, `ux-overthink`, `crash-test`, or `persistent`. When omitted, the chat keeps the mode already in force. `session.started.difficulty` reports it and is absent in chats that never left Standard.
 - `files.read`: project-relative path with symlinks resolved prior to boundary checks (external paths, FIFOs, and device nodes are rejected). Returns up to 512 KiB of secret-redacted UTF-8 text aligned to a line boundary (`truncated: true`), or `binary: true` with empty `text` for binary files; backs both the file viewer and full tool-log inspection.
 - `files.write`: atomically updates an existing UTF-8 file up to 512 KiB while preserving permissions and BOM. `expectedHash` must match the latest `files.read` (on mismatch, write rejects and prompts reloading). Binary, truncated, redacted, UTF-16, and protected `.git`/`.flecten` files omit `hash` and expose `readOnlyReason` instead; external paths are rejected.
@@ -239,18 +307,18 @@ Field semantics:
 
 | Event | Payload |
 |---|---|
-| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
+| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
 | `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
 | `message.delta` | `text` |
 | `reasoning.delta` | `text` |
-| `message.finished` | `text`, `reasoning`, `toolCalls`, `summary?`, `complete?`, `display?` |
+| `message.finished` | `text`, `reasoning`, `toolCalls`, `summary?`, `complete?`, `display?`, `private?` (Lines conversations: the text is never shown, only `say` calls are) |
 | `message.reset` | `reason` |
 | `model.fallback` | `provider`, `model`, `reason` |
 | `provider.retry` | `kind`, `attempt`, `delayMs`, `until`, `reason` |
 | `tool_call.progress` | `index`, `name?`, `delta?` |
-| `tool.output` | `callId`, `text` (redacted live output chunk from an active call) |
+| `tool.output` | `callId`, `text` (redacted live output chunk from an active call), `image?` (`index`, `stage`, `progress?`, `preview?`: state of a picture being generated, only for the interface) |
 | `twin.activity` | `activity` (`taskId?`, `phase`, `state`, `emotion`, `voice`, `instructions`, `entryIds`, `corrections`, `provider`, `model`, `usage?`): durable Twin-Worker dialogue, acceptance, and cost |
 | `worker.event` | parent `sessionId` plus nested `event` from the Worker session (recursive Worker envelopes disallowed) |
 | `worker.acceptance` | `sessionId`, `acceptance`: assignment criteria and verification state |
@@ -264,7 +332,7 @@ Field semantics:
 | `tool.explained` | `callId`, `explanation`: short 2-5 word plain-language command description generated by the small-tasks model |
 | `session.titled` | `title`, `source` (`auto` / `user`): updated session title from small-tasks generation or manual rename |
 | `tool.finished` | `call`, `result` |
-| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `queueId?` |
+| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `effort?`, `voiceShare?`, `queueId?` |
 | `clock.applied` | `text` |
 | `notice.applied` | `text`, `skillReferences?` |
 | `job.started` | `job` |
@@ -275,7 +343,8 @@ Field semantics:
 | `verification.finished` | `sessionId`, `exitCode` (integer or null) from the harness Stage 0 check |
 | `task.budget` | `budget`: combined chat ledger across Talker, Worker, and auxiliary calls |
 | `run.interrupted` | `at`, `reason` |
-| `context.compacted` | `summary`, `displaySummary?`, `sentAt?`, `difficulty?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
+| `context.compaction` | `id`, `status` (`scheduled`, `started`, `failed`, `cancelled`), `trigger` (`manual`, `automatic`, `agent`), `before?`, `focus?`, `reason?`, `detail?`: the life of one compaction. It ends with `context.compacted` of the same `id`, `failed` or `cancelled`; a restart closes an unfinished one with reason `interrupted` |
+| `context.compacted` | `id?`, `trigger?`, `fallback?` (simpler summary because the model failed), `summary`, `displaySummary?` (the page as a person reads it), `sentAt?`, `difficulty?`, `pruned`, `before?`, `after?`, `kept?`, `page?`, `path?`, `source?`, `focus?` |
 | `context.rewound` | `summary`, `next`, `focus?` |
 | `context.usage` | `used`, `window`, `reserve`, `source` |
 | `memory.context` | `text`, `references`: array of `{ id, revision, level }` (`index`, `full`, `invalidated`) |
@@ -317,6 +386,12 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `status` | sidecar | workspace, Git branch, user, default provider/model, context window, providers list, skills, MCP, sandbox, `accessMode`, prompt info, shell snapshots, `telemetry`, `configError?`, `sessions` |
 | `response` | sidecar, daemon and shell | `requestId`, `ok`, response payload fields or `error` |
 | `sessions.interrupted` | sidecar | `interrupted`, `resumed` |
+| `atlas.changed` | sidecar | `space` and relative `paths`, debounced for 200 ms. An empty array signals a root change. `space` is `project` or `personal` on this computer, and `server` for a change in the personal space of the linked server (never a folder on this computer). |
+| `flamewake.changed` | daemon | `status`, `error` on engine status changes across all workspaces |
+| `flamewake.tell` | daemon | `tell` validated by `FlamewakeTellSchema`. Only live streams receive `level`, `heard` and `fuse`, without cursors. Slow readers receive the newest level. The daemon consumes `pass` and `finished` privately |
+| `lines.changed` | sidecar | `state`: the full `lines.state` object, debounced for 300 ms |
+| `link.changed` | daemon | `state`: `ServerLinkState`, sent to every workspace stream when the link of this computer changes |
+| `lines.push` | sidecar | `lineId`, `name`, `text`: a delivered proactive message of that line; the daemon turns it into a `message` push that opens the line |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
 | `agent.exit` | daemon and shell | `code`, `signal?`, `message?`, `restarting?` (shell only, planned host replacement) |
 | `stream.hello` | daemon | `protocolVersion`, `epoch`, `cursor`, `resumed`, `reason?`: first message of every event stream |
@@ -364,6 +439,12 @@ Breaking protocol changes bump both sidecar and app versions; mismatched clients
 ## Deep Links
 
 Installed builds handle `flecten://session/<id>?project=<absolute-path>` via the OS protocol handler. The shell validates URL scheme, session `id`, existing absolute project directory, and absence of extra query parameters, then emits `session.open` once the window connects. Opening a deep link selects the saved session without invoking the model or altering workspace trust; dev and test runs never mutate OS protocol registrations.
+
+Installed builds also handle `flecten://line/<line id>?repo=<owner/name>&number=<n>&comment=<id>` (from the "Fix in Flecten" links that lines post on GitHub, which reach it through `https://annenkovlabs.github.io/flecten/open/#line=<line id>&repo=<owner/name>&number=<n>&comment=<id>`). The shell accepts exactly these three parameters with a line id of lowercase words, a two-part repository name and positive integers, and emits `line.open`; it never starts work. `line.open` carries `lineId`, `repo`, `number` and `comment`: the UI opens that line's chat, sets the composer to "Fix this", attaches the comment text from `lines.github.comment` as context and waits for Send.
+
+### GitHub state for the settings UI
+
+Everything the GitHub section of a line's settings needs: `lines.github.state` (connection and per-repository owner), `lines.github.connect` (open the returned `url` in the browser, show "Waiting for GitHub" until `connected`), `lines.github.disconnect` (All lines settings; show the returned `url`), `lines.github.login`, and `lines.line.update` with `github` (switch) and `githubRepos` (`{ "<owner/name>": { triage, triagePublic } }`) from `LinesLine`. "Add repositories" opens `https://github.com/apps/<appSlug>/installations/new`. In the chat, a thread with `source.kind: "github"` has `source.ref` as the comment URL; journal entries have `kind: "github"`; `github` tool calls with `operation` `reply` or `check` carry `repo` and `number` for the line "Replied on <repo>#<number>". GitHub writes that wait for approval appear in `inbox` as items of kind `approval` with `title: "github"` and no `project`; answer them with `lines.inbox.respond` like other approvals. For the card inspector, `AtlasCard.pullRequest` is saved with the normal card write.
 
 ## Talker and Worker Events
 

@@ -236,6 +236,7 @@ export function kanbanCardDrag(
   }
 
   function onPointerDown(event: PointerEvent): void {
+    if (window.innerWidth < 720) return;
     if (event.button !== 0 || pending) return;
     if (!(event.target instanceof Element)) return;
     if (event.target.closest(NO_DRAG_SELECTOR)) return;

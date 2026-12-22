@@ -2,6 +2,7 @@ import type { HarnessConfig, ModelConfig, ProviderConfig } from "../config/schem
 import type { Usage } from "../core/types";
 import { MissingKeyError } from "../errors";
 import { findCatalogModel, formatModelName } from "../providers/catalog";
+import { keepsCacheOnEffortChange } from "../providers/effort-cache";
 import type { ModelProvider } from "../providers/types";
 import { redactProviderError } from "./provider-secrets";
 
@@ -18,7 +19,7 @@ export interface ProviderView {
   headersSet: boolean;
   headersCount: number;
   authCommandSet: boolean;
-  models: Record<string, ModelConfig>;
+  models: Record<string, ModelConfig & { keepsCacheOnEffortChange?: boolean }>;
   active: boolean;
 }
 
@@ -106,9 +107,20 @@ export function providerView(
       : definition.apiKey
         ? "stored"
         : "none";
-  const models = { ...definition.models };
+  const models: ProviderView["models"] = { ...definition.models };
   if (active && !models[activeModel]) {
     models[activeModel] = { name: formatModelName(activeModel) };
+  }
+  for (const [key, model] of Object.entries(models)) {
+    const protocol = model.protocol ?? definition.protocol;
+    const keeps = keepsCacheOnEffortChange({
+      protocol,
+      baseUrl: definition.protocolBaseUrls?.[protocol] ?? definition.baseUrl,
+      modelId: model.apiId ?? key,
+      model,
+      thinking: definition.thinking,
+    });
+    if (keeps) models[key] = { ...model, keepsCacheOnEffortChange: true };
   }
   const headersCount = Object.keys(definition.headers).length;
   return {

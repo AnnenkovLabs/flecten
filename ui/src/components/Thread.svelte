@@ -3,21 +3,22 @@
   import { t } from "../lib/i18n.svelte";
   import { type Snippet, onDestroy, onMount, tick, untrack } from "svelte";
   import { isInnerScrollable, restoredThreadTop, saveThreadPosition, threadPosition } from "../lib/thread-position";
-  import { handleThreadSearchKeydown, ownsThreadShortcut, selectedThreadText } from "../lib/thread-shortcuts";
+  import { listenThreadSearch, selectedThreadText } from "../lib/thread-shortcuts";
   import { ThreadViewport } from "../lib/thread-viewport.svelte";
   import { threadMinimapTurns, threadRevision, threadRowKeys } from "../lib/thread-window";
+  import { NewLine, openAtLine, watchReading } from "../lib/new-line.svelte";
+  import { rowElement } from "../lib/thread-selection.svelte";
   import type { PendingToolCall, ThreadItem } from "../lib/types";
   import { buildThreadMatches, type ThreadMatch } from "../lib/thread-search";
   import { clearThreadHighlights, pickNearestMatchIndex, scrollRangeIntoThreadView, scrollRectIntoThreadView, syncThreadHighlights } from "../lib/thread-search-dom";
-  import { focusComposer, THREAD_SEARCH_EVENT, type ThreadSearchDetail } from "../lib/ui-polish";
+  import { focusComposer } from "../lib/ui-polish";
   import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import type { MessageImage } from "../lib/message-types";
-  import { overlayPresence } from "../lib/overlay-presence";
-  import Icon from "./Icon.svelte";
   import ImageLightboxModal from "./image-viewer/ImageLightboxModal.svelte";
+  import JumpToLatest from "./JumpToLatest.svelte";
   import LiveRun from "./LiveRun.svelte";
-  import ThreadItemView from "./ThreadItemView.svelte";
+  import ThreadRows from "./ThreadRows.svelte";
   import ThreadSearch from "./ThreadSearch.svelte";
   import TimelineMinimap from "./TimelineMinimap.svelte";
   import ToolCallProgress from "./ToolCallProgress.svelte";
@@ -55,8 +56,8 @@
     onNavigateSummary, onSummaryInteraction,
   }: Props = $props();
   const NEAR_BOTTOM = 72;
-  let scroller: HTMLDivElement;
-  let threadInner: HTMLDivElement;
+  let scroller = $state() as HTMLDivElement;
+  let threadInner = $state() as HTMLDivElement;
   let threadHeader: HTMLDivElement;
   let focusToken = $state(0);
   const toolMirrors = $derived(workerMirrors(entries));
@@ -83,7 +84,9 @@
   const viewport = $derived(new ThreadViewport());
   const rowIds = $derived(threadRowKeys(items));
   const window = $derived(viewport.range);
-  const visible = $derived(items.slice(window.start, window.end));
+  const newLine = new NewLine();
+  let reading: ReturnType<typeof watchReading> | undefined;
+  let placing = false;
   const revision = $derived(threadRevision(items));
   const messageCount = $derived(
     items.reduce((total, item) => total + (item.kind === "message" || item.kind === "answer" ? 1 : 0), 0),
@@ -95,15 +98,13 @@
   const hitIds = $derived(new Set(matches.map((match) => match.itemId)));
   const activeId = $derived(activeMatch?.itemId ?? "");
   const minimapTurns = $derived(threadMinimapTurns(items));
-  const jumpLabel = $derived(
-    unread > 0 ? t("Scroll down, new messages: {0}", [unread]) : t("Scroll to latest message"),
-  );
-  function jumpToMessage(id: string): void {
+  export function jumpToMessage(id: string): void {
     const key = rowIds[items.findIndex((item) => item.id === id)];
     if (!key || !viewport.navigation.scrollable) return;
     releaseFollow();
     const selector = `[data-thread-id="${CSS.escape(id)}"]`;
-    if (!threadInner.querySelector(selector)) viewport.reveal(key);
+    const index = rowIds.indexOf(key);
+    if (index < window.start || index >= window.end) viewport.reveal(key);
     void tick().then(() => {
       const target = threadInner?.querySelector<HTMLElement>(selector);
       if (!target || !scroller) return;
@@ -117,6 +118,31 @@
       if (instant) lastTop = scroller.scrollTop;
       viewport.scroll();
     });
+  }
+  async function placeLine(chat: string): Promise<void> {
+    placing = true;
+    await openAtLine({
+      scroller,
+      row: () => rowElement(threadInner, newLine.at ?? ""),
+      stale: () => chat !== taskId || !newLine.at,
+      toEnd: () => {
+        following = true;
+        followEnd();
+      },
+      reveal: () => {
+        const index = items.findIndex((item) => item.id === newLine.at);
+        following = false;
+        unread = items.slice(index).filter((item) => item.kind === "message" || item.kind === "answer").length;
+        seenMessages = messageCount - unread;
+        viewport.reveal(rowIds[index] ?? "");
+      },
+      moved: () => {
+        viewport.scroll();
+        lastTop = scroller.scrollTop;
+      },
+    });
+    placing = false;
+    reading?.check();
   }
   function distanceToEnd(): number {
     if (!scroller) return 0;
@@ -297,6 +323,15 @@
     unread = Math.max(0, messageCount - seenMessages);
   });
   $effect(() => {
+    void [revision, live, items];
+    const chat = taskId;
+    untrack(() => {
+      const watching = following && document.hasFocus() && (scroller?.clientHeight ?? 0) > 0;
+      if (newLine.update(chat, items, watching)) void placeLine(chat);
+      reading?.check();
+    });
+  });
+  $effect(() => {
     const { start, end } = window;
     void [start, end];
     untrack(() => viewport.syncAfterRender());
@@ -380,29 +415,25 @@
   });
 
   onMount(() => {
+    reading = watchReading(scroller, ".thread-inner > [data-row]", () => newLine.refocus(items), (row) => {
+      if (!placing) newLine.read(items, items.findIndex((item) => item.id === row.dataset.row));
+    });
     const timer = setInterval(() => (now = Date.now()), 30_000);
-    const onKeydown = (event: KeyboardEvent): void =>
-      handleThreadSearchKeydown(event, scroller, {
-        searchOpen: () => searchOpen,
-        open: () => openSearch(),
-        step: stepSearch,
-        close: closeSearch,
-      });
-    const onSearchEvent = (event: Event): void => {
-      if (!scroller || !ownsThreadShortcut(scroller)) return;
-      const detail = (event as CustomEvent<ThreadSearchDetail>).detail;
-      openSearch(detail?.query || undefined);
-    };
-    globalThis.addEventListener("keydown", onKeydown, true);
-    globalThis.addEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
+    const unlisten = listenThreadSearch(scroller, {
+      searchOpen: () => searchOpen,
+      open: openSearch,
+      step: stepSearch,
+      close: closeSearch,
+    });
     return () => {
+      reading?.destroy();
       clearInterval(timer);
-      globalThis.removeEventListener("keydown", onKeydown, true);
-      globalThis.removeEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
+      unlisten();
     };
   });
 </script>
 <div class="thread-stage">
+  <div class="sr-only" role="status">{newLine.at ? t("New messages") : ""}</div>
   {#if searchOpen}
     <ThreadSearch
       bind:query
@@ -427,43 +458,24 @@
 >
   <div class="thread-inner" bind:this={threadInner}>
     <div class="thread-header" bind:this={threadHeader}>{@render header?.()}</div>
-    {#if window.before > 0}<div class="thread-spacer" aria-hidden="true" style:height={`${window.before}px`}></div>{/if}
-    {#each visible as item, index (item.id)}
-      <div class="thread-slot" class:is-user={item.kind === "message" && window.start + index > 0} data-thread-key={rowIds[window.start + index]} use:viewport.row={rowIds[window.start + index] ?? item.id}>
-        <ThreadItemView
-          {taskId}
-          {item}
-          parentRun={items[window.start + index - 1]}
-          {toolMirrors}
-          {now}
-          {historyDisabled}
-          {searchOpen}
-          {query}
-          {matchCase}
-          {activeMatch}
-          {activeId}
-          hit={hitIds.has(item.id)}
-          {onOpenChanges}
-          {onRepeat}
-          {onEditMessage}
-          {onSelectVersion}
-          onOpenImage={(images, index) => (lightbox = { images, index })}
-          {onNavigateSummary}
-          {onSummaryInteraction}
-          onFindRect={(rect) => {
-            if (!scroller) return;
-            scrollRectIntoThreadView(scroller, {
-              top: rect.top,
-              bottom: rect.bottom,
-              height: rect.bottom - rect.top,
-            });
-          }}
-        />
-      </div>
-    {/each}
-    {#if window.after > 0}<div class="thread-spacer" aria-hidden="true" style:height={`${window.after}px`}></div>{/if}
+    <ThreadRows
+      {items}
+      {rowIds}
+      {viewport}
+      {scroller}
+      content={threadInner}
+      newAt={newLine.at}
+      {activeId}
+      {hitIds}
+      view={{
+        taskId, toolMirrors, now, historyDisabled, searchOpen, query, matchCase, activeMatch,
+        onOpenChanges, onRepeat, onEditMessage, onSelectVersion, onNavigateSummary, onSummaryInteraction,
+        onOpenImage: (images, index) => (lightbox = { images, index }),
+      }}
+    />
 
-    {#if live}
+    <!-- A compaction row says what is happening; a second "working" line would contradict it. -->
+    {#if live && !items.some(item => item.kind === "compaction" && item.state === "running")}
       <LiveRun label={liveLabel} {retryUntil} />
       {#if pendingCalls.length > 0}
         <ToolCallProgress calls={pendingCalls} />
@@ -473,15 +485,7 @@
 </div>
 
   {#if !following && viewport.navigation.below}
-    <div class="jump-wrap inline-popover" transition:overlayPresence|global class:is-reviewing={items.some(item => item.kind === "approval" && item.state === "pending")}>
-      <button class="jump" type="button" aria-label={jumpLabel} onclick={jumpToBottom}>
-        <span>{t("Scroll down")}</span>
-        {#if unread > 0}
-          <span class="jump-count" aria-hidden="true">{unread}</span>
-        {/if}
-        <Icon name="chevron-down" size={13} />
-      </button>
-    </div>
+    <JumpToLatest {unread} reviewing={items.some(item => item.kind === "approval" && item.state === "pending")} onJump={jumpToBottom} />
   {/if}
   {#if viewport.navigation.scrollable}
     <TimelineMinimap turns={minimapTurns} row={viewport.navigation.row} atEnd={!viewport.navigation.below} onSelect={jumpToMessage} />

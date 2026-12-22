@@ -9,6 +9,7 @@ import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
 import type { EventAttachmentRef } from "./message-images";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
+import type { RunCommand } from "./run-command";
 import type { LimitKind } from "./run-errors";
 import type { ModelMetadataResult, ProviderCommand } from "./settings/provider-protocol";
 import type {
@@ -57,6 +58,10 @@ type AgentEventBody =
   | { type: "worker.event"; sessionId: string; event: WorkerSessionEvent };
 type AgentChildEvent = Extract<AgentLeafEvent, { sessionId?: string }>;
 type AgentLeafEvent =
+  | import("./lines/api").LinesChanged
+  | import("./server/api").ServerChanged
+  | import("./flamewake/api").FlamewakeEvent
+  | import("zod").infer<typeof import("../../../shared/atlas").AtlasChangedSchema>
   | {
       type: "subagent.update";
       sessionId: string;
@@ -78,6 +83,8 @@ type AgentLeafEvent =
   | { type: "session.state"; sessionId: string; state: SessionState }
   | {
       type: "session.started";
+      origin?: import("../../../shared/lines").LinesMessageOrigin;
+      messageId?: string;
       sessionId: string;
       provider: string;
       model: string;
@@ -126,6 +133,7 @@ type AgentLeafEvent =
   | { type: "clock.applied"; sessionId: string; text: string }
   | {
       type: "message.finished";
+      private?: boolean;
       sessionId: string;
       text: string;
       reasoning: string;
@@ -152,13 +160,15 @@ type AgentLeafEvent =
       name?: string;
       delta?: string;
     }
-  | { type: "tool.output"; sessionId: string; callId: string; text: string }
+  | import("../../../shared/image-generation").ToolOutputEvent
   | { type: "tool.started"; sessionId: string; call: AgentToolCall }
   | { type: "tool.explained"; sessionId: string; callId: string; explanation: string }
   | { type: "session.titled"; sessionId: string; title: string; source: "auto" | "user" }
   | { type: "tool.finished"; sessionId: string; call: AgentToolCall; result: AgentToolResult }
   | {
       type: "steer.applied";
+      origin?: import("../../../shared/lines").LinesMessageOrigin;
+      messageId?: string;
       sessionId: string;
       text: string;
       actor?: "user" | "twin";
@@ -166,9 +176,8 @@ type AgentLeafEvent =
       attachmentSnapshot?: { media?: EventAttachmentRef[] };
       queueId?: string;
     }
-  | {
-      type: "context.compacted";
-      sessionId: string;
+  | import("../../../shared/compaction").CompactionNotice
+  | (import("../../../shared/compaction").CompactionEnd & {
       summary: string;
       displaySummary?: string;
       pruned: number;
@@ -179,7 +188,7 @@ type AgentLeafEvent =
       path?: string;
       source?: "model" | "deterministic";
       focus?: string;
-    }
+    })
   | {
       type: "context.rewound";
       sessionId: string;
@@ -228,6 +237,7 @@ type AgentLeafEvent =
       error?: string;
       text?: string;
       diagnostics?: { path: string; report: unknown };
+      telemetry?: import("../../../shared/telemetry").TelemetryStatus;
       exported?: { path: string };
       hookTest?: import("../../../shared/hooks").HookTestResult;
       mcp?: import("./settings/extension-types").McpStatus;
@@ -256,7 +266,8 @@ type AgentLeafEvent =
         | ProviderActualizeResult
         | { draftToken: string }
         | ModelMetadataResult
-        | import("../../../shared/web-search").WebSearchTestResult;
+        | import("../../../shared/web-search").WebSearchTestResult
+        | import("../../../shared/image-generation").ImageModelsResult;
       files?: string[];
       file?: AgentFilePreview;
       sqlite?: import("../../../shared/file-preview").SqliteResult;
@@ -285,25 +296,14 @@ type AgentLeafEvent =
   | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string }
   | import("./run/projects.svelte").ProjectsChanged
-  | { type: "session.open"; id: string };
-
-type RunCommand = {
-  type: "run";
-  prompt: string;
-  reasoning?: ReasoningEffort;
-  difficulty?: Difficulty;
-  sessionId?: string;
-  attachments?: string[];
-  contexts?: ContextReference[];
-  inlineImages?: import("../../../shared/inline-images").InlineImage[];
-  /** Id of this send; the same id twice starts one run. */
-  clientId?: string;
-  resumed?: boolean;
-  continuation?: boolean;
-  internal?: boolean;
-};
+  | { type: "session.open"; id: string }
+  | { type: "line.open"; lineId: string; repo: string; number: number; comment: number };
 
 export type AgentCommand =
+  | (import("./lines/api").LinesCommand & { requestId: string })
+  | (import("./atlas/api").AtlasCommand & { requestId: string })
+  | (import("./server/api").ServerCommand & { requestId: string })
+  | (import("./flamewake/api").FlamewakeCommand & { requestId: string })
   | (import("../../../shared/storage-migration").StorageMigrationCommand & { requestId: string })
   | import("../../../shared/terminal").IdeTerminalCommand
   | ModuleCommand
@@ -320,7 +320,7 @@ export type AgentCommand =
       expectedRevision?: number;
     }
   | { type: "dictionary.forget"; requestId: string; id: string; expectedRevision: number }
-  | { type: "diagnostics.export" | "telemetry.send"; requestId: string }
+  | { type: "diagnostics.export" | "telemetry.rotate" | "telemetry.send"; requestId: string }
   | import("../../../shared/telemetry").TelemetryTrackCommand
   | {
       type: "hooks.test";
@@ -391,10 +391,13 @@ export type AgentCommand =
   | { type: "status"; requestId: string; sessionId: string }
   | {
       type: "steer" | "queue.add";
+      origin?: import("../../../shared/lines").LinesMessageOrigin;
       requestId: string;
       sessionId?: string;
       id?: string;
       text: string;
+      /** Share of the characters that came from voice input, 0 to 100. */
+      voiceShare?: number;
       attachments?: string[];
       contexts?: ContextReference[];
       inlineImages?: import("../../../shared/inline-images").InlineImage[];
@@ -466,7 +469,7 @@ export type AgentCommand =
   | { type: "files.write"; requestId: string; path: string; text: string; expectedHash: string }
   | { type: "commands.list"; requestId: string }
   | { type: "context.pull-request"; requestId: string; url: string }
-  | { type: "context.compact"; requestId: string; sessionId?: string; focus?: string }
+  | import("../../../shared/compaction").CompactCommand
   | { type: "checkpoint.list"; requestId: string; sessionId?: string }
   | { type: "checkpoint.diff"; requestId: string; id: string }
   | AgentCheckpointRestore

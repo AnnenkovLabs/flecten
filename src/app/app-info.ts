@@ -9,6 +9,7 @@ import type { HarnessConfig } from "../config/schema";
 import { secretBackend } from "../config/secrets";
 import type { PromptStamp } from "../core/prompt";
 import type { AppExtensions } from "./extensions";
+import { imageServiceViews } from "./image-secrets";
 import { contextWindow, gitBranch, maxOutputTokens, providerView } from "./provider-state";
 import { sandboxStatus } from "./service-policy";
 import type { AppInfo, ShellCheckpointState } from "./service-types";
@@ -56,6 +57,7 @@ export function appInfo(input: AppInfoInput): AppInfo {
       providerView(id, definition, id === config.provider, config.model),
     ),
     webSearch: webSearchProviderViews(config.webSearch),
+    images: imageServiceViews(config),
     skills: {
       count: extensions.skills.skills.length,
       names: extensions.skills.skills.map((skill) => skill.name),

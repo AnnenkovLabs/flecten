@@ -11,12 +11,17 @@ import {
   type Retention,
   type WorkspaceInfo,
 } from "./schema";
-import { Workspace } from "./workspace";
+import { Workspace, type WorkspaceOptions } from "./workspace";
 
 export interface RegistryOptions {
+  home?: string;
+  /** Folders of the linked Flecten server: their runtime is the link, not a child process. */
+  server?: { spawn: RuntimeSpawner; home(): string | undefined };
   epoch: string;
   retain: Retention;
   spawn: RuntimeSpawner;
+  daemon?: WorkspaceOptions["daemon"];
+  observe?(workspace: Workspace, message: Record<string, unknown>): void;
   log(line: string): void;
   graceMs?: number;
   ring?: RingLimits;
@@ -63,9 +68,14 @@ export class WorkspaceRegistry {
         "expected { cwd: string, projectless?: boolean }",
       );
     }
-    const cwd = existingDirectory(parsed.data.cwd);
+    const remote = parsed.data.location === "server";
+    if (remote && !this.#options.server)
+      throw new DaemonError(409, "command_refused", "This computer is not linked to a server.");
+    if (remote && !isAbsolute(parsed.data.cwd))
+      throw new DaemonError(422, "invalid_workspace", "cwd must be an absolute path");
+    const cwd = remote ? parsed.data.cwd : existingDirectory(parsed.data.cwd);
     const projectless = parsed.data.projectless ?? false;
-    const id = workspaceId(cwd);
+    const id = workspaceId(remote ? `server:${cwd}` : cwd);
     const existing = this.#workspaces.get(id);
     if (existing !== undefined) {
       if (existing.projectless !== projectless) {
@@ -78,15 +88,20 @@ export class WorkspaceRegistry {
       existing.open();
       return existing;
     }
-    const { epoch, retain, spawn, log, graceMs, ring, restartDelaysMs } = this.#options;
+    const { epoch, retain, log, graceMs, ring, restartDelaysMs, server } = this.#options;
+    const home = remote ? server?.home() : this.#options.home;
     const workspace = new Workspace({
       id,
       cwd,
       projectless,
       epoch,
-      retain,
-      spawn,
+      retain: cwd === home || remote ? "always" : retain,
+      lines: cwd === home,
+      ...(remote ? { location: "server" as const } : {}),
+      spawn: remote && server ? server.spawn : this.#options.spawn,
       log,
+      ...(this.#options.daemon ? { daemon: this.#options.daemon } : {}),
+      ...(this.#options.observe ? { observe: this.#options.observe } : {}),
       nextCursor: () => {
         this.#cursor += 1;
         return this.#cursor;
@@ -109,13 +124,42 @@ export class WorkspaceRegistry {
     return [...this.#workspaces.values()].map((workspace) => workspace.info());
   }
 
-  async close(id: string): Promise<boolean> {
+  /** `force` is for the daemon itself: the person can never remove the Lines home. */
+  async close(id: string, force = false): Promise<boolean> {
     if (this.#draining) throw new DaemonError(503, "shutting_down", "the daemon is restarting");
     const workspace = this.#workspaces.get(id);
     if (workspace === undefined) return false;
+    if (workspace.info().lines && !force)
+      throw new DaemonError(409, "command_refused", "The Lines home cannot be removed.");
     this.#workspaces.delete(id);
     await workspace.close();
     return true;
+  }
+
+  announce(message: Record<string, unknown>): void {
+    for (const workspace of this.#workspaces.values()) workspace.announce(message);
+  }
+
+  live(message: Record<string, unknown>, level: boolean) {
+    const line = JSON.stringify(message);
+    for (const workspace of this.#workspaces.values()) workspace.live(line, level);
+  }
+
+  /** Every folder served through the link, for when the link comes back or is removed. */
+  remote(): Workspace[] {
+    return [...this.#workspaces.values()].filter((workspace) => workspace.info().location);
+  }
+
+  async busy() {
+    const checks = await Promise.allSettled(
+      [...this.#workspaces.values()].map((workspace) => workspace.restartable()),
+    );
+    return checks.some((check) => check.status !== "fulfilled" || !check.value);
+  }
+
+  cancelRestart() {
+    this.#draining = false;
+    for (const workspace of this.#workspaces.values()) workspace.cancelRestart();
   }
 
   /** All workspaces agree to stop, or every workspace is released again. */
@@ -131,8 +175,7 @@ export class WorkspaceRegistry {
           check.status !== "fulfilled" || !check.value || all[index]?.info().pid !== initial[index],
       )
     ) {
-      this.#draining = false;
-      for (const workspace of all) workspace.cancelRestart();
+      this.cancelRestart();
       throw new DaemonError(409, "command_refused", "wait for active workspaces to become idle");
     }
     return all

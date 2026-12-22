@@ -4,6 +4,7 @@ import type { SkillReference } from "../../../shared/skills";
 import type { ContextSummary } from "../../context";
 import type { AttachmentReference } from "../attachment-reference";
 import type { MemoryReference } from "../memory/command";
+import type { SentEffort } from "./reasoning";
 import type { ToolCall } from "./tool";
 
 export interface ImagePart {
@@ -31,6 +32,8 @@ export interface UserMessage {
   sentAt?: number;
   /** Difficulty in force from this message on. */
   difficulty?: Difficulty;
+  /** Reasoning level in force when the message was sent; absent in older sessions. */
+  effort?: SentEffort;
   /** Per-turn injected context (e.g. dictionary) excluded from prompt cache breakpoints. */
   ephemeral?: boolean;
   memoryReferences?: MemoryReference[];

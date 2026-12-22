@@ -40,6 +40,7 @@ export async function writeSkillCard(
   installed: readonly Skill[],
   onUsage: (usage: Usage) => void,
   signal: AbortSignal,
+  onStart: () => void,
 ): Promise<SkillCard> {
   const loaded = await loadSkill(skill);
   if (!loaded.ok) throw new Error(loaded.error);
@@ -64,6 +65,7 @@ export async function writeSkillCard(
       format: CARD_FORMAT,
       schema: SkillCardSchema,
       onUsage,
+      onStart,
     },
     signal,
   );

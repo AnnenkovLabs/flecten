@@ -1,0 +1,77 @@
+/* The page on a phone (the host says so): one column, 44 px to touch, the field above the keyboard.
+   Flecten's menu button lies over the top left corner, so the name moves aside for it. */
+html[data-phone="1"] .stage { min-width: 0; min-height: 0; height: 100%; }
+html[data-phone="1"] .fire { height: 220px; }
+
+/* chrome: the name beside the menu button, the rooms or the steps in a row of their own */
+html[data-phone="1"] .chrome { height: auto; grid-template-columns: 1fr; grid-template-rows: 56px 44px; padding: env(safe-area-inset-top) 8px 0; }
+html[data-phone="1"] .brand { height: 56px; padding-left: 56px; }
+html[data-phone="1"] .rooms { gap: 0; }
+html[data-phone="1"] .room-link { flex: 1; min-height: 44px; padding: 0 6px; display: grid; place-items: center; text-align: center; }
+html[data-phone="1"] .room-link::after { bottom: 4px; left: 12px; right: 12px; }
+html[data-phone="1"] .steps { justify-content: space-between; gap: 0; }
+html[data-phone="1"] .steps button { min-height: 44px; padding: 0 8px; gap: 6px; }
+
+/* touch targets */
+html[data-phone="1"] .btn, html[data-phone="1"] .btn.small, html[data-phone="1"] .keycap, html[data-phone="1"] .textlink { min-height: 44px; }
+html[data-phone="1"] .btn { padding: 0 16px; }
+html[data-phone="1"] .iconbtn { width: 44px; height: 44px; }
+html[data-phone="1"] .seg button, html[data-phone="1"] .mics button, html[data-phone="1"] .examples button, html[data-phone="1"] .earlier { min-height: 44px; }
+html[data-phone="1"] .fold button, html[data-phone="1"] .forget, html[data-phone="1"] .grave button { min-height: 44px; }
+html[data-phone="1"] .switch::after { content: ""; position: absolute; inset: -8px -4px; }
+html[data-phone="1"] .words li button { position: relative; }
+html[data-phone="1"] .words li button::after { content: ""; position: absolute; inset: -11px; }
+html[data-phone="1"] .words-add input { height: 44px; font-size: 16px; }
+html[data-phone="1"] .slider input[type="range"] { height: 44px; }
+html[data-phone="1"] .slider output { width: 84px; }
+html[data-phone="1"] input, html[data-phone="1"] textarea { font-size: 16px; }
+
+/* the dock: state and drops above, the field at the bottom; a phone has no round button */
+html[data-phone="1"] .dock { bottom: calc(10px + env(safe-area-inset-bottom)); height: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 12px; }
+html[data-phone="1"] .phone-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+html[data-phone="1"] .phone-bar .status { padding: 6px 14px 7px; }
+html[data-phone="1"] .phone-drops { display: flex; gap: 8px; }
+html[data-phone="1"] .phone-drops .drop { width: 44px; height: 44px; background: var(--ember); }
+html[data-phone="1"] .field { width: 100%; justify-self: stretch; }
+html[data-phone="1"] .field input { padding-right: 60px; }
+html[data-phone="1"] .send { width: 44px; height: 44px; right: 4px; top: 4px; border-radius: 22px; }
+html[data-phone="1"] .chip { left: 12px; right: 12px; bottom: calc(100% + 8px); max-width: none; padding: 0 0 0 16px; min-height: 44px; }
+html[data-phone="1"] .chip:not(:has(button)) { padding-right: 16px; }
+html[data-phone="1"] .chip-text { padding: 10px 0; }
+html[data-phone="1"] .chip-action, html[data-phone="1"] .fuse-cancel { min-height: 44px; padding: 0 14px; border-radius: 22px; }
+html[data-phone="1"] .fuse-cancel .caps { display: none; }
+
+/* the talk */
+html[data-phone="1"] .talk-scroll { top: 100px; bottom: 132px; scrollbar-gutter: auto; }
+html[data-phone="1"] .talk-in { padding: 28px 16px 12px; gap: 26px; }
+html[data-phone="1"] .said, html[data-phone="1"] .heard { font-size: 19px; }
+html[data-phone="1"] .answer { font-size: 16px; }
+html[data-phone="1"] .empty { padding-bottom: 24px; }
+html[data-phone="1"] .empty-title { font-size: 44px; }
+html[data-phone="1"] .screen.center { padding: 24px; }
+html[data-phone="1"] .screen h1 { font-size: 28px; }
+
+/* memory and settings */
+html[data-phone="1"] .room { padding: 112px 16px 96px; scrollbar-gutter: auto; -webkit-mask-image: linear-gradient(to bottom, transparent 84px, #000 116px, #000 calc(100% - 60px), transparent calc(100% - 18px)); mask-image: linear-gradient(to bottom, transparent 84px, #000 116px, #000 calc(100% - 60px), transparent calc(100% - 18px)); }
+html[data-phone="1"] .room-head h1, html[data-phone="1"] .evening h1 { font-size: 28px; }
+html[data-phone="1"] .row { flex-direction: column; align-items: stretch; gap: 12px; }
+html[data-phone="1"] .row-control { flex-wrap: wrap; }
+html[data-phone="1"] .keyfield-input { min-width: 0; flex-basis: 100%; }
+html[data-phone="1"] .keyfield-input input { height: 48px; }
+html[data-phone="1"] .keyfield .btn { flex: 1; }
+html[data-phone="1"] .note { gap: 6px; }
+html[data-phone="1"] .forget { margin-top: 0; padding: 0 10px; }
+html[data-phone="1"] .note-add input { height: 48px; }
+html[data-phone="1"] .note-add button { right: 2px; top: 2px; width: 44px; height: 44px; border-radius: 22px; }
+html[data-phone="1"] .perms li { gap: 12px; }
+html[data-phone="1"] .meter { width: 120px; }
+
+/* the first evening: the bar at the bottom, one column, no deed to do by voice */
+html[data-phone="1"] .evening { padding-top: 120px; }
+html[data-phone="1"] .evening.room { padding-bottom: 130px; -webkit-mask-image: linear-gradient(to bottom, transparent 84px, #000 116px, #000 calc(100% - 130px), transparent calc(100% - 84px)); mask-image: linear-gradient(to bottom, transparent 84px, #000 116px, #000 calc(100% - 130px), transparent calc(100% - 84px)); }
+html[data-phone="1"] .evening.wide { grid-template-columns: minmax(0, 1fr); padding-left: 16px; padding-right: 16px; }
+html[data-phone="1"] .e1 { padding-top: 96px; }
+html[data-phone="1"] .e1 h1.big { font-size: 40px; }
+html[data-phone="1"] .evening-bar, html[data-phone="1"] .evening-bar[data-wide="true"] { left: 12px; right: 12px; width: auto; transform: none; bottom: calc(12px + env(safe-area-inset-bottom)); flex-wrap: wrap; gap: 4px; }
+html[data-phone="1"] .evening-bar .bar-right { gap: 4px; }
+html[data-phone="1"] .study-stage { gap: 20px; }

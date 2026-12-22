@@ -5,7 +5,6 @@ import {
 } from "../../../../shared/session-state";
 import type { WorkerAcceptance } from "../../../../shared/worker-assignment";
 import type { AgentEvent } from "../agent-protocol";
-import { compactionMeta } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
 import { fallbackReason, retryLabel } from "../run-errors";
@@ -284,7 +283,7 @@ export class WorkerView {
         }
         return;
       case "tool.output":
-        this.thread.toolOutput(event.callId, event.text);
+        this.thread.toolOutput(event.callId, event.text, event.image);
         return;
       case "tool.finished":
         if (isInternalCoordinationTool(event.call.name)) return;
@@ -318,17 +317,6 @@ export class WorkerView {
         return;
       case "turn.finished":
         this.#status("Thinking");
-        return;
-      case "context.compacted":
-        if (event.page === undefined) {
-          this.thread.note(
-            "layers",
-            t("Context compacted"),
-            compactionMeta(event),
-            event.displaySummary ?? event.summary,
-            "worker",
-          );
-        }
         return;
       case "model.fallback":
         this.thread.note(

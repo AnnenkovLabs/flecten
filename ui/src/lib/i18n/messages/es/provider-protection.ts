@@ -7,7 +7,7 @@ export default {
   "AI sees placeholders instead of detected keys and passwords. The app restores real values in commands and file changes.":
     "Reemplaza claves y tokens detectados por marcadores antes de enviar la solicitud y restaura los valores reales localmente.",
   "The agent asks for your approval before running commands, changing files or visiting websites.":
-    "El agente te pide permiso antes de ejecutar comandos, cambiar archivos o visitar sitios web.",
+    "El agente te pide permiso antes de ejecutar comandos, cambiar archivos o visitar sitios web, salvo con Acceso completo.",
   "Applies only to this API. You can turn it off later in its Advanced tab.":
     "Solo se aplica a este proveedor. Puedes cambiarlo en su pestaña Avanzado.",
   "Why this warning?": "¿Por qué aparece este aviso?",
@@ -24,5 +24,5 @@ export default {
   "Provider protection": "Protección de claves y contraseñas",
   "Hide keys and passwords from this API": "Ocultar secretos enviados a esta API",
   "Hides detected secrets from AI. The agent asks for your approval before running commands, changing files or visiting websites.":
-    "Enmascara secretos detectados en solicitudes salientes y pide aprobación antes de editar, ejecutar comandos o abrir webs.",
+    "Enmascara secretos detectados en solicitudes salientes y pide aprobación antes de editar, ejecutar comandos o abrir webs, salvo con Acceso completo.",
 } as const;

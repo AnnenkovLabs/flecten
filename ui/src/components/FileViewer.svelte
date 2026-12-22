@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { phone } from "../lib/phone.svelte";
+  import { browser } from "../lib/remote/state.svelte";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import { modal } from "../lib/modal";
@@ -42,6 +44,7 @@
     }}
   >
     <header class="head">
+      {#if phone.current}<button class="icon-btn" aria-label={t("Back")} onclick={() => fileViewer.close()}><Icon name="back" size={20} /></button>{/if}
       <Icon name="file" size={15} />
       <h2 id="viewer-title" data-tooltip={shown}>
         <span class="dir">{parts.dir}</span><span class="name">{parts.name}</span>
@@ -58,7 +61,7 @@
           {#if wrap}<Icon name="check" size={13} />{/if} {t("Word wrap")} </button>
       {/if}
       <CopyButton text={shown} label={t("Copy path")} />
-      {#if shown}
+      {#if shown && !browser}
         <button
           class="icon-btn"
           type="button"
@@ -72,7 +75,7 @@
           <Icon name="folder" size={15} />
         </button>
       {/if}
-      <button
+      {#if !phone.current}<button
         class="icon-btn"
         type="button"
         data-tooltip={t("Close")}
@@ -80,7 +83,7 @@
         onclick={() => fileViewer.close()}
       >
         <Icon name="x" size={15} />
-      </button>
+      </button>{/if}
     </header>
 
     {#if view.loading}

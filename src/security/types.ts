@@ -27,6 +27,20 @@ export type PermissionRule = {
   note?: string;
 };
 
+/** What differs for sessions a line owns: they may leave the project, except for the critical paths. */
+export type LinesPolicy = {
+  owns(sessionId: string | undefined): boolean;
+  /** Extra rules for these sessions only. */
+  rules: PermissionRule[];
+  closed: string[];
+  readOnly: string[];
+  writable: string[];
+  /** Roots of the projects the line can know of (saved list), read fresh and bounded. */
+  projects(): string[];
+  /** A deny for a path that is off limits for a line. Nothing opens it, not even `full` mode. */
+  refuse(request: PermissionRequest, path: string): PermissionDecision | undefined;
+};
+
 /** A destructive operation inside a shell command that no checkpoint can undo. */
 export type PermissionRisk = {
   id: string;
@@ -66,6 +80,7 @@ export type PermissionEngineOptions = {
   rules?: PermissionRule[];
   /** Policy for destructive operations no rule names; `ask` by default. */
   destructive?: PermissionPolicy;
+  lines?: LinesPolicy | undefined;
   now?: () => number;
   /** Publish an entire exact grant atomically; cancellation must prevent its publication. */
   onRemember?: (rules: readonly PermissionRule[], signal: AbortSignal) => void | Promise<void>;

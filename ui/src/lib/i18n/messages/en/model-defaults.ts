@@ -34,5 +34,6 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "Changing reasoning selects the inherited model for this role.",
   "Default: no reasoning": "Default: no reasoning",
+  "Default: low": "Default: low",
   "Reasoning is set by the model variant.": "Reasoning is set by the model variant.",
 } as const;

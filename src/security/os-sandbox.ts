@@ -140,8 +140,10 @@ export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
   // envAllowlist is applied to Bun.spawn's env: bwrap inherits a sanitized
   // environment, so values never appear in argv or the process list.
   const hostTmpWritable = (options.writablePaths ?? []).includes("/tmp");
+  // A line's commands: the whole filesystem is writable, then the critical places are bound back.
+  const wide = (options.writablePaths ?? []).includes("/");
   const args = [
-    "--ro-bind",
+    wide ? "--bind" : "--ro-bind",
     "/",
     "/",
     ...(hostTmpWritable
@@ -156,7 +158,7 @@ export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
     args.push("--bind", workspaceRoot, workspaceRoot);
   }
   for (const path of uniquePaths(options.writablePaths ?? [])) {
-    if (path === "/tmp" || path === workspaceRoot || !existsSync(path)) continue;
+    if (path === "/" || path === "/tmp" || path === workspaceRoot || !existsSync(path)) continue;
     args.push("--bind", path, path);
   }
   const boundReadOnly = new Set<string>();
@@ -167,7 +169,8 @@ export function buildBubblewrapArgs(options: SandboxCommandOptions): string[] {
     boundReadOnly.add(target);
     args.push("--ro-bind", target, target);
   }
-  args.push(...bubblewrapProtectionArgs(options));
+  // Temporary places inside a read-only area, such as /var/tmp, stay writable.
+  args.push(...bubblewrapProtectionArgs(options, wide ? (options.writablePaths ?? []) : []));
 
   args.push("--proc", "/proc", "--dev", "/dev");
   if (!options.allowNetwork) args.push("--unshare-net");
@@ -236,6 +239,24 @@ export function buildSeatbeltProfile(policy: SandboxPolicy): string {
       ...readOnly.map((path) => `  (subpath ${JSON.stringify(path)})`),
       ")",
     );
+    if (writable.includes("/")) {
+      // Wide writes: the folders listed as writable are the exceptions inside the read-only places.
+      const carved = writable.filter((path) => path !== "/");
+      lines.push(
+        "",
+        "(allow file-write*",
+        ...carved.map((path) => `  (subpath ${JSON.stringify(path)})`),
+        ")",
+      );
+      const guarded = readOnly.filter((path) => carved.some((root) => path.startsWith(`${root}/`)));
+      if (guarded.length)
+        lines.push(
+          "",
+          "(deny file-write*",
+          ...guarded.map((path) => `  (subpath ${JSON.stringify(path)})`),
+          ")",
+        );
+    }
   }
   const readDenied = uniquePaths([
     ...protection.readDenied,

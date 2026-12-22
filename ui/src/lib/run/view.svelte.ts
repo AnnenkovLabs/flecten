@@ -6,7 +6,7 @@ import {
   SessionStateSchema,
 } from "../../../../shared/session-state";
 import type { QueuedMessage } from "../composer/types";
-import { ContextMeter, compactionMeta } from "../context-meter.svelte";
+import { ContextMeter } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
 import { clearRetry, setRetry } from "../retry-status.svelte";
@@ -64,6 +64,7 @@ export class TaskView {
       this.workerContext,
       fallbackWindow,
       this.usage,
+      this.thread.compactions,
     );
   }
   readonly thread = new ThreadView();
@@ -93,9 +94,10 @@ export class TaskView {
     return this.state?.phase ?? "idle";
   }
   get busy(): boolean {
+    if (this.#disconnected) return false;
+    if (this.thread.compactions.running) return true;
     return (
-      !this.#disconnected &&
-      (this.twin.busy || this.worker.running || this.pendingSend || (this.state?.running ?? false))
+      this.twin.busy || this.worker.running || this.pendingSend || (this.state?.running ?? false)
     );
   }
   get stopping(): boolean {
@@ -278,7 +280,7 @@ export class TaskView {
         this.#workerEvent(event, restoring);
         return;
       case "tool.output":
-        this.thread.toolOutput(event.callId, event.text);
+        this.thread.toolOutput(event.callId, event.text, event.image);
         return;
       case "session.state":
         this.applyState(event.state);
@@ -376,16 +378,15 @@ export class TaskView {
         return;
       }
       case "context.usage":
+        this.thread.compactions.compactable = true;
         applyContextUsage(this.context, event, restoring || this.isTalker);
+        return;
+      case "context.compaction":
+        this.thread.compactions.apply(this.thread.items, event, undefined, event.timestamp);
         return;
       case "context.compacted":
         this.context.compacted();
-        this.thread.note(
-          "layers",
-          t("Context compacted"),
-          compactionMeta(event),
-          event.displaySummary ?? event.summary,
-        );
+        this.thread.compactions.apply(this.thread.items, event, undefined, event.timestamp);
         return;
       case "turn.finished":
         this.liveLabel = "Thinking";

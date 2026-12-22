@@ -13,7 +13,9 @@ export interface ScriptCall {
   name: string;
   args: unknown;
 }
-export async function moduleFixture(options: { conversation?: boolean } = {}) {
+export async function moduleFixture(
+  options: { conversation?: boolean; modules?: string[]; write?: "allow" } = {},
+) {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-modules-"));
   const root = join(cwd, ".agents/modules/studio");
   const manifest = {
@@ -66,6 +68,8 @@ export async function moduleFixture(options: { conversation?: boolean } = {}) {
   );
   await runtimeVersion(root, "V1");
   const initial = await readModule(root);
+  const trusted = { [root]: initial.revision };
+  for (const dir of options.modules ?? []) trusted[dir] = (await readModule(dir)).revision;
   const requests: ProviderInput[] = [];
   let workerPage: "unstarted" | "active" | "completed" = "unstarted";
   let workerAnswer = "";
@@ -152,11 +156,12 @@ export async function moduleFixture(options: { conversation?: boolean } = {}) {
         models: { test: { context: 128000, output: 8192, reasoning: false, vision: true } },
       },
     },
-    modules: { dirs: [root], trusted: { [root]: initial.revision } },
+    modules: { dirs: Object.keys(trusted), trusted },
     permissions: {
       skill: "allow",
       mcp: "allow",
       read: "allow",
+      ...(options.write ? { write: options.write } : {}),
       rules: options.conversation ? [{ action: "write", tool: "worker", policy: "allow" }] : [],
     },
     checkpoints: { shell: false },

@@ -19,6 +19,8 @@
 .composer-left .model-picker {
   flex: 0 1 auto;
   min-width: 0;
+  /* Cap the wrapper too: a capped button inside a full-width wrapper leaves a gap. */
+  max-width: var(--model-width);
 }
 .composer-left .model-picker .model-button {
   height: var(--action-size);

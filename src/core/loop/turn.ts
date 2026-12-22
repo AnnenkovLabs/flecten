@@ -118,6 +118,7 @@ function initialMessage(prompt: string, options: LoopOptions): Message {
     ...(options.syntheticPrompt ? { synthetic: true } : {}),
     ...(options.sentAt === undefined ? {} : { sentAt: options.sentAt }),
     ...(options.difficulty ? { difficulty: options.difficulty } : {}),
+    effort: options.reasoning ?? "auto",
     ...(options.userSource === undefined ? {} : { memorySource: options.userSource }),
     ...(options.language
       ? { workingLanguage: "en" as const, sourceLanguage: options.language.language }
@@ -283,13 +284,15 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
   const incoming = inbox?.notices();
   if (incoming) pushSyntheticNotice(messages, incoming, options);
   for (const steer of steered) {
+    const { writtenAt, voiceShare } = steer;
     const time =
-      steer.kind === "notice" ? undefined : messageTime(messages, { writtenAt: steer.writtenAt });
+      steer.kind === "notice" ? undefined : messageTime(messages, { writtenAt, voiceShare });
+    const effort = options.reasoning ?? "auto";
     const input = options.language ? await options.language.input(steer.text) : steer.text;
     messages.push({
       role: "user",
       content: withTime(input, time),
-      ...(time ? { sentAt: time.sentAt } : {}),
+      ...(time ? { sentAt: time.sentAt, effort } : {}),
       ...(steer.kind !== "notice" && steer.actor !== "twin" && options.allowUserMemory
         ? { memorySource: steer.display ?? steer.text }
         : {}),
@@ -322,6 +325,8 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       text: steer.display ?? steer.text,
       ...(input !== (steer.display ?? steer.text) ? { input } : {}),
       ...(time ? { time } : {}),
+      effort,
+      ...(voiceShare === undefined ? {} : { voiceShare }),
       ...(steer.queueId ? { queueId: steer.queueId } : {}),
       ...(steer.actor ? { actor: steer.actor } : {}),
       ...(steer.attachmentRefs?.length ? { attachments: steer.attachmentRefs } : {}),

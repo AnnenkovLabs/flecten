@@ -1,10 +1,12 @@
 import { AccessModeSchema } from "../../shared/access-mode";
 import { configPath } from "../config/load";
 import { isReasoningEffort } from "../core/types";
+import { projectedMessages } from "../lines/delivery";
 import { DiagnosticsRuntime } from "../observability/runtime";
 import type { TelemetryRuntime } from "../observability/telemetry";
 import { invalidateProviderAuthorization } from "../providers/registry";
 import { isObject } from "../util/json";
+import { ATLAS_COMMANDS, type AtlasCommandType, atlasHandlers } from "./atlas-handlers";
 import {
   DICTIONARY_COMMANDS,
   type DictionaryCommandType,
@@ -18,6 +20,8 @@ import {
 import { saveProjectFile } from "./file-edit";
 import { previewFile } from "./file-preview";
 import { historyPages } from "./history-pages";
+import { taskOrigins } from "./line-origin";
+import { LINES_COMMANDS, type LinesCommandType, linesHandlers } from "./lines-handlers";
 import { MessageEditOptionsSchema, type MessageHistory } from "./message-branches";
 import { MODULE_COMMANDS, type ModuleCommandType, moduleHandlers } from "./module-handlers";
 import { projectList } from "./project-list";
@@ -25,6 +29,7 @@ import { parseProviderTestCommand } from "./provider-state";
 import { pullRequestContext } from "./pull-request-context";
 import { REVIEW_COMMANDS, type ReviewCommandType, reviewHandlers } from "./review-handlers";
 import { SANDBOX_COMMANDS, type SandboxCommandType, sandboxHandlers } from "./sandbox-handlers";
+import { SERVER_COMMANDS, type ServerCommandType, serverHandlers } from "./server-commands";
 import { count, flag, headers, optionalId, page, required, strings, text } from "./server-input";
 import {
   type Handler,
@@ -55,6 +60,7 @@ const APP_COMMANDS = [
   "context.pull-request",
   "hooks.test",
   "diagnostics.export",
+  "telemetry.rotate",
   "telemetry.send",
   "telemetry.track",
   "catalog.list",
@@ -102,11 +108,13 @@ const APP_COMMANDS = [
   "voice.check",
   "voice.prepare",
   "websearch.test",
+  "images.models",
 ] as const;
 
-/** Every command the sidecar accepts. shell/agent-commands.json must list the same names. */
-export const COMMAND_TYPES = [
+const runtimeCommands = [
   ...APP_COMMANDS,
+  ...LINES_COMMANDS,
+  ...ATLAS_COMMANDS,
   ...SESSION_COMMANDS,
   ...EXTENSION_COMMANDS,
   ...MODULE_COMMANDS,
@@ -114,17 +122,28 @@ export const COMMAND_TYPES = [
   ...TWIN_COMMANDS,
   ...REVIEW_COMMANDS,
   ...SANDBOX_COMMANDS,
+  ...SERVER_COMMANDS,
   ...STORAGE_COMMANDS,
-].sort() as readonly ProtocolCommandType[];
+] as const;
+/** The shell protocol includes commands answered by the daemon before reaching the sidecar. */
+export const COMMAND_TYPES = [
+  ...runtimeCommands,
+  "flamewake.ask",
+  "flamewake.enable",
+  "flamewake.state",
+].sort();
 export type CommandType =
   | (typeof APP_COMMANDS)[number]
   | (typeof SESSION_COMMANDS)[number]
+  | LinesCommandType
+  | AtlasCommandType
   | ExtensionCommandType
   | ModuleCommandType
   | DictionaryCommandType
   | TwinCommandType
   | ReviewCommandType
-  | SandboxCommandType;
+  | SandboxCommandType
+  | ServerCommandType;
 export type ProtocolCommandType = CommandType | StorageCommandType;
 
 /** Commands that change what the status line shows; the server sends a fresh one after them. */
@@ -140,7 +159,7 @@ export const REFRESH_AFTER: ReadonlySet<string> = new Set([
 ]);
 
 export function isCommandType(type: string): type is ProtocolCommandType {
-  return (COMMAND_TYPES as readonly string[]).includes(type);
+  return (runtimeCommands as readonly string[]).includes(type);
 }
 
 /**
@@ -155,6 +174,8 @@ export function createHandlers(
 ): Record<CommandType, Handler> {
   return {
     ...appHandlers(app, diagnostics, telemetry),
+    ...atlasHandlers(app),
+    ...linesHandlers(app),
     ...sessionHandlers(app, onRunError),
     ...extensionHandlers(app),
     ...moduleHandlers(app),
@@ -162,6 +183,7 @@ export function createHandlers(
     ...twinHandlers(app),
     ...reviewHandlers(app),
     ...sandboxHandlers(app),
+    ...serverHandlers(app),
   };
 }
 
@@ -180,6 +202,10 @@ function appHandlers(
         configPath(app.info().cwd),
       ),
     }),
+    "telemetry.rotate": async () => {
+      if (!telemetry) throw new Error("Telemetry is unavailable");
+      return { telemetry: await telemetry.rotateId() };
+    },
     "telemetry.send": async () => {
       if (telemetry) await telemetry.sendManual();
       else {
@@ -208,7 +234,7 @@ function appHandlers(
     "sessions.list": async (command) => {
       const query = typeof command.query === "string" ? command.query : undefined;
       const options = { ...page(command), ...(query === undefined ? {} : { query }) };
-      return { sessions: await app.listSessions(options) };
+      return { sessions: taskOrigins(app.info().cwd, await app.listSessions(options)) };
     },
     "sessions.search": async (command) => {
       if (typeof command.query !== "string") throw new Error("query is required");
@@ -220,9 +246,17 @@ function appHandlers(
         const { messageVersions } = await app.readMessageHistory(id);
         return { messageVersions };
       }
-      return { ...(await readPage(command, id, () => app.readMessageHistory(id))) };
+      return {
+        ...(await readPage(command, id, async () => {
+          const history = await app.readMessageHistory(id);
+          if (app.lines)
+            history.events = projectedMessages(app.lines.bySession(id), history.events);
+          return history;
+        })),
+      };
     },
     "sessions.edit": async (command) => {
+      if (app.lines) throw new Error("Send a new message to the line.");
       const reasoning = command.reasoning;
       if (reasoning !== undefined && !isReasoningEffort(reasoning))
         throw new Error("reasoning is invalid");
@@ -252,11 +286,13 @@ function appHandlers(
       session: await app.renameSession(required(command, "id"), required(command, "title")),
     }),
     "sessions.delete": async (command) => {
+      if (app.lines) throw new Error("Delete the line from Lines settings.");
       const id = required(command, "id");
       if (command.confirm !== true) throw new Error("confirm: true is required");
       return { ...(await app.deleteSession(id, { confirm: true })) };
     },
     "sessions.fork": async (command) => {
+      if (app.lines) throw new Error("Create a new line in Lines settings.");
       const id = required(command, "id");
       const sequence = count(command.sequence, "sequence");
       const turn = count(command.turn, "turn");
@@ -408,6 +444,7 @@ function appHandlers(
       app.voice.cancel(required(command, "id"));
       return {};
     },
+    "images.models": async (command) => ({ result: await app.imageModels(command) }),
     "websearch.test": async (command) => ({
       result: await app.testWebSearch(parseWebSearchTestCommand(command)),
     }),

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { type ContextView, shortTokens } from "../../lib/context-meter.svelte";
+  import { controlCompaction } from "../../lib/run/intents";
   import { themeState } from "../../lib/theme.svelte";
   import FloatingMenu from "../FloatingMenu.svelte";
   import PrismContextVial from "../themes/PrismContextVial.svelte";
@@ -23,18 +24,22 @@
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   const dash = $derived(`${(Math.min(100, view.percent) / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`);
   const label = $derived(view.used > 0 ? `${view.percent}%` : "0%");
+  const short = $derived(view.used === 0 || view.compactable === false);
   const title = $derived(
-    view.window > 0
+    view.compacting
+      ? t("Compacting the chat")
+      : view.window > 0
       ? t("Context: {0} of {1} ({2}%)", [shortTokens(view.used), shortTokens(view.window), view.percent])
       : t("Context"),
   );
 
   function toggle(): void {
     open = !open;
+    if (open && onCompact) controlCompaction("check");
   }
 
   function compact(): void {
-    if (view.used === 0) return;
+    if (short || view.compacting) return;
     onCompact?.(focus.trim() || undefined);
     focus = "";
     open = false;
@@ -49,7 +54,7 @@
   }
 </script>
 
-<div class="lh-context" data-level={view.level}>
+<div class="lh-context" data-level={view.level} class:is-compacting={view.compacting}>
   <button
     bind:this={button}
     class="lh-context-button"
@@ -86,7 +91,7 @@
                 <span style:width={`${Math.min(100, view.percent)}%`}></span>
               </div>
             {/if}
-            <p class="lh-context-note">{t("Auto-compaction at {0}%", [view.autoAt])}</p>
+            <p class="lh-context-note">{t("It compacts on its own when the chat gets too long for the model.")}</p>
           </div>
           {#if view.usage}
             <ContextUsageDetails details={view.usage} />
@@ -108,8 +113,8 @@
                   }}
                 />
               </label>
-              <button class="lh-context-compact" type="button" onclick={compact} disabled={view.used === 0}>
-                {running ? t("Compact before the next request") : t("Compact now")}
+              <button class="lh-context-compact" type="button" onclick={compact} disabled={short || view.compacting}>
+                {view.compacting ? t("Compacting…") : short ? t("The chat is still short") : running ? t("Compact before the next request") : t("Compact now")}
               </button>
             </div>
           {/if}

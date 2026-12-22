@@ -182,7 +182,13 @@ test("image chips survive document and clipboard round trips and remain tied to 
   expect(
     promptSnapshot(schema.nodeFromJSON(promptContent(snapshot.text, snapshot.mentions))),
   ).toEqual(snapshot);
-  expect(readPromptClipboard(JSON.stringify(snapshot), snapshot.text)).toEqual(snapshot);
+  const slice = {
+    content: promptContent(snapshot.text, snapshot.mentions).content,
+    openStart: 1,
+    openEnd: 1,
+  };
+  const copied = JSON.stringify({ ...snapshot, slice });
+  expect(readPromptClipboard(schema, copied, snapshot.text)?.mentions).toEqual(snapshot.mentions);
   expect(PROMPT_CLIPBOARD_TYPE).toBe("application/x-flecten-prompt");
   expect(imageMentions(files, snapshot.mentions)).toEqual([]);
   const second = imageMentions([{ ...file, path: "/tmp/another.png" }], snapshot.mentions);

@@ -20,6 +20,14 @@ Measure cold-window startup after packaging with `bun scripts/measure-desktop-st
 
 `electron-builder.yml` targets `AppImage` on Linux, `DMG` and `ZIP` on macOS (hardened runtime + `build/entitlements.mac.plist`), and `NSIS` on Windows, using `build/icon.png`.
 
+`bun run build:flamewake` builds the Rust desktop engine from `flamewake/Cargo.lock` and copies it to `dist/flecten-flamewake` (`.exe` on Windows). Linux needs PipeWire and Wayland development files, Vulkan, glslc, shaderc, SPIR-V headers, Clang and CMake. Speech recognition builds with Vulkan on Linux, Metal on macOS and CPU support on Windows. Desktop launch scripts, `bun run package` and the installer workflow use `--optional`. A missing Cargo or failed build removes any earlier binary, says so and allows packaging to continue without Flamewake, so an engine in `dist` always matches its source. For a local `bun run release`, build the engine first.
+
+Electron Builder includes the engine alongside `flecten-agent` when present. Both use the same signing configuration. The Flamewake and Geologica licenses ship under `licenses/`.
+
+## Server Archives
+
+`bun run package:server` (`scripts/package-server.mjs`) builds `release/flecten-server-<version>-linux-<arch>.tar.gz` with `flecten-agent`, its native addon, `ui/dist` and `install/server.sh`. The `server` job of `build-installers.yml` runs it for x64 and arm64 and uploads the archives as candidate artifacts. The x64 job also uploads `server.sh` as a release asset of its own, because the one-line install downloads it. Both archives and `server.sh` are plain files in `release/`, so `SHA256SUMS.txt` covers them and the release job publishes them with the rest, without building anything. See [Server](SERVER.md).
+
 ## Auto-Update
 
 Packaged builds check `AnnenkovLabs/flecten` GitHub Releases by default. `update.github` (`owner`, `repo`) overrides the GitHub repository, while `update.feedUrl` or `FLECTEN_UPDATE_URL` points to a generic update server and takes precedence over GitHub. Dev runs without an explicit update source disable update checks completely and hide the status chip.
@@ -93,6 +101,6 @@ Run `bun run verify` once on the finished change (plus visual inspection at `148
 
 CI variable `UPDATE_SIGNING_PUBLIC_KEY` (Ed25519 public PEM) is pinned into `shell/update-public-key.pem` at package time via `bun scripts/sign-update-manifests.mjs --pin` (git-ignored; never read from feeds or runtime env). `UPDATE_SIGNING_PRIVATE_KEY` is exposed solely to `ready to release` on `main` to produce `*.signed.json` manifests; builds without keys emit `UNSIGNED-updates.txt` and are rejected by both the updater and CI release gates. Differential and web installers are disabled.
 
-Size budgets: <= 350 MiB per installer; standalone Bun `1.4.4` sidecar caps are 121 MiB on Linux x64, 127 MiB on Windows x64, 111 MiB on macOS Intel, and 102 MiB on macOS Apple Silicon. `app-builder-lib` and `@electron/universal` pin `minimatch` `11.0.11` via scoped overrides while `@electron/asar` and `glob` retain their compatible v3/callable branches, and `tar` is pinned to `^8.1.5` (`npmRebuild: false`).
+Size budgets: <= 370 MiB per installer (including 20 MiB for Flamewake, measured at 19.69 MiB with ZIP Deflate on Linux x64). Standalone Bun `1.4.4` sidecar caps are 123 MiB on Linux, 129 MiB on Windows x64, 113 MiB on macOS Intel, and 104 MiB on macOS Apple Silicon. `app-builder-lib` and `@electron/universal` pin `minimatch` `11.0.11` via scoped overrides while `@electron/asar` and `glob` retain their compatible v3/callable branches, and `tar` is pinned to `^8.1.5` (`npmRebuild: false`).
 
-Scoped overrides for `electron-updater` and `app-builder-lib` select `semver` 7.8.6 in place of 7.7.4 ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)). As of December 19, 2026, `bun audit --production` reports zero known vulnerabilities across all 247 production packages; full `bun audit` flags only dev-only [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) in `glob` `7.2.3` (via `electron-builder` / `@electron/asar`).
+Scoped overrides for `electron-updater` and `app-builder-lib` select `semver` 7.8.6 in place of 7.7.4 ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)). As of December 22, 2026, `bun audit --production` reports zero known vulnerabilities across all 265 production packages; full `bun audit` flags only dev-only [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) in `plist` `3.1.0` and `3.1.1` (via `electron-builder`).

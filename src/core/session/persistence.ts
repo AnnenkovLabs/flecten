@@ -1,3 +1,4 @@
+import type { RunQueue } from "../queue/queue";
 import type { SerializedQueue } from "../queue/types";
 import type { Event } from "../types";
 
@@ -39,6 +40,19 @@ export class SessionPersistence {
   event(event: Event): void {
     this.#events = this.#events.then(() => this.options.onEvent?.(event));
     this.watch(this.#events);
+  }
+
+  saveQueue(queue: RunQueue, sessionId: string | undefined): Promise<void> {
+    if (sessionId === undefined || !this.options.saveQueue) return Promise.resolve();
+    return this.queue(sessionId, queue.serialize());
+  }
+
+  /** Marks a queued message the log now carries. */
+  delivered(queue: RunQueue, sessionId: string | undefined, queueId: string): void {
+    try {
+      queue.markSent(queueId);
+      void this.saveQueue(queue, sessionId);
+    } catch {}
   }
 
   queue(sessionId: string, snapshot: SerializedQueue): Promise<void> {

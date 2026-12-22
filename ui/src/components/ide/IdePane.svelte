@@ -152,6 +152,8 @@
     if (!command) return;
     // Never hijack native shell keybindings (Ctrl+P, Ctrl+W, Ctrl+N, Ctrl+B, Ctrl+R, etc.) while typing in a terminal.
     if (isTerminalFocused(event.target) && !["toggle-terminal", "new-terminal", "palette"].includes(command)) return;
+    // Ctrl+B in the chat prompt is bold.
+    if (command === "toggle-files" && event.target instanceof Element && event.target.closest(".prompt-editor")) return;
     event.preventDefault(); event.stopPropagation();
     if (event.repeat && (command === "toggle-terminal" || command === "new-terminal")) return;
     execute(command);

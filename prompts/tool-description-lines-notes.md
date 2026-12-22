@@ -1,0 +1,1 @@
+Your private notes for this watch. `read` and `list` your earlier notes; `checkpoint` writes this run's checkpoint under the headings Run, Summary, Findings, Checked and next. `read` takes `path`, `checkpoint` takes `text`. Write a checkpoint every run, then read it back to confirm it saved. Notes are never shown to the person.

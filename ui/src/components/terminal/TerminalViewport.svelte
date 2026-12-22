@@ -6,6 +6,8 @@
   import type { TerminalTabInfo } from "../../../../shared/terminal";
   import { copyText } from "../../lib/clipboard.svelte";
   import { openExternal } from "../../lib/desktop";
+  import {useLines} from "../../lib/lines/store.svelte";
+  const lines=useLines();
   import { t } from "../../lib/i18n.svelte";
   import { macPlatform } from "../../lib/platform";
   import { themeState } from "../../lib/theme.svelte";
@@ -322,6 +324,7 @@
 
   $effect(() => {
     void themeState.current;
+    void themeState.colors;
     if (!terminal || !host) return;
     const mono = getComputedStyle(host).getPropertyValue("--mono").trim();
     terminal.options.theme = buildTerminalTheme(host);
@@ -375,6 +378,10 @@
     }}
     onStepFind={stepFind}
     onCloseFind={closeFind}
+    onSendSelection={lines?.list.length?()=>{
+      if(terminal)lines.share={anchor:host,context:{kind:"selection",title:t("Terminal"),text:terminal.getSelection()}};
+      contextMenu=null;
+    }:undefined}
     onCopy={() => {
       if (terminal?.hasSelection()) void copyText(terminal.getSelection());
       contextMenu = null;

@@ -39,7 +39,15 @@ export function readProviderCredential(
   return undefined;
 }
 
-function webSearchDestination(id: string, baseUrl: string, proxy?: string): string {
+/** Services outside the chat providers whose keys are stored next to them. */
+type ServiceKind = "web-search" | "images";
+
+function serviceDestination(
+  kind: ServiceKind,
+  id: string,
+  baseUrl: string,
+  proxy?: string,
+): string {
   let normalizedUrl = baseUrl.trim();
   try {
     const url = new URL(normalizedUrl);
@@ -48,11 +56,12 @@ function webSearchDestination(id: string, baseUrl: string, proxy?: string): stri
     normalizedUrl = url.href;
   } catch {}
   return createHash("sha256")
-    .update(JSON.stringify(["web-search", id, normalizedUrl, proxy ?? ""]))
+    .update(JSON.stringify([kind, id, normalizedUrl, proxy ?? ""]))
     .digest("hex");
 }
 
-export function bindWebSearchCredential(
+export function bindServiceCredential(
+  kind: ServiceKind,
   id: string,
   baseUrl: string,
   proxy: string | undefined,
@@ -60,12 +69,13 @@ export function bindWebSearchCredential(
 ): string {
   return JSON.stringify({
     version: 1,
-    destination: webSearchDestination(id, baseUrl, proxy),
+    destination: serviceDestination(kind, id, baseUrl, proxy),
     value,
   });
 }
 
-export function readWebSearchCredential(
+export function readServiceCredential(
+  kind: ServiceKind,
   id: string,
   baseUrl: string,
   proxy: string | undefined,
@@ -76,7 +86,7 @@ export function readWebSearchCredential(
     const credential = Credential.safeParse(JSON.parse(stored));
     if (
       credential.success &&
-      credential.data.destination === webSearchDestination(id, baseUrl, proxy)
+      credential.data.destination === serviceDestination(kind, id, baseUrl, proxy)
     )
       return credential.data.value;
   } catch {}

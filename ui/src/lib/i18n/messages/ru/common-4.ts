@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  "Auto-compaction at {0}%": ["Автосжатие при ", 0, "%"],
   "Input tokens": "Входные токены",
   "Output tokens": "Выходные токены",
   "Reasoning tokens": "Токены рассуждений",

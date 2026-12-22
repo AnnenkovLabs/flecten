@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DAEMON_NAME } from "../../shared/daemon-protocol.cjs";
+import { LinkErrorCodeSchema, ProjectLocationSchema } from "../../shared/server";
 import { PROBLEM_CODES } from "./problem";
 
 /** `clients`: a runtime lives while someone is attached. `always`: until it is closed. */
@@ -13,6 +14,9 @@ export const WorkspaceInfoSchema = z.object({
   id: z.string().min(1),
   cwd: z.string().min(1),
   projectless: z.boolean(),
+  lines: z.literal(true).optional(),
+  /** `server` for a folder of the linked Flecten server, served through the link. */
+  location: ProjectLocationSchema.optional(),
   state: WorkspaceStateSchema,
   /** Open event streams and sockets. */
   clients: z.number().int().nonnegative(),
@@ -28,6 +32,7 @@ export const OpenWorkspaceSchema = z
   .object({
     cwd: z.string().min(1).max(4096),
     projectless: z.boolean().optional(),
+    location: ProjectLocationSchema.optional(),
   })
   .strict();
 export type OpenWorkspace = z.infer<typeof OpenWorkspaceSchema>;
@@ -44,6 +49,7 @@ export const DaemonHelloSchema = z.object({
   capabilities: z.object({
     transports: z.array(z.string()),
     resume: z.boolean(),
+    remote: z.boolean().optional(),
     restart: z.boolean().optional(),
   }),
   limits: z.object({
@@ -62,4 +68,5 @@ export const ProblemSchema = z.object({
   status: z.number().int(),
   code: z.enum(PROBLEM_CODES),
   detail: z.string(),
+  reason: LinkErrorCodeSchema.optional(),
 });

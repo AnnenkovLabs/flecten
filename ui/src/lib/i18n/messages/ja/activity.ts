@@ -32,10 +32,7 @@ export default {
   "Background command: {0}": ["バックグラウンドコマンド: ", 0],
   "stopped at the budget limit": "予算上限に達したため停止",
   "turn limit reached": "ターン数の上限に達しました",
-  "Context will be compacted before the next request":
-    "次のリクエストの前にコンテキストを圧縮します",
   "Context compacted": "コンテキストを圧縮しました",
-  "Nothing to compact yet": "まだ圧縮するものがありません",
   Working: "作業中",
   "Waiting for the step to finish": "ステップの完了を待機中",
   Thinking: "思考中",
@@ -93,11 +90,6 @@ export default {
     "コンテキストが 85% です。焦点を指定して手動圧縮できます。",
   "Context is 70% full. No need to compress it yet, but keep it in mind.":
     "コンテキスト使用率は 70% です。",
-  "page {0}": [0, "ページ"],
-  "{0} → {1} tokens": [0, " → ", 1, " トークン"],
-  "no model": "モデルなし",
-  "focus: {0}": ["重点：", 0],
-  "{0} older outputs compressed": ["過去の出力", 0, "件を圧縮済み"],
   "Request rejected. Check your message and settings.":
     "リクエストが拒否されました。メッセージの内容と設定を確認してください。",
   "The provider did not respond. Check your API key, model, and network connection.":

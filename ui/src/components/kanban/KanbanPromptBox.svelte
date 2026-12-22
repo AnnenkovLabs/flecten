@@ -9,19 +9,16 @@
   import { VoiceInput } from "../../lib/composer/voice-input.svelte";
   import { describeDroppedFiles, pasteImage, pickAttachments } from "../../lib/desktop";
   import { t } from "../../lib/i18n.svelte";
-  import { REASONING_LABELS } from "../../lib/settings-utils";
   import { themeState } from "../../lib/theme.svelte";
   import { toast } from "../../lib/toast.svelte";
-  import type { ProviderInfo, ReasoningChoice, ReasoningEffort } from "../../lib/types";
+  import type { ProviderInfo, ReasoningChoice } from "../../lib/types";
   import AttachmentStrip from "../composer/AttachmentStrip.svelte";
-  import ComposerSelect from "../composer/ComposerSelect.svelte";
   import MentionMenu from "../composer/MentionMenu.svelte";
   import PromptEditor from "../composer/PromptEditor.svelte";
   import VoiceGlow from "../composer/VoiceGlow.svelte";
   import Icon from "../Icon.svelte";
   import ModelPicker from "../ModelPicker.svelte";
   import MorphIcon from "../MorphIcon.svelte";
-  import PrismEffortControl from "../themes/PrismEffortControl.svelte";
 
   interface Props {
     value: string;
@@ -88,13 +85,7 @@
     }
   });
 
-  const voice = new VoiceInput({
-    text: () => value,
-    caret: () => (editor?.hasFocus() ? editor.caret() : null),
-    apply: (next, caret) => {
-      editor?.applyText(next, caret);
-    },
-  });
+  const voice = new VoiceInput({ insert: (transcript) => editor?.insertDictation(transcript) });
 
   onDestroy(() => voice.dispose());
 
@@ -103,29 +94,6 @@
     ...contexts,
     ...mentionEntries(files),
   ]);
-  const activeModel = $derived(providers.find((entry) => entry.id === provider)?.models[model]);
-  const toggle = $derived(activeModel?.reasoningMode === "toggle");
-  const levels = $derived<ReasoningEffort[]>(
-    toggle
-      ? ["none"]
-      : activeModel?.reasoningLevels && activeModel.reasoningLevels.length > 0
-        ? activeModel.reasoningLevels
-        : ["low", "medium", "high"],
-  );
-  const hasReasoning = $derived(activeModel?.reasoning !== false && Boolean(model));
-  const variants = $derived(activeModel?.variants ? Object.entries(activeModel.variants) : []);
-  const currentReasoning = $derived(
-    reasoning !== "auto" && levels.includes(reasoning) ? reasoning : "auto",
-  );
-  const reasoningOptions = $derived([
-    { value: "auto", label: t("auto") },
-    ...levels.map((level) => ({ value: level, label: REASONING_LABELS[level] ?? level })),
-  ]);
-  const variantOptions = $derived([
-    { value: "", label: t("Default variant") },
-    ...variants.map(([id, entry]) => ({ value: id, label: entry.name ?? id })),
-  ]);
-
   function attachPicked(picked: PickedFile[]): void {
     editor?.insertImages(imageMentions(picked, mentions));
     const rest = picked.filter((f) => f.kind !== "image");
@@ -153,7 +121,8 @@
 
   function updateMention(): void {
     if (!editor) return;
-    const match = findMentionTrigger(value, editor.caret(), mentions);
+    const before = editor.before();
+    const match = findMentionTrigger(before, before.length, []);
     if (!match) {
       closeMention();
       return;
@@ -277,32 +246,8 @@
       >
         <Icon name={themeState.current === "obsidian-prism" ? "plus" : "attachment"} size={14} />
       </button>
-      <ModelPicker {providers} {provider} {model} onSelect={onModelSelect} />
-      {#if variants.length > 0}
-        <ComposerSelect
-          label={t("Model variant")}
-          value={variant ?? ""}
-          options={variantOptions}
-          onChange={(next) => onVariantChange(next || undefined)}
-        />
-      {/if}
-      {#if hasReasoning}
-        {#if themeState.current === "obsidian-prism"}
-          <PrismEffortControl
-            label={t("Model reasoning level")}
-            value={currentReasoning}
-            options={reasoningOptions}
-            onchange={(next) => onReasoningChange(next as ReasoningChoice)}
-          />
-        {:else}
-          <ComposerSelect
-            label={t("Model reasoning level")}
-            value={currentReasoning}
-            options={reasoningOptions}
-            onChange={(next) => onReasoningChange(next as ReasoningChoice)}
-          />
-        {/if}
-      {/if}
+      <ModelPicker {providers} {provider} {model} {reasoning} {variant} onSelect={onModelSelect}
+        {onReasoningChange} {onVariantChange} />
     </div>
     <div class="kb-composer-right">
       {#if voice.active}

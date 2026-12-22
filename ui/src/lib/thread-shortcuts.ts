@@ -1,3 +1,5 @@
+import { THREAD_SEARCH_EVENT, type ThreadSearchDetail } from "./ui-polish";
+
 /** Focused controls own search; workspace tabs supply the owner when focus is in chrome. */
 export function ownsThreadShortcut(scroller: HTMLElement): boolean {
   if (!scroller.checkVisibility()) return false;
@@ -73,4 +75,29 @@ export function handleThreadSearchKeydown(
   event.preventDefault();
   event.stopPropagation();
   handlers.close();
+}
+
+/** Keyboard and palette entry points of thread search; returns the unsubscribe function. */
+export function listenThreadSearch(
+  scroller: HTMLElement,
+  handlers: {
+    searchOpen: () => boolean;
+    open: (query?: string) => void;
+    step: (delta: number) => void;
+    close: () => void;
+  },
+): () => void {
+  const onKeydown = (event: KeyboardEvent): void =>
+    handleThreadSearchKeydown(event, scroller, { ...handlers, open: () => handlers.open() });
+  const onSearchEvent = (event: Event): void => {
+    if (!ownsThreadShortcut(scroller)) return;
+    const detail = (event as CustomEvent<ThreadSearchDetail>).detail;
+    handlers.open(detail?.query || undefined);
+  };
+  globalThis.addEventListener("keydown", onKeydown, true);
+  globalThis.addEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
+  return () => {
+    globalThis.removeEventListener("keydown", onKeydown, true);
+    globalThis.removeEventListener(THREAD_SEARCH_EVENT, onSearchEvent);
+  };
 }

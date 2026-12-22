@@ -22,6 +22,9 @@ export interface SessionHandle extends HarnessService {
   getSessionId(): SessionId | undefined;
   getHistory(): readonly Message[];
   appendHistory?(...messages: Message[]): void;
+  /** Writes what happened so far. It does not wait for work in progress. */
   flush(): Promise<void>;
+  /** Resolves when no idle compaction is rewriting the history. */
+  settled?(): Promise<void>;
   dispose(): Promise<void>;
 }

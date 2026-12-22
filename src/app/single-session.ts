@@ -3,6 +3,7 @@ import { isPersistentEvent, SessionPersistence } from "../core/session/persisten
 import { createSession, type SessionOptions } from "../core/session/session";
 import type { Command, Event } from "../core/types";
 import { conversationBudget } from "./conversation-budget";
+import { markDelegation } from "./line-origin";
 import { SessionTwinDriver, type TwinRuntime } from "./session-twin";
 import { TaskProgressTracker } from "./task-progress-tracker";
 
@@ -56,6 +57,7 @@ export function createSingleSession(
     events,
   );
   session.subscribe((event) => {
+    markDelegation(event);
     publish(event);
     tracker.note(event);
     twinDriver?.note(event);

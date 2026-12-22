@@ -1,3 +1,4 @@
+import type { CompactionProgress, CompactionTrigger } from "../../../shared/compaction";
 import type { Difficulty } from "../../../shared/difficulty";
 import type { HistoryEdited, HistorySelected } from "../../../shared/message-branches";
 import type { ModelSelected } from "../../../shared/model-choice";
@@ -19,7 +20,7 @@ import type { MessageTime } from "../message-time";
 import type { PromptStamp } from "../prompt";
 import type { SessionId } from "./ids";
 import type { Usage } from "./message";
-import type { ReasoningEffort } from "./reasoning";
+import type { ReasoningEffort, SentEffort } from "./reasoning";
 import type { BudgetView, RunResult } from "./session";
 import type { ToolCall, ToolResult } from "./tool";
 
@@ -84,6 +85,9 @@ export type LeafSessionEvent =
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
       reasoning?: ReasoningEffort;
+      effort?: SentEffort;
+      /** Share of the prompt that was dictated, 0 to 100. */
+      voiceShare?: number;
       /** When the message reached the model. The model read `note` right after the message. */
       time?: MessageTime;
       /** Mode in force for this run; absent in chats that never left Standard. */
@@ -144,7 +148,13 @@ export type LeafSessionEvent =
       name?: string;
       delta?: string;
     }
-  | { type: "tool.output"; sessionId: SessionId; callId: string; text: string }
+  | {
+      type: "tool.output";
+      sessionId: SessionId;
+      callId: string;
+      text: string;
+      image?: import("../../../shared/image-generation").ImageProgress;
+    }
   | { type: "tool.started"; sessionId: SessionId; call: ToolCall }
   | {
       type: "tool.explained";
@@ -167,6 +177,8 @@ export type LeafSessionEvent =
   | {
       type: "steer.applied";
       sessionId: SessionId;
+      effort?: SentEffort;
+      voiceShare?: number;
       text: string;
       input?: string;
       time?: MessageTime;
@@ -210,9 +222,14 @@ export type LeafSessionEvent =
       at: number;
       reason: string;
     }
+  | ({ type: "context.compaction"; sessionId: SessionId } & CompactionProgress)
   | {
       type: "context.compacted";
       sessionId: SessionId;
+      id?: string;
+      trigger?: CompactionTrigger;
+      /** The model gave no summary, so the core built a simpler one itself. */
+      fallback?: boolean;
       summary: string;
       displaySummary?: string;
       contextSummary?: ContextSummary;

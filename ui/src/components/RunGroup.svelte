@@ -2,12 +2,14 @@
   import { formatLiveDuration } from "../lib/agent";
   import { countLabel } from "../lib/format";
   import { i18n, t } from "../lib/i18n.svelte";
+  import type { MessageImage } from "../lib/message-types";
   import { expandable } from "../lib/motion";
   import { buildRunEntries } from "../lib/run/action-groups";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
   import FileChangeChip from "./FileChangeChip.svelte";
+  import GeneratedImages from "./GeneratedImages.svelte";
   import Icon from "./Icon.svelte";
   import ReasoningBlock from "./ReasoningBlock.svelte";
   import RunActionGroup from "./RunActionGroup.svelte";
@@ -16,12 +18,15 @@
   interface Props {
     id: string;
     summary: RunSummary;
+    /** Chat that holds the durable copies of the pictures. */
+    sessionId?: string;
     searchActive?: boolean;
     searchFocus?: RunSearchFocus | undefined;
     onOpenChanges?: (path?: string) => void;
+    onOpenImage?: ((images: readonly MessageImage[], index: number) => void) | undefined;
   }
 
-  let { id, summary, searchActive = false, searchFocus, onOpenChanges }: Props = $props();
+  let { id, summary, sessionId, searchActive = false, searchFocus, onOpenChanges, onOpenImage }: Props = $props();
   let expanded = $state(false);
   let detailsMounted = $state(false);
   $effect(() => {
@@ -61,11 +66,16 @@
   const liveReasoningLine = $derived(
     liveReasoning ? reasoningPreviewLine(liveReasoning.reasoning) : "",
   );
+  // Pictures have their own card below, so they are not repeated as a preview row.
+  const pictures = $derived(summary.list.filter((action) => action.tool === "generate_image"));
   const preview = $derived(
     summary.list.filter(
-      (action) => (action.tool === "task" && action.running) || action.id === latest?.id,
+      (action) =>
+        action.tool !== "generate_image" &&
+        ((action.tool === "task" && action.running) || action.id === latest?.id),
     ),
   );
+  const thinkingPreview = $derived(Boolean(liveReasoningLine) && !latest?.running);
   let cachedTimeline: ReturnType<typeof buildRunEntries> = [];
   const timeline = $derived.by(() => {
     if (!detailsMounted) return [];
@@ -134,9 +144,9 @@
     </button>
   </div>
 
-  {#if summary.live && !expanded && (latest || liveReasoningLine)}
+  {#if summary.live && !expanded && (thinkingPreview || preview.length > 0)}
     <div class="run-preview">
-      {#if liveReasoningLine && !latest?.running}
+      {#if thinkingPreview}
         <div class="run-thinking-preview">
           <span class="run-thinking-icon" aria-hidden="true"><Icon name="brain" size={14} /></span>
           <span class="run-thinking-label">{t("Thinking")}</span>
@@ -181,6 +191,8 @@
       {/if}
     {/if}
   </div>
+
+  {#each pictures as action (action.id)}<GeneratedImages {action} {sessionId} {onOpenImage} />{/each}
 
   {#if summary.text}
     <p class="run-text">{summary.text}</p>

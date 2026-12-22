@@ -11,10 +11,14 @@ files:
   # CI pins update-public-key.pem here before packaging; runtime never trusts a remote key.
   - shell/**
   - shared/*.cjs
+  - shared/remote.ts
   - ui/dist/**
   - package.json
 
 asar: true
+asarUnpack:
+  - ui/dist/**
+  - shell/summary-*.js
 protocols:
   - name: Flecten task
     schemes: [flecten, liquid-harness]
@@ -26,15 +30,57 @@ extraResources:
     to: .
     filter:
       - "flecten-agent*"
+      - "flecten-flamewake*"
       - "flecten-native.node"
   - from: prompts
     to: prompts
+  # Flecten's own source, which a line reads to give directions. Text only; package-server.mjs
+  # packs the same `source/` entries.
+  - from: design.md
+    to: source/design.md
+  - from: ui/src
+    to: source/ui/src
+    filter: &source
+      - "**/*.{ts,mts,cts,js,mjs,cjs,svelte,css,md,json,rs,wgsl,glsl,frag,lua,py,tsx}"
+      - "!**/*.{test,spec,generated}.*"
+      - "!**/{node_modules,target,tests}/**"
+  - from: src
+    to: source/src
+    filter: *source
+  - from: shared
+    to: source/shared
+    filter: *source
+  - from: shell
+    to: source/shell
+    filter: *source
+  - from: prompts
+    to: source/prompts
+    filter: *source
+  - from: docs
+    to: source/docs
+    filter: *source
+  - from: flamewake/src
+    to: source/flamewake/src
+    filter: *source
+  - from: flamewake/ui/src
+    to: source/flamewake/ui/src
+    filter: *source
+  - from: flamewake/prompts
+    to: source/flamewake/prompts
+    filter: *source
+  - from: flamewake/docs
+    to: source/flamewake/docs
+    filter: *source
   - from: LICENSE
     to: licenses/LICENSE
   - from: THIRD_PARTY_NOTICES.md
     to: licenses/THIRD_PARTY_NOTICES.md
   - from: ui/src/assets/fonts/OFL-Manrope.txt
     to: licenses/Manrope-OFL.txt
+  - from: flamewake/assets/Geologica-OFL.txt
+    to: licenses/Geologica-OFL.txt
+  - from: flamewake/LICENSE
+    to: licenses/Flamewake-LICENSE
 artifactName: Flecten-${version}-${os}-${arch}.${ext}
 
 # Metadata only: the app replaces this feed with FLECTEN_UPDATE_URL at runtime.

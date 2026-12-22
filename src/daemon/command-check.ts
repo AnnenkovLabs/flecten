@@ -12,6 +12,14 @@ export interface WireCommand {
   [field: string]: unknown;
 }
 
+/**
+ * A sandbox is checked out (3 min) and set up (30 min) before `sandboxes.create` answers, and
+ * `sandboxes.apply` walks the whole repository: every hop has to wait that long for them.
+ */
+export function commandTimeout(type: unknown, otherwise: number) {
+  return type === "sandboxes.create" || type === "sandboxes.apply" ? 35 * 60_000 : otherwise;
+}
+
 export interface CommandIssue {
   message: string;
   /** Present when the caller can still be answered with a `response`. */
@@ -36,6 +44,7 @@ export function commandIssue(command: unknown): CommandIssue | null {
   if (typeof command.type !== "string" || command.type.length === 0) {
     return issue("command type is required");
   }
+  if (command.type === "lines.event") return issue("lines.event is for the daemon only");
   if (!KNOWN.has(command.type)) return issue(`unknown command: ${command.type}`);
   return null;
 }

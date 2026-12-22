@@ -27,6 +27,8 @@ export interface SkillQuestion<T> {
   format: StructuredOutputFormat;
   schema: z.ZodType<T>;
   onUsage(usage: Usage, durationMs: number): void;
+  /** The model began to answer, so it has already read the shared prefix. */
+  onStart?(): void;
 }
 
 async function reply(
@@ -53,6 +55,7 @@ async function reply(
     },
     signal,
   )) {
+    question.onStart?.();
     if (event.type === "text") text += event.delta;
     else if (event.type === "usage")
       question.onUsage(

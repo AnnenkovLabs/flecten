@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { osSandboxFor } from "../../src/app/service-policy";
 import { HarnessConfigSchema } from "../../src/config/schema";
+import { permissionRequest } from "../../src/core/loop/permission-request";
 import {
   buildBubblewrapArgs,
   buildSeatbeltProfile,
@@ -13,8 +14,10 @@ import {
 import { permissionPath } from "../../src/security/permission-request-key";
 import { PermissionEngine } from "../../src/security/permissions";
 import { SandboxPolicy } from "../../src/security/sandbox";
+import { atlasTool } from "../../src/tools/atlas/run";
 import { runGlob } from "../../src/tools/glob/run";
 import { runGrep } from "../../src/tools/grep/run";
+import type { ToolContext } from "../../src/tools/types";
 
 const dirs: string[] = [];
 async function directory(): Promise<string> {
@@ -135,4 +138,20 @@ describe("resource boundaries", () => {
       expect(await readFile(join(cwd, "AGENTS.md"), "utf8")).toBe("original");
     },
   );
+});
+
+test("Atlas reads are reads and its space-relative paths are not workspace resources", async () => {
+  const cwd = await directory();
+  const request = (args: Record<string, unknown>) =>
+    permissionRequest({ id: "1", name: "atlas", args }, atlasTool(), {
+      cwd,
+      sessionId: "s",
+    } as ToolContext);
+  for (const operation of ["list", "read", "search"])
+    expect((await request({ operation, path: "../x.md" }))?.action).toBe("read");
+  for (const operation of ["write", "card"]) {
+    const write = await request({ operation, path: "specs/a.md" });
+    expect(write).toMatchObject({ action: "write", safety: "bounded", target: "specs/a.md" });
+    expect(write?.paths).toBeUndefined();
+  }
 });

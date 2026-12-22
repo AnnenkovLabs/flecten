@@ -20,12 +20,14 @@ import { askTalkerTool, criterionTool, type WorkerRequest, workerTool } from "./
 
 const TALKER_TOOLS = new Set([
   "ask",
+  "atlas",
   "read",
   "grep",
   "glob",
   "lsp",
   "web_search",
   "web_fetch",
+  "generate_image",
   "memory",
   "skill",
   "module",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../../lib/remote/state.svelte";
   import Select from "../controls/Select.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { serviceRecovery as recovery } from "../../lib/run/service-recovery.svelte";
@@ -39,6 +40,7 @@
   const telemetryInfo = $derived(settings.info?.telemetry);
   let bundlePath = $state("");
   let sendingTelemetry = $state(false);
+  let rotatingId = $state(false);
   let telemetryNotice = $state("");
   let telemetryError = $state("");
 
@@ -109,6 +111,23 @@
       telemetryError = error instanceof Error ? error.message : t("Could not send");
     } finally {
       sendingTelemetry = false;
+    }
+  }
+
+  async function rotateTelemetryId(): Promise<void> {
+    rotatingId = true;
+    telemetryNotice = "";
+    telemetryError = "";
+    try {
+      const response = await requestAgent({ type: "telemetry.rotate" });
+      if (!response.ok || !response.telemetry) {
+        throw new Error(response.error ?? t("Could not rotate the ID"));
+      }
+      if (settings.info) settings.info.telemetry = response.telemetry;
+    } catch (error) {
+      telemetryError = error instanceof Error ? error.message : t("Could not rotate the ID");
+    } finally {
+      rotatingId = false;
     }
   }
 
@@ -250,30 +269,30 @@
     </div>
   </details>
   {#if config}
-    <div class="st-card update-card">
-      <div class="st-about-row">
-        <span>{t("Updates")}</span>
-        <span class="update-state" class:error={updater.status?.state === "error"}>{updateStateLabel()}</span>
+    {#if !browser}<div class="st-card update-card">
+      <div class="st-row">
+        <div class="st-row-copy">
+          <span class="st-row-title">{t("Updates")}</span>
+          <span class="st-row-desc" class:error={updater.status?.state === "error"}>{updateStateLabel()}</span>
+        </div>
+        <button class="st-btn st-btn--quiet st-btn--sm" type="button" disabled={updateBusy || !updateConfigured} onclick={onUpdateAction}>{updateActionLabel()}</button>
       </div>
-      <div class="update-actions">
-        <button class="st-btn st-btn--quiet" type="button" disabled={updateBusy || !updateConfigured} onclick={onUpdateAction}>{updateActionLabel()}</button>
-      </div>
-      <label class="st-field">
-        <span class="st-label">{t("Update channel")}</span>
-        <Select class="st-input" value={config.update?.channel ?? "beta"} onchange={(value) => patchUpdate({ channel: value === "beta" ? "beta" : "stable" })}
+      <label class="st-row">
+        <span class="st-row-copy st-row-title">{t("Update channel")}</span>
+        <Select class="st-input channel-select" value={config.update?.channel ?? "beta"} onchange={(value) => patchUpdate({ channel: value === "beta" ? "beta" : "stable" })}
           options={[{ value: "stable", label: t("Stable") }, { value: "beta", label: t("Beta") }]} />
       </label>
-      <label class="st-switch">
+      <label class="st-switch st-row">
         <span class="st-switch-copy"><strong>{t("Check for updates automatically")}</strong></span>
         <input type="checkbox" checked={config.update?.autoCheck ?? true} onchange={(event) => patchUpdate({ autoCheck: event.currentTarget.checked })} />
         <span class="st-switch-track" aria-hidden="true"></span>
       </label>
-      <label class="st-switch">
+      <label class="st-switch st-row">
         <span class="st-switch-copy"><strong>{t("Download updates automatically")}</strong></span>
         <input type="checkbox" checked={config.update?.autoDownload ?? true} onchange={(event) => patchUpdate({ autoDownload: event.currentTarget.checked })} />
         <span class="st-switch-track" aria-hidden="true"></span>
       </label>
-      <label class="st-switch">
+      <label class="st-switch st-row">
         <span class="st-switch-copy"><strong>{t("Install updates when quitting")}</strong></span>
         <input type="checkbox" checked={config.update?.installOnQuit ?? true} onchange={(event) => patchUpdate({ installOnQuit: event.currentTarget.checked })} />
         <span class="st-switch-track" aria-hidden="true"></span>
@@ -296,9 +315,9 @@
           <p class="st-hint">{t("In packaged builds, empty GitHub fields use the product releases. A feed URL takes priority.")}</p>
         </div>
       </details>
-    </div>
+    </div>{/if}
     <div class="st-card telemetry-card">
-      <label class="st-switch">
+      <label class="st-switch st-row">
         <span class="st-switch-copy">
           <strong>{t("Send anonymous telemetry")}</strong>
           <span>{t("Anonymous usage, error, and performance metrics via PostHog. No prompts, code, file paths, or keys.")}</span>
@@ -307,7 +326,7 @@
         <span class="st-switch-track" aria-hidden="true"></span>
       </label>
       <div class="telemetry-categories">
-        <label class="st-switch telemetry-sub">
+        <label class="st-switch st-row telemetry-sub">
           <span class="st-switch-copy">
             <strong>{t("Stability and error diagnostics")}</strong>
             <span>{t("Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.")}</span>
@@ -315,7 +334,7 @@
           <input type="checkbox" checked={telemetryDiagnostics} onchange={(event) => patchTelemetry({ diagnostics: event.currentTarget.checked })} />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
-        <label class="st-switch telemetry-sub">
+        <label class="st-switch st-row telemetry-sub">
           <span class="st-switch-copy">
             <strong>{t("Feature usage metrics")}</strong>
             <span>{t("Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.")}</span>
@@ -337,7 +356,17 @@
             </div>
             <div class="st-about-row">
               <span>{t("Anonymous ID")}</span>
-              <span class="st-mono wrap">{telemetryInfo?.distinctId || t("unknown")}</span>
+              <span class="telemetry-id">
+                <span class="st-mono wrap" aria-live="polite">{telemetryInfo?.distinctId || t("unknown")}</span>
+                <button
+                  class="st-btn st-btn--quiet st-btn--sm"
+                  type="button"
+                  disabled={rotatingId}
+                  onclick={rotateTelemetryId}
+                >
+                  {t("Rotate ID")}
+                </button>
+              </span>
             </div>
           </div>
           <label class="st-field">
@@ -370,14 +399,20 @@
 </section>
 
 <style>
-  .update-card { display: grid; gap: 12px; padding: 16px; }
-  .update-state { text-align: right; overflow-wrap: break-word; }
-  .update-state.error { color: var(--error); }
-  .update-actions { display: flex; }
-  .telemetry-card { display: grid; gap: 12px; padding: 16px; }
-  .telemetry-card > * + * { border-top: 0; }
-  .telemetry-categories { display: grid; gap: 8px; padding: 10px 0 2px 14px; border-left: 1px solid var(--line); }
-  .telemetry-sub { min-height: 38px; }
+  .st-row { padding-inline: 16px; }
+  .st-switch.st-row { padding: 10px 16px; }
+  .st-row-desc.error { color: var(--error); }
+  .update-card :global(.channel-select) { width: 160px; flex: none; }
+  .st-card > .st-hint { margin: 0; padding: 10px 16px; }
+  .settings-section > .st-details { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  .settings-section > .st-details > summary { min-height: 44px; padding-block: 8px; font-size: 13px; }
+  .st-card > .st-details { border-radius: 0; background: none; }
+  .st-card > .st-details > summary { min-height: 44px; padding-block: 8px; border-radius: 0; font-size: 13px; }
+  .st-card > .st-details > .st-details-body { gap: 12px; padding-bottom: 16px; }
+  .telemetry-categories > * + * { border-top: 1px solid var(--line); }
+  .telemetry-sub.st-switch.st-row { padding-left: 32px; }
   .telemetry-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .telemetry-id { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .telemetry-id .st-btn { flex: none; }
   .about-actions { flex-wrap: wrap; }
 </style>

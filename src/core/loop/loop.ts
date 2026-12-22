@@ -13,8 +13,9 @@ import {
   settleUnfulfilledToolCalls,
 } from "./completion-verify";
 import { compactContextIfNeeded } from "./context";
+import { runInContextRewind } from "./context-rewind";
 import { OutputRecovery } from "./output-recovery";
-import { runInContextCompaction, runInContextRewind } from "./page-compact";
+import { runInContextCompaction } from "./page-compact";
 import { RunGuards } from "./run-guards";
 import { ShadowVerifier } from "./shadow-verify";
 import { streamWithRetry } from "./stream-retry";

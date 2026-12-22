@@ -27,7 +27,7 @@
   <ThemePicker
     surface="onboarding"
     value={store.selectedTheme}
-    onchange={(id) => store.selectTheme(id)}
+    onchange={(id, card) => store.selectTheme(id, card)}
   />
 
   <div class="actions">

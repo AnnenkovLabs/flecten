@@ -5,6 +5,7 @@ import { t } from "../i18n.svelte";
 import { cleanSettings, clone, contextIssue } from "../settings-utils";
 import type { HarnessSettings, ModelInfo, ProviderSettings } from "../types";
 import { hookEventLabel, hookIssue } from "./hooks";
+import { imageIssue } from "./images";
 import { agentModelIssue } from "./model-defaults";
 import { webSearchIssue } from "./web-search";
 
@@ -85,6 +86,8 @@ export function settingsIssue(config: HarnessSettings): string {
   }
   const searchIssue = webSearchIssue(config);
   if (searchIssue) return searchIssue;
+  const pictureIssue = imageIssue(config);
+  if (pictureIssue) return pictureIssue;
   for (const [id, server] of Object.entries(config.mcp?.servers ?? {})) {
     if ("url" in server) {
       try {

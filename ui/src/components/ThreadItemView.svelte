@@ -7,8 +7,10 @@
   import type { RunAction, ThreadItem } from "../lib/types";
   import Answer from "./Answer.svelte";
   import ApprovalCard from "./ApprovalCard.svelte";
+  import CompactionRow from "./CompactionRow.svelte";
   import ErrorCard from "./ErrorCard.svelte";
   import HtmlSummary from "./HtmlSummary.svelte";
+  import SentNote from "./lines/SentNote.svelte";
   import NoticeCard from "./NoticeCard.svelte";
   import RunGroup from "./RunGroup.svelte";
   import UserMessage from "./UserMessage.svelte";
@@ -86,12 +88,16 @@
     <RunGroup
       id={item.id}
       summary={item.summary}
+      sessionId={taskId}
       searchActive={activeId === item.id}
       searchFocus={searchOpen ? runSearchFocus(activeMatch, item.id) : undefined}
       {onOpenChanges}
+      {onOpenImage}
     />
   {:else if item.kind === "answer"}
-    {#if item.text || item.summaryHtml !== undefined}
+    {#if item.lineCard?.kind === "sent"}
+      <SentNote name={item.lineCard.name} sessionId={item.lineCard.sessionId} />
+    {:else if item.text || item.summaryHtml !== undefined}
       <Answer
         text={item.text}
         completedSummary={item.complete ? item.summaryHtml : undefined}
@@ -127,6 +133,8 @@
     {/if}
   {:else if item.kind === "approval"}
     <ApprovalCard {item} />
+  {:else if item.kind === "compaction"}
+    <CompactionRow {item} />
   {:else if item.kind === "notice"}
     <NoticeCard {item} />
   {:else if item.kind === "error"}

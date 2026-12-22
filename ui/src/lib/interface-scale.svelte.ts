@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getDesktop } from "./desktop";
 import { trackUiAction } from "./telemetry";
 
 export const INTERFACE_SCALE = { min: 75, max: 125, step: 5, default: 100 } as const;
@@ -33,7 +34,7 @@ export function setInterfaceScale(value: unknown): void {
   const parsed = Scale.safeParse(value);
   if (!parsed.success) return;
   interfaceScale.percent = parsed.data;
-  window.desktop?.setInterfaceScale?.(parsed.data);
+  getDesktop()?.setInterfaceScale?.(parsed.data);
   trackUiAction("scale_changed");
   try {
     localStorage.setItem(KEY, String(parsed.data));
@@ -43,11 +44,11 @@ export function setInterfaceScale(value: unknown): void {
 }
 
 export function initializeInterfaceScale(): () => void {
-  window.desktop?.setInterfaceScale?.(interfaceScale.percent);
+  getDesktop()?.setInterfaceScale?.(interfaceScale.percent);
   const sync = (event: StorageEvent): void => {
     if (event.key !== KEY && event.key !== null) return;
     interfaceScale.percent = parseScale(event.newValue);
-    window.desktop?.setInterfaceScale?.(interfaceScale.percent);
+    getDesktop()?.setInterfaceScale?.(interfaceScale.percent);
   };
   window.addEventListener("storage", sync);
   return () => window.removeEventListener("storage", sync);

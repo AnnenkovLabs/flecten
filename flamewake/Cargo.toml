@@ -1,0 +1,101 @@
+[package]
+name = "flamewake"
+version = "0.1.0"
+edition = "2024"
+description = "A voice agent that lives on your own desktop, with its own cursor and keyboard"
+license = "MIT"
+rust-version = "1.92"
+
+[[bin]]
+name = "flecten-flamewake"
+path = "src/main.rs"
+
+[features]
+default = ["ears"]
+ears = ["dep:transcribe-cpp"]
+
+[dependencies]
+base64 = "0.23"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+bytes = "1"
+compio = { version = "0.19", features = ["macros", "time", "net", "tls", "rustls", "signal"] }
+cyper-core = "0.9"
+exn = "0.4"
+fast_image_resize = "6"
+futures-channel = "0.3"
+futures-util = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http2"] }
+jiter = "0.21"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+parley = "0.14"
+rand = "0.9"
+raw-window-handle = "0.6.2"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10"
+sonic-rs = "0.5"
+sys-locale = "0.3"
+time = { version = "0.3", features = ["local-offset"] }
+vello_cpu = "0.5"
+webpki-roots = "1"
+wgpu = "31.0.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.192"
+pipewire = "0.10"
+transcribe-cpp = { version = "0.6", features = ["vulkan"], optional = true }
+wayland-client = { version = "0.31.15", features = ["system"] }
+wayland-protocols = { version = "0.32.13", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+wayrs-client = "1.3"
+wayrs-protocols = { version = "0.14", features = [
+  "ext-image-copy-capture-v1",
+  "ext-image-capture-source-v1",
+  "ext-foreign-toplevel-list-v1",
+  "wlr-layer-shell-unstable-v1",
+  "viewporter",
+  "idle-inhibit-unstable-v1",
+  "ext-workspace-v1",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+transcribe-cpp = { version = "0.6", optional = true }
+block2 = "0.6"
+dispatch2 = "0.3"
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-audio-toolbox = "0.3"
+objc2-avf-audio = "0.3"
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
+objc2-core-audio = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-quartz-core = "0.3"
+objc2-screen-capture-kit = "0.3"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+transcribe-cpp = { version = "0.6", optional = true }
+windows = { version = "0.62.2", features = [
+  "Foundation", "Graphics_Capture", "Graphics_DirectX_Direct3D11",
+  "Storage_Streams",
+  "Security_Authorization_AppCapabilityAccess", "Win32_Devices_FunctionDiscovery",
+  "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Multimedia",
+  "Win32_Security", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader",
+  "Win32_System_Power", "Win32_System_RemoteDesktop",
+  "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation",
+  "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant",
+  "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture",
+  "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1

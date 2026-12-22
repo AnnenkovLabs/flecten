@@ -3,6 +3,8 @@ import {
   DAEMON_PROTOCOL_VERSION,
   formatCursor,
 } from "../../shared/daemon-protocol.cjs";
+import type { FlamewakeStatus, FlamewakeTell } from "../../shared/flamewake";
+import type { ServerLinkState } from "../../shared/server";
 import { redact } from "../util/redact";
 
 /**
@@ -58,6 +60,19 @@ export function streamHello(
     resumed: outcome.resumed,
     ...(outcome.reason ? { reason: outcome.reason } : {}),
   };
+}
+
+export function flamewakeChanged(state: FlamewakeStatus) {
+  return { type: "flamewake.changed", ...state };
+}
+
+export function flamewakeTell(tell: FlamewakeTell) {
+  return { type: "flamewake.tell", tell };
+}
+
+/** The link of this computer to its server changed; sent to every open workspace. */
+export function linkChanged(state: ServerLinkState): Record<string, unknown> {
+  return { type: "link.changed", state };
 }
 
 /** A frame the daemon could not read; the connection stays open. */

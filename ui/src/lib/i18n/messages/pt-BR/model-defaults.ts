@@ -35,6 +35,7 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "Alterar o raciocínio define o modelo herdado para esta função.",
   "Default: no reasoning": "Padrão: sem raciocínio",
+  "Default: low": "Padrão: baixo",
   "Reasoning is set by the model variant.":
     "O nível de raciocínio é definido pela variante do modelo.",
 } as const;

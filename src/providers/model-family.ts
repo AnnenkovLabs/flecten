@@ -34,14 +34,28 @@ function afterFamily(id: string, family: string): { at: number; version: ModelVe
   return null;
 }
 
-/** The leftmost `family-N[-M]` in the id. */
-export function familyFirstVersion(modelId: string): ModelVersion | undefined {
-  let best: { at: number; version: ModelVersion } | null = null;
+/** The leftmost `family-N[-M]` in the id, with the family it names. */
+export function claudeFamily(
+  modelId: string,
+): { family: string; version: ModelVersion } | undefined {
+  let best: { at: number; family: string; version: ModelVersion } | undefined;
   for (const family of ANTHROPIC_FAMILIES) {
     const found = afterFamily(modelId, family);
-    if (found && (!best || found.at < best.at)) best = found;
+    if (found && (!best || found.at < best.at)) best = { ...found, family };
   }
-  return best?.version;
+  return best && { family: best.family, version: best.version };
+}
+
+/** The leftmost `family-N[-M]` in the id. */
+export function familyFirstVersion(modelId: string): ModelVersion | undefined {
+  return claudeFamily(modelId)?.version;
+}
+
+/** N of an OpenAI `gpt-N...` id. */
+export function gptMajor(modelId: string): number | undefined {
+  const leaf = modelId.trim().toLowerCase().split("/").at(-1) ?? "";
+  const major = leaf.startsWith("gpt-") ? digitsAt(leaf, 4) : "";
+  return major ? Number(major) : undefined;
 }
 
 function familyAt(id: string, start: number): boolean {

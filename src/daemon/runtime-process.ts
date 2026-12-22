@@ -32,6 +32,7 @@ export type RuntimeSpawner = (
 
 export interface RuntimeSpawnerOptions {
   command: readonly string[];
+  home?: string;
   profile: string;
   env: Readonly<Record<string, string | undefined>>;
   stopTimeoutMs?: number;
@@ -56,6 +57,7 @@ export function createRuntimeSpawner(options: RuntimeSpawnerOptions): RuntimeSpa
       env: {
         ...options.env,
         FLECTEN_CWD: cwd,
+        FLECTEN_LINES: cwd === options.home ? "1" : "0",
         FLECTEN_PROFILE: options.profile,
         FLECTEN_PROJECTLESS: projectless ? "1" : "0",
         BUN_FEATURE_FLAG_NO_ORPHANS: "1",

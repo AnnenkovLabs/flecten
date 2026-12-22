@@ -96,6 +96,32 @@ describe("session management", () => {
     }
   });
 
+  test("message counts wait at most two seconds without reverting a title or reviving a folder", async () => {
+    const cwd = await tempProject();
+    const onDisk = async () =>
+      JSON.parse(await readFile(sessionIndexPath(cwd), "utf8")).sessions[0];
+    try {
+      await recordSessionEvent(cwd, started("s-live", "Start prompt"));
+      await recordSessionEvent(cwd, message("s-live", "one"));
+      await recordSessionEvent(cwd, message("s-live", "two"));
+      expect(await onDisk()).toMatchObject({ messageCount: 0 });
+      expect((await listSessions(cwd))[0]).toMatchObject({ messageCount: 2 });
+      await renameSession(cwd, "s-live", "Custom title");
+      expect(await onDisk()).toMatchObject({ title: "Custom title", messageCount: 2 });
+
+      await recordSessionEvent(cwd, message("s-live", "three"));
+      await Bun.sleep(2300);
+      expect(await onDisk()).toMatchObject({ title: "Custom title", messageCount: 3 });
+
+      await recordSessionEvent(cwd, message("s-live", "four"));
+      await rm(cwd, { recursive: true, force: true });
+      await Bun.sleep(2300);
+      await expect(stat(cwd)).rejects.toThrow();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }, 15_000);
+
   test("records started, finished and renamed sessions in the index", async () => {
     const cwd = await tempProject();
     try {

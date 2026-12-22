@@ -8,7 +8,7 @@ import { compileModelProfile } from "./model-profile";
 import type { SessionOptions } from "./options";
 
 const UNWIRED_MEMORY = new Set(["memory"]);
-const NETWORK_TOOLS = new Set(["web_fetch", "web_search"]);
+const NETWORK_TOOLS = new Set(["web_fetch", "web_search", "generate_image"]);
 /** Merged into unified `bash`; kept registered in ToolRegistry for replay/compat only. */
 const MERGED_EXECUTION_TOOLS = ["terminal", "jobs"] as const;
 const BENCHMARK_ALWAYS_HIDDEN = [
@@ -18,6 +18,7 @@ const BENCHMARK_ALWAYS_HIDDEN = [
   "module",
   "web_fetch",
   "web_search",
+  "generate_image",
   "task",
   "lsp",
 ] as const;
@@ -76,6 +77,7 @@ export function usesPatchTool(modelId?: string): boolean {
 function actionsOf(tool: Tool): readonly PermissionAction[] {
   if (tool.source === "mcp" || tool.name === "tool_catalog") return [];
   if (tool.source === "skill") return ["skill"];
+  if (tool.name === "generate_image") return ["write"];
   if (NETWORK_TOOLS.has(tool.name)) return ["network"];
   if (tool.name === "bash" || tool.name === "batch_exec") return ["shell"];
   // terminal(read/list) and jobs(list/status/output/wait) use "read" per permission-request.ts.

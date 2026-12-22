@@ -6,15 +6,16 @@ import { launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
 async function withinViewport(page: Page, menu: Locator): Promise<void> {
-  const bounds = await menu.boundingBox();
-  const size = page.viewportSize();
-  expect(bounds).not.toBeNull();
-  expect(size).not.toBeNull();
-  if (!bounds || !size) return;
-  expect(bounds.x).toBeGreaterThanOrEqual(7);
-  expect(bounds.y).toBeGreaterThanOrEqual(7);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(size.width - 7);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(size.height - 7);
+  // The menu slides in by 4px, so only its settled position counts.
+  await expect(async () => {
+    const bounds = await menu.boundingBox();
+    const size = page.viewportSize();
+    if (!bounds || !size) throw new Error("The menu or the viewport has no size");
+    expect(bounds.x).toBeGreaterThanOrEqual(7);
+    expect(bounds.y).toBeGreaterThanOrEqual(7);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(size.width - 7);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(size.height - 7);
+  }).toPass({ timeout: 5_000 });
 }
 
 test("compact composer: menus, atomic mentions, drafts, attachments and submission", async () => {
@@ -60,15 +61,15 @@ test("compact composer: menus, atomic mentions, drafts, attachments and submissi
       await page.keyboard.press("Escape");
       await expect(page.locator(".model-button")).toBeFocused();
 
-      const effort = page.getByRole("button", { name: /^Уровень рассуждений модели:/ });
-      await effort.click();
-      const reasoning = page.getByRole("dialog", { name: "Уровень рассуждений модели" });
-      await withinViewport(page, reasoning);
-      await hiddenScreenshot(harness, test.info().outputPath(`reasoning-${width}.png`));
+      await page.locator(".model-button").click();
+      const levels = picker.getByRole("radiogroup", { name: "Уровень рассуждений модели" });
+      await picker.getByRole("combobox").press("ArrowRight");
       await page.keyboard.press("End");
-      await page.keyboard.press("Enter");
-      await expect(effort).toHaveText("очень высокий");
-      await expect(effort).toBeFocused();
+      await expect(levels.getByRole("radio", { name: "очень высокий" })).toBeChecked();
+      await hiddenScreenshot(harness, test.info().outputPath(`reasoning-${width}.png`));
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".model-button")).toContainText("очень высокий");
+      await expect(page.locator(".model-button")).toBeFocused();
     }
 
     await prompt.fill("Проверь @focus-and");

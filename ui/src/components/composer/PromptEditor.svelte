@@ -1,24 +1,31 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
-  import { Editor } from "@tiptap/core";
+  import { Editor, type JSONContent } from "@tiptap/core";
   import { closeHistory } from "@tiptap/pm/history";
-  import { Slice } from "@tiptap/pm/model";
-  import { EditorState, TextSelection } from "@tiptap/pm/state";
+  import { DOMSerializer } from "@tiptap/pm/model";
+  import { EditorState, Selection, TextSelection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
   import type { Attachment, MentionItem } from "../../lib/composer/types";
-  import { pastedImageMentions } from "../../lib/composer/images";
   import type { HistoryDirection } from "../../lib/composer/prompt-history";
   import { PromptRoller } from "../../lib/composer/prompt-roll";
   import { SmoothCaretController } from "../../lib/composer/smooth-caret";
-  import { editorPosition, sourceOffset, promptContent, promptSnapshot, type MentionSpan } from "../../lib/composer/prompt-document";
+  import { type MentionSpan, type PromptSnapshot, promptDoc, promptSnapshot } from "../../lib/composer/prompt-document";
+  import { promptMarkdown, voiceShare as shareOf } from "../../lib/composer/prompt-markdown";
   import { promptExtensions } from "../../lib/composer/prompt-schema";
-  import { PROMPT_CLIPBOARD_TYPE, readPromptClipboard, selectionSnapshot } from "../../lib/composer/prompt-clipboard";
+  import { newline } from "../../lib/composer/prompt-keys";
+  import { copiedSelection, PROMPT_CLIPBOARD_TYPE } from "../../lib/composer/prompt-clipboard";
+  import { pastePrompt } from "../../lib/composer/prompt-paste";
+  import { insertTranscript } from "../../lib/voice";
   import "./prompt-editor.css";
+  import "./prompt-rich.css";
 
   interface Props {
     id?: string;
+    label?: string;
     value: string;
     mentions: MentionSpan[];
+    /** The rich document behind `value`, set only when the text alone would lose something. */
+    rich?: JSONContent | undefined;
     attachments?: readonly Attachment[];
     placeholder: string;
     menu?: "mention" | "slash" | undefined;
@@ -33,14 +40,17 @@
     onImageClick?: ((info: { path: string; label: string }) => void) | undefined;
   }
   let {
-    id = "prompt",
-    value = $bindable(), mentions = $bindable(), attachments = [], placeholder, menu,
+    id = "prompt", label = t("Message the agent"),
+    value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], placeholder, menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
     onImageClick,
   }: Props = $props();
   const uid = $props.id();
   const blurInId = `${uid}-prompt-blur-in`;
   const blurOutId = `${uid}-prompt-blur-out`;
+  /** Past this many characters the bound text follows a pause in typing, not every key. */
+  const LARGE = 20_000;
+  const SETTLE_MS = 250;
   let stage: HTMLDivElement;
   let host: HTMLDivElement;
   let caretEl: HTMLDivElement;
@@ -49,40 +59,76 @@
   let editor = $state<Editor | null>(null);
   let roller: PromptRoller | null = null;
   let smoothCaret: SmoothCaretController | null = null;
+  let published: PromptSnapshot = { text: "", mentions: [] };
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  let plainPaste = false;
+
+  function bind(snapshot: PromptSnapshot): void {
+    published = snapshot;
+    value = snapshot.text;
+    mentions = snapshot.mentions;
+    rich = snapshot.doc;
+  }
 
   function publish(): void {
     if (!editor) return;
+    clearTimeout(pending);
+    pending = undefined;
+    bind(promptSnapshot(editor.state.doc));
+  }
+
+  /** A deferred publish still tells the composer, which saves the draft. */
+  function settleNow(): void {
+    if (settle()) oninput();
+  }
+
+  function markEmpty(current: Editor): void {
+    const { doc } = current.state;
+    const first = doc.firstChild;
+    current.view.dom.dataset.empty = String(
+      doc.childCount === 1 && first?.type.name === "paragraph" && !first.childCount,
+    );
+  }
+
+  function changed(current: Editor): void {
     roller?.cancel();
-    const snapshot = promptSnapshot(editor.state.doc);
-    value = snapshot.text;
-    mentions = snapshot.mentions;
+    markEmpty(current);
+    clearTimeout(pending);
+    if (current.state.doc.content.size < LARGE || !published.text) publish();
+    else pending = setTimeout(settleNow, SETTLE_MS);
     oninput();
   }
 
   function copySelection(event: ClipboardEvent, cut = false): boolean {
     if (!editor || !event.clipboardData || editor.state.selection.empty) return false;
-    const snapshot = promptSnapshot(editor.state.doc);
-    const selection = editor.state.selection;
-    const copied = selectionSnapshot(snapshot,
-      sourceOffset(selection.from, snapshot.mentions), sourceOffset(selection.to, snapshot.mentions));
+    const copied = copiedSelection(editor.state.selection);
+    const holder = document.createElement("div");
+    holder.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(copied.content));
+    for (const chip of holder.querySelectorAll<HTMLElement>("[data-mention]")) {
+      chip.textContent = `@${chip.dataset.path}`;
+    }
     event.clipboardData.setData("text/plain", copied.text);
-    event.clipboardData.setData(PROMPT_CLIPBOARD_TYPE, JSON.stringify(copied));
+    event.clipboardData.setData("text/html", holder.innerHTML);
+    event.clipboardData.setData(PROMPT_CLIPBOARD_TYPE, JSON.stringify({
+      text: copied.text, mentions: copied.mentions, slice: copied.slice.toJSON(),
+    }));
     event.preventDefault();
     if (cut) editor.commands.deleteSelection();
     return true;
   }
 
   onMount(() => {
+    published = { text: value, mentions, doc: rich };
     editor = new Editor({
       element: host,
       extensions: promptExtensions,
-      content: promptContent(value, mentions),
+      content: promptDoc(published).toJSON(),
       enableInputRules: false,
       enablePasteRules: false,
       editorProps: {
         attributes: {
-          id, class: "prompt-editor", role: "textbox",
-          "aria-label": t("Message the agent"), "aria-multiline": "true",
+          id, class: "prompt-editor prompt-rich", role: "textbox",
+          "aria-label": label, "aria-multiline": "true",
           "aria-autocomplete": "list", "aria-haspopup": "listbox",
         },
         handleDOMEvents: {
@@ -90,7 +136,10 @@
           cut: (_view, event) => copySelection(event, true),
           pointerdown: () => { oninteract?.(); return false; },
           click: (_view, event) => {
-            if (!onImageClick || !(event.target instanceof HTMLElement)) return false;
+            if (!(event.target instanceof HTMLElement)) return false;
+            // A link in the prompt is text being written, not somewhere to go.
+            if (event.target.closest("a[href]")) event.preventDefault();
+            if (!onImageClick) return false;
             const chip = event.target.closest<HTMLElement>('.prompt-mention[data-kind="image"]');
             const path = chip?.dataset.path;
             if (!chip || !path) return false;
@@ -98,38 +147,44 @@
             onImageClick({ path, label: chip.textContent?.trim() || "" });
             return true;
           },
-          keydown: (_view, event) => { onkeydown(event); return event.defaultPrevented; },
-          paste: (_view, event) => {
-            if (!event.clipboardData) return false;
-            if (event.clipboardData.files.length || [...event.clipboardData.items].some((item) => item.type.startsWith("image/"))) {
+          keydown: (_view, event) => {
+            plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && event.code === "KeyV";
+            onkeydown(event);
+            return event.defaultPrevented;
+          },
+          paste: (view, event) => {
+            const data = event.clipboardData;
+            if (!data) return false;
+            const plain = plainPaste;
+            plainPaste = false;
+            if (!pastePrompt(view, data, { plain, attachments })) {
               onpaste(event);
               return event.defaultPrevented;
             }
-            const view = editor?.view;
-            if (!view) return false;
-            const text = event.clipboardData.getData("text/plain");
-            const saved = readPromptClipboard(event.clipboardData.getData(PROMPT_CLIPBOARD_TYPE), text);
             event.preventDefault();
-            if (saved) {
-              const { from, to } = view.state.selection;
-              const start = sourceOffset(from, mentions);
-              const end = sourceOffset(to, mentions);
-              const kept = mentions.filter((item) => item.end <= start || item.start >= end);
-              const pasted = pastedImageMentions(saved.mentions, kept, attachments);
-              const doc = view.state.schema.nodeFromJSON(promptContent(saved.text, pasted));
-              if (doc.firstChild) view.dispatch(view.state.tr.replaceSelection(new Slice(doc.firstChild.content, 0, 0)));
-            } else view.dispatch(view.state.tr.insertText(text));
             return true;
           },
           dragover: (_view, event) => { ondragover(event); return event.defaultPrevented; },
           dragleave: () => { ondragleave(); return false; },
-          drop: (_view, event) => { ondrop(event); return event.defaultPrevented; },
+          drop: (view, event) => {
+            ondrop(event);
+            if (event.defaultPrevented) return true;
+            // Text dragged in from another app goes through the same reading as a paste.
+            const data = event.dataTransfer;
+            const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
+            if (view.dragging || !data || !target) return false;
+            view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(target.pos))));
+            pastePrompt(view, data, { plain: false, attachments });
+            event.preventDefault();
+            view.focus();
+            return true;
+          },
         },
         clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, "\n", (node) =>
           node.type.name === "mention" ? `@${String(node.attrs.path)}` : ""),
       },
-      onUpdate: () => {
-        publish();
+      onUpdate: ({ editor: current }) => {
+        changed(current);
         smoothCaret?.queue({ typing: true });
       },
       onSelectionUpdate: () => {
@@ -138,7 +193,10 @@
         smoothCaret?.queue();
       },
       onFocus: () => smoothCaret?.queue({ snap: true }),
-      onBlur: () => smoothCaret?.hide(),
+      onBlur: () => {
+        settleNow();
+        smoothCaret?.hide();
+      },
     });
     smoothCaret = new SmoothCaretController({
       host: stage,
@@ -158,6 +216,7 @@
       onSettled: () => smoothCaret?.queue({ snap: true }),
     });
     return () => {
+      settleNow();
       smoothCaret?.destroy();
       smoothCaret = null;
       roller?.cancel();
@@ -166,19 +225,30 @@
     };
   });
 
+  function replaceState(snapshot: PromptSnapshot, atEnd: boolean): void {
+    if (!editor) return;
+    clearTimeout(pending);
+    pending = undefined;
+    published = snapshot;
+    // A controlled replacement starts a new draft. Undo must not resurrect a sent message.
+    const { schema, plugins } = editor.state;
+    const doc = schema.nodeFromJSON(promptDoc(snapshot).toJSON());
+    editor.view.updateState(EditorState.create({
+      schema, plugins, doc, ...(atEnd ? { selection: Selection.atEnd(doc) } : {}),
+    }));
+    markEmpty(editor);
+  }
+
   $effect(() => {
     if (!editor) return;
-    const snapshot = promptSnapshot(editor.state.doc);
-    if (snapshot.text !== value || JSON.stringify(snapshot.mentions) !== JSON.stringify(mentions)) {
-      // A controlled replacement starts a new draft. Undo must not resurrect a sent message.
-      const { schema, plugins } = editor.state;
-      editor.view.updateState(EditorState.create({
-        schema, plugins, doc: schema.nodeFromJSON(promptContent(value, mentions)),
-      }));
+    const next = { text: value, mentions, doc: rich };
+    // The bound values are ours unless somebody else set them.
+    if (next.text !== published.text || JSON.stringify(next.mentions) !== JSON.stringify(published.mentions)) {
+      replaceState(next, false);
       smoothCaret?.queue({ snap: true });
     }
     editor.view.dom.dataset.placeholder = placeholder;
-    editor.view.dom.dataset.empty = String(value.length === 0);
+    markEmpty(editor);
     if (menu) {
       const list = host.closest(".composer, .kb-composer")?.querySelector(".lh-menu:not([inert])");
       editor.view.dom.setAttribute("aria-controls", list?.id || `${menu}-menu`);
@@ -188,24 +258,47 @@
     }
   });
 
+  /** Publishes typing that is still waiting for a pause, and says whether there was any. */
+  export function settle(): boolean {
+    const waiting = pending !== undefined;
+    if (waiting) publish();
+    return waiting;
+  }
+  /** The document as it is now, also published to the bound values. */
+  export function flush(): PromptSnapshot {
+    publish();
+    return published;
+  }
+  export function voiceShare(): number {
+    return editor ? shareOf(promptMarkdown(editor.state.doc)) : 0;
+  }
   export function insertNewline(): void {
-    editor?.commands.insertContent({ type: "text", text: "\n" });
+    if (editor) newline(editor.state, editor.view.dispatch);
+  }
+  export function focus(): void { editor?.commands.focus(); }
+
+  /** The text of the block under the caret, up to the caret. A chip counts as one character. */
+  export function before(): string {
+    if (!editor) return "";
+    const at = editor.state.selection.$from;
+    return at.parent.textBetween(0, at.parentOffset, "\n", "\ufffc");
+  }
+  /** Changes whenever the content does. */
+  export function content(): unknown { return editor?.state.doc; }
+
+  /** Replaces from `start`, an index into `before()`, up to the caret. */
+  export function replaceBefore(start: number, text: string): void {
+    if (!editor) return;
+    const { selection } = editor.state;
+    editor.view.dispatch(editor.state.tr.insertText(text, selection.$from.start() + start, selection.from));
   }
 
-  export function focus(): void { editor?.commands.focus(); }
-  export function caret(): number {
-    return editor ? sourceOffset(editor.state.selection.from, promptSnapshot(editor.state.doc).mentions) : value.length;
-  }
-  export function hasFocus(): boolean { return editor?.isFocused ?? false; }
-  export function setSelectionRange(start: number, end: number): void {
-    if (!editor) return;
-    editor.commands.setTextSelection({ from: editorPosition(start, mentions), to: editorPosition(end, mentions) });
-  }
   export function insertMention(start: number, item: MentionItem): void {
     if (!editor) return;
     const selection = editor.state.selection;
+    const from = selection.$from.start() + start;
     editor.view.dispatch(closeHistory(editor.state.tr));
-    editor.chain().focus().insertContentAt({ from: editorPosition(start, mentions), to: selection.to }, [
+    editor.chain().focus().insertContentAt({ from, to: selection.to }, [
       { type: "mention", attrs: { path: item.path, kind: item.kind, context: item.context, label: item.label } },
       { type: "text", text: " " },
     ]).run();
@@ -235,64 +328,57 @@
     if (changed) editor.view.dispatch(tr);
   }
 
-  /** Dictation replaces only the changed text range, keeping neighboring atoms and undo history. */
-  export function applyText(next: string, nextCaret: number): void {
+  /** Puts a transcript at the caret and remembers, invisibly, that voice wrote it. */
+  export function insertDictation(transcript: string): void {
     if (!editor) return;
-    let start = 0;
-    let suffix = 0;
-    while (start < value.length && start < next.length && value[start] === next[start]) start += 1;
-    while (suffix < value.length - start && suffix < next.length - start && value.at(-suffix - 1) === next.at(-suffix - 1)) suffix += 1;
-    const from = editorPosition(start, mentions);
-    const to = editorPosition(value.length - suffix, mentions);
-    editor.view.dispatch(editor.state.tr.insertText(next.slice(start, next.length - suffix), from, to));
-    setSelectionRange(nextCaret, nextCaret);
+    const { state } = editor;
+    const { from } = state.selection;
+    const at = state.selection.$from;
+    const head = before();
+    const tail = at.parent.textBetween(at.parentOffset, at.parent.content.size, "\n", "\ufffc");
+    const clean = transcript.trim();
+    if (!clean) return;
+    const merged = insertTranscript(head + tail, head.length, clean).text;
+    const piece = merged.slice(head.length, merged.length - tail.length);
+    const offset = piece.indexOf(clean);
+    const marks = state.schema.marks.dictated!.removeFromSet(state.storedMarks ?? at.marks());
+    const spoken = at.parent.type.spec.code ? [] : state.schema.marks.dictated!.create().addToSet(marks);
+    const nodes = [
+      { text: piece.slice(0, offset), marks },
+      { text: clean, marks: spoken },
+      { text: piece.slice(offset + clean.length), marks },
+    ].filter((part) => part.text).map((part) => state.schema.text(part.text, part.marks));
+    const tr = closeHistory(state.tr).replaceWith(from, state.selection.to, nodes);
+    tr.setSelection(TextSelection.create(tr.doc, from + offset + clean.length));
+    editor.view.dispatch(tr.scrollIntoView());
   }
 
   export function isAtBoundary(direction: HistoryDirection): boolean {
     if (!editor) return false;
     const { selection, doc } = editor.state;
     if (!selection.empty) return false;
-    if (value.length === 0) return true;
-    const startPos = 1;
-    const endPos = Math.max(1, doc.content.size - 1);
-    if (direction === "up" && selection.from <= startPos) return true;
-    if (direction === "down" && selection.to >= endPos) return true;
+    const edge = direction === "up" ? Selection.atStart(doc) : Selection.atEnd(doc);
+    if (selection.$from.start() !== edge.$from.start()) return false;
     try {
-      const caretCoords = editor.view.coordsAtPos(selection.from);
-      const edgeCoords = editor.view.coordsAtPos(direction === "up" ? startPos : endPos);
-      if (caretCoords.bottom > caretCoords.top && edgeCoords.bottom > edgeCoords.top) {
-        return direction === "up"
-          ? Math.abs(caretCoords.top - edgeCoords.top) < 4
-          : Math.abs(caretCoords.bottom - edgeCoords.bottom) < 4;
-      }
+      return editor.view.endOfTextblock(direction);
     } catch {
-      // Fall back to logical newline boundaries when layout coordinates are unavailable.
+      // Without layout, only a logical line break tells.
+      const { parent, parentOffset } = selection.$from;
+      const rest = direction === "up" ? parent.textContent.slice(0, parentOffset) : parent.textContent.slice(parentOffset);
+      return !rest.includes("\n");
     }
-    const offset = sourceOffset(selection.from, mentions);
-    return direction === "up"
-      ? value.lastIndexOf("\n", Math.max(0, offset - 1)) === -1
-      : value.indexOf("\n", offset) === -1;
   }
 
-  export function replaceWithRoll(
-    nextText: string,
-    nextMentions: MentionSpan[],
-    direction: HistoryDirection,
-  ): void {
+  export function replaceWithRoll(next: PromptSnapshot, direction: HistoryDirection): void {
     if (!editor) {
-      value = nextText;
-      mentions = nextMentions;
+      bind(next);
       return;
     }
-    const snapshot = roller?.prepareSnapshot() ?? null;
-    value = nextText;
-    mentions = nextMentions;
-    const { schema, plugins } = editor.state;
-    const doc = schema.nodeFromJSON(promptContent(nextText, nextMentions));
-    editor.view.updateState(
-      EditorState.create({ schema, plugins, doc, selection: TextSelection.atEnd(doc) }),
-    );
-    editor.view.dom.dataset.empty = String(nextText.length === 0);
+    // Cloning a huge document for the animation would cost more than the animation is worth.
+    const small = editor.state.doc.content.size < LARGE && next.text.length < LARGE;
+    const snapshot = small ? (roller?.prepareSnapshot() ?? null) : null;
+    replaceState(next, true);
+    bind(next);
     editor.view.dom.scrollTop = editor.view.dom.scrollHeight;
     smoothCaret?.hide();
     roller?.play(direction, snapshot);

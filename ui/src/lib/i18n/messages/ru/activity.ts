@@ -32,9 +32,7 @@ export default {
   "Background command: {0}": ["Фоновая команда: ", 0],
   "stopped at the budget limit": "остановлено: исчерпан бюджет",
   "turn limit reached": "достигнут лимит ходов",
-  "Context will be compacted before the next request": "Сожму контекст перед следующим запросом",
   "Context compacted": "Контекст сжат",
-  "Nothing to compact yet": "Сжимать пока нечего",
   Working: "Работаю",
   "Waiting for the step to finish": "Жду завершения шага",
   Thinking: "Думаю",
@@ -92,11 +90,6 @@ export default {
     "Контекст заполнен на 85%. Сожмите историю через индикатор контекста, если нужен свой фокус.",
   "Context is 70% full. No need to compress it yet, but keep it in mind.":
     "Контекст заполнен на 70%.",
-  "page {0}": ["страница ", 0],
-  "{0} → {1} tokens": [0, " → ", 1, " токенов"],
-  "no model": "без модели",
-  "focus: {0}": ["фокус: ", 0],
-  "{0} older outputs compressed": ["Сжато старых выводов: ", 0],
   "Request rejected. Check your message and settings.":
     "Запрос отклонён. Проверьте текст сообщения и настройки.",
   "The provider did not respond. Check your API key, model, and network connection.":

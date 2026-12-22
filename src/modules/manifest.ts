@@ -17,6 +17,7 @@ export const ModuleResourcePathSchema = z
     "Use a relative path inside the module",
   );
 const resourcePath = ModuleResourcePathSchema;
+const LinesEndpoint = z.object({ id: ModuleIdSchema, title: z.string().min(1) }).strict();
 export const ModuleManifestSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -40,6 +41,15 @@ export const ModuleManifestSchema = z
       )
       .max(256)
       .default([]),
+    /** A long-running process for Lines: channels and events over JSON lines on stdio. */
+    daemon: z
+      .object({
+        entry: resourcePath,
+        channels: z.array(LinesEndpoint).default([]),
+        events: z.array(LinesEndpoint).default([]),
+      })
+      .strict()
+      .optional(),
     runtime: z
       .object({
         entry: resourcePath,

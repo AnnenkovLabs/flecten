@@ -75,6 +75,8 @@ export default {
   "Paused by environment": "Paused by environment",
   "Not configured in this build": "Not configured in this build",
   "Anonymous ID": "Anonymous ID",
+  "Rotate ID": "Rotate ID",
+  "Could not rotate the ID": "Could not rotate the ID",
   "PostHog host": "PostHog host",
   "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
     "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.",

@@ -93,6 +93,8 @@ export interface ToolContext {
   signal: AbortSignal;
   logDir: string;
   reportOutput?(text: string): void;
+  /** Shows how a generated picture is coming along. Only for the interface, never for the model. */
+  reportImage?(image: import("../../shared/image-generation").ImageProgress): void;
   /** Extends an active tool's inactivity deadline when streaming structured progress. */
   reportProgress?(): void;
   limits: ToolLimits;

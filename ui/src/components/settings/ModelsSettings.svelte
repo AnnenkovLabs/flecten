@@ -4,6 +4,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { agentModelProviders, subagentModelRoles } from "../../lib/settings/model-defaults";
+  import ImageModelsSettings from "./ImageModelsSettings.svelte";
   import ModelDefaultRow from "./ModelDefaultRow.svelte";
   import SmallTasksSettings from "./SmallTasksSettings.svelte";
   import TranslationSettings from "./TranslationSettings.svelte";
@@ -124,6 +125,7 @@
     <SmallTasksSettings {config} />
     <VisionSettings {config} />
     <WebSearchDefaultSettings {config} onConfigure={onOpenSearchProvider} />
+    <ImageModelsSettings {config} />
     {#if !enabled}<TranslationSettings {config} />{/if}
   </section>
 {/if}

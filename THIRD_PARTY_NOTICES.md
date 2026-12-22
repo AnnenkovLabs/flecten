@@ -57,3 +57,37 @@ SOFTWARE.
 The difficulty modes in `prompts/difficulty/` are written for Flecten and contain no text from other projects. Flash draws on ideas from benjamin-plus-skill, nonhuman, ponytail and honey-for-devs. The idea of a Cardinal mode comes from Mera OS.
 
 Sources: https://github.com/JetBrains/benjamin-plus-skill, https://github.com/nagisanzenin/nonhuman, https://github.com/Green-PT/honey-for-devs
+
+## Flamewake
+
+The desktop engine includes Flamewake (Copyright 2026 Flamewake contributors, MIT) and the Geologica font (Copyright 2020 The Geologisk Project Authors, SIL Open Font License 1.1). The packaged app includes both licenses in `licenses/Flamewake-LICENSE` and `licenses/Geologica-OFL.txt`.
+
+## Dopamine Engineering
+
+`prompts/lines/github/dopamine-engineering.md` is the `dopamine-engineering` skill from dopamine-talk (Copyright 2026 AnnenkovLabs, MIT License), kept word for word. A GitHub line and the coding tasks it delegates receive it. It is bundled with the app and never fetched at run time.
+
+Source: https://github.com/AnnenkovLabs/dopamine-talk
+
+```
+MIT License
+
+Copyright (c) 2026 AnnenkovLabs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

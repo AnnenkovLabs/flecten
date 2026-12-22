@@ -147,4 +147,5 @@ export default {
   "No models found.": "No se encontraron modelos.",
   "No models.": "No hay modelos.",
   "The test returned no result.": "La comprobación no devolvió ningún resultado.",
+  "Wait without progress, sec": "Espera sin avance, s",
 } as const;

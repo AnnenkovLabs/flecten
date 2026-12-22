@@ -22,8 +22,8 @@ const { createShellTelemetry } = require("../../shell/telemetry.mjs") as {
     onUpdaterStatus(status: {
       state: string;
       enabled: boolean;
-      version?: string;
       message?: string;
+      code?: string;
     }): void;
     onDeepLink(): void;
   };
@@ -292,6 +292,47 @@ describe("TelemetryTracker and TelemetryRuntime end-to-end", () => {
   });
 });
 
+describe("anonymous ID rotation", () => {
+  test("another runtime on the profile picks up the new ID and shares nothing with the old one", async () => {
+    const sent: Array<{ distinct_id: string; properties: Record<string, unknown> }> = [];
+    const profile = await makeTempDir("flecten-telemetry-rotate-");
+    const runtimes = await Promise.all(
+      [0, 1].map(async () => {
+        const runtime = new TelemetryRuntime({
+          cwd: await makeTempDir("flecten-telemetry-rotate-cwd-"),
+          getConfig: () => HarnessConfigSchema.parse({ telemetry: { enabled: true } }),
+          getInfo: () => undefined,
+          env: {
+            FLECTEN_PROFILE: profile,
+            FLECTEN_POSTHOG_API_KEY: "phc_rotate_test",
+            FLECTEN_TELEMETRY: "1",
+          },
+          fetchImpl: (async (_url: unknown, init: RequestInit) => {
+            sent.push(...JSON.parse(String(init.body)).batch);
+            return Response.json({ status: 1 });
+          }) as unknown as typeof fetch,
+          flushIntervalMs: 0,
+        });
+        return runtime;
+      }),
+    );
+    const [first, second] = runtimes as [TelemetryRuntime, TelemetryRuntime];
+    await first.init();
+    await second.init();
+    const before = first.status().distinctId;
+    expect(second.status().distinctId).toBe(before as string);
+    await second.sendManual();
+
+    const after = (await first.rotateId()).distinctId;
+    expect(after).toStartWith("anon_");
+    expect(after).not.toBe(before);
+    await second.sendManual();
+
+    expect(sent.map((item) => item.distinct_id)).toEqual([before as string, after as string]);
+    expect(sent[1]?.properties.app_session_id).not.toBe(sent[0]?.properties.app_session_id);
+  });
+});
+
 describe("shell telemetry wrapper", () => {
   test("queues crashes before status and classifies updater errors without raw messages", () => {
     const sent: unknown[] = [];
@@ -330,6 +371,7 @@ describe("shell telemetry wrapper", () => {
       state: "error",
       enabled: true,
       message: "Ed25519 signature mismatch for https://secret-internal.host/beta.yml",
+      code: "ERR_UPDATER_INVALID_SIGNATURE",
     });
     expect(sent[3]).toEqual({
       type: "telemetry.track",
@@ -430,9 +472,7 @@ describe("shell telemetry wrapper", () => {
         interruptedRunsCount: 0,
         resumedRunsCount: 0,
       });
-      for (let i = 0; i < 40 && !delivered.includes("app.started"); i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
+      for (let i = 0; i < 40 && !delivered.includes("app.started"); i += 1) await Bun.sleep(25);
       expect(delivered).toEqual(["app.started"]);
       await runtime.shutdown();
       expect(delivered).toEqual(["app.started", "app.shutdown"]);

@@ -305,7 +305,8 @@ export function continuationPage(
       result.fields[current].length > result.fields[longest].length ? current : longest,
     );
     if (result.fields[field].length <= 32) {
-      if (result.originalRequest && result.originalRequest.length > 128) {
+      // 131 = the shortest cut plus its ellipsis; anything longer can still shrink.
+      if (result.originalRequest && result.originalRequest.length > 131) {
         const nextLen = Math.max(128, Math.floor(result.originalRequest.length * 0.6));
         result = { ...result, originalRequest: `${result.originalRequest.slice(0, nextLen)}...` };
         continue;

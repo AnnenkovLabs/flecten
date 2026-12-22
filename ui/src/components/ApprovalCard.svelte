@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { approvalActionTitle, approvalScopePaths, approvalSessionLabel } from "../lib/permissions";
+  import { githubApprovalTitle } from "../lib/lines/github-approval";
   import { answerApproval, type ApprovalChoice } from "../lib/run/intents";
   import type { ApprovalItem } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -9,6 +10,7 @@
 
   const approval = $derived(item.approval);
   const projectTrust = $derived(approval.risks?.some((risk) => risk.id === "project-trust") === true);
+  const github = $derived(githubApprovalTitle(approval));
   const pending = $derived(item.state === "pending");
   const folderAccess = $derived(approval.action === "external_path");
   const folderGrant = $derived(folderAccess && !approval.humanOnly);
@@ -53,7 +55,7 @@
 >
   <header class="approval-head">
     <Icon name="key" size={15} />
-    <span class="approval-title" role="status">{pending ? projectTrust ? t("Trust project?") : approvalActionTitle(approval.action) : outcome}</span>
+    <span class="approval-title" role="status">{pending ? projectTrust ? t("Trust project?") : (github ?? approvalActionTitle(approval.action)) : outcome}</span>
   </header>
   <div class="approval-body">
   {#if folderAccess}
@@ -66,7 +68,7 @@
   {/if}
   {#if projectTrust}
     <p class="approval-reason">{t("Configured modules, MCP servers and hooks can run with your account permissions.")}</p>
-  {:else if approval.risks && approval.risks.length > 0}
+  {:else if approval.risks && approval.risks.length > 0 && !github}
     <ul class="approval-risks" aria-label={t("Risks")}>
       {#each approval.risks as risk (risk.id)}
         <li><strong>{risk.label}</strong></li>

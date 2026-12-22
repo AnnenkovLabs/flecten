@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { stopChildProcessGracefully } from "./agent-process.mjs";
-import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon } from "./daemon-client.mjs";
+import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon, waitForRelease } from "./daemon-client.mjs";
 import { workspaceLease } from "./workspace-lease.mjs";
 
 /**
@@ -16,6 +16,7 @@ export function createAgentBridge({
   workspace,
   message,
   invalid,
+  onDaemon,
   lost,
   log,
   deps = {},
@@ -30,6 +31,7 @@ export function createAgentBridge({
   let connecting = false;
   let ensuring = null;
   let restarting = null;
+  let idleRetry = null;
 
   // A complete snapshot survives renderer reloads and rapid changes of workspace.
   function waiting({ replay = false } = {}) {
@@ -90,6 +92,7 @@ export function createAgentBridge({
       background.delete(target.cwd);
       link = parked;
       link.focus();
+      if (idleRetry) link.checkIdle();
       for (const command of queued.splice(0)) link.send(command);
       return;
     }
@@ -107,6 +110,11 @@ export function createAgentBridge({
       },
       changed: () => message({ type: "projects.changed" }),
       waiting,
+      onIdle: () => {
+        const retry = idleRetry;
+        idleRetry = null;
+        retry?.();
+      },
       record,
       workspaceId,
       clientId,
@@ -125,6 +133,8 @@ export function createAgentBridge({
       ...(deps.WebSocketImpl ? { WebSocketImpl: deps.WebSocketImpl } : {}),
     });
     link = client;
+    onDaemon?.(record);
+    if (idleRetry) link.checkIdle();
     for (const command of queued.splice(0)) link.send(command);
   }
 
@@ -155,6 +165,24 @@ export function createAgentBridge({
   return {
     /** Connects to the workspace the shell has selected; safe to call again. */
     start,
+    whenIdle(retry) {
+      idleRetry = retry;
+      link?.checkIdle();
+    },
+    handoff(enabled) {
+      const record = daemon?.record;
+      if (!record) return;
+      detach();
+      for (const client of background.values()) client.close();
+      background.clear();
+      daemon = null;
+      trackRestart(enabled ? observeRestart(profile, record, deps) : waitForRelease(profile, record));
+      lost("the service is restarting", true);
+    },
+    async record() {
+      const current = await ensureDaemon(workspace());
+      return current.record;
+    },
     /** Sends a command, connecting first when there is no core yet. */
     send(command) {
       if (command.type === "hello" && background.size) waiting({ replay: true });

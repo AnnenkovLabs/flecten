@@ -4,6 +4,7 @@ import { projectBranches } from "../store/events/branches";
 import { readTolerant } from "../store/events/envelope";
 import { listSessions } from "../store/events/read";
 import { sessionPaths } from "../store/paths";
+import { interruptedCompactions } from "./compaction-recovery";
 import { parentAllowsWorker, safeToResume } from "./recovery-safety";
 import { interruptedProgress } from "./task-progress-tracker";
 
@@ -89,6 +90,7 @@ export async function markInterrupted(
       const events = envelopes.map(({ event }) => event);
       const progress = interruptedProgress(events);
       if (progress) await persist(progress);
+      for (const event of interruptedCompactions(session.id, events)) await persist(event);
       const orphans = orphanedSubagents(events);
       for (const orphan of orphans) {
         const finished = {

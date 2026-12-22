@@ -49,6 +49,8 @@ test("workspaces without a composer still display background errors", async () =
       await expect(notice).toBeInViewport();
       await notice.locator("..").getByRole("button", { name: "Dismiss notification" }).click();
       await expect(notice).toHaveCount(0);
+      // Kanban opens Atlas, which has its own navigation instead of the sidebar.
+      await page.getByRole("button", { name: "Agent", exact: true }).click();
     }
     expect(h.consoleErrors).toEqual([]);
   } finally {
@@ -165,6 +167,7 @@ test("Escape in a side workspace never stops the hidden conversation", async () 
     await kanban.click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
     await expect(stop).toHaveCount(1);
     await expect(stop).toHaveAttribute("aria-label", "Stop");
     await h.releaseSummary();

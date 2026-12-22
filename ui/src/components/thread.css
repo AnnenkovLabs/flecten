@@ -24,6 +24,7 @@
 }
 
 .thread-stage .thread-slot {
+  position: relative;
   display: flow-root;
 }
 
@@ -36,6 +37,31 @@
 }
 
 .thread-stage .thread-spacer {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* A selection dragged out of the transcript stays in it. Editors accept a caret even when
+   unselectable, so they also stop taking the pointer. */
+:root.is-selecting-thread :not(.thread-inner, .thread-inner *) {
+  user-select: none !important;
+}
+
+:root.is-selecting-thread :is([contenteditable], textarea, input):not(.thread-inner *) {
+  pointer-events: none !important;
+}
+
+:root.is-selecting-thread .thread-inner {
+  user-select: text;
+}
+
+/* Where unmounted rows are laid out for copying: off screen, but rendered. The browser reads no
+   text from a box clipped to nothing. */
+.thread-stage .thread-copy {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  width: var(--content-w);
   pointer-events: none;
 }
 

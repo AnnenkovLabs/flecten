@@ -1,4 +1,11 @@
 <script lang="ts">
+  import { browser } from "../lib/remote/state.svelte";
+  import { getDesktop } from "../lib/desktop";
+  import { phone } from "../lib/phone.svelte";
+  import RemoteSettings from "./remote/RemoteSettings.svelte";
+  import BrowserSettings from "./remote/BrowserSettings.svelte";
+  import PhoneAppearance from "./remote/PhoneAppearance.svelte";
+  import ServerSection from "./server/ServerSection.svelte";
   import { tick } from "svelte";
   import { moveInList } from "../lib/settings/navigation";
   import SettingsSearch from "./settings/SettingsSearch.svelte";
@@ -57,7 +64,8 @@
   const sectionScroll = new Map<SettingsSectionId, number>();
 
   const config = $derived(settings.settings);
-  const matches = $derived(searchSettingsSections(settings.search));
+  const matches = $derived(searchSettingsSections(phone.current ? "" : settings.search).filter(entry =>
+    entry.id === "remote" ? browser || !!getDesktop()?.remote : !phone.current || entry.id === "appearance" || entry.id === "about" || entry.id === "server"));
   const contextError = $derived(settings.validationIssue);
   const backLabel = $derived(
     SETTINGS_SECTIONS.find((entry) => entry.id === previousSection)?.label ?? t("Previous"),
@@ -119,7 +127,7 @@
 
   $effect(() => {
     if (settings.open && !wasOpen) {
-      const initial = settings.requestedSection ?? "general";
+      const initial = phone.current ? "remote" : settings.requestedSection ?? "general";
       section = initial;
       previousSection = initial === "providers" ? "general" : initial;
       sectionScroll.clear();
@@ -127,6 +135,7 @@
       settings.requestedSection = null;
       confirmDiscard = false;
     }
+    if (settings.open && phone.current && !matches.some(entry => entry.id === section)) section = matches[0]?.id ?? "about";
     wasOpen = settings.open;
   });
 
@@ -151,7 +160,7 @@
         scrollEl.scrollTop = 0;
       }
     }
-    if (settings.open) trackScreen("settings", `settings:${section}`, "focus", window.innerWidth);
+    if (settings.open && section !== "server") trackScreen("settings", `settings:${section}`, "focus", window.innerWidth);
   });
 
   $effect(() => {
@@ -257,14 +266,14 @@
         {#if section === "providers"}
           <ProvidersRail {backLabel} onBack={leaveProviders} />
         {:else}
-          <SettingsSearch
+          {#if !phone.current}<SettingsSearch
             class="settings-search"
             bind:value={settings.search}
             label={t("Search sections and fields")}
             placeholder={t("Search settings")}
             results={() => sectionNav}
             onEnter={openMatch}
-          />
+          />{/if}
 
           <nav class="section-nav" bind:this={sectionNav} aria-label={t("Settings sections")}>
             {#each matches as entry (entry.id)}
@@ -294,11 +303,19 @@
       <div class="settings-main">
         <div
           class="main-scroll"
-          inert={settings.loading}
+          inert={settings.loading && section !== "remote" && section !== "server" && !phone.current}
           bind:this={scrollEl}
           use:settingsSection={section === "providers" ? `${section}:${settings.providerTab}:${settings.providerTab === "models" ? (settings.selected ?? "") : settings.selectedSearchProvider}` : section}
         >
-          {#if !config && settings.error}
+          {#if section === "remote"}
+            {#if browser}<BrowserSettings />{:else}<RemoteSettings />{/if}
+          {:else if section === "server"}
+            <ServerSection />
+          {:else if phone.current && section === "appearance"}
+            <PhoneAppearance />
+          {:else if phone.current && section === "about"}
+            <AboutSettings />
+          {:else if !config && settings.error}
             <div class="st-empty load-error" role="alert">
               <span>{t("Could not load settings.")}</span>
               <span class="st-hint">{settings.error}</span>
@@ -370,6 +387,7 @@
           </div>
         {/if}
 
+        {#if !phone.current || confirmDiscard}
         <footer class="settings-foot">
           {#if confirmDiscard}
             <div class="discard-bar" role="alert">
@@ -402,7 +420,7 @@
             </div>
             <div class="foot-actions">
               <button class="st-btn st-btn--quiet" type="button" onclick={requestClose}> {t("Close")} </button>
-              <button
+              {#if (section !== "remote" && section !== "server") || settings.dirty}<button
                 class="st-btn st-btn--primary"
                 type="button"
                 data-tooltip={saveTitle}
@@ -410,10 +428,11 @@
                 onclick={() => settings.save()}
               >
                 {settings.saving ? t("Saving…") : t("Save")}
-              </button>
+              </button>{/if}
             </div>
           {/if}
         </footer>
+        {/if}
       </div>
     </div>
   </dialog>

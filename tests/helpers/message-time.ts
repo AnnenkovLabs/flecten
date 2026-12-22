@@ -15,7 +15,10 @@ export function untimedText(content: string): string {
 export function untimed(messages: readonly Message[] = []): Message[] {
   return messages.map((message) => {
     const copy = { ...message, content: untimedText(message.content) };
-    if (copy.role === "user") delete copy.sentAt;
+    if (copy.role === "user") {
+      delete copy.sentAt;
+      delete copy.effort;
+    }
     return copy;
   });
 }

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCompactionState } from "../../src/context";
 import { applyToolOutputBudgets, compactContextIfNeeded } from "../../src/core/loop/context";
+import { lastEffort } from "../../src/core/loop/context-messages";
+import { applyContextRewind } from "../../src/core/loop/context-rewind";
 import { runLoop } from "../../src/core/loop/loop";
 import type { LoopEvent, LoopOptions } from "../../src/core/loop/types";
 import { PageRuntime } from "../../src/core/pages/runtime";
@@ -282,6 +284,17 @@ describe("Reload budgeting and durable context rewind", () => {
     expect(reloaded[4]?.role === "tool" && reloaded[4].content.length).toBeLessThan(
       hugeTrailing.length,
     );
+  });
+
+  test("a rewind keeps the last effort level of the messages it drops", () => {
+    const messages: Message[] = [
+      { role: "user", content: "Fix auth", effort: "low" },
+      { role: "user", content: "Continue", synthetic: true, effort: "high" },
+      { role: "user", content: "[time]", synthetic: true },
+    ];
+    applyContextRewind(messages, { summary: "dead end", next: "retry" });
+    expect(messages).toHaveLength(2);
+    expect(lastEffort(messages)).toBe("high");
   });
 
   test("3.4.6b: context.rewound persists durably and replayMessages reproduces live rewound history", async () => {

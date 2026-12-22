@@ -17,14 +17,14 @@
     themeState.current !== DEFAULT_THEME || hasCustomThemeColors(themeState.current),
   );
 
-  function selectTheme(next: ThemeId): void {
-    if (setTheme(next)) trackUiAction("theme_changed");
+  function selectTheme(next: ThemeId, from?: Element): void {
+    if (setTheme(next, { from })) trackUiAction("theme_changed");
   }
 
-  function resetToDefault(): void {
+  function resetToDefault(from: Element): void {
     resetThemeColors(themeState.current);
     resetThemeColors(DEFAULT_THEME);
-    selectTheme(DEFAULT_THEME);
+    selectTheme(DEFAULT_THEME, from);
   }
 </script>
 
@@ -35,7 +35,7 @@
       class="st-btn st-btn--quiet st-btn--sm"
       type="button"
       disabled={!isCustom}
-      onclick={resetToDefault}
+      onclick={(event) => resetToDefault(event.currentTarget)}
     >
       <Icon name="refresh" size={14} />
       {t("Reset to default")}

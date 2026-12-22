@@ -13,7 +13,8 @@
       "!!.claude/worktrees",
       "!!.deploy",
       "!!src/marketplace",
-      "!!tests/fixtures/modules"
+      "!!tests/fixtures/modules",
+      "!!tests/fixtures/clipboard"
     ]
   },
   "formatter": {
@@ -26,6 +27,7 @@
     "rules": {
       "preset": "recommended",
       "correctness": {
+        "useHookAtTopLevel": "off",
         "usePlaywrightValidDescribeCallback": "off"
       }
     }

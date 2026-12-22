@@ -32,10 +32,7 @@ export default {
   "Background command: {0}": ["Background command: ", 0],
   "stopped at the budget limit": "stopped at the budget limit",
   "turn limit reached": "turn limit reached",
-  "Context will be compacted before the next request":
-    "Context will be compacted before the next request",
   "Context compacted": "Context compacted",
-  "Nothing to compact yet": "Nothing to compact yet",
   Working: "Working",
   "Waiting for the step to finish": "Waiting for the step to finish",
   Thinking: "Thinking",
@@ -84,11 +81,6 @@ export default {
   "Context is 85% full. You can compress it now, focusing on the topic you need.":
     "Context is 85% full. Compact now from the context meter to set a custom focus.",
   "Context is 70% full. No need to compress it yet, but keep it in mind.": "Context is 70% full.",
-  "page {0}": ["page ", 0],
-  "{0} → {1} tokens": [0, " → ", 1, " tokens"],
-  "no model": "no model",
-  "focus: {0}": ["focus: ", 0],
-  "{0} older outputs compressed": [0, " older outputs compressed"],
   "Request rejected. Check your message and settings.":
     "Request rejected. Check your message and settings.",
   "The provider did not respond. Check your API key, model, and network connection.":

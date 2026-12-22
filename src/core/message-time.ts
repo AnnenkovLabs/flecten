@@ -1,7 +1,9 @@
+import { z } from "zod";
 import changed from "../../prompts/time/date-changed.md" with { type: "text" };
 import template from "../../prompts/time/message.md" with { type: "text" };
 import previous from "../../prompts/time/previous.md" with { type: "text" };
 import queued from "../../prompts/time/queued.md" with { type: "text" };
+import dictated from "../../prompts/voice-note.md" with { type: "text" };
 import {
   durationText,
   localDate,
@@ -12,6 +14,10 @@ import {
 import type { Message } from "./types";
 
 const MINUTE = 60_000;
+
+export const VoiceShareSchema = z.number().int().min(0).max(100);
+/** Below this share of dictated text the remark would only confuse the model. */
+export const VOICE_SHARE_MIN = 7;
 
 export interface MessageTime {
   /** When the message reached the model, in epoch milliseconds. */
@@ -32,7 +38,15 @@ export function lastSentAt(history: readonly Message[]): number | undefined {
  */
 export function messageTime(
   history: readonly Message[],
-  { writtenAt, limit }: { writtenAt?: number | undefined; limit?: string | undefined } = {},
+  {
+    writtenAt,
+    limit,
+    voiceShare = 0,
+  }: {
+    writtenAt?: number | undefined;
+    limit?: string | undefined;
+    voiceShare?: number | undefined;
+  } = {},
 ): MessageTime {
   const now = Date.now();
   const before = lastSentAt(history);
@@ -47,7 +61,9 @@ export function messageTime(
       : []),
   ];
   const note = sentences.join(" ");
-  return { sentAt: now, note: limit ? `${limit}\n\n${note}` : note };
+  const voice =
+    voiceShare >= VOICE_SHARE_MIN && dictated.trim().replace("{{share}}", String(voiceShare));
+  return { sentAt: now, note: [limit, note, voice].filter(Boolean).join("\n\n") };
 }
 
 /** The note follows the message and is added after translation, which it must not trigger. */

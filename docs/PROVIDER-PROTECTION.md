@@ -28,7 +28,7 @@ Configured tool, permission and subagent hooks receive tagged arguments and resu
 
 ## Actions from a protected provider
 
-The existing permission engine requires a fresh human answer for protected writes, shell commands, network actions, MCP, skills, module operations and subagent launches. Explicit deny rules still win. Saved broad allows, automatic permission review, session grants and “always allow” cannot bypass this checkpoint. Approval is limited to the prepared operation. Without a human approval channel, the action fails closed.
+The existing permission engine requires a fresh human answer for protected writes, shell commands, network actions, MCP, skills, module operations and subagent launches. Explicit deny rules still win. Saved broad allows, automatic permission review, session grants and “always allow” cannot bypass this checkpoint. Approval is limited to the prepared operation. Without a human approval channel, the action fails closed. The one exception is the `full` access mode (every baseline category and destructive actions set to `allow`): the user has already approved everything, so protection keeps masking secrets but does not prompt. Explicit `deny` rules and rules marked as checkpoints still apply.
 
 A delegated launch itself needs approval even when the configured child uses an unprotected provider. That launch authorizes delegation under the child's existing permissions; it does not automatically mark the other provider as protected. Secret references in the delegation remain opaque.
 

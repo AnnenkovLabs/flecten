@@ -251,7 +251,7 @@ export function tryBatchSubagentDelta(
   envelope: {
     type: "subagent.event";
     id: string;
-    event: { type: string; text?: string; callId?: string };
+    event: { type: string; text?: string; callId?: string; image?: unknown };
   },
   timestamp?: number,
 ): boolean {
@@ -266,6 +266,7 @@ export function tryBatchSubagentDelta(
   }
   if (
     inner.type === "tool.output" &&
+    !inner.image &&
     typeof inner.callId === "string" &&
     typeof inner.text === "string"
   ) {
@@ -281,9 +282,10 @@ export function tryBatchMainDelta(
     type: string;
     text?: string;
     callId?: string;
+    image?: unknown;
     id?: string;
     timestamp?: number;
-    event?: { type: string; text?: string; callId?: string };
+    event?: { type: string; text?: string; callId?: string; image?: unknown };
   },
   onLive: (label: "Writing" | "Thinking") => void,
 ): boolean {
@@ -299,6 +301,7 @@ export function tryBatchMainDelta(
   }
   if (
     event.type === "tool.output" &&
+    !event.image &&
     typeof event.callId === "string" &&
     typeof event.text === "string"
   ) {
@@ -317,7 +320,7 @@ export function tryBatchMainDelta(
 
 export function tryBatchWorkerDelta(
   batcher: DeltaBatcher,
-  inner: { type: string; text?: string; callId?: string },
+  inner: { type: string; text?: string; callId?: string; image?: unknown },
   timestamp: number | undefined,
   workerRunning: boolean,
   onThinking: () => void,
@@ -330,6 +333,7 @@ export function tryBatchWorkerDelta(
   }
   if (
     inner.type === "tool.output" &&
+    !inner.image &&
     typeof inner.callId === "string" &&
     typeof inner.text === "string"
   ) {

@@ -6,6 +6,7 @@ import { t } from "./i18n.svelte";
 import { formatModelName } from "./model-name";
 import type { ApprovalDecision, ApprovalView } from "./permissions";
 import { applyPreferences } from "./preferences.svelte";
+import { browser } from "./remote/state.svelte";
 import { answerAllApprovals, approvalViews, respondApproval } from "./settings/approvals";
 import { addCustomProvider } from "./settings/provider-add";
 import { actualizeProvider, probeKey, probeModel, testProvider } from "./settings/provider-checks";
@@ -171,6 +172,7 @@ export class SettingsStore {
     this.error = "";
     this.search = "";
     this.providerSearch = "";
+    if (browser && window.innerWidth < 720) return;
     sendAgent({ type: "status" });
     await this.load();
   }

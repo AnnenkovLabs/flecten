@@ -16,6 +16,7 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
   let probe = null;
   let timer;
   let changedDuringProbe = false;
+  let checkingIdle = false;
 
   function check(syncSessions = false) {
     clearTimeout(timer);
@@ -33,7 +34,14 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
       if (event.type === "response" && probe && event.requestId === probe.requestId) {
         const { syncSessions } = probe;
         probe = null;
-        if (!background) return;
+        if (!background) {
+          if (checkingIdle && event.ok && event.restartable === true) {
+            checkingIdle = false;
+            clearTimeout(timer);
+            options.onIdle();
+          }
+          return;
+        }
         if (changedDuringProbe) return check(true);
         if (event.ok && syncSessions) changed();
         if (event.ok && event.restartable === true) release();
@@ -42,6 +50,7 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
       const updated = waits.apply(event);
       if (!background) {
         options.onMessage(event);
+        if (checkingIdle && !probe && (event.type === "status" || event.type === "session.finished")) check();
         return;
       }
       if (updated) {
@@ -69,6 +78,7 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
       }
     },
     onLost: (reason, replacing) => {
+      clearTimeout(timer);
       if (!background) options.onLost(reason, replacing);
       else { release(); changed(); }
     },
@@ -78,7 +88,14 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
     cwd,
     pending: waits.snapshot,
     send: socket.send,
+    checkIdle() {
+      checkingIdle = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => check(), IDLE_RECHECK_MS);
+      timer.unref?.();
+    },
     park() {
+      checkingIdle = false;
       background = true;
       if (waits.snapshot().length) waiting();
       check(true);

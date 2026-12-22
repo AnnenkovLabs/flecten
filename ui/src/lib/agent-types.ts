@@ -13,6 +13,8 @@ export interface AgentNotice {
 }
 
 export interface AgentSessionSummary {
+  origin?: "lines";
+  lineId?: string;
   id: string;
   title: string;
   updatedAt: string;
@@ -87,6 +89,7 @@ export interface AgentInfo {
     installOnQuit: boolean;
   };
   providers: ProviderInfo[];
+  images?: import("../../../shared/image-generation").ImageServiceInfo[];
   webSearch?: {
     provider: import("../../../shared/web-search").WebSearchProviderId;
     providers: import("../../../shared/web-search").WebSearchProviderInfo[];

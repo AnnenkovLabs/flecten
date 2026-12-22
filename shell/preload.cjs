@@ -72,6 +72,7 @@ if (isRenderer) {
     chooseProject: () => ipcRenderer.invoke("flecten:choose-project"),
     pickModule: () => ipcRenderer.invoke("flecten:pick-module"),
     selectProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-project", path, sessionId),
+    selectServerProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-server-project", path, sessionId),
     removeProject: (path) => ipcRenderer.invoke("flecten:remove-project", path),
     revealPath: (path) => ipcRenderer.invoke("flecten:reveal-path", path),
     pickAttachments: () => ipcRenderer.invoke("flecten:pick-attachments"),
@@ -88,6 +89,18 @@ if (isRenderer) {
       } catch {
         return "";
       }
+    },
+    remote: {
+      state: () => ipcRenderer.invoke("remote:state"),
+      change: (patch) => ipcRenderer.invoke("remote:change", patch),
+      pair: () => ipcRenderer.invoke("remote:pair"),
+      revoke: (deviceId) => ipcRenderer.invoke("remote:revoke", deviceId),
+      testPush: () => ipcRenderer.invoke("remote:test-push"),
+      onState: (listener) => {
+        const handler = (_event, state) => listener(state);
+        ipcRenderer.on("remote:state", handler);
+        return () => ipcRenderer.removeListener("remote:state", handler);
+      },
     },
     restartHost: () => ipcRenderer.invoke("flecten:restart-host"),
     agent: {

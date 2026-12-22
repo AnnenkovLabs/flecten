@@ -3,6 +3,7 @@ import {
   type DaemonRecord,
   readDaemonRecord,
 } from "../../shared/daemon-protocol.cjs";
+import { RemotePairingSchema, RemoteStateSchema } from "../../shared/remote";
 import { isObject } from "../util/json";
 import { DaemonError } from "./problem";
 import {
@@ -49,12 +50,13 @@ export class DaemonClient {
     return DaemonHelloSchema.parse(await this.#json("GET", "/v1/hello", undefined, signal));
   }
 
-  async workspaces(): Promise<WorkspaceInfo[]> {
-    return WorkspaceListSchema.parse(await this.#json("GET", "/v1/workspaces")).workspaces;
+  async workspaces(signal?: AbortSignal): Promise<WorkspaceInfo[]> {
+    return WorkspaceListSchema.parse(await this.#json("GET", "/v1/workspaces", undefined, signal))
+      .workspaces;
   }
 
-  async open(cwd: string, projectless = false): Promise<WorkspaceInfo> {
-    const reply = await this.#json("POST", "/v1/workspaces", { cwd, projectless });
+  async open(cwd: string, projectless = false, signal?: AbortSignal): Promise<WorkspaceInfo> {
+    const reply = await this.#json("POST", "/v1/workspaces", { cwd, projectless }, signal);
     return WorkspaceReplySchema.parse(reply).workspace;
   }
 
@@ -63,10 +65,41 @@ export class DaemonClient {
   }
 
   /** Sends one command and returns the `response` envelope of the runtime. */
-  async send(id: string, command: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const reply = await this.#json("POST", `/v1/workspaces/${id}/commands`, command);
+  async send(
+    id: string,
+    command: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    const reply = await this.#json("POST", `/v1/workspaces/${id}/commands`, command, signal);
     if (!isObject(reply)) throw new DaemonError(502, "invalid_reply", "reply is not an object");
     return reply;
+  }
+
+  async remote(action: string, id?: string, signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(60000);
+    const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const path = "/v1/remote";
+    if (action === "pair")
+      return RemotePairingSchema.parse(
+        await this.#json("POST", `${path}/pairings`, undefined, stop),
+      );
+    if (action === "revoke")
+      return RemoteStateSchema.parse(
+        await this.#json(
+          "DELETE",
+          `${path}/devices/${encodeURIComponent(id ?? "")}`,
+          undefined,
+          stop,
+        ),
+      );
+    const patch =
+      action === "enable" || action === "disable" ? { enabled: action === "enable" } : undefined;
+    return RemoteStateSchema.parse(await this.#json(patch ? "PATCH" : "GET", path, patch, stop));
+  }
+
+  /** Any other authenticated request of the loopback API, for the paths `server` and `link`. */
+  call(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+    return this.#json(method, path, body, signal);
   }
 
   async shutdown(): Promise<void> {
@@ -117,7 +150,8 @@ export class DaemonClient {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(signal === undefined ? {} : { signal }),
+      // The caller's signal is the deadline; Bun would cut a silent request after five minutes.
+      ...(signal === undefined ? {} : { signal, timeout: false }),
     });
     if (!response.ok) throw await this.#failure(response);
     return response.json();
@@ -126,7 +160,12 @@ export class DaemonClient {
   async #failure(response: Response): Promise<DaemonError> {
     const parsed = ProblemSchema.safeParse(await response.json().catch(() => undefined));
     if (parsed.success)
-      return new DaemonError(response.status, parsed.data.code, parsed.data.detail);
+      return new DaemonError(
+        response.status,
+        parsed.data.code,
+        parsed.data.detail,
+        parsed.data.reason,
+      );
     return new DaemonError(response.status, "http_error", `HTTP ${response.status}`);
   }
 }

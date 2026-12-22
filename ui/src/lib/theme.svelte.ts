@@ -10,6 +10,7 @@ import {
   ThemeIdSchema,
 } from "../../../shared/theme";
 import { deriveThemeVariables, MANAGED_THEME_CSS_VARS, parseHexColor } from "./themes/color-math";
+import { changeTheme } from "./themes/transition";
 
 export const THEME_STORAGE_KEY = "flecten.theme";
 export const PRISM_OPTIONS_STORAGE_KEY = "flecten.theme.prism";
@@ -116,6 +117,16 @@ export function hasCustomThemeColors(theme: ThemeId = themeState.current): boole
   return Boolean(overrides && Object.keys(overrides).length > 0);
 }
 
+function writeThemeColors(theme: ThemeId, overrides: ThemeColorOverrides): void {
+  const next: ThemeColorsByTheme = { ...themeState.colors };
+  if (Object.keys(overrides).length === 0) delete next[theme];
+  else next[theme] = overrides;
+  themeState.colors = next;
+  persistThemeColors();
+  applyTheme();
+}
+
+/** A drag in the colour picker: live and direct, without a transition. */
 export function setThemeColor(
   slot: ThemeColorSlot,
   value: string,
@@ -123,18 +134,12 @@ export function setThemeColor(
 ): boolean {
   const normalized = parseHexColor(value);
   if (!normalized) return false;
-  const current = { ...(themeState.colors[theme] ?? {}) };
-  if (normalized === THEME_DEFAULT_COLORS[theme][slot]) {
-    delete current[slot];
-  } else {
-    current[slot] = normalized;
-  }
-  const next: ThemeColorsByTheme = { ...themeState.colors };
-  if (Object.keys(current).length === 0) delete next[theme];
-  else next[theme] = current;
-  themeState.colors = next;
-  persistThemeColors();
-  applyTheme();
+  changeTheme(() => {
+    const current = { ...(themeState.colors[theme] ?? {}) };
+    if (normalized === THEME_DEFAULT_COLORS[theme][slot]) delete current[slot];
+    else current[slot] = normalized;
+    writeThemeColors(theme, current);
+  });
   return true;
 }
 
@@ -152,35 +157,22 @@ export function setThemePalette(
       cleaned[slot] = normalized;
     }
   }
-  const next: ThemeColorsByTheme = { ...themeState.colors };
-  if (Object.keys(cleaned).length === 0) delete next[theme];
-  else next[theme] = cleaned;
-  themeState.colors = next;
-  persistThemeColors();
-  applyTheme();
+  changeTheme(() => writeThemeColors(theme, cleaned), {});
   return true;
 }
 
 export function resetThemeColor(slot: ThemeColorSlot, theme: ThemeId = themeState.current): void {
-  const existing = themeState.colors[theme];
-  if (!existing || !(slot in existing)) return;
-  const current = { ...existing };
-  delete current[slot];
-  const next: ThemeColorsByTheme = { ...themeState.colors };
-  if (Object.keys(current).length === 0) delete next[theme];
-  else next[theme] = current;
-  themeState.colors = next;
-  persistThemeColors();
-  applyTheme();
+  if (themeState.colors[theme]?.[slot] === undefined) return;
+  changeTheme(() => {
+    const current = { ...(themeState.colors[theme] ?? {}) };
+    delete current[slot];
+    writeThemeColors(theme, current);
+  }, {});
 }
 
 export function resetThemeColors(theme: ThemeId = themeState.current): void {
   if (!themeState.colors[theme]) return;
-  const next: ThemeColorsByTheme = { ...themeState.colors };
-  delete next[theme];
-  themeState.colors = next;
-  persistThemeColors();
-  applyTheme();
+  changeTheme(() => writeThemeColors(theme, {}), {});
 }
 
 export function setPrismOption<K extends keyof PrismThemeOptions>(
@@ -217,16 +209,33 @@ export function applyTheme(root?: HTMLElement | null): void {
   }
 }
 
-export function setTheme(value: unknown, options: { persist?: boolean } = {}): boolean {
+/** The theme asked for while its picture is still being taken. */
+let wanted: ThemeId | null = null;
+
+function showTheme(theme: ThemeId, root?: HTMLElement | null): void {
+  const changed = themeState.current !== theme;
+  themeState.current = theme;
+  if (wanted === theme) wanted = null;
+  applyTheme(root);
+  if (changed) notifyListeners(theme);
+}
+
+/** `from` is what the person acted on: the new theme arrives from there. */
+export function setTheme(
+  value: unknown,
+  options: { persist?: boolean; from?: Element | undefined } = {},
+): boolean {
   const parsed = ThemeIdSchema.safeParse(value);
   if (!parsed.success) return false;
-  const changed = themeState.current !== parsed.data;
-  themeState.current = parsed.data;
-  applyTheme();
+  const changed = (wanted ?? themeState.current) !== parsed.data;
+  wanted = parsed.data;
   if (options.persist !== false) {
     writeStorage(THEME_STORAGE_KEY, parsed.data);
   }
-  if (changed) notifyListeners(parsed.data);
+  changeTheme(
+    () => showTheme(parsed.data),
+    changed ? { arrive: parsed.data, from: options.from } : undefined,
+  );
   return true;
 }
 
@@ -241,15 +250,17 @@ export function initializeTheme(root?: HTMLElement | null): () => void {
       themeState.prism = parsePrismOptions(event.key === null ? null : event.newValue);
     }
     if (event.key === null || event.key === THEME_COLORS_STORAGE_KEY) {
-      themeState.colors = parseThemeColors(event.key === null ? null : event.newValue);
-      applyTheme(root);
+      const colors = parseThemeColors(event.key === null ? null : event.newValue);
+      changeTheme(() => {
+        themeState.colors = colors;
+        applyTheme(root);
+      });
     }
     if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
     const next = parseTheme(event.key === null ? null : event.newValue);
-    if (next === themeState.current) return;
-    themeState.current = next;
-    applyTheme(root);
-    notifyListeners(next);
+    if (next === (wanted ?? themeState.current)) return;
+    wanted = next;
+    changeTheme(() => showTheme(next, root), { arrive: next });
   };
   window.addEventListener("storage", sync);
   return () => window.removeEventListener("storage", sync);

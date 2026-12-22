@@ -94,14 +94,27 @@ export function appendImageMentions(
 ): PromptSnapshot {
   let text = snapshot.text;
   const mentions = [...snapshot.mentions];
+  // The same additions on the rich document, so its formatting survives the append.
+  const added: import("@tiptap/core").JSONContent[] = [];
   for (const image of images) {
-    if (text && !text.endsWith(" ") && !text.endsWith("\n")) text += " ";
+    if (text && !text.endsWith(" ") && !text.endsWith("\n")) {
+      text += " ";
+      added.push({ type: "text", text: " " });
+    }
     const start = text.length;
     text += `@${image.path}`;
     mentions.push({ start, end: text.length, path: image.path, kind: "image", label: image.label });
     text += " ";
+    added.push(
+      { type: "mention", attrs: { path: image.path, kind: "image", label: image.label } },
+      { type: "text", text: " " },
+    );
   }
-  return { text, mentions };
+  const blocks = snapshot.doc?.content ?? [];
+  const last = blocks.at(-1);
+  if (last?.type !== "paragraph") return { text, mentions };
+  const paragraph = { ...last, content: [...(last.content ?? []), ...added] };
+  return { text, mentions, doc: { type: "doc", content: [...blocks.slice(0, -1), paragraph] } };
 }
 
 /** Snapshot just the atom metadata, never the binary or an editor/DOM position. */

@@ -3,6 +3,10 @@
   import { splitMessageImages } from "../lib/message-images";
   import type { MessageImage, MessageVersions } from "../lib/message-types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
+  import { formattedDoc } from "../lib/composer/prompt-document";
+  import PlainText from "./composer/PlainText.svelte";
+  import RichText from "./composer/RichText.svelte";
+  import SendSelection from "./lines/SendSelection.svelte";
   import Icon from "./Icon.svelte";
   import TwinBlob from "./twin/TwinBlob.svelte";
   import TwinCharacter from "./twin/TwinCharacter.svelte";
@@ -41,6 +45,12 @@
     Boolean(at) || (actor !== "twin" && (Boolean(onEdit) || hasVersions)),
   );
   const parsed = $derived(splitMessageImages(text, images));
+  const rich = $derived(formattedDoc(text));
+
+  function openByPath(path: string): void {
+    const index = parsed.gallery.findIndex((image) => image.path === path);
+    if (index >= 0) onOpenImage?.(parsed.gallery, index);
+  }
 
   $effect(() => {
     text;
@@ -64,9 +74,9 @@
 </script>
 
 {#snippet messageBody()}
-  {#each parsed.segments as segment, idx (idx)}
+  {#if rich}<RichText doc={rich} onImage={openByPath} />{/if}{#each rich ? [] : parsed.segments as segment, idx (idx)}
     {#if segment.kind === "text"}
-      {segment.text}
+      <PlainText text={segment.text} />
     {:else}
       <button
         class="msg-image-chip"
@@ -83,7 +93,7 @@
       </button>
     {/if}
   {/each}{#if parsed.trailing.length > 0}
-    <span class="msg-image-strip" class:is-standalone={parsed.segments.length === 0}>
+    <span class="msg-image-strip" class:is-standalone={!rich && parsed.segments.length === 0}>
       {#each parsed.trailing as entry (entry.index)}
         <button
           class="msg-image-chip"
@@ -163,6 +173,7 @@
             {/if}
           </div>
         {/if}
+        <SendSelection/>
         {#if at}
           <time class="msg-time" datetime={at} data-tooltip={timeTitle(at, new Date(now))}>
             {relativeTime(at, new Date(now))}
@@ -190,6 +201,8 @@
 
   .bubble {
     position: relative;
+    /* A wide table or code line scrolls inside the bubble instead of widening the thread. */
+    max-width: 100%;
     padding: 8px 14px 8px 15px;
     border-radius: 4px 14px 14px 4px;
     background: color-mix(in srgb, var(--raised) 76%, var(--surface));
@@ -313,7 +326,6 @@
   .twin-message-badge {
     font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.02em;
     color: rgba(226, 212, 255, 0.92);
   }
 

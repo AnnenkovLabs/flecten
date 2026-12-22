@@ -32,9 +32,7 @@ export default {
   "Background command: {0}": ["后台命令：", 0],
   "stopped at the budget limit": "已达到预算上限，已停止",
   "turn limit reached": "已达到轮次上限",
-  "Context will be compacted before the next request": "将在下次请求前压缩上下文",
   "Context compacted": "上下文已压缩",
-  "Nothing to compact yet": "暂无可压缩的内容",
   Working: "处理中",
   "Waiting for the step to finish": "等待当前步骤完成",
   Thinking: "思考中",
@@ -83,11 +81,6 @@ export default {
   "Context is 85% full. You can compress it now, focusing on the topic you need.":
     "上下文已达 85%，可在上下文指示器中指定重点并提前压缩。",
   "Context is 70% full. No need to compress it yet, but keep it in mind.": "上下文已使用 70%。",
-  "page {0}": ["第 ", 0, " 页"],
-  "{0} → {1} tokens": [0, " → ", 1, " 个 token"],
-  "no model": "无模型",
-  "focus: {0}": ["重点：", 0],
-  "{0} older outputs compressed": ["已压缩 ", 0, " 条旧输出"],
   "Request rejected. Check your message and settings.": "请求被拒绝。请检查消息内容和设置。",
   "The provider did not respond. Check your API key, model, and network connection.":
     "服务商未响应。请检查密钥、模型和网络。",

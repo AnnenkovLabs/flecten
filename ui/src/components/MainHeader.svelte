@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useLines } from "../lib/lines/store.svelte";
   import type { ModuleSurface } from "../../../shared/modules";
   import { t } from "../lib/i18n.svelte";
   import type { Phase } from "../lib/run-machine";
@@ -9,6 +10,8 @@
   import MorphIcon from "./MorphIcon.svelte";
   import PanelTabs, { type PanelTab } from "./PanelTabs.svelte";
   import SessionState from "./SessionState.svelte";
+  const lines=useLines();
+  const owner=$derived(lines?.owner && lines.find(lines.owner));
 
   interface Props {
     title: string;
@@ -75,7 +78,7 @@
 <header class="main-head" data-harness-region="header" data-layout={splitMode ? "split" : "focus"}>
   <div class="title-line">
     <SessionState {phase} {busy} {stopping} {coolingDown} {onStop} />
-    <h1 data-tooltip={title}>{title}</h1>
+    <h1 data-tooltip={title}>{title}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
     {#if branch}
       <span class="branch" data-tooltip={branch}>
         <Icon name="branch" size={12} />
@@ -130,6 +133,7 @@
 </header>
 
 <style>
+  h1 small {color:var(--muted); font-size:12px; font-weight:400}
   .main-head {
     display: flex;
     align-items: center;

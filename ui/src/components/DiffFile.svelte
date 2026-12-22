@@ -36,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import {useLines} from "../lib/lines/store.svelte";
   import { t } from "../lib/i18n.svelte";
   import { splitPath } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
@@ -45,6 +46,13 @@
   import CopyButton from "./CopyButton.svelte";
 
   let { file }: { file: DiffFileType } = $props();
+  const lines=useLines();
+  let root:HTMLElement;
+  function share(anchor:HTMLElement) {
+    const selection=window.getSelection();
+    const text=selection && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode)?selection.toString():patchText(file);
+    lines.share={anchor,context:{kind:"diff",path:file.path,text}};
+  }
   let collapsed = $state(false);
   let foldedHunks = $state<Record<number, boolean>>({});
 
@@ -74,7 +82,7 @@
 
 </script>
 
-<article class="diff-file" class:is-collapsed={collapsed}>
+<article bind:this={root} class="diff-file" class:is-collapsed={collapsed}>
   <header class="diff-head">
     <FileTypeBadge kind={file.kind} />
     <span {id} class="diff-path" data-tooltip={file.path}>
@@ -98,6 +106,9 @@
       >
         <Icon name="file" size={13} />
       </button>
+    {/if}
+    {#if hasHunks && lines?.list.length}
+      <button type="button" class="head-btn" aria-label={t("Send to line")} data-tooltip={t("Send to line")} onmousedown={e=>e.preventDefault()} onclick={e=>share(e.currentTarget)}><Icon name="lines" size={14}/></button>
     {/if}
     <CopyButton text={() => patchText(file)} label={t("Copy file patch")} disabled={!hasHunks} />
     <button

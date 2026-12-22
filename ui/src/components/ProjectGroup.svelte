@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../lib/remote/state.svelte";
   import { copyText } from "../lib/clipboard.svelte";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
@@ -103,6 +104,7 @@
       {draggable} ondragstart={onDragStart} ondragend={onDragEnd} onclick={onToggle}>
       <span class="project-icon" class:waiting aria-hidden="true"><MorphIcon name={waiting ? "key" : expanded ? "folder-open" : "folder"} size={15} /></span>
       <span>{project.name}</span>
+      {#if project.location === "server"}<span class="project-place" role="img" aria-label={t("On the server")} data-tooltip={t("On the server")}><Icon name="server" size={14} /></span>{/if}
       {#if project.age}
         <span class="project-time">{project.age}</span>
       {/if}
@@ -131,10 +133,10 @@
       <div class="sidebar-action-list">
         {#if project.path}
           <p data-tooltip={project.path}>{project.path}</p>
-          <button type="button" role="menuitem" tabindex="-1" onclick={() => {
+          {#if !browser}<button type="button" role="menuitem" tabindex="-1" onclick={() => {
             closeMenu();
             void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
-          }}><Icon name="folder-open" size={16} />{t("Open in file manager")}</button>
+          }}><Icon name="folder-open" size={16} />{t("Open in file manager")}</button>{/if}
           <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); void copyText(project.path!); }}>
             <Icon name="copy" size={16} />{t("Copy path")}
           </button>
@@ -153,10 +155,10 @@
           onclick={() => { closeMenu(); onProjectTrust?.(project); }}>
           <Icon name="key" size={16} />{t("Change project trust")}
         </button>
-        <hr />
+        {#if !browser}<hr />
         <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); onRemoveProject?.(project); }}>
           <Icon name="x" size={16} />{t("Remove from sidebar")}
-        </button>
+        </button>{/if}
       </div>
     </FloatingMenu>
   {/if}
@@ -204,6 +206,7 @@
   .project-select[draggable="true"]:active { cursor: grabbing; }
   .project-select :global(.icon) { flex: none; }
   .project-icon { display: grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .project-select > .project-place { display: grid; place-items: center; flex: none; overflow: visible; color: var(--muted); }
   .project-icon.waiting { color: var(--warning); }
   .project-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .project-action { display: grid; place-items: center; width: max(28px, var(--control-sm-h)); height: max(28px, var(--control-sm-h)); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }

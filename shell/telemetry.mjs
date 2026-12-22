@@ -1,41 +1,48 @@
 const MAX_PENDING = 32;
 
-export function classifyUpdaterError(message) {
-  const text = typeof message === "string" ? message.toLowerCase() : "";
-  if (text.includes("signature") || text.includes("unsigned") || text.includes("signing key")) {
-    return "signature";
-  }
-  if (text.includes("sha512") || text.includes("checksum") || text.includes("hash")) {
-    return "checksum";
-  }
-  if (
-    text.includes("manifest") ||
-    text.includes("yaml") ||
-    text.includes("yml") ||
-    text.includes("cannot find ") ||
-    text.includes("no published") ||
-    text.includes("invalid signed update")
-  ) {
-    return "manifest";
-  }
-  if (
-    text.includes("net") ||
-    text.includes("timeout") ||
-    text.includes("econn") ||
-    text.includes("enotfound") ||
-    text.includes("http") ||
-    text.includes("fetch failed") ||
-    text.includes("rate limit") ||
-    text.includes("unavailable (") ||
-    text.includes("aborted") ||
-    text.includes("redirect") ||
-    text.includes("tls") ||
-    text.includes("cert") ||
-    text.includes("socket")
-  ) {
-    return "network";
-  }
-  return "unknown";
+const UPDATER_ERROR_CODES = {
+  signature: ["ERR_UPDATER_INVALID_SIGNATURE"],
+  checksum: ["ERR_CHECKSUM_MISMATCH", "ERR_UPDATER_NO_CHECKSUM"],
+  manifest: [
+    "ERR_UPDATER_ASSET_NOT_FOUND",
+    "ERR_UPDATER_BLOCKMAP_FILE_NOT_FOUND",
+    "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+    "ERR_UPDATER_INVALID_RELEASE_FEED",
+    "ERR_UPDATER_INVALID_UPDATE_INFO",
+    "ERR_UPDATER_LATEST_VERSION_NOT_FOUND",
+    "ERR_UPDATER_NO_FILES_PROVIDED",
+    "ERR_UPDATER_NO_PUBLISHED_VERSIONS",
+    "ERR_UPDATER_RELEASE_NOT_FOUND",
+    "ERR_UPDATER_ZIP_FILE_NOT_FOUND",
+  ],
+  network: [
+    "ERR_UPDATER_INSECURE_URL",
+    "AbortError",
+    "TimeoutError",
+    "ABORT_ERR",
+    "ECONNABORTED",
+    "ECONNREFUSED",
+    "ECONNRESET",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "EPIPE",
+    "ETIMEDOUT",
+    "CERT_HAS_EXPIRED",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+  ],
+};
+
+export function classifyUpdaterError(code) {
+  if (typeof code !== "string") return "unknown";
+  // Two families named by their prefix: HTTP statuses and Chromium network errors.
+  if (code.startsWith("HTTP_ERROR_") || code.startsWith("net::ERR_")) return "network";
+  const found = Object.entries(UPDATER_ERROR_CODES).find(([, codes]) => codes.includes(code));
+  return found ? found[0] : "unknown";
 }
 
 export function createShellTelemetry({ sendToAgent, packaged }) {
@@ -155,7 +162,7 @@ export function createShellTelemetry({ sendToAgent, packaged }) {
         ...(typeof status.version === "string" && status.version.length > 0
           ? { target_version: status.version.slice(0, 32) }
           : {}),
-        ...(status.state === "error" ? { error_kind: classifyUpdaterError(status.message) } : {}),
+        ...(status.state === "error" ? { error_kind: classifyUpdaterError(status.code) } : {}),
       });
     },
     onDeepLink() {

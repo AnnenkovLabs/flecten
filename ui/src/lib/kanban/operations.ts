@@ -25,6 +25,7 @@ export interface CreateCardInput {
   variant?: string | null;
   projectPath?: string | null;
   priority?: KanbanPriority;
+  milestone?: string;
 }
 
 export interface UpdateCardPatch {
@@ -39,6 +40,9 @@ export interface UpdateCardPatch {
   variant?: string | null;
   projectPath?: string | null;
   priority?: KanbanPriority;
+  milestone?: string;
+  /** The pull request linked to the card; `null` unlinks it. */
+  pullRequest?: KanbanCard["pullRequest"] | null;
 }
 
 export function buildNewBoard(
@@ -97,6 +101,7 @@ export function buildNewCard(
     reasoning: input.reasoning ?? null,
     variant: input.variant ?? null,
     projectPath,
+    milestone: input.milestone || undefined,
     priority: input.priority ?? "normal",
     sessionId: null,
     createdAt: now,
@@ -117,7 +122,9 @@ export function applyCardPatch(card: KanbanCard, patch: UpdateCardPatch): Kanban
     ...(patch.reasoning !== undefined ? { reasoning: patch.reasoning } : {}),
     ...(patch.variant !== undefined ? { variant: patch.variant } : {}),
     ...(patch.projectPath !== undefined ? { projectPath: patch.projectPath } : {}),
+    ...(patch.milestone !== undefined ? { milestone: patch.milestone || undefined } : {}),
     ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+    ...(patch.pullRequest !== undefined ? { pullRequest: patch.pullRequest ?? undefined } : {}),
     updatedAt: new Date().toISOString(),
   };
 }

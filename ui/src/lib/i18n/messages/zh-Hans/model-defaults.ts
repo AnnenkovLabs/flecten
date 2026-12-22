@@ -34,5 +34,6 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "更改推理级别会将继承的模型设为此角色的专用模型。",
   "Default: no reasoning": "默认：不推理",
+  "Default: low": "默认：低",
   "Reasoning is set by the model variant.": "推理级别由模型变体设定。",
 } as const;

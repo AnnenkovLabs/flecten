@@ -2,15 +2,18 @@
   import { t } from "../lib/i18n.svelte";
   import Icon from "./Icon.svelte";
 
-  let { mode, onChange }: { mode: "agent" | "ide"; onChange: (mode: "agent" | "ide") => void } = $props();
+  let { mode, onChange }: { mode: "agent" | "ide" | "atlas" | null; onChange: (mode: "agent" | "ide" | "atlas") => void } = $props();
 </script>
 
-<div class="mode-switch" class:is-ide={mode === "ide"} role="group" aria-label={t("Work mode")}>
-  <span class="selection" aria-hidden="true"><span class="trail"></span><span class="pill"></span></span>
+<div class="mode-switch" class:is-atlas={mode === "atlas"} class:is-ide={mode === "ide"} role="group" aria-label={t("Work mode")}>
+  {#if mode}<span class="selection" aria-hidden="true"><span class="trail"></span><span class="pill"></span></span>{/if}
   <button type="button" aria-pressed={mode === "agent"} onclick={() => onChange("agent")}>
     <span class="mode-icon"><Icon name="brain" size={15} /></span>{t("Agent")} </button>
   <button type="button" aria-pressed={mode === "ide"} onclick={() => onChange("ide")}>
     <Icon name="terminal" size={15} />IDE
+  </button>
+  <button type="button" aria-pressed={mode === "atlas"} onclick={() => onChange("atlas")}>
+    <span class="mode-icon atlas-mark"><Icon name="book" size={15} /></span>{t("Atlas")}
   </button>
 </div>
 
@@ -20,9 +23,11 @@
   button:hover, button[aria-pressed="true"] { color: var(--text); }
   .mode-icon { display: grid; place-items: center; }
   .selection { position: absolute; inset: 3px; pointer-events: none; filter: url(#goo); }
-  .selection span { position: absolute; top: 0; left: 0; width: 50%; height: 100%; border-radius: 7px; background: var(--raised-hover); }
+  .selection span { position: absolute; top: 0; left: 0; width: calc(100% / 3); height: 100%; border-radius: 7px; background: var(--raised-hover); }
   .pill { transition: transform 180ms var(--ease); }
   .trail { transition: transform 240ms var(--ease); }
+  .atlas-mark, .is-atlas button:last-child { color: var(--atlas); }
+  .is-atlas .selection span { transform: translateX(200%); }
   .is-ide .selection span { transform: translateX(100%); }
   @media (max-width: 600px) {
     button { width: 66px; }

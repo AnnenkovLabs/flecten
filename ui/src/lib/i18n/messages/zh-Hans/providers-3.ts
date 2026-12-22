@@ -125,4 +125,5 @@ export default {
   "No models found.": "未找到模型。",
   "No models.": "暂无模型。",
   "The test returned no result.": "测试未返回结果。",
+  "Wait without progress, sec": "无进展时等待（秒）",
 } as const;

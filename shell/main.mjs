@@ -4,14 +4,15 @@ import { existsSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
 import { createAgentBridge } from "./agent-bridge.mjs";
 import { resolveAgentLaunch } from "./agent-process.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
-import { MODULE_FRAME_DOCUMENT } from "./module-frame.mjs";
+import { handleSummaryProtocol } from "./summary-protocol.mjs";
+import { remoteBridge } from "./remote-bridge.mjs";
 import { captureWhenLoaded } from "./screenshot.mjs";
 import { installSessionLinks } from "./deep-links.mjs";
 import { projectSelection, registerProjectIpc } from "./projects.mjs";
@@ -90,45 +91,6 @@ function isInsideUi(filePath) {
   return filePath === uiRoot || filePath.startsWith(`${uiRoot}${sep}`);
 }
 
-// Keep in sync with SUMMARY_CSP in ui/src/lib/markdown/sanitize.ts.
-const SUMMARY_CSP =
-  "default-src 'none'; base-uri 'none'; connect-src 'none'; font-src data:; form-action 'none'; frame-src 'none'; img-src data: blob:; media-src data: blob:; object-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src 'none'";
-let summaryShell = "";
-
-async function summaryShellDocument() {
-  if (summaryShell.length > 0) return summaryShell;
-  const script = async (name) =>
-    (await readFile(join(shellDir, name), "utf8")).replaceAll("</script", "<\\/script");
-  const kit = await script("summary-kit.js");
-  const interactions = await script("summary-interactions.js");
-  const runtime = await script("summary-runtime.js");
-  summaryShell = [
-    "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">",
-    '<meta name="color-scheme" content="dark">',
-    "<style>html,body{margin:0;max-width:100%;background:transparent}",
-    "body{color:#f0efed;font-family:system-ui,sans-serif}#summary-root{max-width:100%}</style>",
-    '</head><body><div id="summary-root" class="markdown summary"></div>',
-    `<script>${kit}<\/script>`,
-    `<script>(() => {\n${interactions}\n${runtime}\n})();<\/script>`,
-    "</body></html>",
-  ].join("");
-  return summaryShell;
-}
-
-async function handleSummaryProtocol(request) {
-  const url = new URL(request.url);
-  if (!["shell", "module"].includes(url.host) || (url.pathname !== "/" && url.pathname !== "")) {
-    return new Response("Not found", { status: 404 });
-  }
-  return new Response(url.host === "module" ? MODULE_FRAME_DOCUMENT : await summaryShellDocument(), {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "content-security-policy": SUMMARY_CSP,
-      "cache-control": "no-store",
-    },
-  });
-}
-
 async function handleProtocol(request) {
   if (new URL(request.url).pathname === "/profile-migration")
     return preferenceMigrationDocument(request);
@@ -155,6 +117,8 @@ let updateRuntime = null;
 let lastStatus = null;
 let smokeDone = false;
 let pendingSession = null;
+// A folder on the linked server is served by the local daemon through the link; it is not a local project.
+let agentLocation = null;
 const shellTelemetry = createShellTelemetry({ sendToAgent: (command) => sendToAgent(command), packaged: app.isPackaged });
 const trackedDialog = shellTelemetry.wrapDialog(dialog);
 const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
@@ -163,6 +127,7 @@ const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { 
   return true;
 } });
 function switchProject(path, sessionId) {
+  agentLocation = null;
   agentCwd = selection.select(path);
   pendingSession = sessionId ?? null;
   bridge.park();
@@ -173,6 +138,24 @@ function switchProject(path, sessionId) {
   }
   return agentCwd;
 }
+
+function switchServerProject(path, sessionId) {
+  agentLocation = "server";
+  agentCwd = path;
+  pendingSession = sessionId ?? null;
+  bridge.park();
+  if (mainWindow) {
+    sendToRenderer({ type: "project.changed", cwd: agentCwd, location: "server" });
+    bridge.send({ type: "hello" });
+  }
+  return agentCwd;
+}
+ipcMain.handle("flecten:select-server-project", (event, path, sessionId) => {
+  if (!isTrustedIpcSender(event)) throw new Error("Untrusted window");
+  if (typeof path !== "string" || !isAbsolute(path)) throw new Error("Invalid project path");
+  if (sessionId !== undefined && (typeof sessionId !== "string" || sessionId.length > 128)) throw new Error("Invalid session id");
+  return switchServerProject(path, sessionId);
+});
 
 function finishSmoke(result) {
   if (!smoke || smokeDone) return;
@@ -201,7 +184,19 @@ function sendUpdaterStatus(status) {
 }
 
 // The core runs in the flectend daemon; this app is one of its clients.
+const remote = remoteBridge({
+  ipcMain, isTrusted: isTrustedIpcSender,
+  record: () => bridge.record(),
+  handoff: (enabled) => bridge.handoff(enabled),
+  appImage: process.platform === "linux" && process.env.APPIMAGE && app.isPackaged
+    ? { profile: app.getPath("userData"), version: app.getVersion(), resources: process.resourcesPath }
+    : null,
+  restart: () => bridge.restart(),
+  whenIdle: (retry) => bridge.whenIdle(retry),
+  window: () => mainWindow,
+});
 const bridge = createAgentBridge({
+  onDaemon: remote.connect,
   profile: app.getPath("userData"),
   launch: (args) => {
     const launch = resolveAgentLaunch({
@@ -216,6 +211,7 @@ const bridge = createAgentBridge({
   },
   env: () => ({ ...process.env, ...shellTelemetry.env(), FLECTEN_PROFILE: app.getPath("userData"), BUN_FEATURE_FLAG_NO_ORPHANS: "1" }),
   workspace: () => {
+    if (agentLocation === "server") return { cwd: agentCwd, projectless: false, location: "server" };
     if (!existsSync(agentCwd)) agentCwd = selection.select(null);
     return { cwd: agentCwd, projectless: selection.projectless };
   },
@@ -276,6 +272,7 @@ function createWindow() {
   });
 
   mainWindow = win;
+  remote.presence(win);
   if (smoke) win.webContents.once("did-finish-load", () => {
     console.error("[smoke] did-finish-load");
     void smokeRenderer(win).then(finishSmoke).catch((error) => {
@@ -437,7 +434,7 @@ if (primary) bridge.start();
 app.whenReady().then(async () => {
   if (!primary) return;
   protocol.handle("flecten", handleProtocol);
-  protocol.handle("flecten-summary", handleSummaryProtocol);
+  protocol.handle("flecten-summary", (request) => handleSummaryProtocol(request, shellDir));
   protocol.handle("flecten-media", (request) => handleWorkspaceMedia(request, () => agentCwd));
   protocol.handle("liquid", preferenceMigrationDocument);
   await migrateRendererPreferences(WebContentsView, app.getPath("userData")).catch((error) => {
@@ -466,7 +463,7 @@ app.whenReady().then(async () => {
 registerQuitLifecycle({
   app,
   hasAgent: () => bridge.active(),
-  stopAgent: () => bridge.shutdown(),
+  stopAgent: () => { remote.stop(); return bridge.shutdown(); },
   cleanupTempDirs: cleanupAttachmentTempDirs,
   disposeUpdater: () => {
     updateRuntime?.dispose();

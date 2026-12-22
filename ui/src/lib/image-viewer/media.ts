@@ -1,5 +1,5 @@
 import { readImage } from "../desktop";
-import { sessionMediaUrl } from "../ide/media-url";
+import { sessionMediaUrl, workspaceMediaUrl } from "../ide/media-url";
 import type { MessageImage } from "../message-types";
 import { type RotationDegrees, rotatedSize } from "./geometry";
 
@@ -37,6 +37,17 @@ export async function loadMessageImage(
     }
   }
   if (image.path) {
+    // The shell reads only full paths; a project-relative one is served from the workspace.
+    const { path } = image;
+    if (!path.startsWith("/") && !path.startsWith("\\") && path[1] !== ":") {
+      const url = workspaceMediaUrl(path);
+      try {
+        // shortcut: workspace media sends no CORS header, so the lightbox cannot copy this fallback's pixels.
+        return { element: await loadHtmlImage(url, false), src: url, size: image.bytes ?? 0 };
+      } catch {
+        // Not in the workspace: a remote upload is read by its path below.
+      }
+    }
     const loaded = await readImage(image.path);
     if (loaded?.dataUrl) {
       const element = await loadHtmlImage(loaded.dataUrl, false);

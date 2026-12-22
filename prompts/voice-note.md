@@ -1,0 +1,1 @@
+About {{share}}% of this message was dictated and typed out by speech recognition. Slips of the tongue and misheard words are likely there, most often in names, file names, commands and numbers. Read it for what the user means, and settle odd words by the project and the conversation. Ask only if two readings would lead to different work.

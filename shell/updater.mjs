@@ -10,6 +10,7 @@ import {
   SETTINGS_CHECK_DELAY_MS,
   STARTUP_CHECK_DELAY_MS,
   updateChannel,
+  updateError,
 } from "./update-policy.mjs";
 
 const require = createRequire(import.meta.url);
@@ -61,14 +62,26 @@ export function mapUpdaterEvent(event, payload) {
     case "update-downloaded":
       return { state: "downloaded", enabled: true, version: versionOf(payload) };
     case "error":
-      return { state: "error", enabled: true, message: messageOf(payload) };
+      return failedStatus(payload);
     default:
       return null;
   }
 }
 
+function codeOf(error) {
+  if (!error || typeof error !== "object") return undefined;
+  const code = error.code ?? error.cause?.code;
+  if (typeof code === "string") return code;
+  if (error.name === "TimeoutError" || error.name === "AbortError") return error.name;
+  // Chromium's network stack sets no code: its message is the code, as in net::ERR_TIMED_OUT.
+  if (typeof error.message === "string" && error.message.startsWith("net::ERR_"))
+    return error.message;
+  return undefined;
+}
+
 function failedStatus(error) {
-  return { state: "error", enabled: true, message: messageOf(error) };
+  const code = codeOf(error);
+  return { state: "error", enabled: true, message: messageOf(error), ...(code ? { code } : {}) };
 }
 
 function defaultFetch() {
@@ -86,7 +99,7 @@ function pinnedKey() {
   try {
     return readFileSync(new URL("./update-public-key.pem", import.meta.url), "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") throw new Error("This build has no pinned update signing key. Updates are disabled.");
+    if (error.code === "ENOENT") throw updateError("ERR_UPDATER_INVALID_SIGNATURE", "This build has no pinned update signing key. Updates are disabled.");
     throw error;
   }
 }

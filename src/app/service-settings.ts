@@ -35,6 +35,7 @@ function mergeTopLevelSections(
   clear: readonly string[],
 ): void {
   const clearWebSearch = clear.some((key) => key.startsWith("webSearch."));
+  const clearImages = clear.some((key) => key.startsWith("images:"));
   const keys = new Set([...Object.keys(live), ...Object.keys(parsed), ...Object.keys(baseline)]);
   const target = next as Record<string, unknown>;
   const draft = parsed as Record<string, unknown>;
@@ -43,6 +44,7 @@ function mergeTopLevelSections(
   for (const key of keys) {
     if (SKIP_SECTION_MERGE.has(key)) continue;
     if (key === "webSearch" && clearWebSearch) continue;
+    if (key === "images" && clearImages) continue;
     if (!sameValue(draft[key], original[key])) continue;
     if (currentLive[key] === undefined) delete target[key];
     else target[key] = structuredClone(currentLive[key]);
@@ -67,7 +69,10 @@ export function settingsActions(
   info: () => AppInfo,
   selectSession?: (input: ModelChoiceInput & { sessionId: string }) => Promise<AppInfo>,
   subagentRoles?: () => SettingsPayload["subagentRoles"],
-): Pick<AppService, "settings" | "setAccessMode" | "saveSettings" | "setModel"> {
+): Pick<
+  AppService,
+  "settings" | "setAccessMode" | "saveSettings" | "setModel" | "exportProviders"
+> {
   return {
     settings: () => ({
       config: sanitizeConfig(current()),
@@ -75,6 +80,15 @@ export function settingsActions(
       subagentRoles: subagentRoles?.() ?? [],
       terminalProfiles: listShellProfiles(),
     }),
+    exportProviders: (names) =>
+      Object.fromEntries(
+        names.map((name) => {
+          const provider = current().providers[name];
+          if (!provider?.apiKey || provider.auth)
+            throw new Error(`${name} has no API key to copy. Sign-ins cannot be copied.`);
+          return [name, structuredClone(provider)];
+        }),
+      ),
     setAccessMode: (mode) => commit(() => configWithAccessMode(current(), mode)).then(info),
     async saveSettings(input) {
       const parsed = HarnessConfigSchema.parse(input.config);

@@ -1,0 +1,1 @@
+You see a part of a computer screen. Find the one thing the user names and answer only with its box [left, top, right, bottom], each number 0 to 999 in thousandths of the width and height of this picture. When it is not in this picture, answer only none.

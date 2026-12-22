@@ -205,6 +205,20 @@ export class EventJournal {
           streamScope(entry) !== streamScope(event) || !STREAM_EVENTS.has(leafEvent(entry).type),
       );
     }
+    // Only the newest draft of a picture matters to a window that joins later, and none after the call.
+    if (leaf.type === "tool.finished" || (leaf.type === "tool.output" && leaf.image)) {
+      const callId = leaf.type === "tool.finished" ? leaf.call.id : leaf.callId;
+      const index = leaf.type === "tool.finished" ? undefined : leaf.image?.index;
+      run.events = run.events.filter((entry) => {
+        const previous = leafEvent(entry);
+        return !(
+          previous.type === "tool.output" &&
+          previous.image &&
+          previous.callId === callId &&
+          (index === undefined || previous.image.index === index)
+        );
+      });
+    }
     if (event.type === "session.finished" || event.type === "run.interrupted") {
       run.running = false;
       if (event.type === "run.interrupted") run.workerRunning = false;

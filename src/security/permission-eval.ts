@@ -109,3 +109,13 @@ export function hasScopedPermitRule(
       matchesScope(rule),
   );
 }
+
+export function explainRule(rule: PermissionRule, request: PermissionRequest): string {
+  const policy = {
+    deny: "denied by rule",
+    ask: "approval required",
+    auto: "allowed automatically by rule",
+    allow: "allowed by rule",
+  }[rule.policy];
+  return `${request.tool} (${request.action}): ${policy}.${rule.note ? ` Note: ${rule.note}.` : ""}`;
+}

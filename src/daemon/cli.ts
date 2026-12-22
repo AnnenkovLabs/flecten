@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { renderUnicodeCompact } from "uqr";
+import { z } from "zod";
 import { waitForReplacement } from "../../shared/daemon-protocol.cjs";
 import { productEnv } from "../../shared/environment.cjs";
 import { canonicalPath } from "../util/canonical-path";
@@ -11,6 +13,7 @@ import { runHost, serveChild } from "./host";
 import { type Retention, RetentionSchema } from "./schema";
 
 const STOP_WAIT_MS = 10_000;
+const ServerReply = z.object({ value: z.object({ project: z.object({ path: z.string() }) }) });
 
 /** What the host commands touch outside themselves, so tests can stand in for the process. */
 export interface HostIo {
@@ -54,8 +57,10 @@ const HELP = [
   "Flecten host: the headless core (flectend) and its command-line clients",
   "",
   "Usage:",
-  "  flecten host start [--port <n>] [--retain clients|always] [--open <dir>]",
+  "  flecten host start [--port <n>] [--retain clients|always] [--open <dir>] [--server]",
+  "  flecten host clone <git url> [--name <name>]",
   "  flecten host status [--json]",
+  "  flecten host remote status|enable|disable|pair|devices|revoke <id>",
   "  flecten host restart",
   "  flecten host stop",
   "  flecten host send '<command json>' [--cwd <dir>]",
@@ -67,6 +72,8 @@ const HELP = [
   "  --port <n>          Loopback port for start (default: a free port)",
   "  --retain <mode>     clients: a workspace stops when nobody is attached;",
   "                      always: it keeps working until closed (default for start)",
+  "  --server            Run as a Flecten server for linked computers and phones",
+  "  --name <name>       Folder name of a cloned server project",
   "  --owned             Stop when the starting process closes stdin (used by the desktop app)",
   "  --open <dir>        Workspace to start together with the host",
   "  --cwd <dir>         Workspace for send, tail and close (default: current directory)",
@@ -81,6 +88,9 @@ interface HostFlags {
   port?: number;
   retain?: Retention;
   owned: boolean;
+  service?: boolean;
+  server: boolean;
+  name?: string;
   open?: string;
   cwd?: string;
   projectless: boolean;
@@ -92,10 +102,12 @@ function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
   const flags: HostFlags = {
     profile: productEnv("PROFILE", io.env)?.trim() || join(homedir(), ".flecten"),
     owned: false,
+    server: false,
     projectless: false,
     json: false,
     positional: [],
   };
+  let explicit = (productEnv("PROFILE", io.env)?.trim() ?? "") !== "";
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
     const value = (): string => {
@@ -106,9 +118,14 @@ function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
     };
     if (arg === "--owned") flags.owned = true;
     else if (arg === "--projectless") flags.projectless = true;
+    else if (arg === "--service") flags.service = true;
+    else if (arg === "--server") flags.server = true;
+    else if (arg === "--name") flags.name = value();
     else if (arg === "--json") flags.json = true;
-    else if (arg === "--profile") flags.profile = value();
-    else if (arg === "--open") flags.open = value();
+    else if (arg === "--profile") {
+      flags.profile = value();
+      explicit = true;
+    } else if (arg === "--open") flags.open = value();
     else if (arg === "--cwd") flags.cwd = value();
     else if (arg === "--port") {
       const port = Number(value());
@@ -123,6 +140,10 @@ function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
     } else if (arg.startsWith("-")) throw new UsageError(`Unknown option: ${arg}`);
     else flags.positional.push(arg);
   }
+  // A server keeps its own profile unless told otherwise: /var/lib/flecten as root, else in the home folder.
+  if (flags.server && !explicit)
+    flags.profile =
+      process.getuid?.() === 0 ? "/var/lib/flecten" : join(homedir(), ".flecten-server");
   flags.profile = resolve(io.cwd, flags.profile);
   return flags;
 }
@@ -136,6 +157,8 @@ async function start(flags: HostFlags, io: HostIo): Promise<number> {
     {
       profile: flags.profile,
       owned: flags.owned,
+      service: flags.service,
+      server: flags.server,
       port: flags.port,
       retain: flags.retain,
       workspaces:
@@ -237,9 +260,44 @@ async function close(daemon: LocatedDaemon, flags: HostFlags, io: HostIo): Promi
   return 0;
 }
 
+async function remote(daemon: LocatedDaemon, flags: HostFlags, io: HostIo) {
+  const [action, id] = flags.positional;
+  if (
+    !action ||
+    !["status", "enable", "disable", "pair", "devices", "revoke"].includes(action) ||
+    flags.positional.length !== (action === "revoke" ? 2 : 1)
+  )
+    throw new UsageError("expected remote status|enable|disable|pair|devices|revoke <id>");
+  const reply = await daemon.client.remote(action, id, io.signal);
+  if ("code" in reply) {
+    io.out(`${reply.code}\n`);
+    for (const link of reply.links) io.out(`${link.url}\n`);
+    if (reply.links[0]) io.out(`${renderUnicodeCompact(reply.links[0].url)}\n`);
+  } else io.out(`${JSON.stringify(action === "devices" ? reply.devices : reply, null, 2)}\n`);
+  return 0;
+}
+
+async function clone(daemon: LocatedDaemon, flags: HostFlags, io: HostIo) {
+  const [url] = flags.positional;
+  if (!url || flags.positional.length !== 1)
+    throw new UsageError("expected clone <git url> [--name <name>]");
+  const reply = ServerReply.parse(
+    await daemon.client.call(
+      "POST",
+      "/v1/server/command",
+      { command: { type: "server.clone", url, ...(flags.name ? { name: flags.name } : {}) } },
+      io.signal,
+    ),
+  );
+  io.out(`${reply.value.project.path}\n`);
+  return 0;
+}
+
 type ClientCommand = (daemon: LocatedDaemon, flags: HostFlags, io: HostIo) => Promise<number>;
 const CLIENT_COMMANDS: Readonly<Record<string, ClientCommand>> = {
   status,
+  remote,
+  clone,
   restart,
   stop,
   send,

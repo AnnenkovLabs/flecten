@@ -76,6 +76,8 @@ export default {
   "Paused by environment": "Призупинено середовищем",
   "Not configured in this build": "Не налаштовано в цій збірці",
   "Anonymous ID": "Анонімний ID",
+  "Rotate ID": "Змінити ID",
+  "Could not rotate the ID": "Не вдалося змінити ID",
   "PostHog host": "Адреса PostHog",
   "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
     "Встановіть DO_NOT_TRACK=1 або FLECTEN_TELEMETRY=0, щоб вимкнути телеметрію в будь-якому проєкті.",

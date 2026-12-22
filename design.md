@@ -44,6 +44,10 @@ Task headers, activity traces, responses, and the composer share one left axis i
 - **Scroll ownership.** Every pane has a single vertical scroll owner. Brief disclosures expand in flow; bounded command logs and code editors scroll inside clearly bounded regions. Returning to a chat restores both scroll position and expanded rows. Streaming auto-follow at the bottom of a thread is distinct from reading history upward - incoming chunks never yank scroll back down.
 - **Structural seams.** One hairline seam divides sidebar from workspace; a second appears only when split view is open. Input borders, table dividers, and focus rings solve distinct problems - use them only where boundaries or interactivity would otherwise be unclear, rather than boxing every group.
 
+### Flamewake
+
+The page in `flamewake/ui` is the exception to this document: it keeps its own look, described in `flamewake/docs/DESIGN.md`, and fills the workspace inside one frame. The sidebar button named Flamewake opens it.
+
 ## 3. Visual Language
 
 Any Flecten screenshot reads immediately through three cues: a slightly lighter workspace field set inside deep graphite chrome, editorial thread typography, and sparse iris accents marking active focus. Hierarchy comes from proportion, density contrast, and content itself so a one-line question, a dense engineering report, and the Twin stage feel like distinct scenes on the same canvas.
@@ -106,7 +110,9 @@ Every animation must satisfy: **when X happens, motion helps the eye track Y**. 
 | Popover / modal | Anchored menus fade and travel 2-4 px from their resolved edge (140 ms in, 100 ms out). Centered dialogs use up to 6 px of travel and a calmer pace (180 ms in, 130 ms out); a side sheet follows its own edge. Text stays at full scale; closing layers never retain input. |
 | Segmented mode, tab, or task pill | Single shared selection indicator per control; when sliding between adjacent items, a subtle trailing bridge connects old and new slots while text labels stay stationary, without stacking trails. |
 | Send, Stop, Continue, voice, copy | Local glyph morph inside a fixed-size slot synchronized with accessible label and action updates; subtle shape elasticity must never delay execution or distract reading. |
+| Theme change | The new theme is revealed over a picture of the old one, from the pressed control or, without one, from its own edge: Default blooms softly with an iris seam, Minimalism is one quiet wipe, Obsidian Prism a slanted pane with split light (`560-740 ms`). Palettes and color resets blend in `220 ms`, a color-picker drag stays direct, reduced motion blends in `120 ms`. |
 | Live indicator & Twin | Live indicator renders strictly during genuine active execution; Twin shifts pose contextually inside its dedicated stage while keeping every status legible in a still frame. |
+| Picture being made | Shows that `generate_image` is at work: one iris-accented line sketch on a 2D canvas in a frame of the final shape, pauses off screen and in a hidden window, static drawing with reduced motion. |
 
 Goo metaball effects live strictly on an `aria-hidden` layer with `pointer-events: none`, decoupled from labels and hit targets, using one SVG filter per control (`#goo` and `#goo-tight` in [GooFilters.svelte](ui/src/components/GooFilters.svelte)). Feed opaque shapes into the filter and apply alpha outside it; resting trail and base shapes must align identically. Recompute geometry only on selection or resize events - never read layout on `requestAnimationFrame` ticks - and ensure active labels plus static indicators remain legible if the filter is disabled.
 

@@ -5,6 +5,9 @@
 
 import type { QuestionAnswer } from "../../../../shared/question";
 
+/** `stop` cancels a running compaction, `cancel` a scheduled one, `check` asks if it can run. */
+export type CompactionControl = "stop" | "cancel" | "check";
+
 export type ApprovalChoice = "allow_once" | "allow_session" | "allow_always" | "deny";
 
 export interface RunIntents {
@@ -13,7 +16,8 @@ export interface RunIntents {
   questionDismiss?(sessionId: string, id: string, note?: string): void;
   cancelTool(callId: string): void;
   continueTask(): void;
-  compactContext?(): void;
+  compactContext?(focus?: string): void;
+  controlCompaction?(action: CompactionControl): void;
   stopJob(id: string): void;
 }
 
@@ -23,6 +27,7 @@ const QUESTION_DISMISS = "flecten:question-dismiss";
 const CANCEL_TOOL = "flecten:tool-cancel";
 const CONTINUE = "flecten:task-continue";
 const COMPACT = "flecten:context-compact";
+const COMPACTION = "flecten:compaction-control";
 const STOP_JOB = "flecten:job-stop";
 export const OPEN_SUBAGENT = "flecten:subagent-open";
 export function openSubagent(id: string): void {
@@ -63,8 +68,12 @@ export function continueTask(): void {
   emit(CONTINUE, {});
 }
 
-export function compactContext(): void {
-  emit(COMPACT, {});
+export function compactContext(focus?: string): void {
+  emit(COMPACT, typeof focus === "string" ? { focus } : {});
+}
+
+export function controlCompaction(action: CompactionControl): void {
+  emit(COMPACTION, { action });
 }
 
 export function stopJob(id: string): void {
@@ -133,7 +142,21 @@ export function listenIntents(target: RunIntents): () => void {
       },
     ],
     [CONTINUE, () => target.continueTask()],
-    [COMPACT, () => target.compactContext?.()],
+    [
+      COMPACT,
+      (event) => {
+        const { focus } = detailOf(event);
+        target.compactContext?.(typeof focus === "string" ? focus : undefined);
+      },
+    ],
+    [
+      COMPACTION,
+      (event) => {
+        const { action } = detailOf(event);
+        if (action === "stop" || action === "cancel" || action === "check")
+          target.controlCompaction?.(action);
+      },
+    ],
     [
       STOP_JOB,
       (event) => {

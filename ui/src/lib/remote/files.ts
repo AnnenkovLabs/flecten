@@ -1,0 +1,84 @@
+import { z } from "zod";
+import { fileTypeFromPath } from "../../../../shared/file-preview";
+import { REMOTE_UPLOAD_MAX_BYTES } from "../../../../shared/remote";
+import type { DesktopBridge, PickedFile } from "../desktop";
+import { t } from "../i18n.svelte";
+import { workspaceMediaUrl } from "../ide/media-url";
+import { request } from "./api";
+import { remote } from "./state.svelte";
+
+const uploads = new Map<string, PickedFile>();
+// Uploads land in the protected `.flecten` folder, so their previews come from the bytes this page sent.
+const blobs = new Map<string, Blob>();
+
+async function upload(file: Blob, name: string, id: string) {
+  if (file.size > REMOTE_UPLOAD_MAX_BYTES) throw new Error(t("file too large"));
+  const response = await request(`/api/workspaces/${encodeURIComponent(id)}/uploads`, {
+    method: "POST",
+    headers: {
+      "Content-Type": file.type || "application/octet-stream",
+      "X-File-Name": encodeURIComponent(name),
+    },
+    body: file,
+  });
+  const { path } = z.object({ path: z.string() }).parse(await response.json());
+  const picked = { path, name, size: file.size, kind: fileTypeFromPath(name)?.kind ?? "file" };
+  uploads.set(path, picked);
+  blobs.set(path, file);
+  return picked;
+}
+
+export function uploadFiles(files: readonly File[], id = remote.workspace) {
+  return Promise.all(files.map((file) => upload(file, file.name, id)));
+}
+
+export const attachments: DesktopBridge = {
+  async pickAttachments() {
+    const id = remote.workspace;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.hidden = true;
+    document.body.append(input);
+    const files = await new Promise<File[]>((resolve) => {
+      input.onchange = () => resolve(Array.from(input.files ?? []));
+      input.oncancel = () => resolve([]);
+      input.click();
+    });
+    input.remove();
+    return uploadFiles(files, id);
+  },
+  async pasteImage() {
+    const id = remote.workspace;
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((value) => value.split("/")[0] === "image");
+      if (type) return upload(await item.getType(type), `clipboard.${type.split("/")[1]}`, id);
+    }
+    return null;
+  },
+  async saveEditedImage(dataUrl, baseName = "image") {
+    const id = remote.workspace;
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d")?.drawImage(image, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return blob ? upload(blob, `${baseName}.png`, id) : null;
+  },
+  async readImage(path) {
+    const blob = blobs.get(path) ?? (await (await request(workspaceMediaUrl(path))).blob());
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    return { dataUrl, mime: blob.type, size: blob.size };
+  },
+  async describePaths(paths) {
+    return paths.flatMap((path) => uploads.get(path) ?? []);
+  },
+};

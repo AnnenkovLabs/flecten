@@ -21,6 +21,7 @@ function cloneSnapshot(snapshot: PromptSnapshot): PromptSnapshot {
       ...mention,
       ...(mention.context ? { context: { ...mention.context } } : {}),
     })),
+    ...(snapshot.doc ? { doc: snapshot.doc } : {}),
   };
 }
 

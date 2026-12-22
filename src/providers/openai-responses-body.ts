@@ -1,5 +1,6 @@
 import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
+import type { SentEffort } from "../core/types/reasoning";
 import { isObject } from "../util/json";
 import {
   apiModel,
@@ -12,6 +13,7 @@ import {
   requestExtra,
   supportsPromptCacheKey,
 } from "./compat";
+import { defaultEffort, effortPlan, withEffort } from "./effort-cache";
 import { resolveToolChoice } from "./forced-tools";
 import { responsesMedia } from "./input-media";
 import {
@@ -31,7 +33,12 @@ function responseItems(message: Message): unknown[] | undefined {
 }
 
 function isAssistantOutputItem(item: Record<string, unknown>): boolean {
-  return item.type !== "reasoning" && item.type !== "function_call_output" && item.role !== "user";
+  return (
+    item.type !== "reasoning" &&
+    item.type !== "function_call_output" &&
+    item.type !== "configuration_update" &&
+    item.role !== "user"
+  );
 }
 
 /** Strips trailing or orphaned reasoning items that lack an immediately following output item. */
@@ -117,13 +124,37 @@ function reasoningPayload(
   return model?.reasoning ? { reasoning: { summary: "auto" } } : {};
 }
 
+/** The request-level level stays the first recorded one; later ones are input items. */
+function responsesEffort(
+  request: ModelRequest,
+  runtime: ProviderRuntime,
+  model: ReturnType<typeof modelConfig>,
+) {
+  const payloadOf = (effort: SentEffort) =>
+    reasoningPayload(withEffort(request, effort), runtime, model);
+  const plan = effortPlan(request, runtime, (effort) => {
+    const sent = payloadOf(effort).reasoning;
+    if (isObject(sent) && typeof sent.effort === "string") return sent.effort;
+    return effort === "auto" ? defaultEffort(apiModel(request)) : undefined;
+  });
+  const input = request.messages.flatMap((message) => {
+    const effort = plan?.updates.get(message);
+    const items = convertResponsesInput(message);
+    return effort ? [{ type: "configuration_update", reasoning: { effort } }, ...items] : items;
+  });
+  return {
+    reasoning: plan ? payloadOf(plan.base) : reasoningPayload(request, runtime, model),
+    input: stripOrphanReasoningItems(input),
+  };
+}
+
 export function buildResponsesBody(
   request: ModelRequest,
   runtime: ProviderRuntime,
   warn: Warn,
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
-  const reasoning = reasoningPayload(request, runtime, model);
+  const { reasoning, input } = responsesEffort(request, runtime, model);
   const choice = resolveToolChoice(request, runtime, reasoning);
   const hasTools = request.tools.length > 0;
   const parallel = hasTools ? effectiveParallelTools(runtime, model, request) : undefined;
@@ -149,7 +180,7 @@ export function buildResponsesBody(
   const body: Record<string, unknown> = {
     model: apiModel(request),
     instructions: combinedSystem,
-    input: stripOrphanReasoningItems(request.messages.flatMap(convertResponsesInput)),
+    input,
     tools: hasTools
       ? orderedTools.map((tool) => {
           let parameters = openaiSchema(tool.parameters);

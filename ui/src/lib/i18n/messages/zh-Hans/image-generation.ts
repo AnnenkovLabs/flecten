@@ -1,0 +1,26 @@
+export default {
+  "Image generation": "图像生成",
+  "Add a model and the agent can create and edit pictures.":
+    "添加模型后，智能体就能创建和编辑图片。",
+  "When to use": "何时使用",
+  "Everyday pictures, photos and illustrations": "日常图片、照片和插图",
+  "Posters and anything with text inside the picture": "海报以及画面里带文字的内容",
+  "Quick drafts and variants": "快速草图和多个变体",
+  "When the agent should pick this model": "智能体应在什么情况下选用此模型",
+  "Needs an API key": "需要 API 密钥",
+  "Needs an address": "需要地址",
+  Service: "服务",
+  "Other service": "其他服务",
+  "Delete service": "删除服务",
+  "Use the key from {0}": ["使用 ", 0, " 的密钥"],
+  "Use a separate key": "使用单独的密钥",
+  "API format": "API 格式",
+  "OpenAI Chat with images": "OpenAI Chat（支持图像）",
+  "Chat model": "聊天模型",
+  Workflow: "工作流",
+  "Export it in API format and put {{prompt}}, {{width}}, {{height}}, {{seed}}, {{model}}, {{image}} where they belong. Without it the standard text to image workflow is used.":
+    "以 API 格式导出，并把 {{prompt}}、{{width}}、{{height}}、{{seed}}、{{model}}、{{image}} 放到相应位置。留空则使用标准的文生图工作流。",
+  More: "更多",
+  "Image model {0}: choose a service.": ["图像模型 ", 0, "：请选择服务。"],
+  "Image model {0}: enter a model name.": ["图像模型 ", 0, "：请输入模型名称。"],
+};

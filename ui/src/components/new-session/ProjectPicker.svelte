@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../../lib/remote/state.svelte";
   import { tick } from "svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { NewSessionProject } from "../../lib/new-session";
@@ -94,6 +95,7 @@
   <button
     class="ns-picker-trigger"
     type="button"
+    disabled={browser && !current && recent.length === 0}
     bind:this={trigger}
     aria-controls={id}
     aria-expanded={open}
@@ -133,10 +135,10 @@
       </div>
       <div class="ns-picker-sep" role="separator"></div>
     {/if}
-    <button class="ns-picker-choose" type="button" onclick={chooseFolder}>
+    {#if !browser}<button class="ns-picker-choose" type="button" onclick={chooseFolder}>
       <Icon name="folder-plus" size={14} />
       <span>{t("Select folder")}</span>
-    </button>
+    </button>{/if}
     {#if current}
       <button class="ns-picker-row ns-picker-clear" type="button" onclick={chooseProjectless}>
         <Icon name="x" size={14} />

@@ -29,7 +29,9 @@ const card = (name: string) =>
     ],
   });
 
-async function setup(respond: (name: string, request: CardRequest) => Promise<string> | string) {
+async function setup(
+  respond: (name: string, request: CardRequest) => Promise<string | Response> | string | Response,
+) {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-skill-cards-"));
   cleanup.push(() => rm(cwd, { recursive: true, force: true }));
   const previous = process.env.FLECTEN_STATE_DIR;
@@ -54,10 +56,10 @@ async function setup(respond: (name: string, request: CardRequest) => Promise<st
       const body = (await request.json()) as CardRequest;
       requests.push(body);
       const name = body.messages.at(-1)?.content.includes("Alpha body") ? "alpha" : "beta";
+      const content = await respond(name, body);
+      if (content instanceof Response) return content;
       const chunk = {
-        choices: [
-          { index: 0, delta: { content: await respond(name, body) }, finish_reason: "stop" },
-        ],
+        choices: [{ index: 0, delta: { content }, finish_reason: "stop" }],
         usage: { prompt_tokens: 100, completion_tokens: 10 },
       };
       return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
@@ -156,3 +158,45 @@ test("keeps finished cards when one fails or the user cancels", async () => {
     cancelled.send("skills.cards.write", { model: { provider: "local", model: "unknown" } }),
   ).rejects.toThrow();
 });
+
+test("starts the other cards with the first answer's first token and waits out a request limit", async () => {
+  let betaRequests = 0;
+  let firstToken = false;
+  let warmed = false;
+  const beta = Promise.withResolvers<void>();
+  const h = await setup((name) => {
+    if (name === "beta") {
+      betaRequests += 1;
+      if (betaRequests === 1) warmed = firstToken;
+      beta.resolve();
+      return betaRequests <= 3
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "0" } })
+        : card(name);
+    }
+    const chunk = (content: string, finish_reason: string | null) =>
+      `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason }] })}\n\n`;
+    const text = card(name);
+    return new Response(
+      (async function* () {
+        await Bun.sleep(100);
+        firstToken = true;
+        yield chunk(text.slice(0, 5), null);
+        // Finishes only once the other card is being written.
+        await beta.promise;
+        yield `${chunk(text.slice(5), "stop")}data: [DONE]\n\n`;
+      })() as unknown as BodyInit,
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  await h.send("skills.cards.write", { model });
+  const deadline = Date.now() + 8_000;
+  let done = await h.send("skills.cards");
+  while (done.state === "writing" && Date.now() < deadline) {
+    await Bun.sleep(20);
+    done = await h.send("skills.cards");
+  }
+  expect(done).toMatchObject({ state: "idle", missing: [], failed: [] });
+  expect(warmed).toBe(true);
+  // Two first requests, two transport retries, and one more after the wait.
+  expect(h.requests).toHaveLength(5);
+}, 15_000);

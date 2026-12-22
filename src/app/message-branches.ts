@@ -3,6 +3,7 @@ import { DifficultySchema } from "../../shared/difficulty";
 import { InlineImagesSchema } from "../../shared/inline-images";
 import type { MessageVersion } from "../../shared/message-branches";
 import { ContextReferencesSchema } from "../core/context-reference";
+import { VoiceShareSchema } from "../core/message-time";
 import type { SessionOptions } from "../core/session/options";
 import type { Event, ReasoningEffort } from "../core/types";
 import { projectBranches } from "../store/events/branches";
@@ -17,6 +18,7 @@ export const MessageEditOptionsSchema = z.object({
   contexts: ContextReferencesSchema.optional(),
   inlineImages: InlineImagesSchema.optional(),
   retainedAttachments: z.array(z.string().min(1).max(256)).max(130).optional(),
+  voiceShare: VoiceShareSchema.optional(),
 });
 export type MessageEditOptions = z.infer<typeof MessageEditOptionsSchema>;
 
@@ -49,6 +51,7 @@ export function messageBranches(
   pool: SessionPool,
   storage: SessionStorage,
   currentOptions: (sessionId?: string) => SessionOptions,
+  atlas?: import("../atlas/atlas").Atlas,
 ) {
   const readMessageHistory = async (id: string) => {
     await pool.flush(id);
@@ -72,6 +75,18 @@ export function messageBranches(
         const target = selected.envelopes.find(({ seq }) => seq === message.sequence)?.event;
         if (!target || (target.type !== "session.started" && target.type !== "steer.applied"))
           throw new Error("Only a user message can be edited");
+        const mentions = await atlas?.mentions(text, AbortSignal.timeout(30_000));
+        if (mentions?.length) {
+          if (!replacement.attachments && !replacement.retainedAttachments)
+            replacement.retainedAttachments = historyAttachmentMetadata(
+              target,
+              message.sequence,
+            ).map((entry) => entry.id);
+          replacement.attachments = [
+            ...(replacement.attachments ?? []),
+            ...mentions.map((file) => file.path),
+          ];
+        }
         const { snapshot, contexts } = await editedMessageAttachments(
           target,
           message.sequence,
@@ -80,6 +95,10 @@ export function messageBranches(
           id,
           currentOptions(id),
         );
+        // The same words sent again were dictated as much as before.
+        const before = target.type === "session.started" ? target.prompt : target.text;
+        const voiceShare =
+          replacement.voiceShare ?? (text === before ? target.voiceShare : undefined);
         const branchId = `v_${crypto.randomUUID()}`;
         await storage.persist({
           type: "history.edited",
@@ -107,6 +126,7 @@ export function messageBranches(
             ...(contexts ? { contexts } : {}),
             ...(reasoning ? { reasoning } : {}),
             ...(replacement.difficulty ? { difficulty: replacement.difficulty } : {}),
+            ...(voiceShare === undefined ? {} : { voiceShare }),
           }).catch(reject);
         });
         try {

@@ -27,7 +27,7 @@ export function extractUnionMembers(ts, source, typeName, fileName, referencedSo
       }
       return;
     }
-    if (ts.isUnionTypeNode(node)) {
+    if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
       node.types.forEach(collect);
       return;
     }

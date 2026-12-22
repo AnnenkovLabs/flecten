@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "name": "better-frontend",
+  "version": "1.0.0",
+  "description": "Design, build, restyle or review any interface: sites, landing pages, product screens, dashboards, forms, pickers, single controls, in any stack. Chooses controls by the nature of the data, gives art direction, typography, colour, motion, states, accessibility, copy and effects step by step, and checks the result in a browser. Activate before the first interface file of a task.",
+  "capabilities": [
+    "frontend",
+    "ui",
+    "ux",
+    "design",
+    "web",
+    "dashboards",
+    "design-review"
+  ],
+  "instructions": [
+    "instructions.md"
+  ],
+  "resources": [
+    {
+      "id": "controls",
+      "path": "guides/controls.md",
+      "description": "Which control fits which data, and how to build it"
+    },
+    {
+      "id": "direction",
+      "path": "guides/direction.md",
+      "description": "Art direction and plan of a site"
+    },
+    {
+      "id": "sections",
+      "path": "guides/sections.md",
+      "description": "Openings, sections and rhythm of a page"
+    },
+    {
+      "id": "layout",
+      "path": "guides/layout.md",
+      "description": "Grouping, hierarchy, grids, density, narrow windows"
+    },
+    {
+      "id": "typography",
+      "path": "guides/typography.md",
+      "description": "Families, scale, setting, loading of fonts"
+    },
+    {
+      "id": "color",
+      "path": "guides/color.md",
+      "description": "Tokens, palettes, dark theme, contrast"
+    },
+    {
+      "id": "surfaces",
+      "path": "guides/surfaces.md",
+      "description": "Corners, depth, icons, pictures, rows"
+    },
+    {
+      "id": "imagery",
+      "path": "guides/imagery.md",
+      "description": "Photos, product pictures, illustration, assets"
+    },
+    {
+      "id": "motion",
+      "path": "guides/motion.md",
+      "description": "When, how long and how things move"
+    },
+    {
+      "id": "scenes",
+      "path": "guides/scenes.md",
+      "description": "Scroll scenes, shaders, 3D, signature moments"
+    },
+    {
+      "id": "effects",
+      "path": "guides/effects.md",
+      "description": "Libraries for waiting, voice, agents, generated media"
+    },
+    {
+      "id": "states",
+      "path": "guides/states.md",
+      "description": "Loading, empty, error, feedback, stress data"
+    },
+    {
+      "id": "accessibility",
+      "path": "guides/accessibility.md",
+      "description": "Semantics, keyboard, focus, touch, forms"
+    },
+    {
+      "id": "writing",
+      "path": "guides/writing.md",
+      "description": "Interface words, site copy, voice"
+    },
+    {
+      "id": "data",
+      "path": "guides/data.md",
+      "description": "Metrics, charts, tables, numbers"
+    },
+    {
+      "id": "worn",
+      "path": "guides/worn.md",
+      "description": "Patterns of an average page and their replacement"
+    },
+    {
+      "id": "polish",
+      "path": "guides/polish.md",
+      "description": "Browser parts, details, small gifts"
+    },
+    {
+      "id": "finish",
+      "path": "guides/finish.md",
+      "description": "Looking at the result, adaptation, speed, report"
+    },
+    {
+      "id": "review",
+      "path": "guides/review.md",
+      "description": "Order, severity and format of a review"
+    },
+    {
+      "id": "existing",
+      "path": "guides/existing.md",
+      "description": "Redesign, Figma, variants, taking interfaces apart"
+    },
+    {
+      "id": "inspiration-sources",
+      "path": "references/inspiration-sources.md",
+      "description": "Galleries, type, material outside the web, junk sources"
+    },
+    {
+      "id": "component-libraries",
+      "path": "references/component-libraries.md",
+      "description": "Components, shaders, motion, polish, assets with install commands"
+    },
+    {
+      "id": "effect-border-beam",
+      "path": "references/effect-border-beam.md",
+      "description": "Border beam, a light around a field, card or button"
+    },
+    {
+      "id": "effect-thinking-orbs",
+      "path": "references/effect-thinking-orbs.md",
+      "description": "Thinking orbs, a small sign of what an agent is doing"
+    },
+    {
+      "id": "effect-liquid-gooey",
+      "path": "references/effect-liquid-gooey.md",
+      "description": "Gooey, shapes that merge and melt"
+    },
+    {
+      "id": "effect-voice-glow",
+      "path": "references/effect-voice-glow.md",
+      "description": "Voice glow, for dictation and microphone input"
+    },
+    {
+      "id": "effect-bot-avatars",
+      "path": "references/effect-bot-avatars.md",
+      "description": "Bot avatars, characters with idle and working states"
+    },
+    {
+      "id": "effect-metal-fx",
+      "path": "references/effect-metal-fx.md",
+      "description": "Liquid metal, for one badge, button or headline"
+    },
+    {
+      "id": "effect-img-fx",
+      "path": "references/effect-img-fx.md",
+      "description": "Image effects, for generated and loading pictures"
+    },
+    {
+      "id": "effect-voice-ring",
+      "path": "references/effect-voice-ring.md",
+      "description": "Voice ring, the centre of a voice screen"
+    },
+    {
+      "id": "effect-distortion-waves",
+      "path": "references/effect-distortion-waves.md",
+      "description": "Distortion waves, one view turns into another"
+    },
+    {
+      "id": "model-magnetic-ui",
+      "path": "references/model-magnetic-ui.md",
+      "description": "Magnetic UI, a real magnet moves the interface"
+    },
+    {
+      "id": "model-voice-position",
+      "path": "references/model-voice-position.md",
+      "description": "Voice position, the side a voice comes from"
+    },
+    {
+      "id": "model-mood-recognition",
+      "path": "references/model-mood-recognition.md",
+      "description": "Mood recognition, frustration and confusion from input"
+    }
+  ],
+  "runtime": {
+    "entry": "runtime.mjs",
+    "readOnlyTools": [
+      "mcp_module_better-frontend__runtime_guides",
+      "mcp_module_better-frontend__runtime_techniques",
+      "mcp_module_better-frontend__runtime_contrast"
+    ]
+  },
+  "hooks": {
+    "postToolUse": [
+      {
+        "id": "better-frontend-runtime-guides",
+        "name": "Interface guides",
+        "command": "bun \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\" || node \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\"",
+        "responseFormat": "json",
+        "matcher": {
+          "tool": "mcp_module_better-frontend__runtime_guides"
+        },
+        "timeoutMs": 3000
+      },
+      {
+        "id": "better-frontend-write",
+        "name": "Interface guides",
+        "command": "bun \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\" || node \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\"",
+        "responseFormat": "json",
+        "matcher": {
+          "tool": "write"
+        },
+        "timeoutMs": 3000
+      },
+      {
+        "id": "better-frontend-edit",
+        "name": "Interface guides",
+        "command": "bun \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\" || node \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\"",
+        "responseFormat": "json",
+        "matcher": {
+          "tool": "edit"
+        },
+        "timeoutMs": 3000
+      },
+      {
+        "id": "better-frontend-apply-patch",
+        "name": "Interface guides",
+        "command": "bun \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\" || node \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\"",
+        "responseFormat": "json",
+        "matcher": {
+          "tool": "apply_patch"
+        },
+        "timeoutMs": 3000
+      }
+    ],
+    "postCompact": [
+      {
+        "id": "better-frontend-post-compact",
+        "name": "Interface guides",
+        "command": "bun \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\" || node \"$FLECTEN_MODULE_ROOT/hooks/remind.mjs\"",
+        "responseFormat": "json",
+        "timeoutMs": 3000
+      }
+    ]
+  }
+}

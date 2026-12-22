@@ -1,6 +1,7 @@
 import type { ContextUsage } from "../agent-protocol";
 import { type ContextMeter, type ContextView, contextWarning } from "../context-meter.svelte";
 import { toast } from "../toast.svelte";
+import type { CompactionRows } from "./compaction-rows.svelte";
 import type { TokenUsageDetails } from "./token-usage";
 
 /**
@@ -13,9 +14,11 @@ export function unifiedContextView(
   worker: ContextMeter,
   fallbackWindow: number,
   usage: TokenUsageDetails,
+  rows: CompactionRows,
 ): ContextView {
-  if (isTalker && worker.used > 0) return { ...worker.view(fallbackWindow), usage };
-  return { ...primary.view(fallbackWindow), usage };
+  const meter = isTalker && worker.used > 0 ? worker : primary;
+  const compaction = { compacting: rows.running, compactable: rows.compactable };
+  return { ...meter.view(fallbackWindow), ...compaction, usage };
 }
 
 export function applyContextUsage(

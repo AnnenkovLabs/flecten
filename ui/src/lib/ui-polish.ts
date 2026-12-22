@@ -156,6 +156,7 @@ export function itemSearchText(item: ThreadItem): string {
     case "approval":
       return [item.approval.tool, item.approval.target, item.approval.reason].join("\n");
     case "worker":
+    case "compaction":
       return "";
     case "run":
       return [

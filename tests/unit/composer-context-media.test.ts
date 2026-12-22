@@ -17,6 +17,7 @@ import type { Event } from "../../src/core/types";
 import { anthropicMedia, chatMedia, responsesMedia } from "../../src/providers/input-media";
 import { ToolRegistry } from "../../src/tools/registry";
 import { readPromptClipboard } from "../../ui/src/lib/composer/prompt-clipboard";
+import { promptSchema } from "../../ui/src/lib/composer/prompt-document";
 import { editorContext } from "../../ui/src/lib/ide/context";
 import { scriptedProvider } from "../helpers/fake-provider";
 
@@ -90,10 +91,14 @@ describe("structured user context", () => {
 
   test("typed mentions survive clipboard and GitHub references reject arbitrary endpoints", () => {
     const text = "@selection";
+    const attrs = { path: "selection", kind: "selection", context: reference, label: null };
+    const chip = { type: "mention", attrs };
     expect(
       readPromptClipboard(
+        promptSchema(),
         JSON.stringify({
           text,
+          slice: { content: [{ type: "paragraph", content: [chip] }], openStart: 1, openEnd: 1 },
           mentions: [
             {
               start: 0,

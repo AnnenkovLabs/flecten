@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { configWithAccessMode } from "../../src/app/access";
 import { permissionRules, sameRule } from "../../src/app/service-policy";
 import { defaultConfig } from "../../src/config/defaults";
 import { PermissionsConfigSchema } from "../../src/config/schema-sections";
@@ -29,6 +30,32 @@ function ask(engine: PermissionEngine, request = operation): string {
 }
 
 describe("mandatory human checkpoints", () => {
+  test("full access answers provider protection, but not denies or checkpoint rules", () => {
+    const authority = (mode: string, rules: PermissionRule[] = []) => {
+      const config = configWithAccessMode(defaultConfig(), mode);
+      return {
+        rules: [...permissionRules(config), ...rules],
+        destructive: PermissionsConfigSchema.parse(config.permissions).destructive,
+      };
+    };
+    const write: PermissionRequest = {
+      ...operation,
+      action: "write",
+      tool: "write",
+      humanOnly: true,
+    };
+    const engine = new PermissionEngine(authority("agent"));
+    const child = new PermissionEngine({ rules: [{ action: "write", policy: "allow" }] }, engine);
+    for (const current of [engine, child])
+      expect(current.check(write)).toMatchObject({ policy: "ask", humanOnly: true });
+    engine.replaceRules(authority("full"));
+    for (const current of [engine, child]) expect(current.check(write).policy).toBe("allow");
+    engine.replaceRules(authority("full", [{ action: "write", policy: "deny" }]));
+    expect(engine.check(write).policy).toBe("deny");
+    engine.replaceRules(authority("full", [{ action: "write", policy: "ask", checkpoint: true }]));
+    expect(engine.check(write)).toMatchObject({ policy: "ask", humanOnly: true });
+  });
+
   test("a checkpoint defeats an exact project grant and cannot be remembered", () => {
     const saved: unknown[] = [];
     const engine = new PermissionEngine({

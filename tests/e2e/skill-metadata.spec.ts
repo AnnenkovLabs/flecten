@@ -63,8 +63,13 @@ test("the metadata window appears during a run, writes cards, and reports delive
     await expect(window).toBeVisible();
     await expect(window.getByText("Навыков без метаданных: 6.", { exact: false })).toBeVisible();
     await expect(page.getByText("Навыки добавлены в контекст").first()).toBeVisible();
-    await window.getByLabel("Уровень рассуждений модели").click();
-    await page.getByRole("option", { name: "низкий" }).click();
+    await window.locator(".model-button").click();
+    await page
+      .getByRole("radiogroup", { name: "Уровень рассуждений модели" })
+      .getByRole("radio", { name: "низкий" })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(window.locator(".model-button")).toContainText("низкий");
     for (const [width, height] of [
       [1180, 640],
       [1480, 940],

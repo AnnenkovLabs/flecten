@@ -3,6 +3,7 @@ import AiBrain01Icon from "@hugeicons/core-free-icons/AiBrain01Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
 import ArrowExpand01Icon from "@hugeicons/core-free-icons/ArrowExpand01Icon";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ArrowShrink01Icon from "@hugeicons/core-free-icons/ArrowShrink01Icon";
 import ArrowTurnUpIcon from "@hugeicons/core-free-icons/ArrowTurnUpIcon";
@@ -12,11 +13,14 @@ import Asterisk02Icon from "@hugeicons/core-free-icons/Asterisk02Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
 import Audit01Icon from "@hugeicons/core-free-icons/Audit01Icon";
 import BlurIcon from "@hugeicons/core-free-icons/BlurIcon";
+import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
 import BrushIcon from "@hugeicons/core-free-icons/BrushIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
 import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import CompassIcon from "@hugeicons/core-free-icons/CompassIcon";
+import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import CropIcon from "@hugeicons/core-free-icons/CropIcon";
 import DashboardSpeed02Icon from "@hugeicons/core-free-icons/DashboardSpeed02Icon";
@@ -30,17 +34,22 @@ import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
 import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
+import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import Hammer01Icon from "@hugeicons/core-free-icons/Hammer01Icon";
 import HighlighterIcon from "@hugeicons/core-free-icons/HighlighterIcon";
 import HourglassIcon from "@hugeicons/core-free-icons/HourglassIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
+import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
+import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import KanbanIcon from "@hugeicons/core-free-icons/KanbanIcon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import MagicWand01Icon from "@hugeicons/core-free-icons/MagicWand01Icon";
+import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
 import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
 import PanelLeftOpenIcon from "@hugeicons/core-free-icons/PanelLeftOpenIcon";
@@ -54,6 +63,7 @@ import ServerStack01Icon from "@hugeicons/core-free-icons/ServerStack01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import SidebarLeft01Icon from "@hugeicons/core-free-icons/SidebarLeft01Icon";
 import SidebarRight01Icon from "@hugeicons/core-free-icons/SidebarRight01Icon";
+import SmartPhone01Icon from "@hugeicons/core-free-icons/SmartPhone01Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import SquareIcon from "@hugeicons/core-free-icons/SquareIcon";
 import StarIcon from "@hugeicons/core-free-icons/StarIcon";
@@ -61,9 +71,12 @@ import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Task01Icon from "@hugeicons/core-free-icons/Task01Icon";
 import TerminalIcon from "@hugeicons/core-free-icons/TerminalIcon";
 import TextIcon from "@hugeicons/core-free-icons/TextIcon";
+import ThumbsDownIcon from "@hugeicons/core-free-icons/ThumbsDownIcon";
+import ThumbsUpIcon from "@hugeicons/core-free-icons/ThumbsUpIcon";
 import UndoIcon from "@hugeicons/core-free-icons/UndoIcon";
 import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
 import ViewOffSlashIcon from "@hugeicons/core-free-icons/ViewOffSlashIcon";
+import Wifi01Icon from "@hugeicons/core-free-icons/Wifi01Icon";
 import ZoomInIcon from "@hugeicons/core-free-icons/ZoomInIcon";
 import ZoomOutIcon from "@hugeicons/core-free-icons/ZoomOutIcon";
 import type { IconSvgElement } from "@hugeicons/svelte";
@@ -72,6 +85,38 @@ const PrismMarkIcon = [
   ["path", { d: "M7.2 2.5H20.5L17.6 7H4.3Z", fill: "currentColor", key: "0" }],
   ["path", { d: "M4.3 8.8H8.7V18.2L4.3 21.5Z", fill: "currentColor", key: "1" }],
   ["path", { d: "M10.5 8.8H18.4L15.5 13.3H10.5Z", fill: "currentColor", key: "2" }],
+] satisfies IconSvgElement;
+
+/** The Lines logo: three broken lines with sharp miter corners and flat ends. Swap the mark by editing `d` here. */
+const LinesIcon = [
+  [
+    "path",
+    {
+      d: "M1.5 4.5l12 1.5L16 2.5l6.5 2M1.5 12.5l5-3.5 3 5.5 13-3.5M1.5 19.5l13-2.5 2.5 4.5 5.5-4",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.8",
+      strokeLinecap: "butt",
+      strokeLinejoin: "miter",
+      strokeMiterlimit: "12",
+      key: "0",
+    },
+  ],
+] satisfies IconSvgElement;
+
+const FlamewakeIcon = [
+  [
+    "path",
+    {
+      d: "M11 21 4 15 8 7 9 12 M9 12 14 2 19 14 M19 14 17 19 13 21",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.6",
+      strokeLinecap: "butt",
+      strokeLinejoin: "miter",
+      key: "0",
+    },
+  ],
 ] satisfies IconSvgElement;
 
 const ParenIcon = [
@@ -191,6 +236,20 @@ const CheckerGridIcon = [
 ] satisfies IconSvgElement;
 
 export const ICONS = {
+  inbox: InboxIcon,
+  clock: Clock01Icon,
+  info: InformationCircleIcon,
+  lines: LinesIcon,
+  flamewake: FlamewakeIcon,
+  desktop: ComputerIcon,
+  browser: Globe02Icon,
+  phone: SmartPhone01Icon,
+  like: ThumbsUpIcon,
+  dislike: ThumbsDownIcon,
+  book: BookOpen01Icon,
+  bell: Notification01Icon,
+  menu: Menu01Icon,
+  back: ArrowLeft01Icon,
   mark: PrismMarkIcon,
   asterisk: Asterisk02Icon,
   "panel-left": SidebarLeft01Icon,
@@ -236,6 +295,7 @@ export const ICONS = {
   branch: GitBranchIcon,
   trash: Delete01Icon,
   server: ServerStack01Icon,
+  wifi: Wifi01Icon,
   key: Key01Icon,
   chat: Message01Icon,
   mic: Mic01Icon,

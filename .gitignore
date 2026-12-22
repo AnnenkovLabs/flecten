@@ -6,6 +6,8 @@ node_modules/
 dist/
 release/
 /native/target/
+/flamewake/target/
+/flamewake/plugin/hyprland/*.so
 *.tsbuildinfo
 /ui/.svelte-check/
 

@@ -1,0 +1,79 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
+import { z } from "zod";
+import { REMOTE_UPLOAD_MAX_BYTES } from "../../../shared/remote";
+import { handleSummaryProtocol } from "../../../shell/summary-protocol.mjs";
+import { handleWorkspaceMedia } from "../../../shell/workspace-media.mjs";
+import { resolveStateRoot } from "../../store/paths";
+import { notFound } from "../http";
+import { DaemonError, json } from "../problem";
+
+function resourceRoot() {
+  if (!Bun.isStandaloneExecutable) return resolve(import.meta.dir, "../../..");
+  const resources = dirname(process.execPath);
+  const unpacked = join(resources, "app.asar.unpacked");
+  return existsSync(unpacked) ? unpacked : dirname(resources);
+}
+
+const root = resourceRoot();
+
+export async function ui(pathname: string, dir = process.env.FLECTEN_UI_DIR) {
+  const directory = await realpath(dir || join(root, "ui/dist")).catch(() => null);
+  if (!directory) return new Response("Flecten UI is unavailable", { status: 503 });
+  const path = await realpath(join(directory, decodeURIComponent(pathname))).catch(() => null);
+  const file =
+    path?.startsWith(directory + sep) && (await stat(path)).isFile()
+      ? path
+      : join(directory, "index.html");
+  const asset = Bun.file(file);
+  if (!(await asset.exists())) return new Response("Flecten UI is unavailable", { status: 503 });
+  const cache = file.startsWith(join(directory, "assets") + sep)
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+  return new Response(asset, { headers: { "cache-control": cache, "content-type": asset.type } });
+}
+
+export function protocol(
+  request: Request,
+  cwd: string,
+  scheme: string | undefined,
+  rest: string[],
+) {
+  if ((scheme !== "flecten-summary" && scheme !== "flecten-media") || !rest[0]) throw notFound();
+  const target = new Request(`${scheme}://${rest.join("/")}${new URL(request.url).search}`, {
+    headers: request.headers,
+  });
+  return scheme === "flecten-summary"
+    ? handleSummaryProtocol(target, join(root, "shell"))
+    : handleWorkspaceMedia(target, cwd);
+}
+
+const FileName = z
+  .string()
+  .min(1)
+  .max(120)
+  .refine(
+    (name) =>
+      name !== "." && name !== ".." && !["/", "\\", "\0"].some((char) => name.includes(char)),
+  );
+
+export async function upload(request: Request, cwd: string) {
+  const header = request.headers.get("x-file-name") ?? "";
+  let filename: string;
+  try {
+    filename = decodeURIComponent(header);
+  } catch {
+    filename = header;
+  }
+  const name = FileName.safeParse(filename);
+  if (!name.success || !request.headers.get("content-type"))
+    throw new DaemonError(422, "invalid_upload", "expected file name and content type");
+  const data = await request.bytes();
+  if (data.length > REMOTE_UPLOAD_MAX_BYTES)
+    throw new DaemonError(413, "too_large", "upload exceeds 25 MiB");
+  const path = join(resolveStateRoot(cwd), "remote-uploads", `${randomUUID()}-${name.data}`);
+  await Bun.write(path, data, { createPath: true });
+  return json({ path });
+}

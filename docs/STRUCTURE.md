@@ -12,6 +12,13 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 |---|---|
 | `src/app/server.ts`, `server-handlers.ts`, `sidecar-broker.ts`, `sidecar-attach.ts` | Sidecar JSONL protocol, local IPC broker fan-out, secondary attach/promotion, command schema validation, and responses |
 | `src/daemon/daemon.ts`, `cli.ts`, `client.ts`, `shared/daemon-protocol.cjs` | `flectend` headless core: profile lock, loopback listener, discovery record, `host` commands and their HTTP client; see [DAEMON.md](DAEMON.md) |
+| `shared/flamewake.ts`, `src/daemon/flamewake/`, `flamewake/` | Voice agent contract, child supervision, history, project and line handoffs, desktop tasks and Rust engine |
+| `flamewake/ui/`, `ui/src/components/flamewake/Flamewake.svelte`, `ui/src/lib/flamewake/api.ts`, `store.svelte.ts` | The original React page of Flamewake, built into `ui/dist/flamewake/` and shown in one same-origin frame; the store is only the bridge (`ask` from the page, `tell` and `host` to it), status for the sidebar dot and focus-driven `home` |
+| `src/lines/desktop.ts`, `ask-person.ts` | Lines desktop tool and the human approval shared with GitHub writes |
+| `shared/remote.ts`, `src/daemon/remote/control.ts`, `storage.ts`, `devices.ts` | Remote schemas, loopback management, settings, pairing, credentials and live device connections |
+| `src/daemon/remote/listener.ts`, `files.ts`, `routes.ts` | Browser API, static files, uploads, workspace protocols, LAN and tunnel lifecycle |
+| `src/server/hub.ts`, `link-client.ts`, `link-store.ts`, `host.ts`, `migrate.ts`, `routes.ts`, `shared/server.ts` | Server mode: the link between a computer and a server, server commands, migration and loopback routes |
+| `src/daemon/remote/notifications.ts`, `web-push.ts`, `awake.ts`, `background.ts` | Notification transitions, Web Push delivery, sleep inhibition and user services |
 | `src/daemon/http.ts`, `auth.ts`, `problem.ts`, `schema.ts`, `command-check.ts` | Daemon API routing, request guard (Host, Origin, bearer token), problem details, boundary schemas, and command envelope check |
 | `src/daemon/workspaces.ts`, `workspace.ts`, `runtime-process.ts`, `restart-policy.ts`, `line-pump.ts` | Workspace registry and ids, runtime supervision, reply routing, retention, unattended restarts, and bounded UTF-8 line reading |
 | `src/daemon/sse.ts`, `socket.ts`, `event-ring.ts`, `wire.ts` | Server-sent event and WebSocket transports, bounded replay ring for resumable streams, and daemon-originated messages |
@@ -35,6 +42,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
+| `shared/model-variants.ts`, `model-name.ts`, `reasoning-effort.ts`, `src/app/model-families.ts`, `ui/src/lib/models/`, `ui/src/components/models/` | Ids that are levels of one model folded together, the combined model, reasoning and speed popup, and the question before a change that drops the prompt cache |
 | `shared/difficulty.ts`, `src/core/difficulty.ts`, `src/core/subagents/inheritance.ts`, `prompts/difficulty/`, `ui/src/lib/run/difficulty.ts` | Per-chat difficulty mode: prompt delivery, restatement after compaction, Flash inheritance by subagents, and the composer choice; design in [DIFFICULTY.md](DIFFICULTY.md) |
 | `src/core/fresh-look/`, `shared/fresh-look.ts`, `prompts/fresh-look/` | Persistent: an independent read-only look at a finished result, and the loop that returns objections to the author |
 | `shared/task-progress.ts`, `src/core/progress/`, `src/app/task-progress-tracker.ts` | [Task progress](PROGRESS.md) snapshots, evidence, bounded model estimates and per-session lifecycle |
@@ -47,6 +55,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/config/` | Schema versions, migrations, Zod schemas, defaults, unified global desktop profile, scoped secrets, destination binding, and atomic writes |
 | `src/core/session/` | Canonical session lifecycle, budgets, approvals, run start/stop, and typed events |
 | `src/core/loop/` | Model stream consumption, tool batches, continuation, retries, and emergency compaction |
+| `shared/compaction.ts`, `src/core/session/compact-command.ts`, `src/core/loop/compaction-life.ts`, `src/app/compaction-recovery.ts`, `ui/src/lib/run/compaction-row*.ts`, `ui/src/components/CompactionRow.svelte` | The life of one compaction: typed events, the manual command, the close after a restart, and the single thread row |
 | `src/core/loop/external-access.ts`, `tool-authorization.ts` | Canonical external-directory scopes, chat-wide grants, pre-execution authorization, and logical/OS sandbox updates |
 | `src/core/pages/`, `src/context/` | Typed Worker page lifecycle, archive port, structured summaries, tokenizers, context budget, and pruning |
 | `src/tools/context/run.ts`, `src/store/pages.ts` | `begin`/`complete`/`list`/`read`/`search` context tool and durable segment archive with restore and fork copy |
@@ -55,10 +64,16 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/core/subagents/chat.ts`, `src/tools/task/`, `ui/src/lib/messenger.svelte.ts`, `ui/src/components/AgentChats.svelte`, `AgentDialogue.svelte`, `SubagentChat.svelte` | Agent mailboxes, lifecycle controls, log snapshots, the Chats tab and per-agent history |
 | `src/core/subagents/tasks.ts`, `result.ts`, `src/app/subagent-report.ts` | Independent child task lifecycle, report schema validation, and single tool-free `submit_report` repair pass |
 | `src/core/memory/` | Main-model `memory` tool, topic catalog, batch reads, quote/source verification, schemas, pre-request delivery, and revision visibility |
+| `shared/atlas.ts`, `src/atlas/`, `src/app/atlas-handlers.ts`, `atlas-unfinished.ts`, `src/tools/atlas/` | [Atlas](ATLAS.md) schemas, project and personal files, links, watching, proposals, runtime commands, unfinished sessions and agent tool |
+| `src/lines/github/`, `src/daemon/remote/github.ts`, `site/open/` | The GitHub channel of Lines: the personal App, polling and webhooks, the `github` tool, runtime-made commits for `push` and `open_pr`, progress in the line's comment, Atlas cards with pull requests, and the static page behind "Fix in Flecten" links |
+| `shared/lines-activity.ts`, `ui/src/lib/lines/activity*.ts`, `src/lines/awareness.ts`, `source.ts` | What the person just did in Flecten, as Lines sees it, and where a line finds Flecten's own source |
+| `shared/lines.ts`, `src/lines/`, `src/app/lines-handlers.ts`, `line-origin.ts`, `src/daemon/lines.ts`, `src/tools/lines/` | [Lines](LINES.md) contract, per-line threads, tasks, watches, journal and delivery policy, presence and rhythm, scouts, plugin channels, the daemon observer of task events and incidents, commands and the tools of the Lines session |
 | `src/app/memory.ts`, `src/store/memory.ts`, `memory-mutations.ts` | Workspace-shared `MemoryPort`, CAS updates, atomic reconciliation, metadata cache, audit trail, and legacy migration |
 | `shared/dictionary.ts`, `src/dictionary/`, `src/app/dictionary.ts` | Term schemas, remote category sync, surface-form matching, and project-local memory overrides |
 | `src/core/types/` | Message, event, tool, command, and result types |
 | `src/core/attachments.ts`, `media.ts`, `audio-duration.ts`, `image.ts` | Multimodal content parts, modality checks, image magic-byte detection, and media token estimation |
+| `shared/image-generation.ts`, `src/images/`, `src/tools/image/`, `src/app/image-secrets.ts`, `image-ops.ts` | Image service catalog and settings, one adapter per API format, `generate_image` tool, stored keys and the free connection check |
+| `ui/src/lib/image-sketch/` | Drawing shown while a picture is generated: composition motifs, strokes and their player |
 | `src/app/vision.ts`, `src/core/session/vision.ts`, `src/core/loop/vision.ts` | Vision helper selection, image description fallback for text-only models, caching, and cost accounting |
 | `src/skills/` | Skill discovery, SHA-256 trust, catalog, activation, `allowed-tools` scoping, resources, replay, Scout request, and metadata writer |
 | `src/core/skills/` | Port and step-boundary delivery of background-selected skills |
@@ -100,6 +115,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 | Path | Responsibility |
 |---|---|
+| `shell/remote-bridge.mjs`, `summary-protocol.mjs`, `summary-protocol.d.mts`, `workspace-media.mjs` | Remote IPC and desktop presence, shared summary, module and media responses |
 | `shell/main.mjs` | Electron lifecycle, window management, and wiring of the daemon bridge to the window |
 | `shell/agent-bridge.mjs`, `daemon-client.mjs`, `daemon-link.mjs`, `workspace-lease.mjs`, `workspace-waits.mjs`, `agent-process.mjs` | Daemon client of the shell: discovery, owned daemon start, workspace attach with cursor resume, busy workspace retention across project switches, and agent launch resolution |
 | `shared/project-index.cjs`, `shell/projects.mjs`, `src/app/project-list.ts`, `project-trust.ts` | Saved workspaces, canonical trust state, active workspace switching, and cross-project session listing |
@@ -140,6 +156,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 ## Prompts, Tooling, and Verification
 
+`tests/integration/remote.test.ts` covers pairing, workspace access and revocation. `tests/unit/remote-web-push.test.ts` covers the RFC 8291 encryption vector.
+
 - `prompts/`: System prompt Markdown, capability sections, role contracts, and completion protocols; `memory.md`, `memory-checkpoint.md`, and `tool-description-memory.md` define the memory contract.
 - `scripts/`: Build pipelines, lint/architecture rules, docs-as-code checks, coverage, packaged smoke tests, and release tooling.
 - `tests/unit/`, `tests/integration/`, `tests/smoke.test.ts`: Tests exercising real services and protocol adapters against local fixtures.
@@ -164,7 +182,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 - `core` never imports `ui`, `shell`, or `store`; persistence enters via explicit ports and callbacks.
 - `ui` never imports `core`, `store`, or `tools`; components consume props and helpers from `ui/src/lib`.
 - `shell` owns OS windowing and the IPC transport to the window, and is a client of the daemon, with zero harness logic.
-- `daemon` owns runtime process supervision and the local API; it relays JSON lines and never interprets sessions, tools, or models.
+- `daemon` owns runtime process supervision and the local API; it relays JSON lines and observes typed session transitions for remote notifications.
 - `providers` translates canonical messages and tool schemas into wire protocols without knowing about the agent loop.
 - `tools` validates schemas, permissions, and canonical paths prior to execution; all tool output is treated as untrusted data.
 - `app` wires domain ports together; new domain capabilities belong in dedicated modules rather than growing `service.ts`.

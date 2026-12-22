@@ -122,7 +122,7 @@ test("rewinds exactly two rejected batches for one request and preserves the dur
     "fixed",
   ]);
   expect(result.messages.filter((m) => m.role === "user")).toEqual([
-    { role: "user", content: "original request" },
+    { role: "user", content: "original request", effort: "auto" },
   ]);
 });
 

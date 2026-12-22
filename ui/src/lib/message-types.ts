@@ -29,6 +29,7 @@ export interface MessageImage {
 }
 
 export interface UserMessageItem {
+  origin?: import("../../../shared/lines").LinesMessageOrigin;
   kind: "message";
   id: string;
   text: string;
@@ -36,11 +37,14 @@ export interface UserMessageItem {
   at?: string;
   queueId?: string;
   pendingDelivery?: boolean;
+  /** The Lines journal entry of a message to a line; its reaction is found by it. */
+  messageId?: string;
   versions?: MessageVersions;
   images?: MessageImage[];
 }
 
 export interface AnswerThreadItem {
+  lineCard?: import("./lines/chat").LineCard;
   kind: "answer";
   id: string;
   text: string;

@@ -15,7 +15,8 @@ export interface SandwichTurn {
  *
  * Switching top-level `reasoning.effort` or `thinking.budget_tokens` mid-conversation renders
  * into the provider prompt prefix and invalidates the KV-cache on both Anthropic and OpenAI,
- * multiplying input cost and latency. Keep top-level effort constant per session and delegate
+ * multiplying input cost and latency, so turns never change it by themselves. A change the user
+ * makes keeps the cache on the vendors' own APIs (see `providers/effort-cache.ts`). Delegate
  * higher-effort review to an isolated fresh-context critic instead.
  */
 export function sandwichReasoning(state: SandwichTurn): ReasoningEffort | undefined {

@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { phone } from "../../lib/phone.svelte";
+  import Select from "../controls/Select.svelte";
   import type { MentionSpan } from "../../lib/composer/prompt-document";
   import type { MentionItem } from "../../lib/composer/types";
   import { t } from "../../lib/i18n.svelte";
+  import { supportsReasoning } from "../../lib/models/reasoning-support";
   import {
     boardProjects,
     projectLabelForPath,
@@ -14,11 +17,13 @@
   import Icon from "../Icon.svelte";
   import ColumnStagePicker from "./ColumnStagePicker.svelte";
   import KanbanPromptBox from "./KanbanPromptBox.svelte";
+  import KanbanPullRequest from "./KanbanPullRequest.svelte";
   import PriorityTumbler from "./PriorityTumbler.svelte";
   import ProjectMetroSlider, { type MetroStation } from "./ProjectMetroSlider.svelte";
 
   interface Props {
     board: KanbanBoard;
+    milestones: string[];
     card: KanbanCard | null;
     defaultColumnId: string;
     defaultProjectPath: string | null;
@@ -43,13 +48,15 @@
       variant: string | null;
       projectPath: string | null;
       priority: KanbanPriority;
+      milestone: string;
+      pullRequest: KanbanCard["pullRequest"] | null;
     }) => void;
     onDelete?: (() => void) | undefined;
     onDismiss: () => void;
   }
 
   let {
-    board,
+    board, milestones,
     card,
     defaultColumnId,
     defaultProjectPath,
@@ -72,6 +79,7 @@
     boardProjects(board, projects).filter((p) => p.projectRoot !== null && Boolean(p.path)),
   );
 
+  let milestone = $state("");
   let title = $state("");
   let description = $state("");
   let mentions = $state<MentionSpan[]>([]);
@@ -83,8 +91,10 @@
   let model = $state("");
   let reasoning = $state<ReasoningChoice>("auto");
   let variant = $state<string | undefined>(undefined);
+  let pullRequest = $state<KanbanCard["pullRequest"] | null>(null);
 
   $effect(() => {
+    milestone = card?.milestone ?? "";
     title = card?.title ?? "";
     description = card?.description ?? "";
     mentions = card?.mentions ? card.mentions.map((m) => ({ ...m })) : [];
@@ -96,6 +106,7 @@
     model = card?.model ?? defaultModel;
     reasoning = card?.reasoning ?? defaultReasoning;
     variant = card?.variant ?? defaultVariant;
+    pullRequest = card?.pullRequest ?? null;
   });
 
   const stations = $derived.by((): MetroStation[] => {
@@ -136,7 +147,7 @@
       reasoning,
       variant: variant ?? null,
       projectPath: projectPath || null,
-      priority,
+      priority, milestone, pullRequest,
     });
   }
 </script>
@@ -173,6 +184,8 @@
           provider = nextProvider;
           model = nextModel;
           variant = undefined;
+          const next = providers.find((entry) => entry.id === nextProvider)?.models[nextModel];
+          if (!supportsReasoning(next, reasoning)) reasoning = "auto";
         }}
         onReasoningChange={(next) => (reasoning = next)}
         onVariantChange={(next) => (variant = next)}
@@ -180,6 +193,10 @@
     </div>
 
     <div class="st-field">
+      {#if phone.current}
+        <span class="st-label">{t("Move to")}</span>
+        <Select class="st-input" aria-label={t("Move to")} value={columnId} options={board.columns.map(column => ({value:column.id,label:column.title}))} onchange={value => columnId = value} />
+      {:else}
       <span class="st-label">{t("Column")}</span>
       <ColumnStagePicker
         columns={board.columns}
@@ -189,8 +206,15 @@
         value={columnId}
         onChange={(next) => (columnId = next)}
       />
+      {/if}
     </div>
 
+    <div class="st-field">
+      <span class="st-label">{t("Milestone")}</span>
+      <Select class="st-input" aria-label={t("Milestone")} value={milestone}
+        options={[{value:"",label:t("None")}, ...milestones.map(value => ({value,label:value}))]}
+        onchange={value => milestone = value} />
+    </div>
     <div class="st-field">
       <span class="st-label">{t("Priority")}</span>
       <PriorityTumbler value={priority} onChange={(next) => (priority = next)} />
@@ -207,6 +231,8 @@
         onChange={(next) => (projectPath = next)}
       />
     </div>
+
+    {#if card}<KanbanPullRequest bind:value={pullRequest} {projectPath} />{/if}
   </form>
 
   {#snippet actions()}

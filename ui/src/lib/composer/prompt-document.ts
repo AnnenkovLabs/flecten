@@ -1,6 +1,10 @@
-import type { JSONContent } from "@tiptap/core";
-import type { Node } from "@tiptap/pm/model";
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { Node, type Schema } from "@tiptap/pm/model";
+import { Transform } from "@tiptap/pm/transform";
 import type { ContextReference } from "./context-types";
+import { recallFormatted } from "./formatted";
+import { promptMarkdown } from "./prompt-markdown";
+import { promptNodes } from "./prompt-schema";
 import type { MentionKind } from "./types";
 
 export interface MentionSpan {
@@ -13,72 +17,136 @@ export interface MentionSpan {
 }
 
 export interface PromptSnapshot {
+  /** The Markdown that is sent. */
   text: string;
   mentions: MentionSpan[];
+  /** The rich document behind the text, kept only when the text alone would lose something. */
+  doc?: JSONContent | undefined;
 }
 
-/** Expanded coordinates keep the source; the editing document counts an atomic chip as one. */
-export function editorPosition(offset: number, mentions: readonly MentionSpan[]): number {
-  let removed = 0;
-  for (const mention of mentions) {
-    if (offset <= mention.start) break;
-    if (offset < mention.end) return mention.start - removed + 2;
-    removed += mention.end - mention.start - 1;
-  }
-  return offset - removed + 1;
-}
-
-export function sourceOffset(position: number, mentions: readonly MentionSpan[]): number {
-  let added = 0;
-  const offset = Math.max(0, position - 1);
-  for (const mention of mentions) {
-    if (offset <= mention.start - added) break;
-    added += mention.end - mention.start - 1;
-  }
-  return offset + added;
-}
-
-export function promptContent(text: string, mentions: readonly MentionSpan[]): JSONContent {
-  const content: JSONContent[] = [];
-  let cursor = 0;
-  for (const mention of mentions) {
-    if (mention.start < cursor || text.slice(mention.start, mention.end) !== `@${mention.path}`)
-      continue;
-    if (mention.start > cursor)
-      content.push({ type: "text", text: text.slice(cursor, mention.start) });
-    content.push({
-      type: "mention",
-      attrs: {
-        path: mention.path,
-        kind: mention.kind,
-        context: mention.context,
-        label: mention.label,
-      },
-    });
-    cursor = mention.end;
-  }
-  if (cursor < text.length) content.push({ type: "text", text: text.slice(cursor) });
-  return { type: "doc", content: [{ type: "paragraph", content }] };
+let shared: Schema | undefined;
+export function promptSchema(): Schema {
+  shared ??= getSchema(promptNodes);
+  return shared;
 }
 
 export function promptSnapshot(doc: Node): PromptSnapshot {
-  let text = "";
-  const mentions: MentionSpan[] = [];
-  doc.firstChild?.forEach((node) => {
-    if (node.isText) text += node.text ?? "";
-    else if (node.type.name === "mention") {
-      const path = String(node.attrs.path);
-      const start = text.length;
-      text += `@${path}`;
-      mentions.push({
-        start,
-        end: text.length,
-        path,
-        kind: node.attrs.kind,
-        ...(node.attrs.context ? { context: node.attrs.context } : {}),
-        ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
+  const { text, mentions, formatted, dictated } = promptMarkdown(doc);
+  return { text, mentions, ...(formatted || dictated ? { doc: doc.toJSON() } : {}) };
+}
+
+/** A large text is split into blocks of whole lines, so typing and painting stay local. */
+const CHUNK_LINES = 40;
+const CHUNK_CHARS = 4_000;
+
+/** Plain text as the document: every character literal, mentions as chips. */
+export function promptContent(text: string, mentions: readonly MentionSpan[] = []): JSONContent {
+  const blocks: JSONContent[] = [];
+  let content: JSONContent[] = [];
+  let pending = "";
+  let lines = 0;
+  let chars = 0;
+  let next = 0;
+  let at = 0;
+  const flushText = () => {
+    if (pending) content.push({ type: "text", text: pending });
+    pending = "";
+  };
+  const flushBlock = () => {
+    flushText();
+    blocks.push({ type: "paragraph", content });
+    content = [];
+    lines = 0;
+    chars = 0;
+  };
+  for (const line of text.split("\n")) {
+    if (lines === CHUNK_LINES || chars >= CHUNK_CHARS) flushBlock();
+    if (lines) pending += "\n";
+    let cursor = 0;
+    for (let mention = mentions[next]; mention; mention = mentions[next]) {
+      const start = mention.start - at;
+      const end = mention.end - at;
+      if (start >= line.length) break;
+      next += 1;
+      if (start < cursor || text.slice(mention.start, mention.end) !== `@${mention.path}`) continue;
+      pending += line.slice(cursor, start);
+      flushText();
+      content.push({
+        type: "mention",
+        attrs: {
+          path: mention.path,
+          kind: mention.kind,
+          context: mention.context,
+          label: mention.label,
+        },
       });
+      cursor = end;
     }
+    pending += line.slice(cursor);
+    lines += 1;
+    chars += line.length;
+    at += line.length + 1;
+  }
+  flushBlock();
+  return { type: "doc", content: blocks };
+}
+
+/** A stored rich document is used only when it is valid and still says exactly this text. */
+function readDoc(json: unknown, text: string): Node | null {
+  if (!json) return null;
+  try {
+    const doc = Node.fromJSON(promptSchema(), json);
+    doc.check();
+    return promptMarkdown(doc).text === text ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The formatted document of a sent message, when the composer formatted it. */
+export function formattedDoc(text: string): Node | null {
+  const doc = readDoc(recallFormatted(text), text);
+  return doc && promptMarkdown(doc).formatted ? doc : null;
+}
+
+/** Past this a plain message is drawn in blocks the browser can skip while off screen. */
+const BULK_TEXT = 20_000;
+
+/** A long plain text as blocks of whole lines, each keeping its own line ends. */
+export function lineBlocks(text: string): { text: string; lines: number }[] {
+  if (text.length < BULK_TEXT) return [{ text, lines: 0 }];
+  const lines = text.split("\n");
+  const blocks: { text: string; lines: number }[] = [];
+  for (let from = 0; from < lines.length; from += CHUNK_LINES) {
+    const part = lines.slice(from, from + CHUNK_LINES);
+    const end = from + part.length < lines.length ? "\n" : "";
+    blocks.push({ text: part.join("\n") + end, lines: part.length });
+  }
+  return blocks;
+}
+
+/** Chips become their literal text: a message being edited keeps its attachments, not live chips. */
+function withoutChips(doc: Node): Node {
+  const chips: { pos: number; node: Node }[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "mention") chips.push({ pos, node });
   });
-  return { text, mentions };
+  const tr = new Transform(doc);
+  for (const { pos, node } of chips.reverse()) {
+    tr.replaceWith(pos, pos + 1, doc.type.schema.text(`@${node.attrs.path}`, node.marks));
+  }
+  return tr.doc;
+}
+
+/** The editing document for a draft, a history entry or a message opened for editing. */
+export function promptDoc(snapshot: PromptSnapshot): Node {
+  const schema = promptSchema();
+  const own = readDoc(snapshot.doc, snapshot.text);
+  if (own) return own;
+  const recalled = readDoc(recallFormatted(snapshot.text), snapshot.text);
+  if (recalled) {
+    const doc = snapshot.mentions.length ? recalled : withoutChips(recalled);
+    if (promptMarkdown(doc).mentions.length === snapshot.mentions.length) return doc;
+  }
+  return Node.fromJSON(schema, promptContent(snapshot.text, snapshot.mentions));
 }

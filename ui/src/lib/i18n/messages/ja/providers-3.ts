@@ -139,4 +139,5 @@ export default {
   "No models found.": "モデルが見つかりません。",
   "No models.": "モデルがありません。",
   "The test returned no result.": "接続テストの結果が返されませんでした。",
+  "Wait without progress, sec": "進捗がないときの待ち時間（秒）",
 } as const;

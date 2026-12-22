@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { COMPACTION_REASONS } from "../../../shared/compaction";
 import { DifficultySchema } from "../../../shared/difficulty";
 import { HookRunSchema } from "../../../shared/hooks";
+import { ImageProgressSchema } from "../../../shared/image-generation";
 import { HistoryEditedSchema, HistorySelectedSchema } from "../../../shared/message-branches";
 import { ModelSelectedSchema } from "../../../shared/model-choice";
 import { ModuleReferencesSchema } from "../../../shared/modules";
@@ -20,6 +22,7 @@ import { SessionGrantSchema } from "../../security/session-grant";
 import { AttachmentReferencesSchema, AttachmentSnapshotSchema } from "../attachment-reference";
 import { ContextReferencesSchema } from "../context-reference";
 import { MemoryReferencesSchema } from "../memory/command";
+import { VoiceShareSchema } from "../message-time";
 import { ContextSummarySchema } from "../pages/summary";
 import { REASONING_EFFORTS } from "./index";
 
@@ -130,6 +133,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     sessionId: z.string(),
     callId: z.string(),
     text: z.string(),
+    image: ImageProgressSchema.optional(),
   }),
   z.object({
     type: z.literal("input.translated"),
@@ -159,6 +163,8 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),
     contexts: ContextReferencesSchema.optional(),
     reasoning: z.enum(REASONING_EFFORTS).optional(),
+    effort: z.enum([...REASONING_EFFORTS, "auto"]).optional(),
+    voiceShare: VoiceShareSchema.optional(),
     difficulty: DifficultySchema.optional(),
     variant: z.string().optional(),
     system: z.unknown().optional(),
@@ -216,6 +222,8 @@ const sessionEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("steer.applied"),
     sessionId: z.string(),
+    effort: z.enum([...REASONING_EFFORTS, "auto"]).optional(),
+    voiceShare: VoiceShareSchema.optional(),
     text: z.string(),
     input: z.string().optional(),
     time: MessageTimeSchema.optional(),
@@ -282,8 +290,22 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     resolution: QuestionResolutionSchema,
   }),
   z.object({
+    type: z.literal("context.compaction"),
+    sessionId: z.string(),
+    id: z.string(),
+    status: z.enum(["scheduled", "started", "failed", "cancelled"]),
+    trigger: z.enum(["manual", "automatic", "agent"]),
+    before: z.number().optional(),
+    focus: z.string().optional(),
+    reason: z.enum(COMPACTION_REASONS).optional(),
+    detail: z.string().optional(),
+  }),
+  z.object({
     type: z.literal("context.compacted"),
     sessionId: z.string(),
+    id: z.string().optional(),
+    trigger: z.enum(["manual", "automatic", "agent"]).optional(),
+    fallback: z.boolean().optional(),
     summary: z.string(),
     displaySummary: z.string().optional(),
     contextSummary: ContextSummarySchema.optional(),

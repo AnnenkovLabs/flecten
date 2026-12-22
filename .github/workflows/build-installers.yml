@@ -51,7 +51,9 @@ jobs:
         run: rustup target add x86_64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: "native -> target"
+          workspaces: |
+            native -> target
+            flamewake -> target
           shared-key: "native-${{ matrix.artifact }}"
       - run: bun install --frozen-lockfile
       - name: Pin update verification key in the application
@@ -70,6 +72,15 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: ${{ matrix.artifact }}-electron-${{ hashFiles('bun.lock', 'electron-builder.yml') }}
           restore-keys: ${{ matrix.artifact }}-electron-
+      - name: Install Flamewake build dependencies
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpipewire-0.3-dev libwayland-dev libvulkan-dev glslc libshaderc-dev spirv-headers clang libclang-dev cmake pkg-config
+      - name: Build Flamewake for release installers
+        if: env.BUILD_INSTALLERS == 'true'
+        run: bun run build:flamewake --optional
       - name: Package
         shell: bash
         env:
@@ -157,4 +168,46 @@ jobs:
             release/*.blockmap
             release/beta*.yml
             release/UNSIGNED-*.txt
+          if-no-files-found: error
+
+  # The headless server for a VPS: one tarball per Linux architecture, and the installer itself once.
+  server:
+    name: server (${{ matrix.arch }})
+    if: inputs.candidate || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
+      - run: bun install --frozen-lockfile
+      - name: Pack the server
+        env:
+          POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY || secrets.POSTHOG_API_KEY || '' }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST || 'https://eu.i.posthog.com' }}
+        run: bun run package:server
+      - name: Upload server artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifacts-server-${{ matrix.arch }}
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+          path: |
+            release/flecten-server-*.tar.gz
+            release/server.sh
           if-no-files-found: error

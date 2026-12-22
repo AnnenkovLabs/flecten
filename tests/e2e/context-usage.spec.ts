@@ -27,7 +27,7 @@ test("context details show real usage, fit both viewports and survive reopening"
     await expect(button).toBeVisible();
     await button.click({ force: true });
     const popup = page.locator(".lh-context-pop");
-    await expect(popup).toContainText("Автосжатие при 100%");
+    await expect(popup).toContainText("Чат сожмётся сам");
     await expect(popup).not.toContainText("запросов в этой задаче ещё не было");
     await expect(popup.locator(".lh-context-compact")).toBeDisabled();
     await hiddenScreenshot(harness, test.info().outputPath("context-empty.png"));
@@ -60,7 +60,7 @@ test("context details show real usage, fit both viewports and survive reopening"
       ]);
       await expect(popup.locator(".lh-context-head span")).toHaveText("91.3k из 1.0M · 9%");
       await expect(popup.locator("[role=progressbar]")).toHaveAttribute("aria-valuenow", "9");
-      await expect(popup).toContainText("Автосжатие при 100%");
+      await expect(popup).toContainText("Чат сожмётся сам");
       await expect(popup.locator(".lh-context-models")).toContainText("e2e-model");
       await expect(popup.locator(".lh-context-costs")).toContainText("$0.19");
       const box = await popup.boundingBox();

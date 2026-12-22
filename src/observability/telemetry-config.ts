@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { productEnv } from "../../shared/environment.cjs";
@@ -117,24 +117,49 @@ export function distinctIdPath(
     : join(cwd, ".flecten", "diagnostics", "telemetry-id.json");
 }
 
+export function readDistinctId(
+  cwd: string,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(distinctIdPath(cwd, env), "utf8")) as unknown;
+    return DistinctIdFileSchema.safeParse(raw).data?.distinctId;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function loadOrCreateDistinctId(
   cwd: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
-  const path = distinctIdPath(cwd, env);
-  try {
-    const raw = JSON.parse(await readFile(path, "utf8")) as unknown;
-    const parsed = DistinctIdFileSchema.safeParse(raw);
-    if (parsed.success) return parsed.data.distinctId;
-  } catch {
-    // Missing or unreadable file creates a fresh anonymous identifier below.
-  }
-  const distinctId = `anon_${crypto.randomUUID()}`;
+  const stored = readDistinctId(cwd, env);
+  if (stored) return stored;
+  const distinctId = newDistinctId();
+  await writeDistinctId(distinctId, cwd, env).catch(() => undefined);
+  return distinctId;
+}
+
+export async function rotateDistinctId(
+  cwd: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  await writeDistinctId(newDistinctId(), cwd, env);
+}
+
+function newDistinctId(): string {
+  return `anon_${crypto.randomUUID()}`;
+}
+
+async function writeDistinctId(
+  distinctId: string,
+  cwd: string,
+  env: Record<string, string | undefined>,
+): Promise<void> {
   const payload = {
     schemaVersion: 1 as const,
     distinctId,
     createdAt: new Date().toISOString(),
   };
-  await atomicWrite(path, `${JSON.stringify(payload, null, 2)}\n`, 0o600).catch(() => undefined);
-  return distinctId;
+  await atomicWrite(distinctIdPath(cwd, env), `${JSON.stringify(payload, null, 2)}\n`, 0o600);
 }

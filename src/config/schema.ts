@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ImagesConfigSchema } from "../../shared/image-generation";
+import { LinesSettingsSchema } from "../../shared/lines";
 import { ProviderProtectionSchema } from "../../shared/provider-protection";
 import { canDescribeImages } from "../../shared/vision";
 import { WebSearchConfigSchema } from "../../shared/web-search";
@@ -115,6 +117,8 @@ export const ModelConfigSchema = z
     openWeights: z.boolean().optional(),
     attachment: z.boolean().optional(),
     canonicalId: z.string().optional(),
+    /** Set when this id is one reasoning level of that base model; derived on load. */
+    effortOf: z.string().optional(),
     modalities: z
       .object({
         input: z.array(z.string()).optional(),
@@ -317,6 +321,9 @@ export const HarnessConfigSchema = z
     useDefaults: z.boolean().default(true),
     permissions: PermissionsConfigSchema.optional(),
     sandbox: SandboxConfigSchema.optional(),
+    lines: LinesSettingsSchema.optional(),
+    /** Only read by a server host: how it names itself to the computers linked to it. */
+    server: z.object({ name: z.string().min(1).max(80).optional() }).optional(),
     provider: z.string().min(1).default("openai"),
     model: z.string().min(1).default("gpt-5.1"),
     variant: z.string().min(1).optional(),
@@ -325,6 +332,7 @@ export const HarnessConfigSchema = z
     voice: VoiceConfigSchema.optional(),
     vision: VisionConfigSchema.optional(),
     webSearch: WebSearchConfigSchema.optional(),
+    images: ImagesConfigSchema.optional(),
     smallTasks: SmallTasksConfigSchema.optional(),
     twin: TwinConfigSchema.optional(),
     translation: TranslationConfigSchema.optional(),

@@ -2,14 +2,13 @@ import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import { toast } from "../toast.svelte";
 import type { AgentEvent } from "../types";
-import { insertTranscript, type VoiceState } from "../voice";
+import type { VoiceState } from "../voice";
 import { encodeRecording, VoiceRecorder } from "./voice-recorder";
 import { recordingToWav } from "./voice-wav";
 
 export interface VoiceTarget {
-  text(): string;
-  caret(): number | null;
-  apply(text: string, caret: number): void;
+  /** Puts the words where the caret is. */
+  insert(transcript: string): void;
 }
 type Response = Extract<AgentEvent, { type: "response" }>;
 
@@ -26,7 +25,6 @@ export class VoiceInput {
   #recorder: VoiceRecorder | null = null;
   #id: string | null = null;
   #timer: ReturnType<typeof setInterval> | undefined;
-  #caret = 0;
   #destination: Response["voice"] = undefined;
   readonly #target: VoiceTarget;
 
@@ -52,7 +50,6 @@ export class VoiceInput {
     if (!this.supported || this.active) return;
     const id = crypto.randomUUID();
     this.#id = id;
-    this.#caret = this.#target.caret() ?? this.#target.text().length;
     this.state = "requesting";
     this.elapsed = 0;
     this.provider = "";
@@ -112,9 +109,7 @@ export class VoiceInput {
       if (typeof response.text !== "string")
         throw new Error(t("The service returned invalid text."));
       if (!response.text.trim()) throw new Error(t("Speech wasn't recognized. Try again."));
-      const text = this.#target.text();
-      const inserted = insertTranscript(text, this.#target.caret() ?? this.#caret, response.text);
-      this.#target.apply(inserted.text, inserted.caret);
+      this.#target.insert(response.text);
       this.#id = null;
       this.#destination = undefined;
       this.#recorder = null;

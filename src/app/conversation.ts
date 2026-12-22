@@ -18,6 +18,7 @@ import {
 } from "./conversation-helpers";
 import type { ConversationOptions } from "./conversation-options";
 import { restoreWorkerResult } from "./conversation-restore";
+import { markDelegation } from "./line-origin";
 import { RESUME_PROMPT } from "./service-commands";
 import { SessionTwinDriver } from "./session-twin";
 import { answerWorkerQuestion } from "./talker-question";
@@ -80,7 +81,9 @@ export async function createConversation(
     emit({ type: "worker.acceptance", sessionId: parentId, acceptance: state }),
   );
   acceptance.restore(setup.events);
+  let delegatedMode: ReturnType<typeof markDelegation>;
   function publishEvent(event: Event): void {
+    if (event.type === "session.started" && !event.internal) delegatedMode = markDelegation(event);
     if (isPersistentEvent(event)) persistence.event(event);
     bus.emit(event);
   }
@@ -106,7 +109,21 @@ export async function createConversation(
     },
     setup.progressIntervalMs,
   );
-  const watchdog = new WorkerWatchdog(notices.alert, setup.terminalSilenceMs);
+  let alerted = false;
+  const watchdog = new WorkerWatchdog((message) => {
+    notices.alert(message);
+    const state = talker?.peek().state;
+    // Every run ends by clearing the watchdog; only a real incident and its end are news.
+    const news = alerted || message !== undefined;
+    alerted = message !== undefined;
+    if (state && news)
+      bus.emit(
+        Object.assign(
+          { type: "session.state" as const, sessionId: parentId, state },
+          { watchdog: watchdog.view() },
+        ),
+      );
+  }, setup.terminalSilenceMs);
   const run = new WorkerRun({
     worker: () => worker,
     options: () => workerOptions,
@@ -231,6 +248,8 @@ export async function createConversation(
         ...(request.attachments ? { attachments: request.attachments } : {}),
       });
     }
+    // An idle compaction is not a running task: wait for it instead of refusing the work.
+    if (!run.executing) await worker.settled?.();
     if (run.executing || worker.isBusy()) throw new Error("Worker is already running; use steer");
     if (context.signal.aborted || context.waitSignal?.aborted)
       return { workerId, state: "stopped" };
@@ -256,7 +275,9 @@ export async function createConversation(
       appendAttachmentsNote(baseTask, attached?.noteSection),
       request.operation === "resume" ? "resumed" : undefined,
       attached,
-      request,
+      delegatedMode
+        ? { ...request, mode: delegatedMode === "sprint" ? "sprint" : "standard" }
+        : request,
     );
     return { workerId, state: "running", acceptance: acceptance.state };
   }

@@ -66,14 +66,22 @@ export function fromContextMessages(messages: readonly ContextMessage[]): Messag
   });
 }
 
+/** The level in force; after compaction it becomes the request's base level. */
+export function lastEffort(history: readonly Message[]): UserMessage["effort"] {
+  const message = history.findLast((entry) => entry.role === "user" && entry.effort);
+  return message?.role === "user" ? message.effort : undefined;
+}
+
 /** What the summary message inherits from the history it replaces. */
 export function carriedMetadata(
   history: readonly Message[],
   contextSummary?: ContextSummary,
   difficulty?: Difficulty,
-): Pick<UserMessage, "contextSummary" | "difficulty" | "sentAt"> {
+): Pick<UserMessage, "contextSummary" | "difficulty" | "effort" | "sentAt"> {
   const sentAt = lastSentAt(history);
+  const effort = lastEffort(history);
   return {
+    ...(effort ? { effort } : {}),
     ...(contextSummary ? { contextSummary } : {}),
     ...(difficulty ? { difficulty } : {}),
     ...(sentAt === undefined ? {} : { sentAt }),

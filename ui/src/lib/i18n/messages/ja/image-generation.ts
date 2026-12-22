@@ -1,0 +1,26 @@
+export default {
+  "Image generation": "画像生成",
+  "Add a model and the agent can create and edit pictures.":
+    "モデルを追加すると、エージェントが画像を作成・編集できるようになります。",
+  "When to use": "使う場面",
+  "Everyday pictures, photos and illustrations": "普段の画像、写真、イラスト",
+  "Posters and anything with text inside the picture": "ポスターなど、画像内に文字を入れるもの",
+  "Quick drafts and variants": "手早い下書きやバリエーション",
+  "When the agent should pick this model": "エージェントがこのモデルを選ぶ場面",
+  "Needs an API key": "API キーが必要です",
+  "Needs an address": "アドレスが必要です",
+  Service: "サービス",
+  "Other service": "その他のサービス",
+  "Delete service": "サービスを削除",
+  "Use the key from {0}": ["", 0, " のキーを使う"],
+  "Use a separate key": "別のキーを使う",
+  "API format": "API 形式",
+  "OpenAI Chat with images": "OpenAI Chat（画像対応）",
+  "Chat model": "チャットモデル",
+  Workflow: "ワークフロー",
+  "Export it in API format and put {{prompt}}, {{width}}, {{height}}, {{seed}}, {{model}}, {{image}} where they belong. Without it the standard text to image workflow is used.":
+    "API 形式で書き出し、{{prompt}}、{{width}}、{{height}}、{{seed}}、{{model}}、{{image}} を該当する箇所に入れてください。指定しない場合は、標準の text to image ワークフローを使います。",
+  More: "詳細",
+  "Image model {0}: choose a service.": ["画像モデル ", 0, "：サービスを選んでください。"],
+  "Image model {0}: enter a model name.": ["画像モデル ", 0, "：モデル名を入力してください。"],
+};

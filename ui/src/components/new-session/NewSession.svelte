@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { phone } from "../../lib/phone.svelte";
+  import { browser } from "../../lib/remote/state.svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { Snippet } from "svelte";
   import {
@@ -61,7 +63,7 @@
         {onChooseFolder}
         {onChooseProjectless}
       />
-      {#if !project}
+      {#if !project && !browser}
         <button class="ns-add-folder" type="button" onclick={onChooseFolder}>
           <Icon name="folder-plus" size={15} />{t("Add folder")}
         </button>
@@ -71,7 +73,7 @@
     <section class="ns-launch" aria-labelledby="new-session-heading">
       <header class="ns-intro">
         <h1 class="ns-greeting" id="new-session-heading">{t("What needs to be done?")}</h1>
-        {#if !project}
+        {#if !project && !browser}
           <p class="ns-project-empty">{t("Add a folder to work on a project. You can also start a task without one.")}</p>
         {/if}
       </header>
@@ -80,7 +82,7 @@
         <PrismStudioCard {tasks} {onSelectTask} />
       {/if}
 
-      {@render composer()}
+      {#if !phone.current}{@render composer()}{/if}
     </section>
 
     {#if themeState.current !== "obsidian-prism" && recent.length > 0}
@@ -105,3 +107,4 @@
     {/if}
   </div>
 </section>
+{#if phone.current}{@render composer()}{/if}

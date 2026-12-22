@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../../lib/remote/state.svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { ModulesSettingsStore } from "../../lib/settings/modules.svelte";
   import Icon from "../Icon.svelte";
@@ -27,7 +28,7 @@
   }
 </script>
 
-<div
+{#if !browser}<div
   class="st-card module-dropzone"
   class:is-dragging={dragging}
   role="region"
@@ -71,7 +72,7 @@
       </button>
     </form>
   </details>
-</div>
+</div>{/if}
 
 <div class="module-list">
   {#each manager.snapshot.modules as module (module.path)}
@@ -118,9 +119,9 @@
           <div class="st-details-body">
             <div class="module-path-row">
               <p class="st-mono">{module.path}</p>
-              <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={() => manager.openFolder(module.path)}>
+              {#if !browser}<button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={() => manager.openFolder(module.path)}>
                 {t("Open folder")}
-              </button>
+              </button>{/if}
             </div>
             <p class="st-mono">SHA-256: {module.revision}</p>
             <dl>
@@ -176,7 +177,7 @@
       </div>
     </article>
   {:else}
-    <p class="st-hint">{t("No modules installed. Add a module folder to get started.")}</p>
+    {#if !browser}<p class="st-hint">{t("No modules installed. Add a module folder to get started.")}</p>{/if}
   {/each}
 </div>
 

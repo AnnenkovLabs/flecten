@@ -3,6 +3,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { filterMentions } from "../../lib/composer/mentions";
   import type { MentionItem } from "../../lib/composer/types";
+  import Picture from "../lines/Picture.svelte";
   import FileTypeBadge from "../FileTypeBadge.svelte";
   import Icon from "../Icon.svelte";
   import { suggestionList } from "../../lib/composer/suggestion-list";
@@ -42,7 +43,7 @@
 
   let active = $state(0);
 
-  const groups = $derived([["selection", t("Selection")], ["symbol", t("Symbol")], ["task", t("Tasks")], ["pull-request", t("Pull requests")], ["mcp-resource", t("MCP resources")], ["file", t("Files")], ["folder", t("Folders")]] as const);
+  const groups = $derived([["line",t("Lines")],["selection", t("Selection")], ["symbol", t("Symbol")], ["task", t("Tasks")], ["pull-request", t("Pull requests")], ["mcp-resource", t("MCP resources")], ["file", t("Files")], ["folder", t("Folders")]] as const);
   const matches = $derived(filterMentions(query, items, limit).sort((left, right) => groups.findIndex(([kind]) => kind === left.kind) - groups.findIndex(([kind]) => kind === right.kind)));
   const activeIndex = $derived(Math.min(active, Math.max(0, matches.length - 1)));
 
@@ -105,7 +106,9 @@
           onclick={() => onSelect(row.item)}
         >
           <span class="lh-mention-icon">
-            {#if row.item.kind === "folder"}
+            {#if row.item.line}
+              <Picture line={row.item.line} size={20}/>
+            {:else if row.item.kind === "folder"}
               <Icon name="folder" size={16} />
             {:else if row.item.fileKind}
               <FileTypeBadge kind={row.item.fileKind} size={16} />
@@ -115,7 +118,7 @@
           </span>
           <span class="lh-mention-body">
             <span class="lh-mention-name">{row.item.label ?? nameOf(row.item.path)}</span>
-            <span class="lh-mention-path">{dirOf(row.item.path)}</span>
+            {#if !row.item.line}<span class="lh-mention-path">{dirOf(row.item.path)}</span>{/if}
             {#if row.item.preview}
               <span class="lh-mention-preview">{row.item.preview}</span>
             {/if}

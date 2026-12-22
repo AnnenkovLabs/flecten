@@ -67,6 +67,7 @@ export class MessageHistory {
     contexts: ContextReference[],
     retainedAttachments: string[],
     inlineImages: InlineImage[] = [],
+    voiceShare = 0,
   ): Promise<boolean> {
     const id = this.host.sessionId();
     const edit = this.editing;
@@ -85,6 +86,7 @@ export class MessageHistory {
         contexts,
         retainedAttachments,
         ...(inlineImages.length ? { inlineImages } : {}),
+        ...(voiceShare ? { voiceShare } : {}),
         ...(reasoning === "auto" ? {} : { reasoning }),
         difficulty: this.host.difficulty(),
       }),

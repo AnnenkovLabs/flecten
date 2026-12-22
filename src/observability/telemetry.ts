@@ -12,7 +12,13 @@ import type { HarnessConfig } from "../config/schema";
 import type { Event } from "../core/types";
 import { PostHogClient } from "./posthog-client";
 import { type CommandOutcome, trackCommandTelemetry } from "./telemetry-commands";
-import { BUILD_COMMIT, loadOrCreateDistinctId, resolvePostHogSettings } from "./telemetry-config";
+import {
+  BUILD_COMMIT,
+  loadOrCreateDistinctId,
+  readDistinctId,
+  resolvePostHogSettings,
+  rotateDistinctId,
+} from "./telemetry-config";
 import { summarizeMcpHealth } from "./telemetry-diagnostics";
 import { classifyFailure } from "./telemetry-errors";
 import {
@@ -48,7 +54,7 @@ export class TelemetryRuntime {
   readonly #env: Record<string, string | undefined>;
   readonly #now: () => number;
   readonly #startedAt: number;
-  readonly #appSessionId = crypto.randomUUID();
+  #appSessionId = crypto.randomUUID();
   readonly #tracker: TelemetryTracker;
   readonly #client: PostHogClient;
   #distinctId: string | undefined;
@@ -79,7 +85,13 @@ export class TelemetryRuntime {
     this.#distinctId ??= await loadOrCreateDistinctId(this.#cwd, this.#env);
   }
 
+  async rotateId(): Promise<TelemetryStatus> {
+    await rotateDistinctId(this.#cwd, this.#env);
+    return this.status();
+  }
+
   status(): TelemetryStatus {
+    this.#syncDistinctId();
     const settings = resolvePostHogSettings(this.#getConfig(), this.#env);
     return {
       enabled: settings.enabled,
@@ -101,6 +113,7 @@ export class TelemetryRuntime {
       if (category === "diagnostics" && !settings.diagnostics) return;
       if (category === "usage" && !settings.usage) return;
     }
+    this.#syncDistinctId();
     const distinctId = this.#distinctId ?? `anon_${this.#appSessionId}`;
     this.#client.enqueue({
       event,
@@ -231,6 +244,15 @@ export class TelemetryRuntime {
       errors_total: this.#tracker.totals.errors,
     });
     await this.#client.shutdown();
+  }
+
+  /** Each open workspace runs its own process, so a rotation made in another one arrives by file. */
+  #syncDistinctId(): void {
+    const stored = readDistinctId(this.#cwd, this.#env);
+    if (!stored || stored === this.#distinctId) return;
+    // A session ID kept across the change would link the old identifier to the new one.
+    if (this.#distinctId) this.#appSessionId = crypto.randomUUID();
+    this.#distinctId = stored;
   }
 
   #superProperties(): Record<string, unknown> {

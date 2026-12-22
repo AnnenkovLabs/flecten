@@ -1,10 +1,12 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { projectLabelForPath, type KanbanCard } from "../../lib/kanban/types";
-  import { formatModelName } from "../../lib/model-name";
+  import { modelLabel } from "../../lib/models/choice";
+  import { REASONING_LABELS } from "../../lib/settings-utils";
   import type { Project, ProviderInfo, TaskStatusKind } from "../../lib/types";
   import Icon from "../Icon.svelte";
   import ModelGlyph from "../ModelGlyph.svelte";
+  import PullRequestChip from "./PullRequestChip.svelte";
 
   interface Props {
     card: KanbanCard;
@@ -39,9 +41,11 @@
   const projectName = $derived(projectLabelForPath(card.projectPath, projects));
   const cardProvider = $derived(providers.find((entry) => entry.id === card.provider));
   const cardModelInfo = $derived(card.model ? cardProvider?.models[card.model] : undefined);
-  const cardModelLabel = $derived(
-    card.model ? (cardModelInfo?.name ?? formatModelName(card.model)) : null,
-  );
+  const cardModelLabel = $derived.by(() => {
+    if (!card.model) return null;
+    const { name, level } = modelLabel(cardProvider?.models ?? {}, card.model);
+    return level ? `${name} · ${REASONING_LABELS[level]}` : name;
+  });
 </script>
 
 <article
@@ -74,7 +78,7 @@
     <p class="kb-card-desc">{card.description}</p>
   {/if}
 
-  {#if (showProject && projectName) || card.priority !== "normal" || cardModelLabel || sessionStatus}
+  {#if (showProject && projectName) || card.priority !== "normal" || cardModelLabel || sessionStatus || card.pullRequest}
     <div class="kb-card-tags">
       {#if card.priority === "high"}
         <span class="kb-tag kb-tag--high">{t("High")}</span>
@@ -93,6 +97,7 @@
           <span>{cardModelLabel}</span>
         </span>
       {/if}
+      {#if card.pullRequest}<PullRequestChip pullRequest={card.pullRequest} />{/if}
       {#if sessionStatus === "working"}
         <span class="kb-tag kb-tag--working">{t("running")}</span>
       {:else if sessionStatus === "done"}

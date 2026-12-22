@@ -1,5 +1,18 @@
-import { t } from "./i18n.svelte";
+import type { RemotePairing, RemoteSettingsPatch, RemoteState } from "../../../shared/remote";
+import type { MessageKey } from "./i18n/catalogs";
 import type { AgentCommand, AgentEvent } from "./types";
+
+let fallbackBridge: DesktopBridge | undefined;
+let t: (key: MessageKey) => string;
+
+export function initializeDesktop(translate: typeof t, fallback?: DesktopBridge): void {
+  t = translate;
+  fallbackBridge = fallback;
+}
+
+export function getDesktop(): DesktopBridge | undefined {
+  return typeof window !== "undefined" ? (window.desktop ?? fallbackBridge) : undefined;
+}
 
 export const MAX_PROMPT_CHARS = 200_000;
 
@@ -35,16 +48,26 @@ export interface LoadedImage {
 export interface DesktopBridge {
   setLocale?: (locale: string) => void;
   setInterfaceScale?: (percentage: number) => void;
-  control(action: "minimize" | "maximize" | "close"): void;
+  remote?: {
+    state(): Promise<RemoteState>;
+    change(patch: RemoteSettingsPatch): Promise<RemoteState>;
+    pair(): Promise<RemotePairing>;
+    revoke(deviceId: string): Promise<RemoteState>;
+    testPush(): Promise<{ sent: number }>;
+    onState(listener: (state: RemoteState) => void): () => void;
+  };
+  control?(action: "minimize" | "maximize" | "close"): void;
   restartHost?: () => Promise<"restarted" | "busy" | "failed">;
   chooseProject?: () => Promise<string | null>;
   pickModule?: () => Promise<string | null>;
   selectProject?: (path: string | null, sessionId?: string) => Promise<string>;
+  selectServerProject?: (path: string, sessionId?: string) => Promise<string>;
   removeProject?: (path: string) => Promise<void>;
   revealPath?: (path: string) => Promise<void>;
   pickAttachments?: () => Promise<PickedFile[]>;
   pasteImage?: () => Promise<PickedFile | null>;
   describePaths?: (paths: string[]) => Promise<PickedFile[]>;
+  uploadFiles?: (files: readonly File[]) => Promise<PickedFile[]>;
   readImage?: (path: string) => Promise<LoadedImage | null>;
   saveEditedImage?: (dataUrl: string, baseName?: string) => Promise<PickedFile | null>;
   pathForFile?: (file: File) => string;
@@ -73,65 +96,67 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 type RequestCommand = DistributiveOmit<Extract<AgentCommand, { requestId: string }>, "requestId">;
 
 export function controlWindow(action: "minimize" | "maximize" | "close"): void {
-  window.desktop?.control(action);
+  getDesktop()?.control?.(action);
 }
 
 export function canRestartHost(): boolean {
-  return typeof window !== "undefined" && typeof window.desktop?.restartHost === "function";
+  return typeof window !== "undefined" && typeof getDesktop()?.restartHost === "function";
 }
 
 export async function restartHost() {
   try {
-    return (await window.desktop?.restartHost?.()) ?? "failed";
+    return (await getDesktop()?.restartHost?.()) ?? "failed";
   } catch {
     return "failed";
   }
 }
 
 export async function chooseProject(): Promise<string | null> {
-  return (await window.desktop?.chooseProject?.()) ?? null;
+  return (await getDesktop()?.chooseProject?.()) ?? null;
 }
 
 export async function pickModule(): Promise<string | null> {
-  return (await window.desktop?.pickModule?.()) ?? null;
+  return (await getDesktop()?.pickModule?.()) ?? null;
 }
 
 export async function revealPath(path: string): Promise<void> {
-  if (!window.desktop?.revealPath) {
+  const desktop = getDesktop();
+  if (!desktop?.revealPath) {
     throw new Error(t("Folder selection is available in the app"));
   }
-  await window.desktop.revealPath(path);
+  await desktop.revealPath(path);
 }
 
 /** Explicit OAuth/elicitation consent is the only caller. The shell validates http(s). */
 export async function openExternal(url: string): Promise<void> {
-  if (!window.desktop?.openExternal)
+  const desktop = getDesktop();
+  if (!desktop?.openExternal)
     throw new Error(t("Opening a browser is available in the desktop app"));
-  await window.desktop.openExternal(url);
+  await desktop.openExternal(url);
 }
 
 export async function pickAttachments(): Promise<PickedFile[]> {
-  return (await window.desktop?.pickAttachments?.()) ?? [];
+  return (await getDesktop()?.pickAttachments?.()) ?? [];
 }
 
 export async function pasteImage(): Promise<PickedFile | null> {
-  return (await window.desktop?.pasteImage?.()) ?? null;
+  return (await getDesktop()?.pasteImage?.()) ?? null;
 }
 
 export async function readImage(path: string): Promise<LoadedImage | null> {
-  return (await window.desktop?.readImage?.(path)) ?? null;
+  return (await getDesktop()?.readImage?.(path)) ?? null;
 }
 
 export async function saveEditedImage(
   dataUrl: string,
   baseName?: string,
 ): Promise<PickedFile | null> {
-  return (await window.desktop?.saveEditedImage?.(dataUrl, baseName)) ?? null;
+  return (await getDesktop()?.saveEditedImage?.(dataUrl, baseName)) ?? null;
 }
 
 /** Highlights matches in the thread with Chromium find-in-page. Returns null outside Electron. */
 export async function findInThread(text: string): Promise<number | null> {
-  const find = window.desktop?.findInPage;
+  const find = getDesktop()?.findInPage;
   return find ? find(text) : null;
 }
 
@@ -140,7 +165,8 @@ export async function describeDroppedFiles(files: readonly File[]): Promise<{
   accepted: PickedFile[];
   missing: number;
 }> {
-  const bridge = window.desktop;
+  const bridge = getDesktop();
+  if (bridge?.uploadFiles) return { accepted: await bridge.uploadFiles(files), missing: 0 };
   const paths = files.map((file) => bridge?.pathForFile?.(file) ?? "").filter(Boolean);
   const accepted = paths.length > 0 ? ((await bridge?.describePaths?.(paths)) ?? []) : [];
   return { accepted, missing: files.length - accepted.length };
@@ -164,7 +190,7 @@ export function bindAgentGate(state: AgentGate): () => void {
 export function sendAgent(command: AgentCommand): boolean {
   if (gate?.blocked && command.type !== "hello" && (command.type !== "stop" || gate.disconnected))
     return false;
-  const bridge = window.desktop?.agent;
+  const bridge = getDesktop()?.agent;
   if (!bridge) return false;
   if (
     "prompt" in command &&
@@ -178,28 +204,28 @@ export function sendAgent(command: AgentCommand): boolean {
 }
 
 export function onAgentEvent(listener: (event: AgentEvent) => void): () => void {
-  const unsubscribe = window.desktop?.agent?.onEvent(listener);
+  const unsubscribe = getDesktop()?.agent?.onEvent(listener);
   return typeof unsubscribe === "function" ? unsubscribe : () => undefined;
 }
 
 export async function getUpdaterState(): Promise<UpdaterStatus | null> {
-  return (await window.desktop?.updater?.state()) ?? null;
+  return (await getDesktop()?.updater?.state()) ?? null;
 }
 
 export async function checkUpdate(): Promise<UpdaterStatus | null> {
-  return (await window.desktop?.updater?.check()) ?? null;
+  return (await getDesktop()?.updater?.check()) ?? null;
 }
 
 export async function downloadUpdate(): Promise<UpdaterStatus | null> {
-  return (await window.desktop?.updater?.download()) ?? null;
+  return (await getDesktop()?.updater?.download()) ?? null;
 }
 
 export async function installUpdate(): Promise<UpdaterStatus | null> {
-  return (await window.desktop?.updater?.install()) ?? null;
+  return (await getDesktop()?.updater?.install()) ?? null;
 }
 
 export function onUpdaterStatus(listener: (status: UpdaterStatus) => void): () => void {
-  const unsubscribe = window.desktop?.updater?.onStatus(listener);
+  const unsubscribe = getDesktop()?.updater?.onStatus(listener);
   return typeof unsubscribe === "function" ? unsubscribe : () => undefined;
 }
 
@@ -276,7 +302,7 @@ export function requestAgent<T extends AgentEvent = Extract<AgentEvent, { type: 
       }
       if (event.type !== "response" || event.requestId !== requestId) return;
       if (!event.ok) {
-        finish(() => reject(new Error(event.error ?? "request failed")));
+        finish(() => reject(new Error(event.error ?? "request failed", { cause: event })));
         return;
       }
       finish(() => resolve(event as T));

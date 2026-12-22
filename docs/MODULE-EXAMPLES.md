@@ -14,6 +14,38 @@ Reference modules live under `tests/fixtures/modules/` to exercise SDK contracts
 | [frame-workflow](../tests/fixtures/modules/frame-workflow/) + [frame-service](../tests/fixtures/modules/frame-service/) | Custom deterministic agent driver plus typed cross-module service calls computing frame counts from a local brief. |
 | [sqlite-journal](../tests/fixtures/modules/sqlite-journal/) | Custom SQLite-backed event journal and session index supporting reopen, fork, and crash recovery. |
 
+## Lines Echo Channel
+
+A module with one channel. It greets the line once when it starts and appends every message the line delivers to `echo.log`, using the `daemon` field of [MODULES.md](MODULES.md#lines-channels-and-events).
+
+`.flecten-module/module.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "echo-channel",
+  "version": "1.0.0",
+  "description": "A Lines channel that logs what the line says",
+  "daemon": { "entry": "channel.mjs", "channels": [{ "id": "echo", "title": "Echo" }] }
+}
+```
+
+`channel.mjs`:
+
+```js
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const message = JSON.parse(line);
+  if (message.type === "start")
+    console.log(JSON.stringify({ type: "inbound", channel: "echo", text: "Hello from the echo channel", from: "echo" }));
+  if (message.type === "send") appendFileSync("echo.log", `${message.text}\n`);
+}
+```
+
+Assign `echo-channel/echo` to a line's `channels`. The greeting arrives as a person message from that channel and the line's replies to it are appended to `echo.log`.
+
 ## Custom Interfaces and Standalone Products
 
 The patterns below illustrate packages you can build on the module system (they are not preinstalled integrations):

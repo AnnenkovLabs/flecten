@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  "Auto-compaction at {0}%": ["达到 ", 0, "% 时自动压缩"],
   "Input tokens": "输入 token",
   "Output tokens": "输出 token",
   "Reasoning tokens": "推理 token",

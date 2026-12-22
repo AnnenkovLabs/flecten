@@ -78,7 +78,9 @@ export class SessionStatePublisher {
       event.type === "question.resolved" ||
       event.type === "job.started" ||
       event.type === "job.finished" ||
-      event.type === "steer.applied"
+      event.type === "steer.applied" ||
+      event.type === "context.compaction" ||
+      event.type === "context.compacted"
     );
   }
 

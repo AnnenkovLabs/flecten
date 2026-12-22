@@ -1,4 +1,5 @@
 import { acceptsImages } from "../../shared/vision";
+import type { Atlas } from "../atlas/atlas";
 import type { HarnessConfig } from "../config/schema";
 import type { PromptSection } from "../core/prompt";
 import { renderMcpInstructions } from "../mcp/prompt";
@@ -8,6 +9,7 @@ import { discoverSkills, type SkillDiscovery } from "../skills/discover";
 import { skillToolPolicy } from "../skills/policy";
 import { createSkillTool, type SkillActivations, type SkillFinder } from "../skills/tool";
 import { builtinTools } from "../tools/builtin";
+import { generateImageTool } from "../tools/image/run";
 import { ToolRegistry } from "../tools/registry";
 import type { Tool } from "../tools/types";
 import { inputModalities } from "./service-policy";
@@ -114,10 +116,13 @@ export function registryFor(
   extensions: () => AppExtensions,
   config: HarnessConfig,
   moduleTool?: Tool,
+  atlas?: Atlas,
 ): ToolRegistry {
+  const imageTool = generateImageTool(config);
   return new ToolRegistry(
     [
-      ...builtinTools(!acceptsImages(inputModalities(config))),
+      ...builtinTools(!acceptsImages(inputModalities(config)), atlas),
+      ...(imageTool ? [imageTool] : []),
       ...extensions().tools,
       ...(moduleTool ? [moduleTool] : []),
     ],

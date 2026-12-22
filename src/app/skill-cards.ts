@@ -1,14 +1,26 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { type ModelChoice, ModelChoiceSchema } from "../../shared/model-choice";
 import type { SkillCard, SkillCardsSnapshot } from "../../shared/skills";
 import type { Usage } from "../core/types";
+import { TransportError } from "../providers/transport";
 import { writeSkillCard } from "../skills/card-writer";
 import type { SkillModel } from "../skills/inference";
 import { skillTextRevision } from "../skills/load";
 import type { Skill } from "../skills/schema";
 import { SkillCardStore } from "../store/skill-cards";
 
-const PARALLEL = 4;
+const PARALLEL = 16;
 const CARD_TIMEOUT_MS = 180_000;
+const RATE_WAIT_MS = 2_000;
+const MAX_RATE_WAIT_MS = 60_000;
+
+/** How long to wait out a short request limit, or undefined when waiting would not help. */
+function rateWaitMs(error: unknown): number | undefined {
+  if (!(error instanceof TransportError) || error.status !== 429) return undefined;
+  if (error.limitKind !== undefined && error.limitKind !== "rate") return undefined;
+  const wait = Math.max(error.retryAfterMs ?? 0, RATE_WAIT_MS);
+  return wait <= MAX_RATE_WAIT_MS ? wait : undefined;
+}
 
 export interface SkillCardsDeps {
   enabled(): boolean;
@@ -122,14 +134,18 @@ export class SkillCards {
     signal: AbortSignal,
   ): Promise<void> {
     const queue = [...pending];
-    const worker = async () => {
-      for (let skill = queue.shift(); skill && !signal.aborted; skill = queue.shift())
-        await this.#writeOne(target, skill, installed, signal);
+    const worker = async (onStart = () => {}) => {
+      for (let skill = queue.shift(); skill && !signal.aborted; skill = queue.shift()) {
+        await this.#writeOne(target, skill, installed, signal, onStart);
+        // A card that failed before its first token must not hold the others back.
+        onStart();
+      }
     };
-    // The first card warms the shared prefix that all the others then read from cache.
-    const first = queue.shift();
-    if (first) await this.#writeOne(target, first, installed, signal);
-    await Promise.all(Array.from({ length: PARALLEL }, worker));
+    // The others start with the first answer's first token, when the shared prefix can be cached.
+    const warm = Promise.withResolvers<void>();
+    const first = worker(warm.resolve);
+    await Promise.race([warm.promise, first]);
+    await Promise.all([first, ...Array.from({ length: PARALLEL - 1 }, () => worker())]);
     this.#state = signal.aborted ? "cancelled" : this.#failed.length > 0 ? "error" : "idle";
   }
 
@@ -138,16 +154,27 @@ export class SkillCards {
     skill: Skill,
     installed: readonly Skill[],
     signal: AbortSignal,
+    onStart: () => void,
   ): Promise<void> {
     try {
       const revision = await skillTextRevision(skill);
-      const card = await writeSkillCard(
-        target,
-        skill,
-        installed,
-        (usage) => this.#charge(usage, target.price(usage)),
-        AbortSignal.any([signal, AbortSignal.timeout(CARD_TIMEOUT_MS)]),
-      );
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(CARD_TIMEOUT_MS)]);
+      const attempt = (): Promise<SkillCard> =>
+        writeSkillCard(
+          target,
+          skill,
+          installed,
+          (usage) => this.#charge(usage, target.price(usage)),
+          limit,
+          onStart,
+        ).catch(async (error: unknown) => {
+          // One card's request limit would otherwise fail every card waiting behind it.
+          const wait = rateWaitMs(error);
+          if (wait === undefined) throw error;
+          await sleep(wait, undefined, { signal: limit });
+          return attempt();
+        });
+      const card = await attempt();
       if (!revision) throw new Error("The skill file is no longer readable.");
       await this.#store.saveCard(revision, card);
       this.#progress.done += 1;

@@ -251,6 +251,8 @@ async function run() {
     catalogTool([], new Set()).name,
     "skill",
     "module",
+    // Exists only with image models in the config, so builtinTools() does not list it.
+    "generate_image",
   ];
   const documentedTools = parseToolNames(toolsDoc);
   issues.push(

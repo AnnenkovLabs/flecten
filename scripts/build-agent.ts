@@ -3,13 +3,13 @@ import { buildNativeAddon } from "./build-native";
 
 export const AGENT_BINARY_PATH =
   process.platform === "win32" ? "dist/flecten-agent.exe" : "dist/flecten-agent";
-// With Bun 1.4.4 bytecode, 0.2.9's modes, Twin and skill selection bring the Intel
-// macOS agent to 110.1 MiB (115,437,024 bytes locally). Round up to the next MiB
-// on this target only. Linux x64 still fits at 120.5 MiB.
+// CI measured 0.2.9 at 120.5 (Linux), 126.4 (Windows), 110.1 (macOS Intel) and 101.6 MiB
+// (macOS ARM). Lines, Atlas, remote control and image generation in 0.2.10 add 2.05 MiB
+// (2,150,400 bytes, same Bun before and after), so every target gets 2 MiB more.
 export function agentSizeBudget(platform: NodeJS.Platform, arch: string = process.arch): number {
-  if (platform === "win32") return 127 * 1024 * 1024;
-  if (platform === "darwin") return (arch === "arm64" ? 102 : 111) * 1024 * 1024;
-  return 121 * 1024 * 1024;
+  if (platform === "win32") return 129 * 1024 * 1024;
+  if (platform === "darwin") return (arch === "arm64" ? 104 : 113) * 1024 * 1024;
+  return 123 * 1024 * 1024;
 }
 export const AGENT_SIZE_BUDGET_BYTES = agentSizeBudget(process.platform);
 

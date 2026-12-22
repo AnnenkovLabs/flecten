@@ -12,6 +12,8 @@ export type Command =
       type: "run";
       prompt: string;
       reasoning?: ReasoningEffort;
+      /** Share of the characters that came from voice input, 0 to 100. */
+      voiceShare?: number;
       /** Absent keeps the mode already in force for the chat. */
       difficulty?: Difficulty;
       sessionId?: string;
@@ -38,6 +40,8 @@ export type Command =
       text: string;
       mode?: QueueItemMode;
       actor?: "user" | "twin";
+      /** Share of the characters that came from voice input, 0 to 100. */
+      voiceShare?: number;
       attachments?: string[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
@@ -76,7 +80,8 @@ export type Command =
   | { type: "subagent.stop"; id: string }
   | { type: "jobs.list" }
   | { type: "jobs.stop"; id: string }
-  | { type: "context.compact"; focus?: string };
+  /** Without `action` it compacts; `cancel` drops the pending one, `check` only asks. */
+  | { type: "context.compact"; focus?: string; action?: "cancel" | "check" };
 
 /** A command addressed to one session; without `sessionId` it goes to the focused session. */
 export type RoutedCommand = Command & { sessionId?: string };

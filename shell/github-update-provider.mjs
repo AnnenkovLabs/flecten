@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { isGithubName } from "../shared/update-settings.cjs";
-import { parseUpdateUrl } from "./update-policy.mjs";
+import { parseUpdateUrl, updateError } from "./update-policy.mjs";
 import {
   matchUpdateInfo,
   MAX_SIGNED_METADATA_BYTES,
@@ -26,7 +26,7 @@ class ResponseTooLargeError extends Error {
 
 async function readBoundedBody(response, maxBytes, label) {
   if (response.url && !parseUpdateUrl(response.url)) {
-    throw new Error(`${label} redirect target must be https.`);
+    throw updateError("ERR_UPDATER_INSECURE_URL", `${label} redirect target must be https.`);
   }
   const contentLength = response.headers.get("content-length");
   if (contentLength !== null && contentLength.trim() !== "") {
@@ -51,7 +51,7 @@ async function readBoundedText(fetcher, url, headers, maxBytes, label) {
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`${label} unavailable (${response.status}).`);
+  if (!response.ok) throw updateError(`HTTP_ERROR_${response.status}`, `${label} unavailable (${response.status}).`);
   return readBoundedBody(response, maxBytes, label);
 }
 
@@ -75,9 +75,9 @@ async function fetchGithubJson(fetcher, url, etagCache, { allowNotFound = false 
     response.status === 429 ||
     (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0")
   ) {
-    throw new Error("GitHub API rate limit exceeded. Try again later.");
+    throw updateError(`HTTP_ERROR_${response.status}`, "GitHub API rate limit exceeded. Try again later.");
   }
-  if (!response.ok) throw new Error(`GitHub releases response unavailable (${response.status}).`);
+  if (!response.ok) throw updateError(`HTTP_ERROR_${response.status}`, `GitHub releases response unavailable (${response.status}).`);
   const raw = await readBoundedBody(
     response,
     MAX_GITHUB_RELEASES_BYTES,
@@ -99,17 +99,17 @@ function validatedRelease(release) {
     typeof release.tag_name !== "string" ||
     !release.tag_name
   ) {
-    throw new Error("GitHub release has no tag.");
+    throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub release has no tag.");
   }
   if (typeof release.draft !== "boolean" || typeof release.prerelease !== "boolean") {
-    throw new Error("GitHub release has no draft or prerelease flag.");
+    throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub release has no draft or prerelease flag.");
   }
   const publishedAt =
     typeof release.published_at === "string" ? Date.parse(release.published_at) : NaN;
   if (!release.draft && !Number.isFinite(publishedAt)) {
-    throw new Error("GitHub release has no publish date.");
+    throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub release has no publish date.");
   }
-  if (!Array.isArray(release.assets)) throw new Error("GitHub release has no asset list.");
+  if (!Array.isArray(release.assets)) throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub release has no asset list.");
   const assets = release.assets.map((asset) => {
     if (
       !asset ||
@@ -117,10 +117,10 @@ function validatedRelease(release) {
       !asset.name ||
       typeof asset.browser_download_url !== "string"
     ) {
-      throw new Error("GitHub release asset is invalid.");
+      throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub release asset is invalid.");
     }
     const url = parseUpdateUrl(asset.browser_download_url);
-    if (!url) throw new Error("GitHub asset download URL must be https.");
+    if (!url) throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub asset download URL must be https.");
     return Object.freeze({ name: asset.name, url });
   });
   return Object.freeze({
@@ -133,7 +133,7 @@ function validatedRelease(release) {
 }
 
 function validatedReleases(value) {
-  if (!Array.isArray(value)) throw new Error("GitHub releases response is not a list.");
+  if (!Array.isArray(value)) throw updateError("ERR_UPDATER_INVALID_RELEASE_FEED", "GitHub releases response is not a list.");
   return value.map(validatedRelease);
 }
 
@@ -197,8 +197,8 @@ function resolveChannelAssets(release, preferredChannel, fallbackChannel) {
   const channelFile = `${preferredChannel}.yml`;
   const manifestFile = `${preferredChannel}.signed.json`;
   const metadataAsset = release.assets.find((asset) => asset.name === channelFile);
-  if (!metadataAsset) throw new Error(`Cannot find ${channelFile} in release ${release.tag}.`);
-  throw new Error(`Cannot find ${manifestFile} in release ${release.tag}.`);
+  if (!metadataAsset) throw updateError("ERR_UPDATER_CHANNEL_FILE_NOT_FOUND", `Cannot find ${channelFile} in release ${release.tag}.`);
+  throw updateError("ERR_UPDATER_CHANNEL_FILE_NOT_FOUND", `Cannot find ${manifestFile} in release ${release.tag}.`);
 }
 
 /**
@@ -249,7 +249,10 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT, fetcher = fe
           if (current) return Object.freeze({ version: current, files: [] });
         }
         const qualifier = includePrerelease ? "" : "stable ";
-        throw new Error(`No published ${qualifier}releases in ${this.owner}/${this.repo}.`);
+        throw updateError(
+          "ERR_UPDATER_NO_PUBLISHED_VERSIONS",
+          `No published ${qualifier}releases in ${this.owner}/${this.repo}.`,
+        );
       }
       const fallbackChannel =
         includePrerelease && !release.prerelease ? this.getDefaultChannelName() : null;
@@ -285,11 +288,11 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT, fetcher = fe
 
     resolveFiles(updateInfo) {
       if (!this.#approved || updateInfo !== this.#approved) {
-        throw new Error("Update download requires verified signed metadata.");
+        throw updateError("ERR_UPDATER_INVALID_SIGNATURE", "Update download requires verified signed metadata.");
       }
       return this.#approved.files.map((file) => {
         const url = this.#assets?.get(file.url);
-        if (!url) throw new Error(`Release asset ${file.url} is missing.`);
+        if (!url) throw updateError("ERR_UPDATER_ASSET_NOT_FOUND", `Release asset ${file.url} is missing.`);
         return { url: new URL(url), info: file };
       });
     }

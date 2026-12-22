@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, stat, utimes } from "node:fs/promises";
+import { cp, mkdir, stat, utimes } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { z } from "zod";
 import type { Event } from "../../core/types";
 import { atomicWrite, renameWithRetry } from "../../util/atomic";
 import { newId } from "../../util/ids";
@@ -12,204 +11,34 @@ import { archiveSessionScratch } from "../session-scratch";
 import { projectBranches } from "./branches";
 import { readTolerant } from "./envelope";
 import { assertForkOptions, type ForkSessionOptions, forkCutoff, forkLines } from "./fork";
-
-export type { ForkSessionOptions } from "./fork";
-
-export const SESSION_INDEX_VERSION = 2;
+import {
+  applyAttention,
+  applyLifecycle,
+  isValidSessionId,
+  listSessionIds,
+  scanSession,
+  scanSessions,
+  titleFromPrompt,
+} from "./session-scan";
+import { defer, readIndexFile, serialized, sortSessions, writeIndexFile } from "./summary-index";
 
 export type { SessionListOptions, SessionSummary } from "../../core/services/storage";
+export type { ForkSessionOptions } from "./fork";
+export { applyAttention, isValidSessionId, scanSessions } from "./session-scan";
+export { SESSION_INDEX_VERSION, sessionIndexPath, summarySchema } from "./summary-index";
 
-import type { SessionListOptions, SessionSummary } from "../../core/services/storage";
-
-interface SessionIndexFile {
-  version: number;
-  sessions: SessionSummary[];
-}
-
-export const summarySchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  customTitle: z.boolean().optional(),
-  project: z.string(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-  stopReason: z.enum(["done", "end", "stopped", "error", "max_turns", "budget"]).optional(),
-  running: z.boolean().optional(),
-  interrupted: z.boolean().optional(),
-  messageCount: z.number().int().nonnegative(),
-  tokens: z.number().int().nonnegative().optional(),
-  lastPrompt: z.string(),
-});
-
-const indexSchema = z.object({
-  version: z.literal(SESSION_INDEX_VERSION),
-  sessions: z.array(summarySchema),
-});
-
-const locks = new Map<string, Promise<unknown>>();
-
-function serialized<T>(cwd: string, task: () => Promise<T>): Promise<T> {
-  const previous = locks.get(cwd) ?? Promise.resolve();
-  const next = previous.then(task, task);
-  locks.set(
-    cwd,
-    next.catch(() => undefined),
-  );
-  return next;
-}
+import type {
+  SessionAttention,
+  SessionListOptions,
+  SessionSummary,
+} from "../../core/services/storage";
 
 function errorOf(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-export function isValidSessionId(id: string): boolean {
-  return /^[\w-]+$/.test(id);
-}
-
 export function assertSessionId(id: string): void {
   if (!isValidSessionId(id)) throw new Error("invalid session id");
-}
-
-export function sessionIndexPath(cwd: string): string {
-  return join(projectPaths(cwd).flecten, "sessions", "index.json");
-}
-
-function sessionsRoot(cwd: string): string {
-  return join(projectPaths(cwd).flecten, "sessions");
-}
-
-async function readIndexFile(cwd: string): Promise<SessionSummary[] | undefined> {
-  try {
-    const text = await readFile(sessionIndexPath(cwd), "utf8");
-    return indexSchema.parse(JSON.parse(text) as SessionIndexFile).sessions;
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeIndexFile(cwd: string, sessions: SessionSummary[]): Promise<void> {
-  const body: SessionIndexFile = {
-    version: SESSION_INDEX_VERSION,
-    sessions: sortSessions(sessions).map((session) => ({
-      ...session,
-      title: redact(session.title),
-      lastPrompt: redact(session.lastPrompt),
-    })),
-  };
-  await atomicWrite(sessionIndexPath(cwd), `${JSON.stringify(body, null, 2)}\n`, 0o600);
-}
-
-function sortSessions(sessions: readonly SessionSummary[]): SessionSummary[] {
-  return [...sessions].sort(
-    (left, right) =>
-      right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id),
-  );
-}
-
-function titleFromPrompt(prompt: string, id: string): string {
-  const first = redact(prompt).split("\n")[0]?.trim() ?? "";
-  return first.slice(0, 72) || id;
-}
-
-function applyLifecycle(
-  summary: Pick<SessionSummary, "running" | "interrupted" | "stopReason">,
-  event: Event,
-): void {
-  switch (event.type) {
-    case "session.started":
-      summary.running = true;
-      delete summary.interrupted;
-      delete summary.stopReason;
-      break;
-    case "run.interrupted":
-      summary.running = false;
-      summary.interrupted = true;
-      break;
-    case "session.finished":
-      summary.running = false;
-      delete summary.interrupted;
-      summary.stopReason = event.result.stopReason;
-      break;
-  }
-}
-
-async function listSessionIds(cwd: string): Promise<string[]> {
-  const entries = await readdir(sessionsRoot(cwd), { withFileTypes: true }).catch(
-    (error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
-    },
-  );
-  return entries
-    .filter((entry) => entry.isDirectory() && isValidSessionId(entry.name))
-    .map((entry) => entry.name);
-}
-
-async function scanSession(cwd: string, id: string): Promise<SessionSummary | undefined> {
-  try {
-    const paths = sessionPaths(cwd, id);
-    const [read, meta] = await Promise.all([readTolerant(paths.events), stat(paths.events)]);
-    const activeEnvelopes = projectBranches(read.envelopes).envelopes;
-    const started = activeEnvelopes.find((envelope) => envelope.event.type === "session.started");
-    if (started?.event.type !== "session.started") return undefined;
-
-    let title = titleFromPrompt(started.event.prompt, id);
-    let customTitle = false;
-    let lastPrompt = redact(started.event.prompt);
-    let messageCount = 0;
-    let tokens = 0;
-    const lifecycle: Pick<SessionSummary, "running" | "interrupted" | "stopReason"> = {};
-    for (const envelope of activeEnvelopes) {
-      applyLifecycle(lifecycle, envelope.event);
-      switch (envelope.event.type) {
-        case "session.started":
-          if (!envelope.event.internal && !envelope.event.resumed && !envelope.event.continuation)
-            lastPrompt = redact(envelope.event.prompt);
-          break;
-        case "session.titled": {
-          const clean = redact(envelope.event.title.trim()).slice(0, 72);
-          if (clean && (envelope.event.source === "user" || !customTitle)) {
-            title = clean;
-            if (envelope.event.source === "user") customTitle = true;
-          }
-          break;
-        }
-        case "message.finished":
-          messageCount += 1;
-          break;
-        case "session.finished":
-          tokens += envelope.event.result.usage.input + envelope.event.result.usage.output;
-          break;
-      }
-    }
-
-    const createdAt =
-      started.schemaVersion > 0
-        ? started.ts
-        : (meta.birthtimeMs > 0 ? meta.birthtime : meta.mtime).toISOString();
-    return {
-      id,
-      title,
-      ...(customTitle ? { customTitle: true } : {}),
-      project: basename(cwd),
-      createdAt,
-      updatedAt: meta.mtime.toISOString(),
-      ...lifecycle,
-      messageCount,
-      tokens,
-      lastPrompt,
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-export async function scanSessions(cwd: string): Promise<SessionSummary[]> {
-  const ids = await listSessionIds(cwd);
-  const sessions = await Promise.all(ids.map((id) => scanSession(cwd, id)));
-  return sortSessions(
-    sessions.filter((session): session is SessionSummary => session !== undefined),
-  );
 }
 
 async function loadForWrite(cwd: string): Promise<SessionSummary[]> {
@@ -267,7 +96,19 @@ export async function listSessions(
   return applyOptions(sessions, options);
 }
 
-// ponytail: index file is rewritten per finished message; batch writes if sessions reach tens of thousands of messages.
+/** Reads, once, the journals of summaries written before `attention` existed. */
+export async function backfillAttention(cwd: string, signal: AbortSignal): Promise<void> {
+  for (const { id, attention } of await listSessions(cwd)) {
+    if (attention) continue;
+    signal.throwIfAborted();
+    // One at a time: a running chat records its events in between.
+    await serialized(cwd, async () => {
+      const found = (await scanSession(cwd, id))?.attention;
+      if (found) defer(cwd, id, { messages: 0, waiting: undefined, attention: found });
+    });
+  }
+}
+
 export async function recordSessionEvent(cwd: string, event: Event): Promise<void> {
   const id = event.sessionId;
   if (!id || !isValidSessionId(id)) return;
@@ -282,10 +123,33 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
     });
     return;
   }
+  if (event.type === "message.finished") {
+    await serialized(cwd, async () =>
+      defer(cwd, id, { messages: 1, updatedAt: new Date().toISOString() }),
+    );
+    return;
+  }
+  if (event.type === "session.state" || event.type === "worker.acceptance") {
+    await serialized(cwd, async () => {
+      const change: SessionAttention = { waiting: false };
+      applyAttention(change, event);
+      // A closed question may wait; an opened one and an acceptance are written at once.
+      if (event.type === "session.state" && !change.waiting) {
+        defer(cwd, id, { messages: 0, waiting: false });
+        return;
+      }
+      const sessions = await loadForWrite(cwd);
+      const attention = sessions.find((session) => session.id === id)?.attention;
+      if (!attention) return;
+      const before = JSON.stringify(attention);
+      applyAttention(attention, event);
+      if (JSON.stringify(attention) !== before) await writeIndexFile(cwd, sessions);
+    });
+    return;
+  }
   if (
     event.type !== "session.started" &&
     event.type !== "session.titled" &&
-    event.type !== "message.finished" &&
     event.type !== "session.finished" &&
     event.type !== "run.interrupted"
   ) {
@@ -310,6 +174,7 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
         messageCount: 0,
         tokens: 0,
         lastPrompt: redact(event.prompt),
+        attention: { waiting: false },
       };
     } else {
       next = { ...current, updatedAt: now };
@@ -323,13 +188,12 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
           next.title = clean;
           if (event.source === "user") next.customTitle = true;
         }
-      } else if (event.type === "message.finished") {
-        next.messageCount += 1;
       } else if (event.type === "session.finished") {
         next.tokens = (current.tokens ?? 0) + event.result.usage.input + event.result.usage.output;
       }
     }
     applyLifecycle(next, event);
+    if (next.attention) applyAttention(next.attention, event);
 
     if (index >= 0) sessions[index] = next;
     else sessions.push(next);

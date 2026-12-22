@@ -4,11 +4,12 @@ import type { ContextKind, ContextReference } from "./context-types";
 
 export type SendMode = "queue" | "steer";
 
-export type MentionKind = "file" | "folder" | "image" | ContextKind;
+export type MentionKind = "file" | "folder" | "image" | "line" | ContextKind;
 
 export interface MentionItem {
   path: string;
   kind: MentionKind;
+  line?: import("../../../../shared/lines").LinesLine;
   fileKind?: FileKind;
   preview?: string;
   label?: string;

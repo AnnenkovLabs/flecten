@@ -24,6 +24,7 @@ export interface RunExtras {
   summaryWake?: true;
   /** When a queued message was written. */
   writtenAt?: number;
+  voiceShare?: number;
   difficulty?: Difficulty;
   contexts?: ContextReference[];
   inlineImages?: import("../../../shared/inline-images").InlineImage[];
@@ -58,6 +59,8 @@ export interface SessionRuntime {
   sessionId(): SessionId | undefined;
   reserveSessionId(): SessionId;
   history(): Message[];
+  /** The history, read from disk first if this handle has not used it yet. */
+  loadHistory(): Promise<Message[]>;
   goal(): GoalState | undefined;
   emit(event: Event): void;
   saveQueue(): Promise<void>;

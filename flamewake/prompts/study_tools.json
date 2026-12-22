@@ -1,0 +1,4 @@
+[
+{"type": "function", "function": {"name": "bash", "description": "Run one read-only command on the user's computer.", "parameters": {"type": "object", "properties": {"doing": {"type": "string", "description": "What you look at, one short sentence for the user in their language."}, "command": {"type": "string"}}, "required": ["doing", "command"]}}},
+{"type": "function", "function": {"name": "note", "description": "Save one note for all future conversations.", "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "One or two short sentences. Never a password or a secret."}, "when": {"type": "array", "items": {"type": "string"}, "description": "Beginnings of words that bring this note back, in all languages of the user."}, "replaces": {"type": "string", "description": "The exact old note this one corrects."}}, "required": ["text", "when"]}}}
+]

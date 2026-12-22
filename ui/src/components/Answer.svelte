@@ -4,6 +4,7 @@
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import type { RunAction } from "../lib/types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
+  import SendSelection from "./lines/SendSelection.svelte";
   import CopyButton from "./CopyButton.svelte";
   import Icon from "./Icon.svelte";
   import MirroredMarkdown from "./MirroredMarkdown.svelte";
@@ -44,7 +45,7 @@
   {#if completedSummary !== undefined}
     <div class="answer-foot is-pinned">
       <div class="answer-actions">
-        <CopyButton text={text || completedSummary} label={t("Copy response")} />
+        <SendSelection/><CopyButton text={text || completedSummary} label={t("Copy response")} />
         {#if onRepeat}
           <button
             class="st-icon-btn"
@@ -63,7 +64,7 @@
     </div>
   {:else if !streaming && text.trim().length > 0}
     <div class="answer-hover-copy">
-      <CopyButton text={text} label={t("Copy response")} />
+      <SendSelection/><CopyButton text={text} label={t("Copy response")} />
     </div>
   {/if}
 </div>

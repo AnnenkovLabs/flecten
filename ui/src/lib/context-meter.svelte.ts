@@ -1,4 +1,4 @@
-import type { AgentEvent, ContextSource, ContextUsage } from "./agent-protocol";
+import type { ContextSource, ContextUsage } from "./agent-protocol";
 import { t } from "./i18n.svelte";
 import type { TokenUsageDetails } from "./run/token-usage";
 
@@ -16,6 +16,10 @@ export interface ContextView {
   level: ContextLevel;
   /** Percent at which the core compacts on its own. */
   autoAt: number;
+  /** A summary is being written right now. */
+  compacting?: boolean;
+  /** False when the core said there is nothing to compact yet. */
+  compactable?: boolean;
 }
 
 export function contextLevel(percent: number): ContextLevel {
@@ -105,16 +109,4 @@ export function contextWarning(threshold: number): string {
   if (threshold >= 85)
     return t("Context is 85% full. You can compress it now, focusing on the topic you need.");
   return t("Context is 70% full. No need to compress it yet, but keep it in mind.");
-}
-
-/** One line under the "context compacted" note: page number, size change, focus. */
-export function compactionMeta(event: Extract<AgentEvent, { type: "context.compacted" }>): string {
-  const parts: string[] = [];
-  if (event.page !== undefined) parts.push(t("page {0}", [event.page]));
-  if (event.before !== undefined && event.after !== undefined) {
-    parts.push(t("{0} → {1} tokens", [shortTokens(event.before), shortTokens(event.after)]));
-  }
-  if (event.source === "deterministic") parts.push(t("no model"));
-  if (event.focus) parts.push(t("focus: {0}", [event.focus]));
-  return parts.length > 0 ? parts.join(" · ") : t("{0} older outputs compressed", [event.pruned]);
 }

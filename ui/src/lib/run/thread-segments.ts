@@ -1,3 +1,4 @@
+import type { ImageProgress } from "../../../../shared/image-generation";
 import { formatDuration } from "../agent";
 import { answerBody } from "../markdown/answer-body";
 import type {
@@ -15,6 +16,8 @@ import {
   type RunItem,
   visibleTurns,
 } from "./thread-artifacts";
+
+export type { ImageProgress };
 
 export function upsertPendingCall(
   calls: readonly PendingToolCall[],
@@ -80,7 +83,14 @@ export function refreshLiveSegments(segments: readonly RunSegment[]): void {
   }
 }
 
-export function appendActionOutput(action: RunAction, text: string): void {
+export function appendActionOutput(action: RunAction, text: string, image?: ImageProgress): void {
+  if (image) {
+    const images = [...(action.detail?.images ?? [])];
+    // A step without a new draft keeps the one already on screen.
+    images[image.index] = { ...images[image.index], ...image };
+    action.detail = { ...action.detail, images };
+    return;
+  }
   action.detail = {
     ...action.detail,
     output: ((action.detail?.output ?? "") + text).slice(-64_000),
@@ -158,6 +168,8 @@ export function hasInterveningDialogue(items: readonly ThreadItem[], segment: Ru
   for (let cursor = index + 1; cursor < items.length; cursor += 1) {
     const entry = items[cursor];
     if (entry?.kind === "message") return true;
+    // A scheduled compaction waits below the work it will interrupt; a real one splits it.
+    if (entry?.kind === "compaction" && entry.state !== "scheduled") return true;
     if (
       entry?.kind === "answer" &&
       !entry.streaming &&

@@ -1,8 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { AtlasChangedSchema } from "../../shared/atlas";
 import { productEnv } from "../../shared/environment.cjs";
+import { AtlasError } from "../atlas/files";
 import { startupRepoMap } from "../core/repo-map";
 import { runHostCli } from "../daemon/cli";
+import { DaemonError } from "../daemon/problem";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
 import { DiagnosticsRuntime } from "../observability/runtime";
@@ -69,6 +72,16 @@ function respondError(sink: ReplySink, requestId: string | undefined, message: s
 function fail(sink: ReplySink, requestId: string | undefined) {
   return (error: unknown): void => {
     const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof AtlasError) {
+      const { code, revision } = error;
+      if (requestId) respond(sink, requestId, { ok: false, error: code, code, revision });
+      else sink.send({ type: "error", code, message });
+      return;
+    }
+    if (error instanceof DaemonError && error.reason && requestId) {
+      respond(sink, requestId, { ok: false, error: redact(message), code: error.reason });
+      return;
+    }
     if (requestId) respondError(sink, requestId, message);
     else sink.send({ type: "error", code: "invalid_input", message });
   };
@@ -141,7 +154,7 @@ async function main(): Promise<void> {
     stopping = true;
     activeCleanup();
   };
-  const lines = createBoundedLineReader(process.stdin, {
+  const stdinReader = createBoundedLineReader(process.stdin, {
     maxBytes: MAX_IPC_LINE_BYTES,
     onLine: handleLocalLine,
     onOversize: () =>
@@ -251,7 +264,10 @@ async function main(): Promise<void> {
 
   const status = async (): Promise<Record<string, unknown>> => {
     refreshTelemetryCache();
-    const session = (await app.session.send({ type: "status" })) as Record<string, unknown>;
+    const session = (await app.session.send({
+      type: "status",
+      ...(app.lines ? { sessionId: app.lines.first.book.sessionId } : {}),
+    })) as Record<string, unknown>;
     const { sessionId: _sessionId, ...runtime } = session;
     return {
       ...runtime,
@@ -263,7 +279,28 @@ async function main(): Promise<void> {
   };
 
   const ready = async (): Promise<void> => broadcast(await status());
-  app.session.subscribeStamped((event) => broadcast(event));
+  const lines = app.lines;
+  if (lines) {
+    lines.emit = (state) => broadcast({ type: "lines.changed", state });
+    lines.push = (line, text) =>
+      writeLocal({ type: "lines.push", lineId: line.id, name: line.name, text });
+  }
+  app.atlas.watch((space, paths) => {
+    if (lines && space === "personal")
+      for (const path of paths)
+        for (const line of lines.lines) lines.background(line.memory.changed(path));
+    broadcast(AtlasChangedSchema.parse({ type: "atlas.changed", space, paths }));
+  });
+  app.session.subscribeStamped((event) => {
+    if (
+      lines &&
+      ["message.delta", "reasoning.delta", "message.started", "tool_call.progress"].includes(
+        event.type,
+      )
+    )
+      return;
+    broadcast(event);
+  });
   app.ideTerminal.subscribe((event) => broadcast({ type: "terminal.event", event }));
   const handlers = createHandlers(
     app,
@@ -355,7 +392,7 @@ async function main(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     if (closing) return;
     closing = true;
-    lines.close();
+    stdinReader.close();
     const watchdog = setTimeout(() => {
       lock.release();
       broker?.cleanupSync();
@@ -375,13 +412,16 @@ async function main(): Promise<void> {
   };
   activeCleanup = () => void shutdown();
 
-  const recovery = app.resumeInterrupted();
+  const recovery = lines
+    ? Promise.resolve({ interrupted: [], resumed: [] })
+    : app.resumeInterrupted();
   buffering = false;
   releaseRuntime();
   writeLocal(await status());
   for (const queued of bufferedLines.splice(0)) handleLocalLine(queued);
+  lines?.start();
   // Warm the repository map after the first status leaves so AST parsing never delays startup.
-  if (!projectless && process.env.FLECTEN_NO_REPO_MAP !== "1")
+  if (!lines && !projectless && process.env.FLECTEN_NO_REPO_MAP !== "1")
     void startupRepoMap(cwd).catch(() => undefined);
 
   void recovery

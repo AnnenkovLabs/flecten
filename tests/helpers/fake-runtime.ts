@@ -70,6 +70,50 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   if (typeof command.delayMs === "number") await Bun.sleep(command.delayMs);
   if (command.type === "hello") write(status());
+  // What a server host asks of its Lines home, and the events its daemon sends the home.
+  if (command.type === "projects.list") {
+    const lines = process.env.FLECTEN_LINES === "1";
+    respond({
+      projects: [
+        {
+          path: cwd,
+          projectRoot: cwd,
+          name: lines ? "Lines" : cwd,
+          ...(lines ? { lines: true } : {}),
+        },
+      ],
+    });
+    continue;
+  }
+  // Sandboxes are real, so a task of a line can start from a prepared commit.
+  if (command.type === "sandboxes.create" || command.type === "sandboxes.list") {
+    const { SandboxManager } = await import("../../src/sandbox/manager");
+    const manager = new SandboxManager({ project: cwd });
+    if (command.type === "sandboxes.list") respond({ sandboxes: await manager.list() });
+    else {
+      const sessionId = `s_${crypto.randomUUID()}`;
+      const label = typeof command.label === "string" ? command.label : "";
+      const sandbox = await manager.create({
+        owner: { kind: "chat", label, sessionId },
+        ...(typeof command.base === "string" ? { base: command.base } : {}),
+      });
+      respond({ sandbox, sessionId });
+    }
+    continue;
+  }
+  if (command.type === "settings.get") {
+    respond({ settings: { config: { providers: {} }, info: { providers: [] } } });
+    continue;
+  }
+  if (command.type === "lines.event") write({ type: "lines.echo", event: command });
+  // A run of a line: it starts and finishes at once.
+  if (command.type === "run" && command.origin === "lines") {
+    const sessionId = command.sessionId;
+    respond();
+    write({ type: "session.started", sessionId, origin: "lines" });
+    write({ type: "session.finished", sessionId, result: { stopReason: "end", summary: "Done" } });
+    continue;
+  }
   respond({ echo: command.type, text: command.text });
 }
 process.exit(0);

@@ -70,7 +70,7 @@
         </summary>
         {#each matches as match, index (index)}
           {@const snippet = highlightSnippet(match.text, search.query)}
-          <button type="button" data-tooltip={`${path}:${match.line}:${match.column}\n${match.text}`} onclick={() => onOpen(match)}><span class="line-number">{match.line}</span><span class="match-text">{snippet.before}{#if snippet.match}<mark>{snippet.match}</mark>{/if}{snippet.after}</span></button>
+          <button type="button" data-private data-tooltip={`${path}:${match.line}:${match.column}\n${match.text}`} onclick={() => onOpen(match)}><span class="line-number">{match.line}</span><span class="match-text">{snippet.before}{#if snippet.match}<mark>{snippet.match}</mark>{/if}{snippet.after}</span></button>
         {/each}
       </details>
     {/each}

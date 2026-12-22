@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import packageJson from "../../package.json";
@@ -12,19 +12,30 @@ import {
   daemonRecordPath,
   parseDaemonRecord,
 } from "../../shared/daemon-protocol.cjs";
+import { REMOTE_DEFAULT_PORT } from "../../shared/remote";
 import { lockFile, type ProjectLock } from "../app/project-lock";
+import { loadSecrets } from "../config/secrets";
 import { ProjectLockedError } from "../errors";
+import { HOOK } from "../lines/github/crypto";
+import { ServerHost, serverName } from "../server/host";
+import { LinkClient } from "../server/link-client";
+import { migrateLines } from "../server/migrate";
+import { serverRoutes } from "../server/routes";
 import { atomicWrite } from "../util/atomic";
 import { registerRedactionSecret } from "../util/redact";
 import { createRequestGuard, createToken, type RequestGuard } from "./auth";
 import { MAX_COMMAND_BYTES } from "./command-check";
 import { DEFAULT_RING_LIMITS, type RingLimits } from "./event-ring";
+import { Flamewake } from "./flamewake/engine";
 import { createFetchHandler } from "./http";
+import { LinesObserver, linesHome } from "./lines";
 import { DaemonError, problemOf } from "./problem";
+import { RemoteControl } from "./remote/control";
 import { createRuntimeSpawner, runtimeCommand } from "./runtime-process";
 import type { DaemonHello, OpenWorkspace, Retention } from "./schema";
 import { type SocketData, socketHandlers } from "./socket";
-import { WorkspaceRegistry } from "./workspaces";
+import { linkChanged } from "./wire";
+import { WorkspaceRegistry, workspaceId } from "./workspaces";
 
 const COMMAND_TIMEOUT_MS = 120_000;
 /** Lets the answer to `POST /v1/shutdown` leave before connections close. */
@@ -37,6 +48,9 @@ export interface DaemonOptions {
   port?: number;
   /** Lives only as long as the process that started it. */
   owned?: boolean;
+  service?: boolean;
+  /** Run as a Flecten server: remote listener always on, computers link in, retention `always`. */
+  server?: boolean;
   retain?: Retention;
   /** A workspace to start right away, before the first client asks. */
   open?: { cwd: string; projectless: boolean };
@@ -95,12 +109,14 @@ function removeRecord(profile: string, token: string): void {
  */
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const profile = resolve(options.profile);
+  const home = linesHome(profile, (options.env ?? process.env).FLECTEN_CONFIG || undefined);
+  const lines = new LinesObserver();
   if (serving.has(profile)) throw new DaemonRunningError(process.pid);
   serving.add(profile);
   let lock: ProjectLock;
   try {
     await mkdir(profile, { recursive: true, mode: 0o700 });
-    lock = await lockFile(profile, join(profile, DAEMON_LOCK_FILE), 0);
+    lock = await lockFile(profile, join(profile, DAEMON_LOCK_FILE), options.service ? 30000 : 0);
   } catch (error) {
     serving.delete(profile);
     throw error instanceof ProjectLockedError ? new DaemonRunningError(error.pid) : error;
@@ -110,15 +126,38 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const epoch = randomBytes(8).toString("hex");
   const startedAt = new Date().toISOString();
   const owned = options.owned === true;
-  const retain: Retention = options.retain ?? (owned ? "clients" : "always");
+  const serverMode = options.server === true;
+  const retain: Retention = serverMode
+    ? "always"
+    : (options.retain ?? (owned ? "clients" : "always"));
   const ring = options.ring ?? DEFAULT_RING_LIMITS;
   const log = options.log ?? (() => undefined);
-  const registry = new WorkspaceRegistry({
+  let remote: RemoteControl | undefined;
+  let link: LinkClient | undefined;
+  const registry: WorkspaceRegistry = new WorkspaceRegistry({
+    daemon: (command, id, stream) => flamewake.command(command, id, stream),
     epoch,
     retain,
     log,
     ring,
+    ...(home ? { home } : {}),
+    // The server's folders are the server's to observe, not this computer's.
+    server: {
+      spawn: (cwd, _projectless, handlers) => {
+        if (!link) throw new Error("This computer is not linked to a server.");
+        return link.runtime(cwd, handlers);
+      },
+      home: () => link?.home,
+    },
+    observe: (workspace, message) => {
+      flamewake.pass.observe(workspace, message);
+      if (workspace.location) return;
+      remote?.notifications.observe(workspace, message);
+      lines.observe(workspace, message);
+      link?.observe(workspace, message);
+    },
     spawn: createRuntimeSpawner({
+      ...(home ? { home } : {}),
       command: options.runtime ?? runtimeCommand(),
       profile,
       env: options.env ?? process.env,
@@ -126,6 +165,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     ...(options.graceMs === undefined ? {} : { graceMs: options.graceMs }),
     ...(options.restartDelaysMs === undefined ? {} : { restartDelaysMs: options.restartDelaysMs }),
   });
+
+  const flamewake = new Flamewake(profile, options, registry, lines);
 
   let released = false;
   const releaseSync = (): void => {
@@ -148,7 +189,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       try {
-        await registry.closeAll(restarting);
+        await flamewake.stop();
+        lines.stop();
+        link?.stop();
+        await Promise.all([registry.closeAll(restarting), remote?.stop()]);
         await server?.stop(true);
       } finally {
         releaseSync();
@@ -184,6 +228,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     capabilities: {
       transports: ["http", "sse", "websocket"],
       resume: true,
+      remote: true,
       ...(options.onRestart ? { restart: true } : {}),
     },
     limits: {
@@ -194,6 +239,105 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   });
 
   try {
+    const gateway = {
+      registry,
+      epoch,
+      hello,
+      stopping: () => stopping !== undefined || shutdownRequested,
+      commandTimeoutMs: options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS,
+      ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
+    };
+    const env = options.env ?? process.env;
+    const openHome = async () => {
+      if (!home) return;
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      lines.sink = undefined;
+      lines.start(registry.open({ cwd: home }));
+    };
+    const closeHome = async () => {
+      lines.stop();
+      const open = home && registry.get(workspaceId(home));
+      if (open) await registry.close(open.id, true);
+    };
+    /** Lines of a linked computer run on the server: pause and close the local ones. */
+    const closeLocalLines = async () => {
+      const open = home && registry.get(workspaceId(home));
+      if (open)
+        await open
+          .request({ type: "lines.pause" }, 20_000)
+          .catch((error) => log(`could not pause local lines: ${String(error)}`));
+      await closeHome();
+    };
+    /** The desktop's Lines is the server's home, reached through the link. */
+    const openLinkHome = () => {
+      const serverHome = link?.home;
+      if (!link || !serverHome) return;
+      lines.stop();
+      lines.sink = (event) => {
+        if (event.kind === "activity" && event.device === "desktop") link?.activity();
+      };
+      lines.start(registry.open({ cwd: serverHome, location: "server" }));
+    };
+    const linkOnline = async () => {
+      await closeLocalLines();
+      openLinkHome();
+      for (const workspace of registry.remote()) workspace.open();
+    };
+    const host = serverMode
+      ? new ServerHost({
+          profile,
+          version: packageJson.version,
+          url: env.FLECTEN_SERVER_URL || `http://${DAEMON_HOST}:${REMOTE_DEFAULT_PORT}`,
+          name: serverName(profile, env),
+          registry,
+          hub: () => remote?.hub,
+          home: () => home,
+          stopLines: closeHome,
+          startLines: openHome,
+          commandTimeoutMs: gateway.commandTimeoutMs,
+        })
+      : undefined;
+    const control = new RemoteControl({
+      ...gateway,
+      profile,
+      ...(serverMode
+        ? {
+            github: {
+              secret: async () => (await loadSecrets(profile, [HOOK]))[HOOK] ?? "",
+              deliver: (delivery: { id: string; event: string; body: string }) =>
+                lines.send({ kind: "github.delivery", ...delivery }),
+            },
+          }
+        : {}),
+      uiDir: options.env?.FLECTEN_UI_DIR,
+      activity: (device) => lines.send({ kind: "activity", device }),
+      handoff(enabled) {
+        restarting = enabled;
+        shutdown();
+      },
+      ...(host
+        ? {
+            server: {
+              home: () => home,
+              observe: (workspace, message) => lines.observe(workspace, message),
+              activity: () => lines.send({ kind: "activity", device: "desktop" }),
+              online: (computerId, online) => lines.send({ kind: "link", computerId, online }),
+              execute: (command) => host.run(command),
+            },
+          }
+        : {}),
+    });
+    remote = control;
+    if (!serverMode) {
+      link = new LinkClient({
+        profile,
+        version: packageJson.version,
+        registry,
+        commandTimeoutMs: gateway.commandTimeoutMs,
+        changed: (state) => registry.announce(linkChanged(state)),
+        online: () => void linkOnline().catch((error) => log(`link: ${String(error)}`)),
+      });
+    }
     const listening = Bun.serve<SocketData>({
       hostname: DAEMON_HOST,
       port: options.port ?? 0,
@@ -206,19 +350,46 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
             return innerGuard.check(request);
           },
         },
-        registry,
-        epoch,
-        hello,
-        stopping: () => stopping !== undefined || shutdownRequested,
+        ...gateway,
+        flamewake: (request, parts) => flamewake.tasks.route(flamewake, request, parts),
+        remote: (request, server, parts) => control.handle(request, server, parts),
+        server: serverRoutes({
+          ...(host ? { server: { host, hub: () => control.hub } } : {}),
+          ...(link
+            ? {
+                link: {
+                  client: link,
+                  migrate: async () => {
+                    await closeLocalLines();
+                    await migrateLines(
+                      profile,
+                      (command) => link?.forward(command) ?? Promise.resolve(),
+                    );
+                  },
+                  connect: async (url: string, code: string) => link?.connect(url, code),
+                  disconnect: async () => {
+                    await link?.disconnect();
+                    for (const workspace of registry.remote())
+                      await registry.close(workspace.id, true);
+                    lines.stop();
+                    await openHome();
+                    await registry
+                      .get(workspaceId(home ?? ""))
+                      ?.request({ type: "lines.resume" }, 20_000)
+                      .catch(() => undefined);
+                  },
+                },
+              }
+            : {}),
+        }),
         shutdown,
         ...(options.onRestart ? { restart } : {}),
-        commandTimeoutMs: options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS,
-        ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
       }),
-      websocket: socketHandlers(),
+      websocket: socketHandlers(lines),
       error: (error) => problemOf(error),
     });
     server = listening;
+    await control.start();
     const record: DaemonRecord = {
       name: DAEMON_NAME,
       pid: process.pid,
@@ -231,6 +402,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       owned,
     };
     await atomicWrite(daemonRecordPath(profile), `${JSON.stringify(record)}\n`, 0o600);
+    await flamewake.start();
     if (options.open !== undefined) {
       try {
         registry.open(options.open);
@@ -240,8 +412,24 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         );
       }
     }
+    if (link?.linked) {
+      link.start();
+      openLinkHome();
+    } else if (serverMode || (home && existsSync(join(home, "lines.json")))) await openHome();
+    else {
+      // Nobody has used Lines on this profile: the home opens with the first Lines command.
+      let waking: Promise<unknown> | undefined;
+      lines.wake = async () => {
+        if (!home || link?.linked) return undefined;
+        waking ??= openHome();
+        await waking;
+        return lines.home;
+      };
+    }
     return { record, registry, stop, stopped, releaseSync };
   } catch (error) {
+    await flamewake.stop();
+    await remote?.stop();
     await server?.stop(true);
     releaseSync();
     throw error;

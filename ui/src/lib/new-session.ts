@@ -1,4 +1,5 @@
 import { i18n, t } from "./i18n.svelte";
+import type { RunStore } from "./run.svelte";
 import type { IconName, Project, TaskStatusKind } from "./types";
 
 export interface NewSessionProject {
@@ -184,4 +185,16 @@ export function filterRecent(
   });
 
   return sorted.slice(0, Math.max(0, Math.floor(limit)));
+}
+
+export function recentTasks(run: RunStore): NewSessionTask[] {
+  return run.sessions.map((session) => ({
+    id: session.id,
+    title: session.title,
+    project: run.project,
+    status: run.statusOf(session),
+    updatedAt: session.updatedAt,
+    ...(session.messageCount === undefined ? {} : { messageCount: session.messageCount }),
+    ...(session.tokens === undefined ? {} : { tokens: session.tokens }),
+  }));
 }

@@ -10,6 +10,7 @@ export type TaskStatus = "working" | "review" | "done";
 export type TaskStatusKind = TaskStatus | "stopped" | "error" | "waiting" | "interrupted";
 
 export interface Task {
+  lineId?: string;
   id: string;
   title: string;
   status: TaskStatusKind;
@@ -27,6 +28,7 @@ export interface Project {
   tasks?: Task[];
   path?: string;
   projectRoot?: string | null;
+  location?: "server";
   trust?: "unknown" | "trusted" | "untrusted";
   lastOpenedAt?: string;
   error?: string;
@@ -61,6 +63,8 @@ export interface RunActionDetail {
   exitCode?: number;
   hunks?: DiffHunk[];
   patchFiles?: PatchFileEntry[];
+  /** Pictures still being generated, by their position in the call. */
+  images?: import("../../../shared/image-generation").ImageProgress[];
   durationMs?: number;
 }
 
@@ -156,6 +160,7 @@ export type ThreadItem =
   | UserMessageItem
   | ApprovalItem
   | NoticeItem
+  | CompactionItem
   | { kind: "run"; id: string; summary: RunSummary }
   | AnswerThreadItem
   | ErrorItem;
@@ -172,6 +177,24 @@ export interface ApprovalItem {
   resolving?: boolean;
   error?: string;
   by?: "user" | "timeout" | "aborted" | "policy" | "persistence";
+}
+
+/** The whole life of one compaction, at the point in the conversation where it happened. */
+export interface CompactionItem {
+  kind: "compaction";
+  id: string;
+  compactionId: string;
+  state: "scheduled" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+  trigger: import("../../../shared/compaction").CompactionTrigger;
+  owner?: "worker";
+  startedAt?: number;
+  focus?: string;
+  before?: number;
+  after?: number;
+  summary?: string;
+  fallback?: boolean;
+  reason?: import("../../../shared/compaction").CompactionReason;
+  detail?: string;
 }
 
 /** A line in the thread about the run itself: interrupted, resumed, a job finished, a budget. */
@@ -236,6 +259,8 @@ export interface ModelVerification {
 }
 
 export interface ModelInfo {
+  /** A new reasoning level keeps the provider prompt cache; only the app status sends it. */
+  keepsCacheOnEffortChange?: boolean;
   name?: string;
   apiId?: string;
   protocol?: ProviderProtocol;
@@ -267,6 +292,8 @@ export interface ModelInfo {
   openWeights?: boolean;
   attachment?: boolean;
   canonicalId?: string;
+  /** This id is one reasoning level of that base model. */
+  effortOf?: string;
   modalities?: { input?: string[]; output?: string[] };
   variants?: Record<string, ModelVariant>;
   compat?: ModelCompat;
@@ -405,6 +432,7 @@ export interface HarnessSettings {
   };
   voice?: import("./voice-settings").VoiceSettingsConfig;
   webSearch?: import("../../../shared/web-search").WebSearchConfig;
+  images?: import("../../../shared/image-generation").ImagesConfig;
   ui?: import("./preferences.svelte").AppPreferences;
   sessions?: {
     retentionDays: number;

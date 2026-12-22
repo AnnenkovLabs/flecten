@@ -38,6 +38,7 @@ export class RunQueue {
     contexts?: ContextReference[],
     attachmentSnapshot?: AttachmentSnapshot,
     actor?: QueueItemActor,
+    voiceShare?: number,
   ): QueueItem {
     const existing = id === undefined ? undefined : this.items.find((entry) => entry.id === id);
     if (existing) return copy(existing);
@@ -51,6 +52,7 @@ export class RunQueue {
       ...(attachments ? { attachments: [...attachments] } : {}),
       ...(contexts ? { contexts } : {}),
       ...(attachmentSnapshot ? { attachmentSnapshot } : {}),
+      ...(voiceShare === undefined ? {} : { voiceShare }),
     });
     this.items.push(item);
     return copy(item);

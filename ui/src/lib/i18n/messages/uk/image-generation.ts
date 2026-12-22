@@ -1,0 +1,26 @@
+export default {
+  "Image generation": "Генерація зображень",
+  "Add a model and the agent can create and edit pictures.":
+    "Додайте модель, і агент зможе створювати та редагувати зображення.",
+  "When to use": "Коли використовувати",
+  "Everyday pictures, photos and illustrations": "Звичайні картинки, фото та ілюстрації",
+  "Posters and anything with text inside the picture": "Постери та все, де на зображенні є текст",
+  "Quick drafts and variants": "Швидкі начерки та варіанти",
+  "When the agent should pick this model": "Коли агентові обирати цю модель",
+  "Needs an API key": "Потрібен ключ API",
+  "Needs an address": "Потрібна адреса",
+  Service: "Сервіс",
+  "Other service": "Інший сервіс",
+  "Delete service": "Видалити сервіс",
+  "Use the key from {0}": ["Взяти ключ із «", 0, "»"],
+  "Use a separate key": "Вказати окремий ключ",
+  "API format": "Формат API",
+  "OpenAI Chat with images": "OpenAI Chat із зображеннями",
+  "Chat model": "Модель чату",
+  Workflow: "Воркфлоу",
+  "Export it in API format and put {{prompt}}, {{width}}, {{height}}, {{seed}}, {{model}}, {{image}} where they belong. Without it the standard text to image workflow is used.":
+    "Експортуйте його у форматі API та розставте {{prompt}}, {{width}}, {{height}}, {{seed}}, {{model}}, {{image}} по місцях. Якщо залишити поле порожнім, буде використано стандартний воркфлоу «текст у зображення».",
+  More: "Ще",
+  "Image model {0}: choose a service.": ["Модель зображень ", 0, ": виберіть сервіс."],
+  "Image model {0}: enter a model name.": ["Модель зображень ", 0, ": вкажіть назву моделі."],
+};

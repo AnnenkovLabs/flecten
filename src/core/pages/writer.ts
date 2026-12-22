@@ -84,6 +84,8 @@ export interface WrittenPage {
   path?: string | undefined;
   markdown: string;
   contextSummary: ContextSummary;
+  /** The model was asked and gave nothing, so this page is mechanical. */
+  fallback: boolean;
 }
 
 /**
@@ -179,7 +181,8 @@ export class PageWriter {
     // the page on disk can retain the richer summary saved before the footer was added.
     const contextSummary = continuationPage(messages, context, fields, page, pointers);
     this.#pages = page;
-    this.last = { page, source, path, markdown, contextSummary };
+    const fallback = !precomputed && !completed && source === "deterministic";
+    this.last = { page, source, path, markdown, contextSummary, fallback };
     return renderContinuation(contextSummary, pointers);
   }
 

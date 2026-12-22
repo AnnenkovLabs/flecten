@@ -124,5 +124,6 @@ export function buildCallToolContext(
       if (output) output.push(text);
       else emit({ type: "tool.output", callId: call.id, text });
     },
+    reportImage: (image) => emit({ type: "tool.output", callId: call.id, text: "", image }),
   };
 }

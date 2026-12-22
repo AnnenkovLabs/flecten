@@ -1,7 +1,9 @@
+import type { Atlas } from "../atlas/atlas";
 import { runApplyPatch } from "./apply-patch/run";
 import { applyPatchSpec } from "./apply-patch/schema";
 import { runAsk } from "./ask/run";
 import { askSpec } from "./ask/schema";
+import { atlasTool } from "./atlas/run";
 import { runBashTool } from "./bash/run";
 import { bashSpec } from "./bash/schema";
 import { batchExecTool } from "./batch-exec";
@@ -30,9 +32,10 @@ import { webFetchSpec, webSearchSpec } from "./web/schema";
 import { runWrite } from "./write/run";
 import { writeSpec } from "./write/schema";
 
-export function builtinTools(imageFocus = false): Tool[] {
+export function builtinTools(imageFocus = false, atlas?: Atlas): Tool[] {
   return [
     batchExecTool,
+    atlasTool(atlas),
     memoryTool,
     readTool(imageFocus),
     defineTool({

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AtlasCardSchema } from "../../../../shared/atlas";
 import type { ContextReference } from "../composer/context-types";
 import type { MentionSpan } from "../composer/prompt-document";
 import type { Project, ReasoningChoice } from "../types";
@@ -48,8 +49,11 @@ export const KanbanCardSchema = z
   .object({
     id: z.string().min(1),
     columnId: z.string().min(1),
+    milestone: z.string().optional(),
+    revision: z.string().optional(),
+    author: z.enum(["user", "agent"]).optional(),
     title: z.string().min(1).max(160),
-    description: z.string().max(8000).optional(),
+    description: z.string().max(20000).optional(),
     prompt: z.string().max(8000).optional(),
     mentions: z.array(MentionSpanSchema).default([]),
     attachments: z.array(z.string()).default([]),
@@ -60,6 +64,7 @@ export const KanbanCardSchema = z
     projectPath: z.string().nullable().default(null),
     priority: KanbanPrioritySchema.default("normal"),
     sessionId: z.string().nullable().default(null),
+    pullRequest: AtlasCardSchema.shape.pullRequest,
     createdAt: z.string(),
     updatedAt: z.string(),
   })
@@ -146,7 +151,6 @@ export function createInitialState(): KanbanState {
   return { version: 1, activeBoardId: board.id, boards: [board] };
 }
 
-// ponytail: persisted in profile localStorage with Zod validation; move to sidecar JSON file if cross-profile sync is needed.
 export function readKanbanState(): KanbanState {
   try {
     const raw = globalThis.localStorage?.getItem(KANBAN_STORAGE_KEY);
@@ -166,14 +170,6 @@ export function readKanbanState(): KanbanState {
     // Corrupted or unavailable storage falls back to a clean default board.
   }
   return createInitialState();
-}
-
-export function saveKanbanState(state: KanbanState): void {
-  try {
-    globalThis.localStorage?.setItem(KANBAN_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Keep in-memory boards usable if storage quota is exceeded.
-  }
 }
 
 export function boardProjects(board: KanbanBoard, projects: Project[]): Project[] {

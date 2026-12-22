@@ -36,7 +36,7 @@ export default {
   Effort: "Інтенсивність",
   "Token budget": "Бюджет токенів",
   "On/off": "Увімкнення",
-  None: "Ні",
+  None: "Немає",
   "Budget (tokens)": "Бюджет, токенів",
   "Used in Token budget mode.": "Використовується в режимі «Бюджет токенів».",
   "Reasoning levels": "Рівні міркувань",

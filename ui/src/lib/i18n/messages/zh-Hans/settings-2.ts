@@ -71,6 +71,8 @@ export default {
   "Paused by environment": "已由环境变量暂停",
   "Not configured in this build": "此构建未配置",
   "Anonymous ID": "匿名 ID",
+  "Rotate ID": "更换 ID",
+  "Could not rotate the ID": "更换 ID 失败",
   "PostHog host": "PostHog 地址",
   "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
     "设置 DO_NOT_TRACK=1 或 FLECTEN_TELEMETRY=0 可在所有工作区中禁用遥测。",

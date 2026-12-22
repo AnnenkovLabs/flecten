@@ -307,3 +307,20 @@
 @media (prefers-reduced-motion: reduce) {
   .lh-context-fill { transition: none; }
 }
+
+.lh-context.is-compacting .lh-context-ring {
+  animation: lh-context-compacting 1.6s ease-in-out infinite;
+}
+
+@keyframes lh-context-compacting {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lh-context.is-compacting .lh-context-ring {
+    animation: none;
+    opacity: 0.6;
+  }
+}

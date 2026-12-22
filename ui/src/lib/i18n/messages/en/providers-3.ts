@@ -135,4 +135,5 @@ export default {
   "No models found.": "No models found.",
   "No models.": "No models.",
   "The test returned no result.": "The test returned no result.",
+  "Wait without progress, sec": "Wait without progress, sec",
 } as const;

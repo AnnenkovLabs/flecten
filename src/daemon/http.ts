@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { DAEMON_SUBPROTOCOL } from "../../shared/daemon-protocol.cjs";
 import { isSessionId } from "../app/server-input";
 import type { RequestGuard } from "./auth";
-import { commandIssue, isWireCommand } from "./command-check";
+import { commandIssue, commandTimeout, isWireCommand, MAX_COMMAND_BYTES } from "./command-check";
 import { DaemonError, json, problem, problemOf, rawJson } from "./problem";
+import type { Connection } from "./remote/devices";
 import type { DaemonHello } from "./schema";
 import type { SocketData } from "./socket";
 import { eventStream } from "./sse";
@@ -12,6 +13,10 @@ import type { WorkspaceRegistry } from "./workspaces";
 
 export interface GatewayContext {
   guard: RequestGuard;
+  flamewake?(request: Request, parts: string[]): Promise<Response>;
+  remote?(request: Request, server: Server, parts: string[]): Promise<Response>;
+  /** `/v1/server/*` and `/v1/link/*`: what only the daemon of a server or a linked computer knows. */
+  server?(request: Request, parts: string[]): Promise<Response>;
   registry: WorkspaceRegistry;
   epoch: string;
   hello(): DaemonHello;
@@ -26,26 +31,36 @@ export interface GatewayContext {
 type Server = Bun.Server<SocketData>;
 export type FetchHandler = (request: Request, server: Server) => Promise<Response | undefined>;
 
-function notFound(): DaemonError {
+export function notFound(): DaemonError {
   return new DaemonError(404, "not_found", "no such resource");
 }
 
-function allow(request: Request, ...methods: string[]): void {
+export function allow(request: Request, ...methods: string[]): void {
   if (methods.includes(request.method)) return;
   throw new DaemonError(405, "method_not_allowed", `use ${methods.join(" or ")}`);
 }
 
 /** A JSON body. The explicit content type keeps cross-site form posts out even without CORS. */
-async function body(request: Request): Promise<unknown> {
+export async function body(request: Request): Promise<unknown> {
   const type = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (type !== "application/json" && !type.startsWith("application/json;")) {
     throw new DaemonError(415, "unsupported_media_type", "the body must be application/json");
   }
   try {
-    return await request.json();
-  } catch {
+    const bytes = await request.bytes();
+    if (bytes.length > MAX_COMMAND_BYTES)
+      throw new DaemonError(413, "too_large", "request exceeds 4 MiB");
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    if (error instanceof DaemonError) throw error;
     throw new DaemonError(400, "invalid_json", "the body is not valid JSON");
   }
+}
+
+interface RemoteStream {
+  id: string;
+  cookie: string | undefined;
+  connect(close: () => void): Connection;
 }
 
 function upgrade(
@@ -54,13 +69,14 @@ function upgrade(
   url: URL,
   workspace: Workspace,
   epoch: string,
+  remote?: RemoteStream,
 ): Response | undefined {
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return problem(426, "upgrade_required", "this endpoint speaks WebSocket", {
       upgrade: "websocket",
     });
   }
-  const clientId = url.searchParams.get("client") ?? `ws-${randomUUID()}`;
+  const clientId = url.searchParams.get("client") ?? remote?.id ?? `ws-${randomUUID()}`;
   if (!isSessionId(clientId)) {
     throw new DaemonError(422, "invalid_client", "client must be letters, digits, _ or -");
   }
@@ -68,12 +84,19 @@ function upgrade(
   const offered = (request.headers.get("sec-websocket-protocol") ?? "")
     .split(",")
     .map((name) => name.trim());
+  // Never echo the bearer subprotocol: the answer names only the protocol version.
+  const headers: Record<string, string> = {};
+  if (offered.includes(DAEMON_SUBPROTOCOL)) headers["sec-websocket-protocol"] = DAEMON_SUBPROTOCOL;
+  if (remote?.cookie) headers["set-cookie"] = remote.cookie;
   const upgraded = server.upgrade(request, {
-    data: { workspace, clientId, epoch, ...(after === null ? {} : { after }) },
-    // Never echo the bearer subprotocol: the answer names only the protocol version.
-    ...(offered.includes(DAEMON_SUBPROTOCOL)
-      ? { headers: { "sec-websocket-protocol": DAEMON_SUBPROTOCOL } }
-      : {}),
+    data: {
+      workspace,
+      clientId,
+      epoch,
+      ...(remote ? { connect: remote.connect } : {}),
+      ...(after === null ? {} : { after }),
+    },
+    ...(Object.keys(headers).length ? { headers } : {}),
   });
   return upgraded ? undefined : problem(400, "upgrade_failed", "WebSocket upgrade failed");
 }
@@ -89,6 +112,12 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
     const parts = url.pathname.split("/").filter((part) => part.length > 0);
     const [version, resource, id, action] = parts;
     if (version !== "v1" || parts.length < 2 || parts.length > 4) throw notFound();
+    if (resource === "remote" && context.remote) return context.remote(request, server, parts);
+    if ((resource === "server" || resource === "link") && context.server) {
+      // A call to a linked computer may outlast the listener's idle timeout.
+      if (id === "calls") server.timeout(request, 0);
+      return context.server(request, parts);
+    }
     if (resource === "hello" && parts.length === 2) {
       allow(request, "GET");
       return json(context.hello());
@@ -104,6 +133,7 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
       await context.restart();
       return json({ ok: true }, 202);
     }
+    if (resource === "flamewake" && context.flamewake) return context.flamewake(request, parts);
     if (resource !== "workspaces") throw notFound();
     if (context.stopping()) {
       throw new DaemonError(503, "shutting_down", "the daemon is stopping");
@@ -122,33 +152,7 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
       await context.registry.close(workspace.id);
       return json({ ok: true });
     }
-    if (action === "commands") {
-      allow(request, "POST");
-      const command = await body(request);
-      if (!isWireCommand(command)) {
-        const issue = commandIssue(command);
-        throw new DaemonError(422, "invalid_command", issue?.message ?? "invalid command");
-      }
-      server.timeout(request, 0);
-      return rawJson(await workspace.request(command, context.commandTimeoutMs));
-    }
-    if (action === "events") {
-      allow(request, "GET");
-      server.timeout(request, 0);
-      const after = request.headers.get("last-event-id") ?? url.searchParams.get("after");
-      return eventStream(
-        workspace,
-        context.epoch,
-        after ?? undefined,
-        request.signal,
-        context.heartbeatMs,
-      );
-    }
-    if (action === "socket") {
-      allow(request, "GET");
-      return upgrade(request, server, url, workspace, context.epoch);
-    }
-    throw notFound();
+    return workspaceAction(context, request, server, url, workspace, action);
   };
 
   return async (request, server) => {
@@ -160,4 +164,54 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
       return problemOf(error);
     }
   };
+}
+
+export type WorkspaceContext = Pick<
+  GatewayContext,
+  "registry" | "epoch" | "commandTimeoutMs" | "heartbeatMs" | "hello" | "stopping"
+>;
+
+export async function workspaceAction(
+  context: WorkspaceContext,
+  request: Request,
+  server: Server,
+  url: URL,
+  workspace: Workspace,
+  action: string | undefined,
+  remote?: RemoteStream,
+) {
+  if (action === "commands") {
+    allow(request, "POST");
+    const command = await body(request);
+    if (!isWireCommand(command)) {
+      const issue = commandIssue(command);
+      throw new DaemonError(422, "invalid_command", issue?.message ?? "invalid command");
+    }
+    server.timeout(request, 0);
+    const client = remote ? undefined : (url.searchParams.get("client") ?? undefined);
+    const timeout = commandTimeout(command.type, context.commandTimeoutMs);
+    return rawJson(await workspace.request(command, timeout, client));
+  }
+  if (action === "events") {
+    allow(request, "GET");
+    server.timeout(request, 0);
+    const after = request.headers.get("last-event-id") ?? url.searchParams.get("after");
+    const client = url.searchParams.get("client") ?? remote?.id;
+    if (client !== undefined && !isSessionId(client))
+      throw new DaemonError(422, "invalid_client", "invalid stream client");
+    return eventStream(
+      workspace,
+      context.epoch,
+      after ?? undefined,
+      request.signal,
+      context.heartbeatMs,
+      client,
+      remote?.connect,
+    );
+  }
+  if (action === "socket") {
+    allow(request, "GET");
+    return upgrade(request, server, url, workspace, context.epoch, remote);
+  }
+  throw notFound();
 }

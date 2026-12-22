@@ -94,7 +94,10 @@ export function filterMentions(
   }
 
   scored.sort(
-    (left, right) => right.score - left.score || compareText(left.item.path, right.item.path),
+    (left, right) =>
+      Number(right.item.kind === "line") - Number(left.item.kind === "line") ||
+      right.score - left.score ||
+      compareText(left.item.path, right.item.path),
   );
 
   return scored.slice(0, limit).map((entry) => entry.item);

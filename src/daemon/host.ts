@@ -10,6 +10,8 @@ import { daemonReady } from "./wire";
 const HostPlan = z.object({
   profile: z.string().min(1),
   owned: z.boolean(),
+  service: z.boolean().optional(),
+  server: z.boolean().optional(),
   port: z.number().int().min(0).max(65535).optional(),
   retain: RetentionSchema.optional(),
   workspaces: z.array(OpenWorkspaceSchema),
@@ -21,6 +23,8 @@ async function serve(plan: Plan, io: HostIo, managed: boolean) {
   const daemon = await startDaemon({
     profile: plan.profile,
     owned: plan.owned,
+    service: plan.service === true,
+    server: plan.server === true,
     env: io.env,
     log: (line) => io.err(`${redact(line)}\n`),
     ...(plan.port === undefined ? {} : { port: plan.port }),

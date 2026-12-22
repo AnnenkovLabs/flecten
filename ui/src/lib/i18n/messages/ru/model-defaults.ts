@@ -35,5 +35,6 @@ export default {
   "Changing reasoning selects the inherited model for this role.":
     "Изменение уровня рассуждений закрепит наследуемую модель за этой ролью.",
   "Default: no reasoning": "По умолчанию: без рассуждений",
+  "Default: low": "По умолчанию: низкие",
   "Reasoning is set by the model variant.": "Уровень рассуждений задан вариантом модели.",
 } as const;

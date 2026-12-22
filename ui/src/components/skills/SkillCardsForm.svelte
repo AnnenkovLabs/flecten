@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { ModelChoice } from "../../../../shared/model-choice";
   import { i18n, t } from "../../lib/i18n.svelte";
-  import { REASONING_LABELS } from "../../lib/settings-utils";
+  import { supportsReasoning } from "../../lib/models/reasoning-support";
   import { skillCards as cards } from "../../lib/skill-cards.svelte";
-  import type { ProviderInfo, ReasoningChoice, ReasoningEffort } from "../../lib/types";
-  import ComposerSelect from "../composer/ComposerSelect.svelte";
+  import type { ProviderInfo, ReasoningChoice } from "../../lib/types";
   import ModelPicker from "../ModelPicker.svelte";
 
   interface Props {
@@ -30,29 +29,21 @@
   const choice = $derived(
     [cards.choice, cards.snapshot?.model, fallback].find((entry) => modelOf(entry)),
   );
-  const model = $derived(modelOf(choice));
-  const variants = $derived(Object.entries(model?.variants ?? {}));
-  const fixedReasoning = $derived(model?.variants?.[choice?.variant ?? ""]?.reasoning);
-  const levels = $derived<ReasoningEffort[]>(
-    model?.reasoningMode === "toggle"
-      ? ["none"]
-      : model?.reasoningLevels?.length
-        ? model.reasoningLevels
-        : ["low", "medium", "high"],
-  );
-  const hasReasoning = $derived(
-    !!model && model.reasoning !== false && model.reasoningMode !== "none" && !fixedReasoning,
-  );
   const snapshot = $derived(cards.snapshot);
   const missing = $derived(snapshot?.missing.length ?? 0);
   const tokens = $derived((snapshot?.usage.input ?? 0) + (snapshot?.usage.output ?? 0));
 
+  function setModel(provider: string, model: string): void {
+    const reasoning = choice?.reasoning;
+    const next = { provider, model };
+    cards.choice = reasoning && supportsReasoning(modelOf(next), reasoning) ? { ...next, reasoning } : next;
+  }
   function setReasoning(value: ReasoningChoice): void {
     if (!choice) return;
     const { reasoning: _, ...rest } = choice;
     cards.choice = value === "auto" ? rest : { ...rest, reasoning: value };
   }
-  function setVariant(value: string): void {
+  function setVariant(value: string | undefined): void {
     if (!choice) return;
     const { variant: _, ...rest } = choice;
     cards.choice = value ? { ...rest, variant: value } : rest;
@@ -72,17 +63,8 @@
   <div class="model" role="group" aria-label={t("Metadata model")}>
     <ModelPicker providers={usable} provider={choice?.provider ?? ""} model={choice?.model ?? ""}
       ariaLabel={t("Metadata model")} disabled={cards.busy || usable.length === 0}
-      onSelect={(provider, next) => (cards.choice = { provider, model: next })} />
-    {#if variants.length > 0}
-      <ComposerSelect label={t("Model variant")} value={choice?.variant ?? ""} disabled={cards.busy}
-        options={[{ value: "", label: t("Default variant") }, ...variants.map(([id, entry]) => ({ value: id, label: entry.name ?? id }))]}
-        onChange={setVariant} />
-    {/if}
-    {#if hasReasoning}
-      <ComposerSelect label={t("Model reasoning level")} value={choice?.reasoning ?? "auto"} disabled={cards.busy}
-        options={[{ value: "auto" as ReasoningChoice, label: t("auto") }, ...levels.map((level) => ({ value: level as ReasoningChoice, label: REASONING_LABELS[level] ?? level }))]}
-        onChange={setReasoning} />
-    {/if}
+      reasoning={choice?.reasoning ?? "auto"} variant={choice?.variant}
+      onSelect={setModel} onReasoningChange={setReasoning} onVariantChange={setVariant} />
   </div>
   <div class="actions">
     {#if onLater}

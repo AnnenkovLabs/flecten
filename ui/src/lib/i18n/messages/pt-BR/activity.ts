@@ -32,10 +32,7 @@ export default {
   "Background command: {0}": ["Comando em segundo plano: ", 0],
   "stopped at the budget limit": "interrompido por atingir o orçamento",
   "turn limit reached": "limite de turnos atingido",
-  "Context will be compacted before the next request":
-    "Vou compactar o contexto antes da próxima solicitação",
   "Context compacted": "Contexto compactado",
-  "Nothing to compact yet": "Ainda não há nada para compactar",
   Working: "Trabalhando",
   "Waiting for the step to finish": "Aguardando a conclusão da etapa",
   Thinking: "Pensando",
@@ -92,11 +89,6 @@ export default {
   "Context is 85% full. You can compress it now, focusing on the topic you need.":
     "Contexto em 85%. Compacte agora pelo medidor de contexto se quiser definir um foco.",
   "Context is 70% full. No need to compress it yet, but keep it in mind.": "Contexto em 70%.",
-  "page {0}": ["página ", 0],
-  "{0} → {1} tokens": [0, " → ", 1, " tokens"],
-  "no model": "sem modelo",
-  "focus: {0}": ["foco: ", 0],
-  "{0} older outputs compressed": [0, " saídas antigas comprimidas"],
   "Request rejected. Check your message and settings.":
     "Solicitação recusada. Verifique o texto da mensagem e as configurações.",
   "The provider did not respond. Check your API key, model, and network connection.":

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CompactionReason } from "../../../shared/compaction";
 import {
   type ContextMessage,
   type ContextSummary,
@@ -11,14 +12,23 @@ import {
 import { HarnessError } from "../../errors";
 import { restateDifficulty } from "../difficulty";
 import { PageRuntime } from "../pages/runtime";
-import { continuationPage, type PageSummary, renderContinuation } from "../pages/summary";
+import { continuationPage, renderContinuation } from "../pages/summary";
 import { harnessServices } from "../services/contracts";
-import type { Services } from "../services/registry";
 import { ServiceMessageSchema } from "../services/validation";
 import type { Message } from "../types";
 import { eventSchema } from "../types/event-schema";
-import { deepCutIndex, halfCutIndex } from "./context-cut";
+import { CompactionLife } from "./compaction-life";
+import { compactable, deepCutIndex, halfCutIndex } from "./context-cut";
 import { carriedMetadata, fromContextMessages, toContextMessages } from "./context-messages";
+import {
+  type CompactionOptions,
+  type CompactionRequest,
+  type CompactionResult,
+  contextEstimate,
+  deepKeepTokens,
+  emitUsage,
+  estimateWith,
+} from "./context-shapes";
 import {
   budgetPageToolOutputs,
   emergencyShrinkMessages,
@@ -41,9 +51,11 @@ import {
   resetStablePrefix,
   stablePrefixHash,
 } from "./prefix-guard";
-import type { LoopOptions } from "./types";
 
+export type { CompactionOptions, CompactionRequest, CompactionResult };
 export {
+  contextEstimate,
+  deepKeepTokens,
   effectiveWorkingSetLimit,
   recordProviderContextTokens,
   resetStablePrefix,
@@ -58,77 +70,6 @@ export function applyToolOutputBudgets(
   context: ToolOutputBudgetContext,
 ): Promise<number> {
   return budgetPageToolOutputs(messages, context, budgetedToolMessages);
-}
-
-export interface CompactionRequest {
-  focus?: string | undefined;
-  /** `page_checkpoint`, `context_overflow_half` (Stage 1), or `context_overflow_deep` (Stage 2). */
-  reason?: "page_checkpoint" | "context_overflow_half" | "context_overflow_deep";
-  /** Summary already generated in-context on the warm prompt prefix. */
-  precomputedSummary?: PageSummary | undefined;
-}
-
-export interface CompactionResult {
-  compacted: boolean;
-  /** Estimated size of the next request after this step. */
-  used: number;
-  /** Why nothing changed: "nothing_to_compact", "no_reduction" and other breaker codes. */
-  reason?: string;
-}
-
-/** Share of the window kept verbatim when a single long page has to be cut. */
-const DEEP_KEEP_SHARE = 0.25;
-
-/** What compaction needs from the loop; the session also uses it to compact while idle. */
-export type CompactionOptions = Pick<
-  LoopOptions,
-  | "role"
-  | "system"
-  | "tools"
-  | "contextWindow"
-  | "workingSetTokens"
-  | "reserveTokens"
-  | "compactionState"
-  | "pageWriter"
-  | "takeCompactionRequest"
-  | "signal"
-  | "emit"
-  | "hooks"
-  | "language"
-> &
-  Partial<Pick<LoopOptions, "provider" | "systemParts" | "maxTokens" | "reasoning" | "variant">> & {
-    toolContext: {
-      logDir: string;
-      cwd?: string;
-      sessionId?: string;
-      inspectImage?: LoopOptions["toolContext"]["inspectImage"];
-      reads?: import("../../tools/util/read-tracker").ReadTracker;
-      services?: Services | undefined;
-      sandbox?: import("../../security/sandbox").SandboxPolicy | undefined;
-      permissions?: import("../../security/permissions").PermissionEngine | undefined;
-      secrets?: readonly string[] | undefined;
-      providerProtection?: import("../../tools/types").ToolContext["providerProtection"];
-    };
-  };
-
-/** Estimated size of the next request: system prompt, tool schemas and history. */
-export function contextEstimate(
-  system: string,
-  messages: Message[],
-  tools: LoopOptions["tools"],
-): number {
-  const toolTokens = estimateTokens(JSON.stringify(tools.specs()), PROFILE_4).tokens;
-  return estimateContextTokens(system, toContextMessages(messages), toolTokens);
-}
-
-function emitUsage(options: CompactionOptions, used: number): void {
-  options.emit({
-    type: "context.usage",
-    used,
-    window: options.contextWindow,
-    reserve: options.reserveTokens,
-    source: "estimate",
-  });
 }
 
 function recalibrateContext(
@@ -154,11 +95,39 @@ export async function compactContextIfNeeded(
   messages: Message[],
   options: CompactionOptions,
 ): Promise<CompactionResult> {
+  // A graceful stop ends the run anyway, so it cancels a running summary too.
+  const signal = options.stopSignal
+    ? AbortSignal.any([options.signal, options.stopSignal])
+    : options.signal;
+  const life = new CompactionLife(options.emit);
+  try {
+    const result = await runCompaction(messages, { ...options, signal }, life);
+    life.end(
+      signal.aborted
+        ? "aborted"
+        : result.compacted
+          ? "trimmed"
+          : ((result.reason as CompactionReason | undefined) ?? "nothing_to_compact"),
+    );
+    return result;
+  } catch (error) {
+    life.end(signal.aborted ? "aborted" : "error", error);
+    throw error;
+  }
+}
+
+async function runCompaction(
+  messages: Message[],
+  options: CompactionOptions,
+  life: CompactionLife,
+): Promise<CompactionResult> {
+  const compact = (history: Message[], scoped: CompactionOptions) =>
+    defaultCompaction(history, scoped, life);
   if (!options.toolContext.services?.has(harnessServices.compact))
-    return defaultCompaction(messages, options);
+    return compact(messages, options);
   const result = await options.toolContext.services.invoke(
     harnessServices.compact,
-    defaultCompaction,
+    compact,
     messages,
     {
       ...options,
@@ -180,6 +149,7 @@ export async function compactContextIfNeeded(
 async function defaultCompaction(
   messages: Message[],
   options: CompactionOptions,
+  life: CompactionLife,
 ): Promise<CompactionResult> {
   const system = options.system ?? "";
   const specs = options.tools.specs();
@@ -225,6 +195,14 @@ async function defaultCompaction(
   const isHalfOverflow = request?.reason === "context_overflow_half";
   const isDeepOverflow = request?.reason === "context_overflow_deep";
   const isOverflow = isHalfOverflow || isDeepOverflow;
+  life.adopt(
+    request,
+    request?.reason === "page_checkpoint"
+      ? "agent"
+      : request && !isOverflow
+        ? "manual"
+        : "automatic",
+  );
   let microChanged = false;
   if ((!request || isOverflow) && (isOverflow || estimate > limit * 0.8)) {
     const emergency = isOverflow || estimate > limit;
@@ -292,9 +270,18 @@ async function defaultCompaction(
     !isDeepOverflow &&
     request?.reason !== "page_checkpoint" &&
     estimate < apiLimit;
+  const deepKeep = deepKeepTokens(limit, estimate);
+  const optional = !isOverflow && request?.reason !== "page_checkpoint" && estimate <= apiLimit;
+  const unchanged = (reason: CompactionReason): CompactionResult => {
+    emitUsage(options, estimate);
+    return { compacted: false, used: estimate, reason };
+  };
+  if (optional && !compactable(contextMessages, deepKeep)) return unchanged("nothing_to_compact");
   let usedWriter = false;
+  let fallback = request?.fallback === true;
   const summarize = writer
     ? async (old: readonly ContextMessage[], context: SummarizeContext) => {
+        life.start(estimate);
         usedWriter = false;
         const warmSummary = canTryWarmSummary
           ? await tryWarmCompactionSummary(
@@ -305,6 +292,7 @@ async function defaultCompaction(
             )
           : undefined;
         if (canTryWarmSummary && !warmSummary) {
+          fallback = true;
           contextSummary = continuationPage(old, summaryContext(old, context));
           return renderContinuation(contextSummary);
         }
@@ -312,11 +300,11 @@ async function defaultCompaction(
         return writer.write(old, summaryContext(old, context), focus, warmSummary ?? precomputed);
       }
     : (old: readonly ContextMessage[], context: SummarizeContext) => {
+        life.start(estimate);
         usedWriter = false;
         contextSummary = continuationPage(old, summaryContext(old, context), precomputed);
         return renderContinuation(contextSummary);
       };
-  const deepKeep = Math.max(256, Math.floor(Math.min(limit, estimate) * DEEP_KEEP_SHARE));
   const overflowTargetLimit = isOverflow
     ? Math.min(
         limit,
@@ -348,6 +336,7 @@ async function defaultCompaction(
   // and an open automatic breaker must not block an explicit request.
   const state = request ? createCompactionState() : options.compactionState;
   let outcome = await compactMessages(input, state);
+  if (options.signal.aborted) return unchanged("aborted");
   const tooBig = outcome.ok && estimateWith(outcome, system, toolTokens) > limit;
   if (request?.reason === "page_checkpoint" && tooBig) {
     throw new HarnessError(
@@ -363,7 +352,15 @@ async function defaultCompaction(
       { ...input, pageStart: deepCutIndex(contextMessages, deepKeep), force: true },
       state,
     );
+    if (options.signal.aborted) return unchanged("aborted");
   }
+  // The second pass is forced, so check here that it helped: a summary that grows a history
+  // which still fits the model is worse than none.
+  const grew =
+    outcome.ok && outcome.compacted
+      ? estimateWith(outcome, system, toolTokens) >= charEstimate
+      : !outcome.ok && outcome.failure.code === "no_reduction";
+  if (optional && grew) return unchanged("no_reduction");
   const overflowDidNotShrink =
     isOverflow &&
     outcome.ok &&
@@ -392,6 +389,7 @@ async function defaultCompaction(
         emitUsage(options, estimate);
         return { compacted: false, used: estimate, reason: outcome.failure.code };
       }
+      life.end(outcome.failure.code);
       throw new HarnessError(
         "context_overflow",
         `Context is full and compaction failed (${outcome.failure.code}): ${outcome.failure.message}`,
@@ -420,6 +418,7 @@ async function defaultCompaction(
     emitUsage(options, estimate);
     return { compacted: false, used: estimate, reason: "hook_denied" };
   }
+  if (options.signal.aborted) return unchanged("aborted");
   const priorSnapshot = messages.slice();
   const kept = fromContextMessages(outcome.messages);
   options.toolContext.reads?.clearShownRanges();
@@ -435,9 +434,11 @@ async function defaultCompaction(
           priorMessages: priorSnapshot,
           budgetTokens: recoveryBudget,
         });
+  if (options.signal.aborted) return unchanged("aborted");
   const mode = restateDifficulty(priorSnapshot, options.role);
   const summaryText = `${outcome.summary}${recovery}${mode ? `\n\n${mode.note}` : ""}`;
   const page = usedWriter ? writer?.last : undefined;
+  fallback ||= page?.fallback === true;
   contextSummary = page?.contextSummary ?? contextSummary;
   const carried = carriedMetadata(priorSnapshot, contextSummary, mode?.difficulty);
   messages.splice(
@@ -469,10 +470,16 @@ async function defaultCompaction(
     options.signal,
   );
   for (const run of postCompactHook?.runs ?? []) options.emit({ type: "hook.finished", hook: run });
+  // A person reads the page itself, not the file pointers and instructions meant for the model.
+  const shown = page?.markdown ?? summaryText;
+  const displaySummary = options.language ? await options.language.display(shown) : shown;
   options.emit({
     type: "context.compacted",
+    ...(life.id ? { id: life.id } : {}),
+    trigger: life.trigger,
+    ...(fallback ? { fallback: true } : {}),
     summary: summaryText,
-    ...(options.language ? { displaySummary: await options.language.display(summaryText) } : {}),
+    ...(displaySummary !== summaryText ? { displaySummary } : {}),
     ...carried,
     pruned: outcome.pruned,
     before: estimate,
@@ -482,15 +489,7 @@ async function defaultCompaction(
     ...(page?.path ? { path: page.path } : {}),
     ...(request?.focus ? { focus: request.focus } : {}),
   });
+  life.completed();
   emitUsage(options, after);
   return { compacted: true, used: after };
-}
-
-function estimateWith(
-  outcome: { readonly messages: readonly ContextMessage[]; readonly summary: string | null },
-  system: string,
-  toolTokens: number,
-): number {
-  const summary = outcome.summary ? [{ role: "user" as const, content: outcome.summary }] : [];
-  return estimateContextTokens(system, [...summary, ...outcome.messages], toolTokens);
 }

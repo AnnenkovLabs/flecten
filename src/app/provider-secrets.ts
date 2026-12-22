@@ -4,6 +4,7 @@ import { ProviderConfigSchema } from "../config/schema";
 import { isSecretHeader } from "../providers/transport";
 import { redact, redactKnown } from "../util/redact";
 import { trimTrailingSlashes } from "../util/text";
+import { collectImageSecrets, mergeImageSecrets, sanitizeImages } from "./image-secrets";
 import {
   collectWebSearchSecrets,
   mergeWebSearchSecrets,
@@ -47,6 +48,7 @@ export function sanitize(config: HarnessConfig): HarnessConfig {
     }
   }
   sanitizeWebSearch(next.webSearch, maskValues);
+  sanitizeImages(next.images, maskValues);
   return next;
 }
 
@@ -245,7 +247,22 @@ export function mergeSecrets(
     mergeValues,
     rejectMasked,
   );
-  return { ...input, providers, mcp: { servers }, hooks, ...(webSearch ? { webSearch } : {}) };
+  const images = mergeImageSecrets(
+    input.images,
+    current.images,
+    clear,
+    SECRET_MASK,
+    mergeValues,
+    rejectMasked,
+  );
+  return {
+    ...input,
+    providers,
+    mcp: { servers },
+    hooks,
+    ...(webSearch ? { webSearch } : {}),
+    ...(images ? { images } : {}),
+  };
 }
 
 function sameBaseUrl(left: string, right: string | undefined): boolean {
@@ -362,6 +379,7 @@ export function configSecrets(config: HarnessConfig): string[] {
     }
   }
   collectWebSearchSecrets(config.webSearch, values, addSecretHeaders);
+  collectImageSecrets(config.images, values, addSecretHeaders);
   return [...values].filter((value) => value.length >= 4);
 }
 

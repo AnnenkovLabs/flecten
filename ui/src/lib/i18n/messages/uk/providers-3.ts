@@ -135,4 +135,5 @@ export default {
   "No models found.": "Моделей не знайдено.",
   "No models.": "Моделей немає.",
   "The test returned no result.": "Перевірка не повернула результату.",
+  "Wait without progress, sec": "Чекати без прогресу, с",
 } as const;

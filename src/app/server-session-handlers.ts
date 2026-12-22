@@ -1,14 +1,18 @@
 import { DifficultySchema } from "../../shared/difficulty";
 import { InlineImagesSchema } from "../../shared/inline-images";
+import { LinesMessageOriginSchema } from "../../shared/lines";
 import { QuestionAnswerSchema } from "../../shared/question";
 import { ChatPostSchema } from "../../shared/subagents";
 import { SummaryInteractionSchema } from "../../shared/summary-interaction";
 import { ContextReferencesSchema } from "../core/context-reference";
+import { VoiceShareSchema } from "../core/message-time";
 import type { RoutedCommand } from "../core/types";
 import { isReasoningEffort } from "../core/types";
+import { projectedMessages } from "../lines/delivery";
 import { isObject } from "../util/json";
 import type { JournalReplay } from "./event-journal";
 import { historyPages } from "./history-pages";
+import { delegateSession } from "./line-origin";
 import { type CommandInput, flag, optionalId, required, strings, text } from "./server-input";
 import type { AppService } from "./service";
 
@@ -68,15 +72,41 @@ export function sessionHandlers(
       ...(command.type === "approval.respond" ? { approval: result } : {}),
     };
   };
-  const queue = (input: CommandInput, mode: "steer" | "queue"): Promise<Reply> => {
+  const queue = async (input: CommandInput, mode: "steer" | "queue"): Promise<Reply> => {
     const attachments = strings(input.attachments);
     const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
     const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
     const id = optionalId(input, "id");
+    const voiceShare = VoiceShareSchema.optional().parse(input.voiceShare);
+    const voice = voiceShare === undefined ? {} : { voiceShare };
+    if (app.lines) {
+      const line = app.lines.bySession(optionalId(input, "sessionId"));
+      const origin = LinesMessageOriginSchema.parse(
+        input.origin ?? { device: "desktop", input: "text" },
+      );
+      app.lines.background(
+        line.voice.person(
+          {
+            type: "run",
+            prompt: text(input, "text"),
+            attachments,
+            contexts,
+            inlineImages,
+            ...voice,
+          },
+          origin,
+        ),
+      );
+      return {
+        result: {},
+        state: await app.session.send({ type: "status", sessionId: line.book.sessionId }),
+      };
+    }
     return send(input, {
       type: "queue.add",
       text: text(input, "text"),
       mode,
+      ...voice,
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(contexts.length > 0 ? { contexts } : {}),
       ...(inlineImages.length ? { inlineImages } : {}),
@@ -197,7 +227,13 @@ export function sessionHandlers(
     },
     "context.compact": async (input) => {
       const focus = typeof input.focus === "string" ? input.focus.trim().slice(0, 2000) : "";
-      const result = await call(input, { type: "context.compact", ...(focus ? { focus } : {}) });
+      const action =
+        input.action === "cancel" || input.action === "check" ? input.action : undefined;
+      const result = await call(input, {
+        type: "context.compact",
+        ...(focus ? { focus } : {}),
+        ...(action ? { action } : {}),
+      });
       return isObject(result) ? { ...result } : {};
     },
     "tool.cancel": (input) =>
@@ -216,7 +252,14 @@ export function sessionHandlers(
     "events.replay": async (input) => {
       const sessionId = optionalId(input, "sessionId");
       if (!sessionId) throw new Error("sessionId is required");
-      return { replay: await readPage(input, sessionId, () => app.session.replay(sessionId)) };
+      return {
+        replay: await readPage(input, sessionId, () => {
+          const replay = app.session.replay(sessionId);
+          if (app.lines)
+            replay.events = projectedMessages(app.lines.bySession(sessionId), replay.events);
+          return replay;
+        }),
+      };
     },
     run: (input) => {
       const sessionId = optionalId(input, "sessionId");
@@ -231,23 +274,33 @@ export function sessionHandlers(
           throw new Error("reasoning is invalid");
         }
         const difficulty = DifficultySchema.optional().parse(input.difficulty);
+        const voiceShare = VoiceShareSchema.optional().parse(input.voiceShare);
         const attachments = strings(input.attachments);
         const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
         const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
-        void app.session
-          .send({
-            type: "run",
-            prompt,
-            ...context,
-            ...(reasoning ? { reasoning } : {}),
-            ...(difficulty ? { difficulty } : {}),
-            ...(flag(input, "resumed") ? { resumed: true } : {}),
-            ...(flag(input, "continuation") ? { continuation: true } : {}),
-            ...(attachments.length > 0 ? { attachments } : {}),
-            ...(contexts.length > 0 ? { contexts } : {}),
-            ...(inlineImages.length ? { inlineImages } : {}),
-          })
-          .catch(report);
+        const run = {
+          type: "run" as const,
+          prompt,
+          ...context,
+          ...(reasoning ? { reasoning } : {}),
+          ...(difficulty ? { difficulty } : {}),
+          ...(voiceShare === undefined ? {} : { voiceShare }),
+          ...(flag(input, "resumed") ? { resumed: true } : {}),
+          ...(flag(input, "continuation") ? { continuation: true } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
+          ...(contexts.length > 0 ? { contexts } : {}),
+          ...(inlineImages.length ? { inlineImages } : {}),
+        };
+        if (app.lines) {
+          const line = app.lines.bySession(sessionId);
+          const origin = LinesMessageOriginSchema.parse(
+            input.origin ?? { device: "desktop", input: "text" },
+          );
+          void line.voice.person(run, origin).catch(report);
+        } else {
+          if (input.origin === "lines" && sessionId) delegateSession(sessionId, input.mode);
+          void app.session.send(run).catch(report);
+        }
       } catch (error) {
         // Correlated callers receive their single negative response through the dispatcher.
         // Fire-and-forget callers need the same tagged failure as an asynchronous rejection.

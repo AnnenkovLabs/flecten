@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { phone } from "../lib/phone.svelte";
+  import ToolSheet from "./remote/ToolSheet.svelte";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { cancelToolCall, openSubagent } from "../lib/run/intents";
@@ -38,7 +40,7 @@
 
   $effect(() => {
     const failed = action.failed === true && Boolean(action.detail?.error);
-    if (failed && !wasFailed) expanded = true;
+    if (!phone.current && failed && !wasFailed) expanded = true;
     wasFailed = failed;
   });
   $effect(() => {
@@ -124,9 +126,13 @@
     </button>
   </div>
 
+  {#if phone.current}
+    {#if expanded}<ToolSheet {action} id={detailId} close={() => expanded = false} />{/if}
+  {:else}
   <div class="action-detail" id={detailId} use:expandable={expanded}>
     <ToolDetail {action} openTechnical={searchFocus?.openTechnical === true} />
   </div>
+  {/if}
 </div>
 
 <style>

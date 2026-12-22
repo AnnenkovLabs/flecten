@@ -16,11 +16,10 @@ import {
 import {
   type BoardScope,
   columnForRole,
+  createInitialState,
   type KanbanBoard,
   type KanbanCard,
   type KanbanColumn,
-  readKanbanState,
-  saveKanbanState,
 } from "./types";
 
 export interface StartChatPayload {
@@ -50,8 +49,9 @@ export class KanbanStore {
   boards = $state<KanbanBoard[]>([]);
   activeBoardId = $state<string | null>(null);
 
+  persist?: (before: KanbanBoard, after: KanbanBoard) => void;
   constructor(private readonly host: KanbanHost) {
-    const initial = readKanbanState();
+    const initial = createInitialState();
     this.boards = initial.boards;
     this.activeBoardId = initial.activeBoardId;
   }
@@ -70,7 +70,6 @@ export class KanbanStore {
   selectBoard(id: string): void {
     if (!this.boards.some((b) => b.id === id)) return;
     this.activeBoardId = id;
-    this.#persist();
   }
 
   createBoard(input: { name: string; scope: BoardScope; columns?: KanbanColumn[] }): KanbanBoard {
@@ -82,7 +81,6 @@ export class KanbanStore {
     });
     this.boards = [...this.boards, board];
     this.activeBoardId = board.id;
-    this.#persist();
     return board;
   }
 
@@ -97,7 +95,6 @@ export class KanbanStore {
     if (this.boards.length <= 1) return;
     this.boards = this.boards.filter((b) => b.id !== boardId);
     if (this.activeBoardId === boardId) this.activeBoardId = this.boards[0]?.id ?? null;
-    this.#persist();
   }
 
   createCard(boardId: string, input: CreateCardInput): KanbanCard | null {
@@ -192,8 +189,12 @@ export class KanbanStore {
   }
 
   #patchBoard(boardId: string, update: (board: KanbanBoard) => KanbanBoard): void {
-    this.boards = this.boards.map((board) => (board.id === boardId ? update(board) : board));
-    this.#persist();
+    this.boards = this.boards.map((board) => {
+      if (board.id !== boardId) return board;
+      const next = update(board);
+      this.persist?.(board, next);
+      return next;
+    });
   }
 
   #patchCard(boardId: string, cardId: string, update: (card: KanbanCard) => KanbanCard): void {
@@ -201,13 +202,5 @@ export class KanbanStore {
       ...board,
       cards: board.cards.map((card) => (card.id === cardId ? update(card) : card)),
     }));
-  }
-
-  #persist(): void {
-    saveKanbanState({
-      version: 1,
-      activeBoardId: this.activeBoardId,
-      boards: this.boards,
-    });
   }
 }

@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
+import BrowserRoot from "./components/remote/BrowserRoot.svelte";
 import "./app.css";
 import "./controls.css";
 import "./custom-controls.css";
@@ -9,16 +10,25 @@ import "./themes/minimalism-thread.css";
 import "./themes/minimalism-activity.css";
 import "./themes/minimalism-surfaces.css";
 import "./themes/obsidian-prism.css";
+import "./themes/transition.css";
+import "./phone.css";
 import { initializeAppearance } from "./lib/appearance.svelte";
+import { initializeDesktop } from "./lib/desktop";
 import { installFocusNavigation } from "./lib/focus-navigation";
-import { ensureLocale, i18n, initializeLocale } from "./lib/i18n.svelte";
+import { ensureLocale, i18n, initializeLocale, t } from "./lib/i18n.svelte";
 import { initializeInterfaceScale } from "./lib/interface-scale.svelte";
+import { browserBridge, installBrowser } from "./lib/remote/bridge";
+import { uploadFiles } from "./lib/remote/files";
+import { browser } from "./lib/remote/state.svelte";
 import { installErrorTelemetry } from "./lib/telemetry";
 import { initializeTheme } from "./lib/theme.svelte";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("app root missing");
 
+if (browser) installBrowser();
+initializeDesktop(t, browser ? { ...browserBridge, uploadFiles } : undefined);
+const Root = browser ? BrowserRoot : App;
 const releaseLocale = initializeLocale();
 const releaseTheme = initializeTheme();
 const releaseInterfaceScale = initializeInterfaceScale();
@@ -34,5 +44,5 @@ if (import.meta.hot)
     releaseFocusNavigation();
     releaseTelemetryErrors();
   });
-if (i18n.locale === "en") mount(App, { target });
-else void ensureLocale(i18n.locale).finally(() => mount(App, { target }));
+if (i18n.locale === "en") mount(Root, { target });
+else void ensureLocale(i18n.locale).finally(() => mount(Root, { target }));

@@ -1,5 +1,6 @@
 import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
+import type { SentEffort } from "../core/types/reasoning";
 import { isObject } from "../util/json";
 import { claudeStrictSchema } from "./claude-strict-schema";
 import {
@@ -14,6 +15,7 @@ import {
   promptCacheTtl,
   requestExtra,
 } from "./compat";
+import { defaultEffort, type EffortPlan, effortPlan, withEffort } from "./effort-cache";
 import { documentedClaude, resolveToolChoice } from "./forced-tools";
 import { anthropicMedia } from "./input-media";
 import { anthropicSchema, strictSchema, structuredOutputFormat } from "./schema";
@@ -50,6 +52,7 @@ export function convertAnthropicMessages(
   messages: Message[],
   caching = false,
   ttl: "5m" | "1h" = "5m",
+  updates?: EffortPlan["updates"],
 ): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = [];
   const ephemeralFlags: boolean[] = [];
@@ -65,6 +68,11 @@ export function convertAnthropicMessages(
         (text) => ({ type: "text", text }),
         anthropicMedia,
       );
+      const effort = updates?.get(message);
+      if (effort) {
+        output.push({ role: "system", content: [], output_config: { effort } });
+        ephemeralFlags.push(false);
+      }
       pushUserBlocks(output, ephemeralFlags, userBlocks, message.ephemeral === true);
       index += 1;
       continue;
@@ -198,12 +206,32 @@ export function anthropicThinkingConfig(
   };
 }
 
+/** The request-level fields stay those of the first recorded level; later ones are messages. */
+function anthropicEffort(request: ModelRequest, runtime: ProviderRuntime) {
+  const configOf = (effort: SentEffort) =>
+    anthropicThinkingConfig(withEffort(request, effort), runtime);
+  const off = (config: Record<string, unknown>) =>
+    isObject(config.thinking) && config.thinking.type !== "adaptive";
+  const current = anthropicThinkingConfig(request, runtime);
+  // The API rejects a level change while thinking is off.
+  const plan = off(current)
+    ? undefined
+    : effortPlan(request, runtime, (effort) => {
+        const config = configOf(effort);
+        if (off(config)) return undefined;
+        const sent = isObject(config.output_config) ? config.output_config.effort : undefined;
+        if (typeof sent === "string") return sent;
+        return effort === "auto" ? defaultEffort(apiModel(request)) : undefined;
+      });
+  return { thinking: plan ? configOf(plan.base) : current, updates: plan?.updates };
+}
+
 export function buildAnthropicBody(
   request: ModelRequest,
   runtime: ProviderRuntime,
 ): Record<string, unknown> {
   const model = modelConfig(runtime, request.model);
-  const thinking = anthropicThinkingConfig(request, runtime);
+  const { thinking, updates } = anthropicEffort(request, runtime);
   const caching = promptCacheEnabled(runtime, model);
   const ttl = promptCacheTtl(runtime, model);
   const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
@@ -268,7 +296,7 @@ export function buildAnthropicBody(
     model: apiModel(request),
     max_tokens: choice.maxTokens,
     ...(systemBlocks !== undefined ? { system: systemBlocks } : {}),
-    messages: convertAnthropicMessages(request.messages, caching, ttl),
+    messages: convertAnthropicMessages(request.messages, caching, ttl, updates),
     tools,
     stream: true,
     ...(request.temperature === undefined || thinkingActive || model?.temperature === false

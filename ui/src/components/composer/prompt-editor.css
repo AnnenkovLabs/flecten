@@ -75,7 +75,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.prompt-editor p { margin: 0; white-space: pre-wrap; }
 .prompt-editor[data-empty="true"]::before {
   position: absolute;
   content: attr(data-placeholder);

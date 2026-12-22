@@ -19,6 +19,10 @@ export function resolveCommandWake(
   if (command.type === "queue.send" && !runtime.busy()) {
     return { mode: "any", clearHold: true, itemId: command.id };
   }
+  // Messages sent during an idle compaction go out right after it.
+  if (command.type === "context.compact" && !runtime.busy()) {
+    return { mode: "any", clearHold: false };
+  }
   return undefined;
 }
 
@@ -76,6 +80,7 @@ function launchQueueItem(
   return run(next, {
     queueId: next.id,
     writtenAt: next.createdAt,
+    ...(next.voiceShare === undefined ? {} : { voiceShare: next.voiceShare }),
     ...(next.actor ? { actor: next.actor } : {}),
     ...(next.attachmentSnapshot ? { attachmentSnapshot: next.attachmentSnapshot } : {}),
     ...(next.contexts ? { contexts: next.contexts } : {}),

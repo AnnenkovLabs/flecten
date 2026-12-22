@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ModelChoice } from "../../../../shared/model-choice";
   import { t } from "../../lib/i18n.svelte";
+  import { entryOf, levelOf, levelsOf, pickLevel } from "../../lib/models/choice";
   import { REASONING_LABELS } from "../../lib/settings-utils";
   import type { ProviderInfo, ReasoningEffort } from "../../lib/types";
   import Select from "../controls/Select.svelte";
@@ -14,7 +15,7 @@
     providers: ProviderInfo[];
     choice: ModelChoice | undefined;
     fallback?: ModelChoice | undefined;
-    reasoningDefault?: "model" | "none";
+    reasoningDefault?: "model" | "none" | "low";
     inherit?: string;
     disabled?: boolean;
     onChange: (choice: ModelChoice | undefined) => void;
@@ -31,17 +32,18 @@
     onChange,
   }: Props = $props();
   const effective = $derived(choice ?? fallback);
-  const model = $derived(
-    providers.find((provider) => provider.id === effective?.provider)?.models[
-      effective?.model ?? ""
-    ],
+  const models = $derived(providers.find((provider) => provider.id === effective?.provider)?.models ?? {});
+  const model = $derived(models[effective?.model ?? ""]);
+  /** Several ids that are levels of one model: here the level chooses the id. */
+  const family = $derived(
+    effective && model && entryOf(models, effective.model)?.family ? levelsOf(models, effective.model) : undefined,
   );
   const hasReasoning = $derived(
-    !!model && model.reasoning !== false && model.reasoningMode !== "none",
+    !!family || (!!model && model.reasoning !== false && model.reasoningMode !== "none"),
   );
   const toggle = $derived(model?.reasoningMode === "toggle");
   const levels = $derived<ReasoningEffort[]>(
-    toggle
+    family ? family.levels : toggle
       ? ["none", "medium"]
       : model?.reasoningLevels?.length
         ? model.reasoningLevels
@@ -53,6 +55,11 @@
   function setReasoning(value: string): void {
     if (!effective) return;
     const next = { ...effective };
+    if (family) {
+      const picked = pickLevel(models, effective.model, (value || "auto") as ReasoningEffort | "auto");
+      next.model = picked.model;
+      value = picked.reasoning === "auto" ? "" : picked.reasoning;
+    }
     if (value) next.reasoning = value as ReasoningEffort;
     else delete next.reasoning;
     onChange(next);
@@ -106,17 +113,24 @@
           class="st-input"
           aria-label={`${title}: ${t("Model reasoning level")}`}
           disabled={disabled || !hasReasoning || !!fixedReasoning}
-          value={hasReasoning ? (fixedReasoning ?? effective?.reasoning ?? "") : ""}
+          value={hasReasoning
+            ? (fixedReasoning ??
+              (family && effective ? levelOf(models, effective.model, effective.reasoning ?? "auto").replace("auto", "") : (effective?.reasoning ?? "")))
+            : ""}
           onchange={setReasoning}
           options={hasReasoning
             ? [
-                {
-                  value: "",
-                  label:
-                    reasoningDefault === "none"
-                      ? t("Default: no reasoning")
-                      : t("Model default"),
-                },
+                ...(family && !family.auto
+                  ? []
+                  : [{
+                      value: "",
+                      label:
+                        reasoningDefault === "none"
+                          ? t("Default: no reasoning")
+                          : reasoningDefault === "low"
+                            ? t("Default: low")
+                            : t("Model default"),
+                    }]),
                 ...(fixedReasoning && !levels.includes(fixedReasoning)
                   ? [{ value: fixedReasoning, label: REASONING_LABELS[fixedReasoning] ?? fixedReasoning }]
                   : []),

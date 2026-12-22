@@ -26,6 +26,10 @@ const { createShellTelemetry, classifyUpdaterError } = require("../../shell/tele
   };
 };
 
+const { mapUpdaterEvent } = require("../../shell/updater.mjs") as {
+  mapUpdaterEvent(event: string, payload: unknown): { code?: string } | null;
+};
+
 const dirs: string[] = [];
 const originalFetch = globalThis.fetch;
 
@@ -41,19 +45,27 @@ async function tempDir(): Promise<string> {
 }
 
 describe("PostHog v0.2.7 error fixes", () => {
-  test("classifyUpdaterError buckets network, signature, and manifest failures cleanly", () => {
-    expect(classifyUpdaterError("fetch failed")).toBe("network");
-    expect(classifyUpdaterError("GitHub API rate limit exceeded. Try again later.")).toBe(
-      "network",
+  test("classifyUpdaterError buckets network, signature, and manifest failures by code", () => {
+    expect(classifyUpdaterError("HTTP_ERROR_503")).toBe("network");
+    expect(classifyUpdaterError("net::ERR_INTERNET_DISCONNECTED")).toBe("network");
+    expect(classifyUpdaterError("ENOTFOUND")).toBe("network");
+    expect(classifyUpdaterError("ERR_UPDATER_INVALID_SIGNATURE")).toBe("signature");
+    expect(classifyUpdaterError("ERR_CHECKSUM_MISMATCH")).toBe("checksum");
+    expect(classifyUpdaterError("ERR_UPDATER_CHANNEL_FILE_NOT_FOUND")).toBe("manifest");
+    expect(classifyUpdaterError("ERR_SOMETHING_NEW")).toBe("unknown");
+    expect(classifyUpdaterError(undefined)).toBe("unknown");
+  });
+
+  test("an updater error keeps its code on the way to the status", () => {
+    const thrown = (error: Error) => mapUpdaterEvent("error", error)?.code;
+    expect(thrown(Object.assign(new Error("x"), { code: "ERR_CHECKSUM_MISMATCH" }))).toBe(
+      "ERR_CHECKSUM_MISMATCH",
     );
-    expect(classifyUpdaterError("GitHub releases API unavailable (503).")).toBe("network");
-    expect(classifyUpdaterError("Request aborted")).toBe("network");
-    expect(classifyUpdaterError("Unsigned update release: beta-win.yml")).toBe("signature");
-    expect(classifyUpdaterError("Cannot find beta-linux.yml in the latest release")).toBe(
-      "manifest",
+    expect(thrown(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }))).toBe(
+      "ECONNRESET",
     );
-    expect(classifyUpdaterError("Invalid signed update metadata for beta.yml")).toBe("manifest");
-    expect(classifyUpdaterError("something unexpected")).toBe("unknown");
+    expect(thrown(new Error("net::ERR_TIMED_OUT"))).toBe("net::ERR_TIMED_OUT");
+    expect(thrown(new Error("something unexpected"))).toBeUndefined();
   });
 
   test("wrapDialog suppresses renderer_unresponsive during OS dialogs while preserving real freezes", async () => {

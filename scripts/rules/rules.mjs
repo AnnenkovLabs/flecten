@@ -22,6 +22,8 @@ const ENTRIES = [
   "scripts/diagnostics.mjs",
 ];
 const PRODUCT_DIRS = ["src", "ui/src"];
+/** shared/ is product code too, or a regex escapes the rule by moving there. */
+const REGEX_DIRS = [...PRODUCT_DIRS, "shared"];
 /** Module package content is loaded by the module runtime, not imported by the harness. */
 const CONTENT_PREFIXES = ["tests/fixtures/modules/"];
 const isContent = (file) => CONTENT_PREFIXES.some((prefix) => rel(file).startsWith(prefix));
@@ -29,6 +31,8 @@ const SIZE_DIRS = ["src", "ui/src", "shell", "scripts", "tests"];
 const TEXT_DIRS = ["docs", "prompts", "ui/src", "src", "shell"];
 const TEXT_FILES = ["README.md", "AGENTS.md", "CHANGELOG.md", "design.md", "CONTRIBUTING.md"];
 const EM_DASH = String.fromCharCode(0x2014);
+/** Third-party text kept word for word. */
+const VERBATIM = new Set(["prompts/lines/github/dopamine-engineering.md"]);
 
 function lineCount(text) {
   if (text.length === 0) return 0;
@@ -124,7 +128,7 @@ function consoleUse() {
 
 function regexUse() {
   const out = new Map();
-  for (const dir of PRODUCT_DIRS) {
+  for (const dir of REGEX_DIRS) {
     for (const file of walk(dir, isCodeFile)) {
       if (isContent(file)) continue;
       let count = 0;
@@ -158,7 +162,7 @@ function emDash() {
       continue;
     }
     const count = text.split(EM_DASH).length - 1;
-    if (count > 0) out.set(rel(file), count);
+    if (count > 0 && !VERBATIM.has(rel(file))) out.set(rel(file), count);
   }
   return out;
 }

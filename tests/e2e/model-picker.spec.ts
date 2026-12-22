@@ -116,14 +116,14 @@ test("provider disclosure persists across restarts, search reveals matches and m
       // Collapsed groups do not participate in Arrow/Enter model selection.
       await search.press("ArrowDown");
       await search.press("Enter");
-      await expect(page.locator(".model-button")).toHaveText("Alternate");
+      await expect(page.locator(".model-button .model-name")).toHaveText("Alternate");
       await expect(page.locator(".model-button")).toBeFocused();
       if (width === 1480) {
         await page.locator(".model-button").click();
         await primary.click();
         await search.fill("Reasoner");
         await search.press("Enter");
-        await expect(page.locator(".model-button")).toHaveText("Reasoner");
+        await expect(page.locator(".model-button .model-name")).toHaveText("Reasoner");
       }
     }
     expect(harness.consoleErrors).toEqual([]);
@@ -143,7 +143,7 @@ test("provider disclosure persists across restarts, search reveals matches and m
     await expect(picker.getByRole("option")).toHaveCount(1);
     await picker.getByRole("combobox").fill("Reasoner");
     await picker.getByRole("combobox").press("Enter");
-    await expect(harness.page.locator(".model-button")).toHaveText("Reasoner");
+    await expect(harness.page.locator(".model-button .model-name")).toHaveText("Reasoner");
     expect(harness.consoleErrors).toEqual([]);
   } finally {
     await harness?.close();

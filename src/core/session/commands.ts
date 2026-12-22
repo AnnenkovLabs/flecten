@@ -1,7 +1,7 @@
 import { formatQuestionAnswers, formatQuestionDismissal } from "../../../shared/question";
 import { jobView } from "../../tools/jobs/view";
 import type { Command } from "../types";
-import { mapLoopEvent } from "./loop-events";
+import { compactCommand } from "./compact-command";
 import { sessionAttachments } from "./media";
 import { invokeModuleSurface } from "./module-surface";
 import { lastUsedTarget } from "./run-input";
@@ -18,8 +18,9 @@ export async function dispatch(
       return invokeModuleSurface(runtime, command.input);
     case "stop": {
       if (command.target === "worker") return { stopped: false };
+      const compacting = compaction.cancel();
       const active = runtime.active();
-      if (!active) return { stopped: false };
+      if (!active) return { stopped: compacting };
       if (command.mode === "graceful") active.stop.abort("stopped");
       else active.controller.abort("stopped");
       return { stopped: true, mode: command.mode ?? "force" };
@@ -47,6 +48,7 @@ export async function dispatch(
         command.contexts,
         snapshot,
         command.actor,
+        command.voiceShare,
       );
       if (item.mode === "steer" && item.state === "pending") steering.push(item);
       await runtime.saveQueue();
@@ -141,39 +143,8 @@ export async function dispatch(
       runtime.reads().clear();
       return restored;
     }
-    case "context.compact": {
-      const request = command.focus ? { focus: command.focus } : {};
-      if (runtime.active()) {
-        compaction.schedule(request);
-        return { scheduled: true };
-      }
-      const sessionId = runtime.sessionId();
-      const history = runtime.history();
-      if (sessionId === undefined || history.length === 0) return { compacted: false };
-      const outcome = await compaction.compactIdle(sessionId, history, request, (event) => {
-        runtime.emit(mapLoopEvent(event, sessionId));
-        if (event.type === "usage") {
-          const provider = event.provider ?? options.providerId;
-          const model = event.model ?? options.model;
-          const price =
-            event.purpose === "translation"
-              ? options.language?.price
-              : (options.priceFor?.(provider, model) ??
-                (provider === options.providerId && model === options.model
-                  ? options.price
-                  : undefined));
-          options.taskBudget?.add(event.usage, price);
-        }
-        if (event.type === "usage.unavailable") options.taskBudget?.unavailable();
-        if ((event.type === "usage" || event.type === "usage.unavailable") && options.taskBudget)
-          runtime.emit({ type: "task.budget", sessionId, budget: options.taskBudget.view() });
-      });
-      return {
-        compacted: outcome.compacted,
-        ...(outcome.reason ? { reason: outcome.reason } : {}),
-        context: compaction.reading(sessionId, history),
-      };
-    }
+    case "context.compact":
+      return compactCommand(runtime, command);
     case "status":
       return status(runtime);
   }
@@ -249,5 +220,6 @@ export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
     ...(command.actor ? { actor: command.actor } : {}),
     ...(command.difficulty ? { difficulty: command.difficulty } : {}),
     ...(command.summaryWake ? { summaryWake: true as const } : {}),
+    ...(command.voiceShare === undefined ? {} : { voiceShare: command.voiceShare }),
   };
 }

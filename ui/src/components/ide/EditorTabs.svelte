@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "../../lib/remote/state.svelte";
   import { tick } from "svelte";
   import { copyText } from "../../lib/clipboard.svelte";
   import { revealPath } from "../../lib/desktop";
@@ -178,7 +179,7 @@
   >
     <Icon name="copy" size={14} />{t("Copy path")}
   </button>
-  <button role="menuitem" tabindex="-1"
+  {#if !browser}<button role="menuitem" tabindex="-1"
     type="button"
     onclick={() => {
       dismiss();
@@ -188,7 +189,7 @@
     }}
   >
     <Icon name="folder" size={14} />{t("Open in file manager")}
-  </button>
+  </button>{/if}
   <div class="ide-menu-divider"></div>
   <button role="menuitem" tabindex="-1"
     type="button"

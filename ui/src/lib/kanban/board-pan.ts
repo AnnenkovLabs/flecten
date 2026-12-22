@@ -28,6 +28,7 @@ export function boardPan(node: HTMLElement): { destroy: () => void } {
   let startScroll = 0;
 
   function onPointerDown(event: PointerEvent): void {
+    if (window.innerWidth < 720) return;
     if (node.scrollWidth <= node.clientWidth + 1) return;
     const isMiddle = event.button === 1;
     const isLeftBackground = event.button === 0 && !isInteractiveTarget(event.target);

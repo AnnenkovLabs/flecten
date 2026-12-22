@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { productEnv } from "../../shared/environment.cjs";
+import { imageSecretKey, imageServiceAddress } from "../../shared/image-generation";
 import {
   WEB_SEARCH_PROVIDER_IDS,
   webSearchProviderMeta,
@@ -16,9 +17,9 @@ import { migrateConfig } from "./migrate";
 import { profilePath } from "./profile";
 import {
   bindProviderCredential,
-  bindWebSearchCredential,
+  bindServiceCredential,
   readProviderCredential,
-  readWebSearchCredential,
+  readServiceCredential,
 } from "./provider-credential";
 import {
   CONFIG_SCHEMA_VERSION,
@@ -206,6 +207,7 @@ async function loadConfigFile(
   const secretNames = [
     ...Object.keys(config.providers),
     ...WEB_SEARCH_PROVIDER_IDS.map(webSearchSecretKey),
+    ...Object.keys(config.images?.services ?? {}).map(imageSecretKey),
   ];
   const secrets = await loadSecrets(cwd, secretNames);
   for (const [id, provider] of Object.entries(config.providers)) {
@@ -217,7 +219,7 @@ async function loadConfigFile(
     const entry = config.webSearch?.providers[id];
     if (!stored && !entry) continue;
     const baseUrl = entry?.baseUrl ?? webSearchProviderMeta(id).defaultBaseUrl;
-    const key = readWebSearchCredential(id, baseUrl, entry?.proxy, stored);
+    const key = readServiceCredential("web-search", id, baseUrl, entry?.proxy, stored);
     if (key && !entry?.apiKey) {
       if (!config.webSearch) {
         config.webSearch = {
@@ -237,6 +239,17 @@ async function loadConfigFile(
       }
       config.webSearch.providers[id] = { ...(entry ?? { headers: {} }), apiKey: key };
     }
+  }
+
+  for (const [id, entry] of Object.entries(config.images?.services ?? {})) {
+    const key = readServiceCredential(
+      "images",
+      id,
+      imageServiceAddress(id, entry),
+      entry.proxy,
+      secrets[imageSecretKey(id)],
+    );
+    if (key && !entry.apiKey) entry.apiKey = key;
   }
 
   if (!config.providers[config.provider]) {
@@ -304,9 +317,27 @@ async function saveConfigFileUnlocked(
     }
     if (entry?.apiKey) {
       const baseUrl = entry.baseUrl ?? webSearchProviderMeta(id).defaultBaseUrl;
-      secrets[secretName] = bindWebSearchCredential(id, baseUrl, entry.proxy, entry.apiKey);
+      secrets[secretName] = bindServiceCredential(
+        "web-search",
+        id,
+        baseUrl,
+        entry.proxy,
+        entry.apiKey,
+      );
       delete entry.apiKey;
     }
+  }
+  for (const [id, entry] of Object.entries(parsed.images?.services ?? {})) {
+    const secretName = imageSecretKey(id);
+    if (entry.apiKey && !cleared.has(secretName))
+      secrets[secretName] = bindServiceCredential(
+        "images",
+        id,
+        imageServiceAddress(id, entry),
+        entry.proxy,
+        entry.apiKey,
+      );
+    delete entry.apiKey;
   }
   await saveSecrets(cwd, secrets, { deletes: [...cleared] });
   // A symlinked config (dotfiles) keeps its link: the target file is replaced, not the link.

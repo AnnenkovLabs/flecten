@@ -157,6 +157,7 @@ test("new-task drafts belong to their project, including work without a project"
     }
     await startInProject(first);
     await expectDraft(page, firstDraft);
+    await expect(page.locator("#prompt")).toBeFocused();
     await page.locator(".ns-picker-trigger").click();
     await page.getByRole("button", { name: "Without a project", exact: true }).click();
     await expectDraft(page, noProject);

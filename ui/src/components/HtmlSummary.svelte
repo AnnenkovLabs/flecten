@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { protocolUrl } from "../lib/remote/state.svelte";
   import { SummaryInteractionPacketSchema, type SummaryInteraction } from "../../../shared/summary-interaction";
   import { appearance } from "../lib/appearance.svelte";
   import { t } from "../lib/i18n.svelte";
@@ -111,7 +112,7 @@
     return config;
   }
 
-  const summaryUrl = "flecten-summary://shell";
+  const summaryUrl = protocolUrl("flecten-summary","shell");
 
   let frame = $state<HTMLIFrameElement | null>(null);
   let height = $state(0);
@@ -308,8 +309,8 @@
   });
 
   $effect(() => {
-    const activeTheme = themeState.current;
-    void activeTheme;
+    void themeState.current;
+    void themeState.colors;
     config = null;
     if (!frameReady) return;
     void configCss().then((css) => {

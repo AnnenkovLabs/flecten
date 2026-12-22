@@ -32,9 +32,7 @@ export default {
   "Background command: {0}": ["Фонова команда: ", 0],
   "stopped at the budget limit": "зупинено через вичерпання бюджету",
   "turn limit reached": "вичерпано ліміт ходів",
-  "Context will be compacted before the next request": "Стисну контекст перед наступним запитом",
   "Context compacted": "Контекст стиснуто",
-  "Nothing to compact yet": "Поки немає чого стискати",
   Working: "Працюю",
   "Waiting for the step to finish": "Чекаю на завершення кроку",
   Thinking: "Міркую",
@@ -92,11 +90,6 @@ export default {
     "Контекст заповнено на 85%. Стисніть історію через індикатор контексту, якщо потрібен власний фокус.",
   "Context is 70% full. No need to compress it yet, but keep it in mind.":
     "Контекст заповнено на 70%.",
-  "page {0}": ["сторінка ", 0],
-  "{0} → {1} tokens": [0, " → ", 1, " токенів"],
-  "no model": "без моделі",
-  "focus: {0}": ["фокус: ", 0],
-  "{0} older outputs compressed": ["Стиснуто попередніх виводів: ", 0],
   "Request rejected. Check your message and settings.":
     "Запит відхилено. Перевірте текст повідомлення та налаштування.",
   "The provider did not respond. Check your API key, model, and network connection.":

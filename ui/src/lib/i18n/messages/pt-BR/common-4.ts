@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  "Auto-compaction at {0}%": ["Compactação automática em ", 0, "%"],
   "Input tokens": "Tokens de entrada",
   "Output tokens": "Tokens de saída",
   "Reasoning tokens": "Tokens de raciocínio",

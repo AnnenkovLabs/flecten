@@ -19,6 +19,7 @@ export function projectTasks(
   const tasks = sessions.map((session) => ({
     id: session.id,
     title: session.title,
+    ...(session.origin === "lines" && session.lineId ? { lineId: session.lineId } : {}),
     status: status(session),
     age: relativeTime(session.updatedAt),
     updatedAt: session.updatedAt,
@@ -69,7 +70,7 @@ export function startedInlineSessions(
   );
 }
 
-export function startedEventSessions(
+function startedEventSessions(
   list: readonly AgentSessionSummary[],
   event: Extract<AgentEvent, { type: "session.started" }>,
 ): AgentSessionSummary[] {
@@ -113,7 +114,7 @@ export function sortedSessions(list: readonly AgentSessionSummary[]): AgentSessi
   return byRecent([...list]);
 }
 
-export function titledSessions(
+function titledSessions(
   list: readonly AgentSessionSummary[],
   id: string,
   title: string,
@@ -135,4 +136,16 @@ export function finishedLabel(stopReason: AgentRunResult["stopReason"]): string 
     case "error":
       return t("error");
   }
+}
+
+/** The task list after an event of any session. */
+export function sessionsAfter(
+  list: AgentSessionSummary[],
+  event: AgentEvent,
+): AgentSessionSummary[] {
+  if (event.type === "session.started" && !event.internal) return startedEventSessions(list, event);
+  if (event.type === "session.finished")
+    return finishedSessions(list, event.sessionId, event.result.stopReason);
+  if (event.type === "session.titled") return titledSessions(list, event.sessionId, event.title);
+  return list;
 }

@@ -26,11 +26,13 @@ async function refreshStatus(page: Page): Promise<void> {
   );
 }
 
-async function selectModel(page: Page, name: string): Promise<void> {
+async function selectModel(page: Page, name: string, started = false): Promise<void> {
   await page.locator(".model-button").click();
   const picker = page.getByRole("dialog", { name: "Select model" });
   await picker.getByRole("combobox").fill(name);
   await picker.getByRole("combobox").press("Enter");
+  // A started chat has context, so the picker asks before the new model reads it again.
+  if (started) await picker.getByRole("button", { name: "Switch", exact: true }).click();
   await expect(page.locator(".model-button")).toHaveText(name);
   await refreshStatus(page);
   await expect(page.locator(".model-button")).toHaveText(name);
@@ -69,7 +71,7 @@ for (const conversation of [false, true]) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await expect(page.locator(".model-button")).toHaveText("Default model");
       await send(page, "First chat original message");
-      await selectModel(page, "Chat A model");
+      await selectModel(page, "Chat A model", true);
       await send(page, "First chat changed model");
       await page.getByRole("button", { name: "New task", exact: true }).click();
       await expect(page.locator(".model-button")).toHaveText("Default model");

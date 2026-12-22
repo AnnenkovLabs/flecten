@@ -3,7 +3,10 @@ import type { ModelChoice, ModelSelected } from "../../../../shared/model-choice
 import type { AgentEvent } from "../agent-protocol";
 import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
+import { modelLabel } from "../models/choice";
+import { supportsReasoning } from "../models/reasoning-support";
 import { hasStoredReasoning, storedReasoning, storeReasoning } from "../run-helpers";
+import { REASONING_LABELS } from "../settings-utils";
 import { toast } from "../toast.svelte";
 import type { AgentInfo, ReasoningChoice, ReasoningEffort } from "../types";
 import { ChatDifficulty } from "./difficulty";
@@ -25,21 +28,6 @@ interface ChatChoice {
   ready: Promise<void>;
 }
 
-function isReasoningSupported(
-  metadata:
-    | {
-        reasoning?: boolean;
-        reasoningMode?: string;
-        reasoningLevels?: string[];
-      }
-    | undefined,
-  reasoning: ReasoningChoice,
-): boolean {
-  if (reasoning === "auto") return true;
-  if (metadata?.reasoning === false) return false;
-  if (metadata?.reasoningMode === "toggle") return reasoning === "none";
-  return !metadata?.reasoningLevels?.length || metadata.reasoningLevels.includes(reasoning);
-}
 export class RunModels {
   #defaults: AgentInfo | null = null;
   #choices = new Map<string, ChatChoice>();
@@ -130,7 +118,7 @@ export class RunModels {
     const metadata = this.host.info?.providers.find((entry) => entry.id === provider)?.models[
       model
     ];
-    const supported = isReasoningSupported(metadata, reasoning);
+    const supported = supportsReasoning(metadata, reasoning);
     return this.#save(
       id,
       {
@@ -185,7 +173,8 @@ export class RunModels {
         entry.confirmed = response.info ? this.#choice(response.info) : value;
         if (entry.revision !== revision) return;
         entry.value = entry.confirmed;
-        if (announce && this.host.sessionId() === id) toast.show(t("Model: {0}", [value.model]));
+        if (announce && this.host.sessionId() === id)
+          toast.show(t("Model: {0}", [this.#label(value)]));
       } catch (error) {
         if (this.#choices.get(id) !== entry || entry.revision !== revision) return;
         entry.value = entry.confirmed;
@@ -196,6 +185,12 @@ export class RunModels {
       }
     });
     return entry.ready;
+  }
+
+  #label(choice: ModelChoice): string {
+    const provider = this.host.info?.providers.find((entry) => entry.id === choice.provider);
+    const { name, level } = modelLabel(provider?.models ?? {}, choice.model);
+    return level ? `${name} · ${REASONING_LABELS[level]}` : name;
   }
 
   #entry(value: ModelChoice): ChatChoice {
@@ -226,10 +221,10 @@ export class RunModels {
     if (this.#preferredReasoning !== undefined) {
       choice.reasoning =
         this.#preferredReasoning === "auto" ||
-        !isReasoningSupported(metadata, this.#preferredReasoning)
+        !supportsReasoning(metadata, this.#preferredReasoning)
           ? undefined
           : this.#preferredReasoning;
-    } else if (choice.reasoning && !isReasoningSupported(metadata, choice.reasoning)) {
+    } else if (choice.reasoning && !supportsReasoning(metadata, choice.reasoning)) {
       choice.reasoning = undefined;
     }
     return choice;

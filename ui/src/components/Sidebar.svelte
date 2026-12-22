@@ -1,13 +1,18 @@
 <script lang="ts">
+  import { flamewake } from "../lib/flamewake/store.svelte";
+  import { useLines } from "../lib/lines/store.svelte";
   import { tick } from "svelte";
   import "./sidebar-menu.css";
+  import { phone } from "../lib/phone.svelte";
   import { t } from "../lib/i18n.svelte";
   import { themeState } from "../lib/theme.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
   import SidebarProjects from "./SidebarProjects.svelte";
   import SidebarUser from "./SidebarUser.svelte";
+  import LinesList from "./lines/LinesList.svelte";
   import TwinCharacter from "./twin/TwinCharacter.svelte";
+  const lines=useLines();
 
   interface Props {
     hidden: boolean;
@@ -29,6 +34,7 @@
     onOpenKanban?: () => void;
     reviewActive?: boolean;
     onOpenReview?: () => void;
+    linesActive?: boolean;
   }
 
   let {
@@ -49,10 +55,11 @@
     onOpenKanban,
     reviewActive = false,
     onOpenReview,
+    linesActive = false,
   }: Props = $props();
 
   let query = $state("");
-  let searchInput: HTMLInputElement;
+  let searchInput = $state<HTMLInputElement>();
   let servicesNav = $state<HTMLElement | null>(null);
   let servicePillReady = $state(false);
   let servicePillTop = $state(0);
@@ -62,7 +69,7 @@
   let servicePillRaf = 0;
 
   const activeService = $derived(
-    kanbanActive ? "kanban" : reviewActive ? "review" : twinActive ? "twin" : null,
+    flamewake.open ? "flamewake" : kanbanActive ? "kanban" : reviewActive ? "review" : twinActive ? "twin" : linesActive ? "lines" : null,
   );
 
   function cancelServicePillRaf(): void {
@@ -98,7 +105,7 @@
 
   function clearSearch(): void {
     query = "";
-    searchInput.focus();
+    searchInput?.focus();
   }
 
   function onSearchKeydown(event: KeyboardEvent): void {
@@ -129,6 +136,7 @@
 </script>
 
 <aside class="sidebar" inert={hidden} aria-label={t("Projects and tasks")}>
+  {#if !linesActive}
   <div class="side-top">
     <button class="side-action side-action--new" type="button" data-tooltip={t("New task")} onclick={onNewTask}>
       <span class="side-icon" aria-hidden="true">
@@ -159,8 +167,9 @@
       {/if}
     </div>
   </div>
+  {/if}
 
-  {#if onOpenKanban || onOpenReview || onOpenTwin}
+  {#if onOpenKanban || onOpenReview || onOpenTwin || lines}
     <nav class="side-services" bind:this={servicesNav} aria-label={t("Project tools")}>
       <span
         class="service-goo"
@@ -187,9 +196,9 @@
       {#if onOpenReview}
         <button
           class="side-action side-action--review"
-          class:is-current={reviewActive}
+          class:is-current={!flamewake.open && reviewActive}
           data-service="review"
-          aria-pressed={reviewActive}
+          aria-pressed={!flamewake.open && reviewActive}
           type="button"
           onclick={onOpenReview}
         >
@@ -197,12 +206,12 @@
           <span>{t("Code review")}</span>
         </button>
       {/if}
-      {#if onOpenTwin}
+      {#if onOpenTwin && !phone.current}
         <button
           class="side-action side-action--twin"
-          class:is-current={twinActive}
+          class:is-current={!flamewake.open && twinActive}
           data-service="twin"
-          aria-pressed={twinActive}
+          aria-pressed={!flamewake.open && twinActive}
           type="button"
           onclick={onOpenTwin}
         >
@@ -210,12 +219,40 @@
           <span>Twin</span>
         </button>
       {/if}
+      {#if lines}
+        <button
+          class="side-action side-action--lines"
+          class:is-current={!flamewake.open && linesActive}
+          data-service="lines"
+          aria-pressed={!flamewake.open && linesActive}
+          type="button"
+          onclick={() => void (linesActive && !flamewake.open ? lines.code() : lines.enter())}
+        >
+          <span class="side-icon" aria-hidden="true"><Icon name="lines" size={15} /></span>
+          <span>{t("Lines")}</span>
+          {#if lines.data?.inbox.length}<span class="side-count">{lines.data.inbox.length}</span>{/if}
+        </button>
+      {/if}
+      {#if flamewake.status !== "missing"}
+        <button class="side-action side-action--flame" class:is-current={flamewake.open} data-service="flamewake"
+          aria-pressed={flamewake.open} type="button" onclick={() => flamewake.open = !flamewake.open}>
+          <span class="side-icon" aria-hidden="true"><Icon name="flamewake" size={15} /></span>
+          <span>{t("Flamewake")}</span>
+          {#if flamewake.active || flamewake.fire === "needs"}
+            <span class="flame-dot" class:needs={flamewake.fire === "needs"} role="img" aria-label={flamewake.fire === "needs" ? t("Waiting for you") : t("Active")}></span>
+          {/if}
+        </button>
+      {/if}
     </nav>
   {/if}
 
-  <SidebarProjects {projects} {activeTask} {query} {hidden}
-    {onSelectTask} {onRenameTask} {onDeleteTask}
-    {onSelectProject} {onRemoveProject} {onProjectTrust} />
+  {#if linesActive}
+    <LinesList />
+  {:else}
+    <SidebarProjects {projects} {activeTask} {query} {hidden}
+      {onSelectTask} {onRenameTask} {onDeleteTask}
+      {onSelectProject} {onRemoveProject} {onProjectTrust} />
+  {/if}
 
   <SidebarUser {hidden} {user} onRename={onRenameUser} {onOpenSettings} />
 </aside>
@@ -341,6 +378,27 @@
     flex: none;
     color: var(--muted);
     transition: color 140ms var(--ease);
+  }
+
+  .side-services .side-action--lines.is-current .side-icon {
+    color: var(--lines);
+  }
+
+  .side-services .side-action--flame.is-current .side-icon {color:var(--flame)}
+  .flame-dot {margin-inline-start:auto;width:8px;height:8px;border-radius:50%;background:var(--flame)}
+  .flame-dot.needs {background:var(--flame-need)}
+
+  .side-count {
+    min-width: 16px;
+    margin-inline-start: auto;
+    padding: 1px 5px;
+    border-radius: 8px;
+    background: var(--lines);
+    color: var(--on-lines);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
   }
 
   .side-twin-icon {

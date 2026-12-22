@@ -15,6 +15,7 @@ const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string 
   todo: { label: "Update checklist", icon: "tasks" },
   agent_chat: { label: "Agent chat", icon: "brain", field: "id" },
   task: { label: "Subagent", icon: "brain", field: "prompt" },
+  generate_image: { label: "Create picture", icon: "image", field: "prompt" },
   grep: { label: "Search file contents", icon: "search", field: "pattern" },
   glob: { label: "Find files", icon: "search", field: "pattern" },
   ask: { label: "Ask a question", icon: "tasks", field: "question" },

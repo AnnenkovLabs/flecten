@@ -3,7 +3,7 @@ import { t } from "../i18n.svelte";
 import { toast } from "../toast.svelte";
 import { moveDraft, updateDraft } from "../ui-polish";
 import { DraftStorage } from "./draft-storage";
-import type { MentionSpan, PromptSnapshot } from "./prompt-document";
+import { type MentionSpan, type PromptSnapshot, promptContent } from "./prompt-document";
 import type { Attachment } from "./types";
 
 /** Unsent composer text per task, so switching tasks keeps what was typed in each. */
@@ -72,6 +72,7 @@ export function setComposerProject(cwd: string): void {
     const typed = composerDrafts.documents[initial];
     if (typed) {
       const prefix = saved?.text ? `${saved.text}\n\n` : "";
+      const doc = saved?.text ? joinDocs(saved, typed) : typed.doc;
       writeComposerDraft(
         prefix + typed.text,
         [
@@ -83,6 +84,7 @@ export function setComposerProject(cwd: string): void {
           })),
         ],
         key,
+        doc,
       );
     }
     writeComposerAttachments(key, [
@@ -94,6 +96,14 @@ export function setComposerProject(cwd: string): void {
     storage.focus(project, "current");
   }
   composerDrafts.task = key;
+}
+
+/** The rich form of two drafts joined by an empty line, when either has one. */
+function joinDocs(first: PromptSnapshot, second: PromptSnapshot): PromptSnapshot["doc"] {
+  if (!first.doc && !second.doc) return undefined;
+  const blocks = (draft: PromptSnapshot) =>
+    (draft.doc ?? promptContent(draft.text, draft.mentions)).content ?? [];
+  return { type: "doc", content: [...blocks(first), { type: "paragraph" }, ...blocks(second)] };
 }
 
 export function savedComposerTask(): string | null {
@@ -134,10 +144,15 @@ export function writeComposerDraft(
   text: string,
   mentions: MentionSpan[] = [],
   task = composerDrafts.task,
+  doc?: PromptSnapshot["doc"],
 ): void {
   const previous = untrack(() => composerDrafts.documents[task]);
-  if ((previous?.text ?? "") === text && (!text || previous?.mentions === mentions)) return;
-  if (text.length > 0) composerDrafts.documents[task] = { text, mentions };
+  if (
+    (previous?.text ?? "") === text &&
+    (!text || (previous?.mentions === mentions && previous?.doc === doc))
+  )
+    return;
+  if (text.length > 0) composerDrafts.documents[task] = { text, mentions, ...(doc ? { doc } : {}) };
   else delete composerDrafts.documents[task];
   composerDrafts.values = updateDraft(composerDrafts.values, task, text);
   persist(task);

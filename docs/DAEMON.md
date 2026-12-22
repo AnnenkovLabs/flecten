@@ -60,7 +60,7 @@ A client finds the daemon through `<profile>/flectend.json`, written atomically 
 
 A record is trusted only if it parses, names `flectend`, and points at `http://127.0.0.1:<port>` with no path, query or credentials: a client sends its token to that address. A record without an answering daemon is stale, and the next start replaces it. A daemon that answers with another `protocolVersion` is reported to the user and never silently replaced, because it may be doing someone's work.
 
-## Security
+## Loopback security
 
 Binding to loopback is not an identity boundary: any local process and, through DNS rebinding or a cross-site request, any web page can reach a loopback port. Every request therefore passes three checks before it is routed, so a caller without the token learns nothing about routes or state:
 
@@ -79,8 +79,18 @@ All paths are under `/v1`. Successful answers are JSON; refusals are problem det
 | Method and path | Purpose | Answer |
 |---|---|---|
 | `GET /v1/hello` | Handshake: versions, capabilities, limits | `name`, `version`, `protocolVersion`, `epoch`, `pid`, `startedAt`, `owned`, `retain`, `capabilities`, `limits` |
+| `GET /v1/remote` | Browser listener settings, routes and devices | `RemoteState` |
+| `PATCH /v1/remote` | Apply `RemoteSettingsPatch` | `RemoteState` without credentials |
+| `POST /v1/remote/pairings` | Create a single-use code and links | `RemotePairing` |
+| `DELETE /v1/remote/devices/:id` | Revoke a device | `RemoteState` |
+| `POST /v1/remote/presence` | Report desktop focus | `ok` |
+| `POST /v1/remote/test-push` | Notify subscribed devices | `sent` |
+| `GET /v1/remote/events` | Initial state and changes as `remote.state` | `text/event-stream` |
 | `POST /v1/restart` | Replace an idle host if `capabilities.restart` is true | `202` and `ok` on acceptance; `409` if busy |
 | `POST /v1/shutdown` | Stop the daemon and every runtime | `202` and `ok` |
+| `GET /v1/flamewake` | Loopback only. Engine and pending desktop tasks | `status`, `error`, `state?`, `tasks` |
+| `POST /v1/flamewake/tasks` | Loopback only. Give the desktop a task with `lineId`, `from`, `text` | `id` |
+| `DELETE /v1/flamewake/tasks/:id` | Loopback only. Ask the engine to drop a task | `{}` |
 | `GET /v1/workspaces` | Open workspaces | `workspaces` |
 | `POST /v1/workspaces` | Open a folder, or return the workspace that serves it. Body: `cwd` (absolute path), `projectless?` | `workspace` |
 | `DELETE /v1/workspaces/:id` | Stop the runtime and end every stream of the workspace | `ok` |
@@ -117,10 +127,41 @@ A `workspace` object:
   "startedAt": "2026-12-13T15:36:37.000Z",
   "owned": false,
   "retain": "always",
-  "capabilities": { "transports": ["http", "sse", "websocket"], "resume": true, "restart": true },
+  "capabilities": { "transports": ["http", "sse", "websocket"], "resume": true, "restart": true, "remote": true },
   "limits": { "maxCommandBytes": 4194304, "replayEntries": 5000, "replayChars": 16777216 }
 }
 ```
+
+## Browser listener
+
+`capabilities.remote` advertises [remote control](REMOTE.md). The optional second listener serves the built UI on GET outside `/api/`. Browser requests use a device cookie. Non-GET methods and WebSocket upgrades require a matching Origin host. The management API remains loopback-only.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/pair` | Exchange `code` and optional `label` for a cookie and `device` |
+| `GET /api/session`, `POST /api/logout` | Read `RemoteSession` or revoke this browser and clear its cookie |
+| `GET /api/devices`, `DELETE /api/devices/:id` | List or revoke devices |
+| `PUT /api/push`, `DELETE /api/push` | Set or remove the caller's Web Push subscription |
+| `GET /api/projects` | Saved folders and standalone chat |
+| `GET /api/workspaces`, `POST /api/workspaces` | List workspaces or open a saved folder |
+| `POST /api/workspaces/:id/commands` | Send one workspace command |
+| `GET /api/workspaces/:id/events`, `GET /api/workspaces/:id/socket` | Same streams as loopback. The client id defaults to the device id. The socket accepts `flecten.v1` and consumes visibility frames. |
+| `POST /api/workspaces/:id/uploads` | Raw body up to 25 MiB with `Content-Type` and `X-File-Name`. Returns an absolute `path`. |
+| `GET /api/workspaces/:id/protocol/:scheme/:rest` | Desktop media, summary shell and module frame documents |
+
+## Server mode
+
+`host start --server` runs the daemon as a [Flecten server](SERVER.md). The profile defaults to `/var/lib/flecten` for root and `~/.flecten-server` otherwise. The remote listener is always on at `127.0.0.1:4318` (`remote/config.json` can change the port), retention is `always`, the machine is not kept awake and no tunnel is started. Behind the server's HTTPS proxy it also serves `GET /api/link`, a WebSocket that only a device of kind `computer` may open. `host clone <git url> [--name <name>]` clones a repository into `<profile>/projects/<name>` and saves it with `location: "server"`.
+
+| Loopback path | Purpose |
+|---|---|
+| `GET /v1/server`, `GET /v1/server/computers` | `ServerState` of a server, and its linked computers with `online` and their shared projects |
+| `POST /v1/server/command` | One `server.*` command on a server, or any command forwarded to the server when this computer is linked |
+| `POST /v1/server/calls` | `{project, command}`: one call to a linked computer, refused unless the command is in `LINK_CALLS` and the project is shared |
+| `GET`, `POST`, `DELETE /v1/link` | `ServerLinkState` of this computer, connect with `{url, code}`, disconnect |
+| `GET /v1/link/projects`, `PUT /v1/link/shared`, `POST /v1/link/migrate` | Server projects, the shared local projects, and the move of the local lines to the server |
+
+A workspace opened with `location: "server"` is served through the link by the daemon of the computer; its runtime is the link.
 
 ## Commands
 
@@ -141,7 +182,7 @@ Both stream transports carry the same messages in the same order and open with a
 - **Server-sent events.** Each event is `id: <epoch>-<n>`, `event: message` and one JSON document as `data`. A comment line every 15 seconds keeps idle timers and proxies from closing a quiet stream.
 - **WebSocket.** Frames from the daemon are `{"cursor":N,"message":{...}}`; stream control (`stream.hello`, `stream.error`) has no cursor. A frame the daemon cannot read is answered with `stream.error` and the connection stays open.
 
-**Cursors.** Every relayed message has a cursor from one sequence shared by the whole daemon, written as `<epoch>-<n>`. The epoch names the daemon instance, so a position from an earlier daemon can never be mistaken for a current one.
+**Cursors.** Flamewake levels, live transcription and countdowns have no cursor or replay entry. Every replayable message has a cursor from one sequence shared by the whole daemon, written as `<epoch>-<n>`. The epoch names the daemon instance, so a position from an earlier daemon can never be mistaken for a current one.
 
 **Resume.** A client continues after a drop by sending its last cursor: `Last-Event-ID` (or `?after=`) for SSE, `?after=` for a WebSocket. The daemon keeps the most recent 5,000 messages or 16 million characters of each workspace. It either replays everything after the cursor and says `resumed: true`, or says `resumed: false` with a `reason` and the client reloads state with `hello`, `sessions.get` and `events.replay`. A replay with a hole in it is never sent.
 
@@ -164,6 +205,20 @@ Use **Settings > About > Restart service** or `flecten host restart`. This repla
 The authenticated request accepts no replacement command, profile or credentials. A `202` is not readiness. The original starter keeps its owner connection and starts a fresh executable once the old listener and lock are released. The new daemon keeps the retention mode, configured port and running folder identities, including projectless mode. Each replacement is a direct child of the same starter. Closing an owning app still stops the service; a separately launched service remains independent.
 
 A planned replacement closes workspace sockets with code `1012`. Clients rediscover the profile and verify a different PID and epoch through the authenticated handshake. They must not replay old commands or cursors into the new epoch. The CLI waits up to 30 seconds for the new host. The desktop keeps the window and draft, and waits for workspace `status` before enabling Send. If reconnection fails, **Retry** requests a fresh connection without submitting the draft.
+
+## Flamewake
+
+The daemon uses `FLECTEN_FLAMEWAKE` if set. Otherwise it looks for `flecten-flamewake` beside its executable or in the repository's `dist/` when running from source. Windows uses `.exe`. Server mode and builds without the engine report `missing`. The switch defaults to off and lives in `<profile>/flamewake.json` (mode `0600`). When enabled, the engine starts with the daemon, uses the profile's Fireworks key and writes notes to `<profile>/atlas/flamewake/`. The daemon sends `quit` on shutdown and allows five seconds before killing the child. Unexpected exits use the workspace restart policy. Exit code 3 or exhaustion leaves it `failed` until enabled again.
+
+The daemon answers `flamewake.state`, `flamewake.enable` and `flamewake.ask` over WebSocket and HTTP in every workspace, including on paired devices, without starting a workspace runtime. Only connected loopback streams count toward `home`. For HTTP, use the same `client` query parameter on the event stream and the command. The first active page turns home on and the last one leaving turns it off.
+
+The child exchanges JSON lines on stdin and stdout under `shared/flamewake.ts`. The daemon sends `ready` once per start and keeps `flecten` up to date with line names and local projects. A `pass` becomes a personal message in a line or a new session with project defaults. The engine receives `passed` and, for a project, later `told` messages about pending questions, approvals and completion. A `finished` result wakes the requesting line. Outstanding desktop tasks fail when the engine stops.
+
+## Lines home
+
+Unless `lines.enabled` is false in the config, the daemon opens `<profile>/lines` as the Lines home workspace: at startup when the profile already has `lines/lines.json` (and always in server mode), otherwise on the first Lines command a client sends, so a profile that never used Lines has no extra workspace and the daemon can still go idle. It always uses `retain: always`, whatever `--retain` says, is restarted by the usual policy, carries `lines: true` in `GET /v1/workspaces` and `/api/workspaces`, and its runtime gets `FLECTEN_LINES=1`. The home is listed first, as "Lines", by `projects.list` and `/api/projects` and cannot be removed.
+
+The daemon observes every relayed message, as for remote notifications, and sends the home `lines.event` commands for tasks Lines started (finished, failed, approval, question) and for incidents in any workspace when a line has `incidents` on: a Worker watchdog incident with no recovery within 90 seconds, a running session silent for 10 minutes while not waiting for the person, a runtime the restart policy gave up on, and a provider failure. It sends at most one incident per session and kind every 10 minutes. See [Lines](LINES.md).
 
 ## Workspace lifetime
 
@@ -188,11 +243,13 @@ Refusals are RFC 9457 problem details with `content-type: application/problem+js
 { "type": "about:blank", "title": "Unauthorized", "status": 401, "code": "unauthenticated", "detail": "a valid bearer token is required" }
 ```
 
+A refusal of `POST /v1/link` also carries `reason`, one of `bad_address`, `unreachable`, `tls`, `bad_code`, `version` or `refused` (see `link.connect` in [PROTOCOL.md](PROTOCOL.md)).
+
 | Code | Status | Condition |
 |---|---|---|
 | `misdirected_request` | 421 | `Host` does not name this listener |
-| `origin_forbidden` | 403 | The request carries an `Origin` header |
-| `unauthenticated` | 401 | The bearer token is missing or wrong |
+| `origin_forbidden` | 403 | Loopback received an Origin or a browser request failed its Origin check |
+| `unauthenticated` | 401 | Invalid bearer token or missing, invalid or expired device cookie |
 | `not_found` | 404 | No such route |
 | `method_not_allowed` | 405 | The route exists for another method |
 | `unsupported_media_type` | 415 | The body is not `application/json` |
@@ -208,6 +265,13 @@ Refusals are RFC 9457 problem details with `content-type: application/problem+js
 | `upgrade_required` | 426 | The socket path was requested without a WebSocket upgrade |
 | `upgrade_failed` | 400 | The WebSocket upgrade could not complete |
 | `shutting_down` | 503 | The daemon is stopping and accepts no new work |
+| `invalid_remote` | 422 | Invalid settings, pairing, presence or subscription body |
+| `invalid_pairing` | 401 | Wrong, expired or spent code |
+| `pair_rate_limited` | 429 | More than ten failed attempts per peer in a minute |
+| `remote_disabled` | 409 | Pairing requested while disabled |
+| `project_forbidden` | 403 | Folder or mode outside saved projects |
+| `invalid_upload` | 422 | Invalid file name or missing content type |
+| `too_large` | 413 | Browser request exceeds its size limit |
 | `internal` | 500 | An unexpected failure |
 
 `bun scripts/docs-check.mjs` compares this table with `PROBLEM_CODES` in `src/daemon/problem.ts` in both directions.
@@ -224,4 +288,4 @@ A user stop, terminal failure, pending approval or question, unfinished tool cal
 
 ## Scope
 
-This is the local foundation. The following are deliberately absent and belong to the remote host work that builds on it: listening on anything but loopback, TLS, per-client scopes and device pairing, browser clients, webhook ingress, and a daemon that outlives the desktop app that started it.
+The optional user service owns the daemon independently of the desktop. HTTPS terminates at the configured proxy. Devices share workspace permissions. Webhook ingress is unsupported.

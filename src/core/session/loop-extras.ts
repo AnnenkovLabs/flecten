@@ -166,6 +166,8 @@ export function buildSessionStartedEvent(
     attachmentSnapshot: attached.snapshot,
     ...(extras.contexts?.length ? { contexts: extras.contexts } : {}),
     ...(reasoning ? { reasoning } : {}),
+    effort: reasoning ?? "auto",
+    ...(extras.voiceShare === undefined ? {} : { voiceShare: extras.voiceShare }),
     ...(difficulty ? { difficulty } : {}),
     ...(options.variant ? { variant: options.variant } : {}),
     ...(options.promptStamp && !options.language ? { system: options.promptStamp } : {}),

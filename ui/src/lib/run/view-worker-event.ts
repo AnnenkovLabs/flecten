@@ -127,14 +127,18 @@ export function applyWorkerEvent(
   if (inner.type === "tool.started" || inner.type === "tool.finished") {
     host.syncSubagentCall(inner.call.id);
   } else if (inner.type === "run.interrupted") {
+    host.thread.compactions.settle("worker");
     host.interruptSubagents();
   } else if (inner.type === "session.finished") {
+    host.thread.compactions.settle("worker");
     host.syncSubagents();
   }
   if (inner.type === "notice.applied") applyNotice(host.thread, inner, "worker");
   else if (inner.type === "context.usage") applyContextUsage(host.workerContext, inner, restoring);
-  else if (inner.type === "context.compacted") host.workerContext.compacted();
-  else if (inner.type === "tool.finished" && hasWorkerCheckpoint(inner.result) && !restoring) {
+  else if (inner.type === "context.compaction" || inner.type === "context.compacted") {
+    if (inner.type === "context.compacted") host.workerContext.compacted();
+    host.thread.compactions.apply(host.thread.items, inner, "worker", event.timestamp);
+  } else if (inner.type === "tool.finished" && hasWorkerCheckpoint(inner.result) && !restoring) {
     host.checkpointSaved();
   }
 }
@@ -204,6 +208,8 @@ export function applySessionStarted(
   if (started.local) {
     host.thread.startClock(event.timestamp);
     if (started.messageId) patchMessageImages(host.thread.items, started.messageId, images);
+    const sent = host.thread.items.find((item) => item.id === started.messageId);
+    if (sent?.kind === "message" && event.messageId) sent.messageId = event.messageId;
   } else if (event.continuation) host.thread.continueRun(event.timestamp);
   else if (event.resumed || event.internal) {
     host.thread.beginRun(null, undefined, event.timestamp, undefined, host.worker.running);
@@ -211,6 +217,8 @@ export function applySessionStarted(
   } else {
     const at = new Date(event.timestamp ?? Date.now()).toISOString();
     host.thread.beginRun(prompt, at, event.timestamp, event.actor, host.worker.running, images);
+    const sent = host.thread.items.at(-1);
+    if (sent?.kind === "message" && event.messageId) sent.messageId = event.messageId;
     host.lastPrompt = prompt;
     if (event.actor !== "twin") {
       const label = messageDisplayText(prompt, images);
@@ -240,7 +248,10 @@ export function applySteerApplied(
 ): void {
   if (event.queueId) deliverQueue(event.queueId);
   const images = messageImagesFromAttachments(event.attachments ?? event.attachmentSnapshot?.media);
-  thread.push(notices.steerMessageItem(event.text, event.actor, images));
+  const message = notices.steerMessageItem(event.text, event.actor, images);
+  if (event.timestamp) message.at = new Date(event.timestamp).toISOString();
+  if (event.messageId) message.messageId = event.messageId;
+  thread.push(message);
 }
 
 export function applySessionFinished(

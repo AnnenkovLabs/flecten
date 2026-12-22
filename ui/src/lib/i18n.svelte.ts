@@ -1,3 +1,4 @@
+import { getDesktop } from "./desktop";
 import type { Catalog, MessageKey } from "./i18n/catalogs";
 import { english, loadLocaleCatalog } from "./i18n/load-locale";
 import { isLocale, LOCALE_STORAGE_KEY, type Locale, savedLocale } from "./i18n/locales";
@@ -34,7 +35,7 @@ export function setLocale(value: unknown): void {
   i18n.locale = value;
   void ensureLocale(value);
   if (typeof document !== "undefined") document.documentElement.lang = value;
-  if (typeof window !== "undefined") window.desktop?.setLocale?.(value);
+  if (typeof window !== "undefined") getDesktop()?.setLocale?.(value);
   syncTelemetryLocale(value);
   trackUiAction("locale_changed", value);
   try {
@@ -56,14 +57,14 @@ export function initializeLocale(): () => void {
   if (typeof window === "undefined") return () => {};
   void ensureLocale(i18n.locale);
   document.documentElement.lang = i18n.locale;
-  window.desktop?.setLocale?.(i18n.locale);
+  getDesktop()?.setLocale?.(i18n.locale);
   syncTelemetryLocale(i18n.locale);
   const sync = (event: StorageEvent): void => {
     if (event.key === LOCALE_STORAGE_KEY) {
       i18n.locale = isLocale(event.newValue) ? event.newValue : "en";
       void ensureLocale(i18n.locale);
       document.documentElement.lang = i18n.locale;
-      window.desktop?.setLocale?.(i18n.locale);
+      getDesktop()?.setLocale?.(i18n.locale);
       syncTelemetryLocale(i18n.locale);
     }
   };

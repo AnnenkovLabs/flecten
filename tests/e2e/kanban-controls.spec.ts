@@ -8,6 +8,17 @@ test("Kanban keeps focus through filtering, editing, dragging and safe removal",
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1180, height: 640 });
     await page.getByRole("button", { name: "Kanban", exact: true }).click();
+    const createBoard = async (name: string) => {
+      const creation = page.getByRole("dialog", { name: "Board", exact: true });
+      const boardTitle = creation.getByRole("textbox", { name: "Title" });
+      await expect(boardTitle).toBeFocused();
+      await boardTitle.fill(name);
+      await boardTitle.press("Enter");
+      await expect(creation).toHaveCount(0);
+      await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    };
+    await page.locator(".atlas .empty").getByRole("button", { name: "New board" }).click();
+    await createBoard("Main");
     const board = page.getByRole("tabpanel");
     const backlog = board.getByRole("region", { name: "Backlog" });
     const review = board.getByRole("region", { name: "Review" });
@@ -66,25 +77,19 @@ test("Kanban keeps focus through filtering, editing, dragging and safe removal",
     await expect(review.getByRole("button", { name: "Add task", exact: true })).toBeFocused();
 
     await page.getByRole("button", { name: "New Kanban board" }).click();
-    const creation = page.getByRole("dialog", { name: "New Kanban board" });
-    await creation.getByRole("textbox", { name: "Board name" }).fill("Release");
-    await creation.getByRole("radio", { name: "All projects" }).press("ArrowRight");
-    await expect(creation.getByRole("radio", { name: "One project", checked: true })).toBeFocused();
-    await creation.getByRole("button", { name: "Create board" }).click();
-    const tabs = page.getByRole("tablist", { name: "Kanban boards" });
-    const release = tabs.getByRole("tab", { name: "Release" });
-    await expect(release).toBeFocused();
-    await release.press("ArrowRight");
-    await expect(tabs.getByRole("tab").first()).toBeFocused();
-    await page.keyboard.press("End");
-    await expect(release).toHaveAttribute("aria-selected", "true");
+    await createBoard("Release");
+    const pages = page.locator(".atlas aside");
+    await pages.getByRole("button", { name: "Main", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Main" })).toHaveAttribute("aria-selected", "true");
+    await pages.getByRole("button", { name: "Release", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Release" })).toBeVisible();
     await page.getByRole("button", { name: "Board settings", exact: true }).click();
     await page.getByRole("button", { name: "Delete board" }).click();
     const remove = page.getByRole("dialog", { name: "Delete “Release”?" });
     await expect(remove.getByRole("button", { name: "Cancel" })).toBeFocused();
     await remove.getByRole("button", { name: "Delete board" }).click();
-    await expect(tabs.getByRole("tab")).toHaveCount(1);
-    await expect(tabs.getByRole("tab")).toBeFocused();
+    await expect(pages.getByRole("button", { name: "Release", exact: true })).toHaveCount(0);
+    await expect(pages.getByRole("button", { name: "Main", exact: true })).toBeVisible();
     expect(h.consoleErrors).toEqual([]);
   } finally {
     await h.close();

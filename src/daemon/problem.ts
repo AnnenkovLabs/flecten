@@ -1,3 +1,4 @@
+import type { LinkErrorCode } from "../../shared/server";
 import { redact } from "../util/redact";
 
 const BASE_HEADERS = {
@@ -12,6 +13,8 @@ const TITLES: Readonly<Record<number, string>> = {
   404: "Not Found",
   405: "Method Not Allowed",
   409: "Conflict",
+  413: "Content Too Large",
+  429: "Too Many Requests",
   415: "Unsupported Media Type",
   421: "Misdirected Request",
   422: "Unprocessable Content",
@@ -27,6 +30,13 @@ export const PROBLEM_CODES = [
   "command_refused",
   "command_timeout",
   "internal",
+  "project_forbidden",
+  "invalid_pairing",
+  "invalid_remote",
+  "invalid_upload",
+  "pair_rate_limited",
+  "remote_disabled",
+  "too_large",
   "invalid_client",
   "invalid_command",
   "invalid_json",
@@ -57,12 +67,20 @@ function isProblemCode(code: string): code is ProblemCode {
 export class DaemonError extends Error {
   readonly status: number;
   readonly code: ProblemCode | ClientFailure;
+  /** Why a link to a server failed, when that is what was refused. */
+  readonly reason: LinkErrorCode | undefined;
 
-  constructor(status: number, code: ProblemCode | ClientFailure, message: string) {
+  constructor(
+    status: number,
+    code: ProblemCode | ClientFailure,
+    message: string,
+    reason?: LinkErrorCode,
+  ) {
     super(message);
     this.name = "DaemonError";
     this.status = status;
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -84,6 +102,7 @@ export function problem(
   code: ProblemCode,
   detail: string,
   headers: Readonly<Record<string, string>> = {},
+  reason?: LinkErrorCode,
 ): Response {
   const body = {
     type: "about:blank",
@@ -91,6 +110,7 @@ export function problem(
     status,
     code,
     detail: redact(detail),
+    ...(reason ? { reason } : {}),
   };
   return new Response(JSON.stringify(body), {
     status,
@@ -104,7 +124,7 @@ export function problem(
 
 export function problemOf(error: unknown): Response {
   if (error instanceof DaemonError && isProblemCode(error.code)) {
-    return problem(error.status, error.code, error.message);
+    return problem(error.status, error.code, error.message, {}, error.reason);
   }
   return problem(500, "internal", error instanceof Error ? error.message : String(error));
 }

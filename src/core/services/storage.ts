@@ -1,5 +1,11 @@
 import type { Event, RunStopReason, SessionId } from "../types";
 
+/** What the journal says about unfinished work, kept in the index so it is not read for this. */
+export interface SessionAttention {
+  /** An approval or a question is open. */
+  waiting: boolean;
+  acceptance?: "accepted" | "stopped" | undefined;
+}
 export interface SessionSummary {
   id: string;
   title: string;
@@ -13,6 +19,8 @@ export interface SessionSummary {
   messageCount: number;
   tokens?: number | undefined;
   lastPrompt: string;
+  /** Absent in summaries written before the field existed. */
+  attention?: SessionAttention | undefined;
 }
 export interface SessionListOptions {
   query?: string;

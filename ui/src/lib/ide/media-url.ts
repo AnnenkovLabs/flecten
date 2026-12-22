@@ -3,18 +3,19 @@ import {
   formatFileSize,
   type PreviewKind,
 } from "../../../../shared/file-preview";
+import { protocolUrl } from "../remote/state.svelte";
 import type { AgentFilePreview } from "../types";
 
 export { formatFileSize };
 
 export function workspaceMediaUrl(path: string, revision = 0): string {
   const params = new URLSearchParams({ path, v: String(revision) });
-  return `flecten-media://workspace?${params.toString()}`;
+  return protocolUrl("flecten-media", `workspace?${params.toString()}`);
 }
 
 export function sessionMediaUrl(sessionId: string, attachmentId: string): string {
   const params = new URLSearchParams({ sessionId, id: attachmentId });
-  return `flecten-media://session?${params.toString()}`;
+  return protocolUrl("flecten-media", `session?${params.toString()}`);
 }
 
 export function resolvePreviewKind(file: AgentFilePreview | null, path: string): PreviewKind {
