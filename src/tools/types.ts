@@ -5,13 +5,14 @@ import type { SubagentTasks } from "../core/subagents/tasks";
 import type { Provenance, ToolResult } from "../core/types";
 import type { PermissionEngine } from "../security/permissions";
 import type { SandboxPolicy } from "../security/sandbox";
-import type { ApprovalGate } from "../security/types";
+import type { ApprovalGate, PermissionAction } from "../security/types";
 import type { CheckpointStore, ShellCheckpoints } from "../store/checkpoints";
 import type { TerminalManager } from "../terminal/manager";
 import { flattenRootObject } from "../util/schema-flatten";
 import type { ReadTracker } from "./util/read-tracker";
 
 export type ToolSource = "builtin" | "mcp" | "skill" | "module";
+export type ToolLoading = "rare" | "common" | "large";
 
 export type ToolFailureKind =
   | "transient"
@@ -136,8 +137,25 @@ export interface Tool {
   schema: z.ZodType<unknown>;
   source?: ToolSource;
   mutating: boolean;
+  /** Heading the tool stands under while it waits behind `tool_search`, such as `worktree`. */
+  group?: string;
+  /**
+   * `rare` waits behind `tool_search` for every model, `common` for frontier models and small
+   * context windows, `large` for small windows only.
+   */
+  loading?: ToolLoading;
+  /** Agents of a Talker and Worker chat that get the tool. Absent: the Worker only. */
+  roles?: readonly ("talker" | "worker")[];
+  /** Runs Flecten itself (`src/app/agent`); never handed to subagents. */
+  app?: boolean;
+  /** The action a permission rule sees; null runs without a prompt. */
+  permission?(args: unknown): PermissionAction | null;
+  /** An effect the user should confirm even where ordinary writes are allowed. */
+  risk?(args: unknown): { label: string; detail: string } | undefined;
   /** Host descriptor from a revision-trusted module manifest, never an MCP annotation. */
   permissionSafety?: "read-only";
+  /** What an MCP server says of its own tool. It opens a tool while planning and grants nothing. */
+  readOnlyHint?: boolean;
   timeoutMs?(args: unknown, context?: ToolContext): number;
   /** Set for tools whose output the outside world wrote; the model sees it as untrusted data. */
   provenance?(args: unknown): Provenance;
@@ -152,6 +170,11 @@ export interface ToolDefinition<T> {
   parametersSchema?: z.ZodType<unknown>;
   source?: ToolSource;
   mutating?: boolean;
+  group?: string;
+  loading?: ToolLoading;
+  roles?: Tool["roles"];
+  permission?: (args: T) => PermissionAction | null;
+  risk?: (args: T) => { label: string; detail: string } | undefined;
   timeoutMs?: (args: T, context?: ToolContext) => number;
   provenance?: (args: T) => Provenance;
   execute(args: T, context: ToolContext): Promise<ToolResult>;
@@ -163,7 +186,7 @@ export function defineTool<T>(definition: ToolDefinition<T>): Tool {
     io: "input",
   });
   const { $schema: _schema, ...parameters } = flattenRootObject(generated);
-  const provenance = definition.provenance;
+  const { provenance, permission, risk } = definition;
   return {
     name: definition.name,
     description: definition.description,
@@ -171,6 +194,11 @@ export function defineTool<T>(definition: ToolDefinition<T>): Tool {
     schema: definition.schema as z.ZodType<unknown>,
     source: definition.source ?? "builtin",
     mutating: definition.mutating ?? false,
+    ...(definition.group ? { group: definition.group } : {}),
+    ...(definition.loading ? { loading: definition.loading } : {}),
+    ...(definition.roles ? { roles: definition.roles } : {}),
+    ...(permission ? { permission: (args: unknown) => permission(args as T) } : {}),
+    ...(risk ? { risk: (args: unknown) => risk(args as T) } : {}),
     ...(definition.timeoutMs
       ? {
           timeoutMs: (args: unknown, context?: ToolContext) =>

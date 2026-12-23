@@ -8,7 +8,7 @@ import {
 } from "../agent";
 import { answerBody } from "../markdown/answer-body";
 import { splitAnswerStream } from "../markdown/summary-stream";
-import type { MessageImage } from "../message-types";
+import type { MessageActor, MessageImage } from "../message-types";
 import { nextId, nowIso } from "../run-helpers";
 import type {
   AgentToolResult,
@@ -283,7 +283,7 @@ export function summaryFiles(files: ReadonlyMap<string, DiffFile>): RunSummary["
 export function userMessage(
   text: string,
   at?: string,
-  actor?: "user" | "twin",
+  actor?: MessageActor,
   images?: MessageImage[],
 ): ThreadItem {
   return {

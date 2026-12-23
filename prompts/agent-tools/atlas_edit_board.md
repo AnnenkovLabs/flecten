@@ -1,0 +1,1 @@
+Creates a kanban board in Atlas, or renames one and changes its columns. Cards stay in their column as long as its id stays; leaving out a column that still holds cards is refused with their names. Add and move cards with the card operation of the atlas tool.

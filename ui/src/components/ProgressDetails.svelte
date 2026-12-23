@@ -62,7 +62,7 @@
     overflow: auto;
     padding: 14px 16px;
     border: 1px solid var(--line-strong);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--round));
     background: var(--raised);
     box-shadow: inset 0 1px rgb(255 255 255 / 5%), 0 10px 30px rgb(0 0 0 / 20%);
     color: var(--text);

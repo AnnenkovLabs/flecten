@@ -25,6 +25,8 @@
     board: KanbanBoard;
     milestones: string[];
     card: KanbanCard | null;
+    /** What a new task is already called when it comes from the quick field. */
+    defaultTitle: string;
     defaultColumnId: string;
     defaultProjectPath: string | null;
     projects: Project[];
@@ -58,6 +60,7 @@
   let {
     board, milestones,
     card,
+    defaultTitle,
     defaultColumnId,
     defaultProjectPath,
     projects,
@@ -95,7 +98,7 @@
 
   $effect(() => {
     milestone = card?.milestone ?? "";
-    title = card?.title ?? "";
+    title = card?.title ?? defaultTitle;
     description = card?.description ?? "";
     mentions = card?.mentions ? card.mentions.map((m) => ({ ...m })) : [];
     attachmentPaths = card?.attachments ? [...card.attachments] : [];
@@ -127,10 +130,10 @@
     }
     return list;
   });
-
   const activeStationLabel = $derived(
     stations.find((s) => s.value === projectPath)?.label ?? t("Standalone chat"),
   );
+  const columnLabel = $derived(phone.current ? t("Move to") : t("Column"));
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
@@ -154,82 +157,72 @@
 
 <Dialog title={card ? t("Edit task") : t("New task")} {onDismiss}>
   <form id={formId} class="kb-modal-form" onsubmit={submit}>
-    <label class="st-field">
-      <span class="st-label">{t("Task title")}</span>
-      <input
-        class="st-input"
-        bind:value={title}
-        placeholder={t("What needs to be done?")}
-        maxlength={160}
-        required
-      />
-    </label>
+    <input
+      class="kb-title-input"
+      bind:value={title}
+      aria-label={t("Task title")}
+      placeholder={t("What needs to be done?")}
+      maxlength={160}
+      required
+    />
 
-    <div class="st-field">
-      <span class="st-label">{t("Description")}</span>
-      <KanbanPromptBox
-        bind:value={description}
-        bind:mentions
-        bind:attachmentPaths
-        {providers}
-        {provider}
-        {model}
-        {reasoning}
-        {variant}
-        {files}
-        {contexts}
-        placeholder={t("Notes, details, or context for this task")}
-        {onRequestFiles}
-        onModelSelect={(nextProvider, nextModel) => {
-          provider = nextProvider;
-          model = nextModel;
-          variant = undefined;
-          const next = providers.find((entry) => entry.id === nextProvider)?.models[nextModel];
-          if (!supportsReasoning(next, reasoning)) reasoning = "auto";
-        }}
-        onReasoningChange={(next) => (reasoning = next)}
-        onVariantChange={(next) => (variant = next)}
-      />
-    </div>
+    <KanbanPromptBox
+      bind:value={description}
+      bind:mentions
+      bind:attachmentPaths
+      {providers}
+      {provider}
+      {model}
+      {reasoning}
+      {variant}
+      {files}
+      {contexts}
+      placeholder={t("Notes, details, or context for this task")}
+      {onRequestFiles}
+      onModelSelect={(nextProvider, nextModel) => {
+        provider = nextProvider;
+        model = nextModel;
+        variant = undefined;
+        const next = providers.find((entry) => entry.id === nextProvider)?.models[nextModel];
+        if (!supportsReasoning(next, reasoning)) reasoning = "auto";
+      }}
+      onReasoningChange={(next) => (reasoning = next)}
+      onVariantChange={(next) => (variant = next)}
+    />
 
-    <div class="st-field">
+    <div class="kb-props">
+      <span aria-hidden="true">{columnLabel}</span>
       {#if phone.current}
-        <span class="st-label">{t("Move to")}</span>
-        <Select class="st-input" aria-label={t("Move to")} value={columnId} options={board.columns.map(column => ({value:column.id,label:column.title}))} onchange={value => columnId = value} />
+        <Select class="st-input" aria-label={columnLabel} value={columnId}
+          options={board.columns.map((column) => ({ value: column.id, label: column.title }))}
+          onchange={(value) => (columnId = value)} />
       {:else}
-      <span class="st-label">{t("Column")}</span>
-      <ColumnStagePicker
-        columns={board.columns}
-        cards={board.cards}
-        currentCardId={card?.id ?? null}
-        cardTitle={title}
-        value={columnId}
-        onChange={(next) => (columnId = next)}
-      />
+        <div class="kb-props-wide">
+          <ColumnStagePicker
+            columns={board.columns}
+            cards={board.cards}
+            currentCardId={card?.id ?? null}
+            cardTitle={title}
+            value={columnId}
+            onChange={(next) => (columnId = next)}
+          />
+        </div>
       {/if}
-    </div>
-
-    <div class="st-field">
-      <span class="st-label">{t("Milestone")}</span>
-      <Select class="st-input" aria-label={t("Milestone")} value={milestone}
-        options={[{value:"",label:t("None")}, ...milestones.map(value => ({value,label:value}))]}
-        onchange={value => milestone = value} />
-    </div>
-    <div class="st-field">
-      <span class="st-label">{t("Priority")}</span>
+      {#if milestones.length || milestone}
+        <span aria-hidden="true">{t("Milestone")}</span>
+        <Select class="st-input" aria-label={t("Milestone")} value={milestone}
+          options={[{value:"",label:t("None")}, ...milestones.map(value => ({value,label:value}))]}
+          onchange={value => milestone = value} />
+      {/if}
+      <span aria-hidden="true">{t("Priority")}</span>
       <PriorityTumbler value={priority} onChange={(next) => (priority = next)} />
-    </div>
-
-    <div class="st-field">
-      <div class="kb-field-head">
-        <span class="st-label">{t("Target project")}</span>
+      {#if stations.length > 1}
+        <span aria-hidden="true">{t("Target project")}</span>
         <span class="kb-field-value" data-tooltip={activeStationLabel}>{activeStationLabel}</span>
-      </div>
-      <ProjectMetroSlider
-        {stations}
-        value={projectPath}
-        onChange={(next) => (projectPath = next)}
-      />
+        <div class="kb-props-wide">
+          <ProjectMetroSlider {stations} value={projectPath} onChange={(next) => (projectPath = next)} />
+        </div>
+      {/if}
     </div>
 
     {#if card}<KanbanPullRequest bind:value={pullRequest} {projectPath} />{/if}

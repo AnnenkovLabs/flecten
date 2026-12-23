@@ -33,5 +33,5 @@
   .body {position:absolute;pointer-events:none;user-select:none}
   .waiting::after,.blocked::after {content:"";position:absolute;box-sizing:content-box;right:var(--dot-off);bottom:var(--dot-off);width:var(--dot);height:var(--dot);background:var(--lines);border:2px solid var(--picture-ring,var(--sidebar));border-radius:50%}
   .blocked::after {background:var(--warning)}
-  .badge {position:absolute;right:-6px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:12px;background:var(--lines);color:var(--on-lines);font-size:11px;box-shadow:0 0 0 2px var(--sidebar)}
+  .badge {position:absolute;right:-6px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:calc(12px * var(--round));background:var(--lines);color:var(--on-lines);font-size:11px;box-shadow:0 0 0 2px var(--sidebar)}
 </style>

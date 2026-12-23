@@ -32,7 +32,6 @@ function serverConfig(env: Record<string, string> = {}): McpServerConfig {
     enabled: true,
     protocol: "legacy",
     timeoutMs: 5000,
-    maxTools: 64,
     contextTokens: 200,
   };
 }

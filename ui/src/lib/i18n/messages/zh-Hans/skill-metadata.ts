@@ -28,11 +28,12 @@ export default {
   "Skill selection model": "技能选择模型",
   "Use the fast chat model": "使用快速对话模型",
   "Skill metadata": "技能元数据",
-  "Ready: {0}. Without metadata: {1}. Only skill selection reads it; skill files do not change.": [
-    "已就绪：",
-    0,
-    "。缺少元数据：",
-    1,
-    "。仅供技能选择读取，技能文件不会改变。",
-  ],
+  "Ready: {0}. Without metadata: {1}. Agents see when to use a skill instead of its description; skill files do not change.":
+    [
+      "已就绪：",
+      0,
+      "。缺少元数据：",
+      1,
+      "。智能体看到的是何时使用该技能，而不是它的描述；技能文件不会改变。",
+    ],
 } as const;

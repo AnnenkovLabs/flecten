@@ -10,7 +10,7 @@
 .prompt-rich strong { font-weight: 700; }
 /* The interface font has no italic face, so italic is slanted by the browser. */
 .prompt-rich em { font-style: italic; font-synthesis: style; }
-.prompt-rich a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.prompt-rich a:not(.link-tag) { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .prompt-rich code {
   padding: 0.05em 0.3em;
   border-radius: 4px;
@@ -22,7 +22,7 @@
   margin: 2px 0;
   padding: var(--space-2) var(--space-3);
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: color-mix(in srgb, currentColor 7%, transparent);
   line-height: 1.5;
   white-space: pre;

@@ -1,0 +1,68 @@
+/* Tags: a file, a mention, a command or a web link drawn as an icon and a few words, in the colour
+   of its kind and without a frame. The look follows T3 Code's context chips (MIT). */
+.link-mark::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  vertical-align: -0.13em;
+  background: currentColor;
+  mask: var(--link-mark) center / contain no-repeat;
+}
+
+.context-chip {
+  --tag: var(--subagent-1-light);
+  color: var(--tag);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--t-touch) var(--ease);
+}
+.context-chip.is-command { --tag: var(--subagent-3-light); }
+.context-chip:is(.is-selection, .is-pull-request) { --tag: var(--subagent-0-light); }
+.context-chip:is(.is-symbol, .is-app) { --tag: var(--subagent-4-light); }
+.context-chip.is-task { --tag: var(--subagent-2-light); }
+.context-chip.is-mcp-resource { --tag: var(--subagent-5-light); }
+.context-chip:is(a, [data-opens]) { cursor: pointer; }
+.context-chip:is(a, [data-opens]):hover { text-decoration-color: currentColor; }
+
+a.link-tag,
+a.file-chip,
+.prompt-mention {
+  display: inline-block;
+  max-width: min(26em, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  unicode-bidi: isolate;
+}
+/* Two files of one name in an answer also say their folder. */
+a.file-chip[aria-description]::after {
+  content: " · " attr(aria-description);
+  opacity: 0.65;
+}
+
+/* A web link in the composer or a sent message looks like one in an answer. */
+a.link-tag {
+  color: var(--link, var(--flame-need));
+  text-decoration: none;
+  cursor: pointer;
+}
+a.link-tag:hover {
+  background: radial-gradient(circle, currentColor 0.75px, transparent 1px) left bottom / 4px 2px repeat-x;
+}
+
+:is(a.link-tag, .context-chip):focus-visible,
+:is(a.link-tag, .context-chip).ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-chip { transition: none; }
+}

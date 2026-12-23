@@ -19,8 +19,12 @@ export interface SessionSummary {
   messageCount: number;
   tokens?: number | undefined;
   lastPrompt: string;
+  /** The chat that started this one. */
+  startedBy?: import("../../../shared/chats").StartedBy | undefined;
   /** Absent in summaries written before the field existed. */
   attention?: SessionAttention | undefined;
+  /** Read from the session folder at listing; absent for a chat that never moved. */
+  moved?: Pick<import("../../../shared/moves").MoveMark, "state" | "peer"> | undefined;
 }
 export interface SessionListOptions {
   query?: string;
@@ -30,6 +34,8 @@ export interface SessionListOptions {
 export interface ForkSessionOptions {
   sequence?: number;
   turn?: number;
+  /** Keep the conversation through the reply to this user message, counted from 1. */
+  message?: number;
   title?: string;
 }
 export interface EventEnvelope {

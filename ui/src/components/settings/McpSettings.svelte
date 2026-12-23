@@ -16,11 +16,11 @@
     const servers = (config.mcp ??= { servers: {} }).servers;
     let index = 1;
     while (servers[`server-${index}`]) index += 1;
-    servers[`server-${index}`] = { command: "", args: [], env: {}, enabled: false, protocol: "auto", timeoutMs: 30_000, maxTools: 50 };
+    servers[`server-${index}`] = { command: "", args: [], env: {}, enabled: false, protocol: "auto", timeoutMs: 30_000 };
   }
   function transport(id: string, server: McpServerSettings, http: boolean): void {
     if (!config?.mcp) return;
-    const shared = { enabled: server.enabled, timeoutMs: server.timeoutMs, maxTools: server.maxTools, ...(server.readOnly === undefined ? {} : { readOnly: server.readOnly }), ...(server.allowTools ? { allowTools: server.allowTools } : {}) };
+    const shared = { enabled: server.enabled, timeoutMs: server.timeoutMs, ...(server.readOnly === undefined ? {} : { readOnly: server.readOnly }), ...(server.allowTools ? { allowTools: server.allowTools } : {}) };
     config.mcp.servers[id] = http ? { ...shared, url: "", headers: {} } : { ...shared, command: "", args: [], env: {}, protocol: "auto" };
   }
 </script>

@@ -20,6 +20,7 @@ export const HARNESS_TOKENS = {
   "--del": "#d8a3a3",
   "--font": '"Manrope", system-ui, -apple-system, "Segoe UI", sans-serif',
   "--mono": 'ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", monospace',
+  "--prose-size": "14.5px",
   "--space-1": "4px",
   "--space-2": "8px",
   "--space-3": "12px",

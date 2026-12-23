@@ -1,0 +1,1 @@
+Delete old stored data of one kind: trash, checkpoints, finished_sandboxes, logs (saved tool output) or caches. The first call only reports exactly what would go and how much; call again with the same arguments when the user wants that removed, and they are asked to confirm. Removal cannot be undone. A sandbox holding work that exists nowhere else is always kept.

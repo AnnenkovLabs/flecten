@@ -43,7 +43,7 @@
     overflow-x: hidden;
     overflow-y: auto;
     padding: 20px 22px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--round));
     box-shadow:
       inset 0 0 0 1px var(--line-strong),
       0 24px 64px rgba(0, 0, 0, 0.4);

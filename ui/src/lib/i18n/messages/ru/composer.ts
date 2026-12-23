@@ -99,4 +99,14 @@ export default {
   "Model variant": "Вариант модели",
   "Model reasoning level": "Уровень рассуждений модели",
   "Cancel voice input (Escape)": "Отменить голосовой ввод (Escape)",
+  "Not attached: {0}": ["Не прикреплены: ", 0, ""],
+  "{0} (larger than 25 MiB)": ["", 0, " (больше 25 МиБ)"],
+  "{0} (folders cannot be sent to another computer)": [
+    "",
+    0,
+    " (папки нельзя отправить на другой компьютер)",
+  ],
+  "{0} (connection lost)": ["", 0, " (соединение потеряно)"],
+  "{0} (could not be read)": ["", 0, " (не удалось прочитать)"],
+  "{0} (could not be sent: {1})": ["", 0, " (не удалось отправить: ", 1, ")"],
 } as const;

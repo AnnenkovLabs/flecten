@@ -1,21 +1,30 @@
 <script lang="ts">
   import { useLines } from "../lib/lines/store.svelte";
+  import { getContext } from "svelte";
+  import { type GitStore, gitKey } from "../lib/git/store.svelte";
+  import type { Computer } from "../../../shared/computers";
   import type { ModuleSurface } from "../../../shared/modules";
+  import { shortLinks } from "../lib/link-tags/tag";
   import { t } from "../lib/i18n.svelte";
   import type { Phase } from "../lib/run-machine";
   import type { SubagentView } from "../lib/run/subagents.svelte";
   import { subagentStatus } from "../lib/subagent-presentation";
   import type { WorkspaceSurface } from "../lib/workspace.svelte";
+  import ComputerChip from "./computers/ComputerChip.svelte";
+  import GitBar from "./git/GitBar.svelte";
+  import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
   import PanelTabs, { type PanelTab } from "./PanelTabs.svelte";
   import SessionState from "./SessionState.svelte";
+  const git = getContext<GitStore | undefined>(gitKey);
   const lines=useLines();
   const owner=$derived(lines?.owner && lines.find(lines.owner));
 
   interface Props {
     title: string;
-    branch: string;
+    /** Set when the folder is on another computer. */
+    computer?: Computer | undefined;
     phase: Phase;
     busy: boolean;
     stopping: boolean;
@@ -36,7 +45,7 @@
 
   let {
     title,
-    branch,
+    computer,
     phase,
     busy,
     stopping,
@@ -55,10 +64,19 @@
     onToggleSplit,
   }: Props = $props();
 
+  let more = $state<HTMLButtonElement>();
+  let moreOpen = $state(false);
+
+  function pick(run: () => void): void {
+    moreOpen = false;
+    run();
+  }
+
   const tabs = $derived<PanelTab[]>([
     { id: "thread", label: t("Conversation") },
     ...(subagents.length ? [{ id: "chats" as const, label: t("Chats") }] : []),
     { id: "changes", label: t("Changes"), count: changes },
+    ...(git?.pullNumber || surface === "pull" ? [{ id: "pull" as const, label: git?.pullNumber ? `#${git.pullNumber}` : t("Pull request") }] : []),
     { id: "history", label: t("History"), count: checkpoints },
     { id: "terminal", label: t("Terminal") },
     ...subagents.map((agent) => ({
@@ -78,13 +96,9 @@
 <header class="main-head" data-harness-region="header" data-layout={splitMode ? "split" : "focus"}>
   <div class="title-line">
     <SessionState {phase} {busy} {stopping} {coolingDown} {onStop} />
-    <h1 data-tooltip={title}>{title}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
-    {#if branch}
-      <span class="branch" data-tooltip={branch}>
-        <Icon name="branch" size={12} />
-        <span>{branch}</span>
-      </span>
-    {/if}
+    <h1 data-tooltip={title}>{shortLinks(title)}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
+    {#if computer}<ComputerChip {computer} />{/if}
+    <GitBar />
   </div>
 
   <div class="workspace-tools">
@@ -117,20 +131,31 @@
       <PanelTabs {tabs} activeTab={surface} hidden={false} onSelectTab={onSelect} />
       {#if canSplit}
         <button
-          class="split-button"
+          class="dock-toggle"
           type="button"
-          aria-pressed={false}
-          aria-label={t("Conversation and panel side by side")}
-          data-tooltip={t("Show the conversation and selected panel side by side")}
-          onclick={onToggleSplit}
+          bind:this={more}
+          aria-label={t("More")}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          data-tooltip={t("More")}
+          onclick={() => (moreOpen = !moreOpen)}
         >
-          <MorphIcon name="panel-right-open" size={15} />
-          <span>{t("Side by side")}</span>
+          <Icon name="more" size={16} />
         </button>
       {/if}
     {/if}
   </div>
 </header>
+
+{#if moreOpen && !splitMode && canSplit}
+  <FloatingMenu role="menu" anchor={more ?? null} label={t("More")} width={280} preferred="below" align="end" onClose={() => (moreOpen = false)}>
+    <div class="sidebar-action-list">
+      <button type="button" role="menuitem" tabindex="-1" onclick={() => pick(onToggleSplit)}>
+        <Icon name="panel-right" />{t("Conversation and panel side by side")}
+      </button>
+    </div>
+  </FloatingMenu>
+{/if}
 
 <style>
   h1 small {color:var(--muted); font-size:12px; font-weight:400}
@@ -155,6 +180,11 @@
     min-width: 0;
   }
 
+  /* Room for 120px of title next to the Git button. */
+  .title-line:has(:global(.git-split)) {
+    min-width: min(280px, 55%);
+  }
+
   .title-line h1 {
     overflow: hidden;
     color: var(--text);
@@ -164,32 +194,6 @@
     line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .branch {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    max-width: 150px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--text) 4%, transparent);
-    box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.05);
-    color: var(--muted);
-    font-family: var(--mono);
-    font-size: 11.5px;
-    line-height: 1.35;
-    white-space: nowrap;
-  }
-
-  .branch :global(.icon) {
-    flex: none;
-  }
-
-  .branch span {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .workspace-tools {
@@ -206,7 +210,7 @@
     width: max(28px, var(--control-sm-h));
     height: max(28px, var(--control-sm-h));
     flex: none;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     transition:
       background var(--t-touch) var(--ease),
@@ -227,7 +231,7 @@
     height: max(28px, var(--control-sm-h));
     padding: 0 9px;
     flex: none;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     font-size: 12px;
     white-space: nowrap;

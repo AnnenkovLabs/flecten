@@ -230,7 +230,7 @@ describe("v0.2.5 unified bash, hidden done, contour-aware tools, prompts, and Ma
     );
     expect(fromBackticks).toContain('href="flecten://settings/providers"');
     expect(fromBackticks).toContain('href="flecten://settings/models"');
-    expect(fromBackticks).toContain('class="flecten-nav-link"');
+    expect(fromBackticks).toContain('class="flecten-nav-link ');
     expect(fromBackticks).not.toContain('target="_blank"');
 
     const fromBareAndMd = renderMarkdown(

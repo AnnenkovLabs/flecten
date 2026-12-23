@@ -1,79 +1,76 @@
 /* Minimalism theme: tokens and typography.
-   Values follow the Cursor 3 dark design tokens: one ink color (#f5f5f5) mixed at fixed
-   alphas for text and strokes, a 11/12/13/15 type scale, 4/6/8/12 radii, 100-200ms motion. */
+   Values are Cursor 3's own dark tokens: one ink (#f0f0f0) at fixed alphas for text, fills and
+   strokes, an 11/12/13/14 type scale, 20/24/28 controls, 4/6/8 radii, 100ms motion. */
 
 html:root[data-theme="minimalism"] {
   color-scheme: dark;
-  --ink: 245, 245, 245;
-  --bg: #191919;
+  --ink: 240, 240, 240;
+  --bg: #181818;
   --sidebar: #141414;
   --panel: #141414;
-  --surface: #202020;
+  --surface: #1f1f1f;
   --raised: #262626;
-  --raised-hover: #2e2e2e;
-  --text: #f5f5f5;
-  --text-body: #e4e4e4;
-  --text-2: #bebebe;
-  --muted: #a1a1a1;
+  --raised-hover: #323232;
+  --text: #f0f0f0;
+  --text-body: #dcdcdc;
+  --text-2: #b8b8b8;
+  --muted: #999999;
   --faint: rgba(var(--ink), 0.36);
   --line: rgba(var(--ink), 0.08);
   --line-strong: rgba(var(--ink), 0.12);
   --fill-1: rgba(var(--ink), 0.04);
-  --fill-2: rgba(var(--ink), 0.07);
-  --fill-3: rgba(var(--ink), 0.11);
-  --primary: #f5f5f5;
-  --primary-end: #f5f5f5;
-  /* Six digits on purpose: the minifier turns #ffffff into #fff, and token readers expect #rrggbb. */
-  --primary-hover: #fcfcfc;
-  --on-primary: #141414;
-  --link: light-dark(#245bb2, #8fbfff);
-  --success: light-dark(#23634e, #41cb7e);
-  --warning: light-dark(#784412, #f69f16);
-  --error: light-dark(#a72535, #ff6161);
-  --add: light-dark(#226341, #41cb7e);
-  --del: light-dark(#a72535, #ff6161);
-  --font: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-jelly: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-goo: cubic-bezier(0.22, 1, 0.36, 1);
-  --t-touch: 120ms;
-  --shadow-popup: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.28), 0 12px 28px -6px rgba(0, 0, 0, 0.5);
+  --fill-2: rgba(var(--ink), 0.06);
+  --fill-3: rgba(var(--ink), 0.1);
+  --primary: #f0f0f0;
+  --primary-end: #f0f0f0;
+  --primary-hover: #dcdcdc;
+  --on-primary: #181818;
+  --link: light-dark(#245bb2, #87a6c4);
+  --success: light-dark(#23634e, #70b489);
+  --warning: light-dark(#784412, #f1b467);
+  --error: light-dark(#a72535, #fc6b83);
+  --add: light-dark(#226341, #70b489);
+  --del: light-dark(#a72535, #fc6b83);
+  /* The system face, like the native window around it. */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "JetBrains Mono", monospace;
+  --prose-size: 13px;
+  --ease: ease;
+  --ease-drawer: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-soft: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-jelly: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-goo: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --t-touch: 100ms;
+  --shadow-popup: 0 3px 8px rgba(0, 0, 0, 0.24), 0 2px 5px rgba(0, 0, 0, 0.2), 0 1px 1px rgba(0, 0, 0, 0.16);
+  /* Every corner is two thirds of the base one: 6, 9, 12 and 18 land on 4, 6, 8 and 12. */
+  --round: 0.667;
   --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 10px;
+  --space-2: 6px;
+  --space-3: 8px;
   --space-4: 12px;
   --space-5: 16px;
   --space-6: 20px;
   --space-8: 24px;
   --space-10: 32px;
-  --control-h: 28px;
-  --control-sm-h: 24px;
-  --sidebar-w: clamp(232px, 16vw, 256px);
-  --panel-w: clamp(440px, 34vw, 620px);
-  --content-w: 760px;
+  --control-h: 26px;
+  --control-sm-h: 22px;
+  --sidebar-w: clamp(212px, 15vw, 236px);
+  --panel-w: clamp(420px, 34vw, 600px);
+  --content-w: 720px;
 
   @media (pointer: coarse) {
     --control-h: 44px;
     --control-sm-h: 44px;
   }
 
-  /* Inter at 13px sits close to its neutral tracking; proportional figures keep prose natural,
-     components that align numbers opt back into tabular figures themselves. */
   body {
     font-size: 13px;
     line-height: 18px;
-    letter-spacing: -0.003em;
+    letter-spacing: -0.006em;
     font-variant-numeric: normal;
-    font-feature-settings: "calt" 1, "ss03" 1;
-    font-optical-sizing: auto;
-    text-rendering: optimizeLegibility;
   }
 
   /* Monospace is reserved for code, paths, and commands. Labels, badges, and counters use the UI face. */
-  .main-head .branch,
   .q-num,
   .ft,
   .state-badge,
@@ -84,8 +81,18 @@ html:root[data-theme="minimalism"] {
   .explorer .git-badge,
   .term-active-title,
   .tool-name,
+  .ns-workplace-name,
   dialog.onboarding .ob-index {
     font-family: var(--font);
     letter-spacing: 0;
+  }
+
+  /* Products keep their color on marks, dots and links; large fills are ink. */
+  .lines,
+  .atlas {
+    --primary: #f0f0f0;
+    --primary-end: #f0f0f0;
+    --primary-hover: #dcdcdc;
+    --on-primary: #181818;
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { ModelConfig } from "../../src/config/schema";
 import { nearestReasoningEffort } from "../../src/core/types";
 import { anthropicThinkingConfig } from "../../src/providers/anthropic-body";
 import { geminiThinking, openAiChatThinking } from "../../src/providers/thinking";
@@ -104,6 +105,46 @@ describe("provider thinking dialects (OpenCode + oh-my-pi parity)", () => {
     ).toEqual({
       reasoning: { enabled: true },
     });
+  });
+
+  test("a detected new-api gateway gets reasoning.effort for Claude that rejects manual thinking", () => {
+    const protection = {
+      enabled: false,
+      inspection: {
+        gateway: "new-api" as const,
+        confidence: "confirmed" as const,
+        evidence: [],
+        checkedAt: "2026-12-23T00:00:00.000Z",
+      },
+    };
+    const send = (id: string, overrides = {}, model?: ModelConfig) =>
+      openAiChatThinking(
+        runtime("https://gateway.invalid/v1", overrides),
+        model,
+        id,
+        "high",
+        32_768,
+      );
+    const nested = { reasoning: { effort: "high" } };
+    const flat = { reasoning_effort: "high" };
+    for (const id of ["claude-opus-5-6", "claude-fable-5-2", "anthropic/claude-opus-4.7"]) {
+      expect(send(id, { protection })).toEqual(nested);
+      expect(send(id)).toEqual(flat);
+    }
+    for (const id of [
+      "claude-opus-4-6",
+      "claude-haiku-4-5-20251001",
+      "claude-sonnet-4-20250514",
+      "claude-3-5-sonnet-20241022",
+      "gpt-5.6",
+    ]) {
+      expect(send(id, { protection })).toEqual(flat);
+    }
+    expect(send("work-model", { protection }, { canonicalId: "claude-sonnet-5-6" })).toEqual(
+      nested,
+    );
+    expect(send("claude-opus-5-6", { protection, thinkingParam: "none" })).toEqual(flat);
+    expect(send("claude-opus-5-6", { thinkingParam: "reasoning" })).toEqual(nested);
   });
 
   test("chat_template_kwargs dialect covers NVIDIA, vLLM, and local engines", () => {

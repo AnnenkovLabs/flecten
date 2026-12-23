@@ -78,7 +78,7 @@ test("compact composer: menus, atomic mentions, drafts, attachments and submissi
     ).toBeVisible();
     await prompt.press("Enter");
     const chip = prompt.locator("[data-mention]");
-    await expect(chip).toHaveText("@focus-and-keyboard.md");
+    await expect(chip).toHaveText("focus-and-keyboard.md");
     await expect(chip).toHaveAttribute("data-path", path);
     await prompt.press("ControlOrMeta+z");
     await expect(chip).toHaveCount(0);
@@ -137,7 +137,9 @@ test("compact composer: menus, atomic mentions, drafts, attachments and submissi
     });
     await expect(page.locator(".answer").last()).toBeVisible();
     const user = page.locator(".msg.user").first();
-    await expect(user).toContainText(`@${path}`);
+    await expect(user.locator(`.prompt-mention[data-path="${path}"]`)).toHaveText(
+      "focus-and-keyboard.md",
+    );
     const sessions = join(cwd, ".flecten/sessions");
     const session = readdirSync(sessions, { withFileTypes: true }).find((entry) =>
       entry.isDirectory(),

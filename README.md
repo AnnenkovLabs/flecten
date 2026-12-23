@@ -7,7 +7,7 @@
 </picture>
 
 <p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.10%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.10 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.11%20Beta-b7a1e8?style=flat-square" alt="Version: 0.2.11 Beta"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-7c65b8?style=flat-square" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platform-Win%20%C2%B7%20Linux%20%C2%B7%20macOS-242428?style=flat-square" alt="Platforms: Windows, Linux, macOS">
   <a href="docs/i18n/README.ru.md"><img src="https://img.shields.io/badge/lang-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-a6c19f?style=flat-square" alt="Читать на русском"></a>
@@ -434,6 +434,10 @@ See [Server](docs/SERVER.md).
 
 Enable remote control in desktop settings, choose a route and scan a pairing code. See [Remote control](docs/REMOTE.md) for HTTPS, notifications and background operation.
 
+## Work on several computers
+
+Add your other computers with a link or over SSH, and their folders and chats appear next to the local ones. The agent runs where the folder is and keeps working when the connection drops. See [Several computers](docs/COMPUTERS.md).
+
 ## Documentation
 
 | Guide | Topic |
@@ -443,6 +447,7 @@ Enable remote control in desktop settings, choose a route and scan a pairing cod
 | [Memory](docs/MEMORY.md) | Quote-verified durable memory & secret protection |
 | [Dictionary](docs/DICTIONARY.md) | Zero-latency slang, glossary & keyboard-layout repair |
 | [Lines](docs/LINES.md) | Teammates with threads, watches, tasks, digest & channels |
+| [Several computers](docs/COMPUTERS.md) | Folders and chats of all your computers in one window |
 | [Server](docs/SERVER.md) | Headless install on a VPS, linking computers & phone |
 | [Modules](docs/MODULES.md) | Hot-load plugins, custom tools & UI replacement |
 | [Computer Use](docs/COMPUTER-USE.md) | Screen, mouse & keyboard automation module |

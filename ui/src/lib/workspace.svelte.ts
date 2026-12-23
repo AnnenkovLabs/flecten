@@ -13,15 +13,15 @@ export const WORKSPACE_DOCK_KEY = "flecten.workspace-dock";
 export const WORKSPACE_LAYOUT_EVENT = "flecten:workspace-layout";
 
 const layoutSchema = z.enum(["focus", "split"]);
-const standardTabSchema = z.enum(["changes", "history", "terminal"]);
+const standardTabSchema = z.enum(["changes", "pull", "history", "terminal"]);
 const dockStorageSchema = z.object({
   open: z.boolean(),
-  tabs: z.array(standardTabSchema).max(3),
+  tabs: z.array(standardTabSchema).max(4),
   active: standardTabSchema.nullable(),
 });
 
 export function isStandardTab(surface: WorkspaceSurface): surface is TabId {
-  return surface === "changes" || surface === "history" || surface === "terminal";
+  return standardTabSchema.safeParse(surface).success;
 }
 
 export function isDockSurface(surface: WorkspaceSurface): surface is DockSurfaceId {

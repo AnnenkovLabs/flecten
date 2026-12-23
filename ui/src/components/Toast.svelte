@@ -71,6 +71,18 @@
       transition:overlayPresence
     >
       <span class="toast-text" role={item.tone === "error" ? "alert" : "status"}>{item.text}</span>
+      {#if item.action}
+        <button
+          class="toast-action"
+          type="button"
+          onclick={() => {
+            toast.dismiss(item.id);
+            item.action?.run();
+          }}
+        >
+          {item.action.label}
+        </button>
+      {/if}
       <button
         class="toast-dismiss"
         type="button"
@@ -109,7 +121,7 @@
     gap: 6px;
     max-width: 100%;
     padding: 4px 5px 4px 12px;
-    border-radius: 11px;
+    border-radius: calc(11px * var(--round));
     background: var(--raised);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.08),
@@ -144,6 +156,25 @@
     text-wrap: pretty;
   }
 
+  .toast-action {
+    flex: none;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: calc(6px * var(--round));
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .toast-action:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+  .toast-action:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
   .toast-dismiss {
     position: relative;
     display: grid;
@@ -153,7 +184,7 @@
     height: 28px;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: transparent;
     color: var(--muted);
     cursor: pointer;
@@ -168,6 +199,7 @@
   }
 
   @media (pointer: coarse) {
+    .toast-action { min-height: 44px; }
     .toast-dismiss { width: 44px; height: 44px; }
   }
 

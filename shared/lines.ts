@@ -307,8 +307,8 @@ export const LinesLineSchema = z.object({
   role: z.string().max(2000).default(""),
   /** Project paths this line may see and work in; null means all projects. */
   projects: z.array(z.string()).nullable().default(null),
-  /** May speak first. Off until the person agrees during its first run or in settings. */
-  initiative: z.boolean().default(false),
+  /** May speak first. On for a new line; the person can turn it off in settings. */
+  initiative: z.boolean().default(true),
   /** The chat's model with its reasoning and variant (service tier). Earlier files hold `provider/model`. */
   model: z
     .union([

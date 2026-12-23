@@ -17,7 +17,7 @@ export interface FileView {
 }
 
 /** The built-in viewer: one file at a time, read through the core's bounded `files.read`. */
-class FileViewer {
+export class FileViewer {
   current = $state<FileView | null>(null);
   #request = 0;
 

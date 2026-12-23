@@ -10,7 +10,7 @@
   min-width: 0;
   gap: 12px;
   padding: 10px;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--round));
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
@@ -224,26 +224,26 @@
 
 /* Minimalism miniature: compact chrome, full-width framed prompt, sharp matte box */
 .theme-grid .preview[data-preview="minimalism"] {
-  border-radius: 5px;
+  border-radius: 4px;
   background: #181818;
-  border-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(240, 240, 240, 0.11);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-titlebar {
   height: 14px;
   background: #141414;
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-bottom-color: rgba(240, 240, 240, 0.08);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-brand {
-  background: #e6e6e6;
+  background: #f0f0f0;
   border-radius: 2px;
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-mode {
   height: 7px;
   border-radius: 2px;
-  background: #242424;
+  background: rgba(240, 240, 240, 0.08);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-body {
@@ -254,7 +254,7 @@
   gap: 4px;
   padding: 6px 5px;
   background: #141414;
-  border-right-color: rgba(255, 255, 255, 0.08);
+  border-right-color: rgba(240, 240, 240, 0.08);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-nav {
@@ -271,25 +271,25 @@
   width: 100%;
   border-left: 0;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  background: #202020;
+  border: 1px solid rgba(240, 240, 240, 0.08);
+  background: #1f1f1f;
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-trace i {
   border-radius: 2px;
-  background: #a3a3a3;
+  background: rgba(240, 240, 240, 0.6);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-composer {
   height: 18px;
   border-radius: 4px;
   background: #1f1f1f;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(240, 240, 240, 0.12);
 }
 
 .theme-grid .preview[data-preview="minimalism"] .pv-send {
-  border-radius: 3px;
-  background: #e6e6e6;
+  border-radius: 50%;
+  background: #f0f0f0;
 }
 
 /* Obsidian Prism miniature: smoked obsidian depth, specular edge, cobalt focus */

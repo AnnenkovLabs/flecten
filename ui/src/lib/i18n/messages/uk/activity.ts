@@ -23,7 +23,7 @@ export default {
   "Model: {0}": ["Модель: ", 0],
   "Resuming the task after the core restarted": "Відновлюю задачу після перезапуску агента",
   "History, plan, and files are intact; the model checks the current state before acting":
-    "Історію та файли збережено; перевіряю стан робочої папки перед продовженням",
+    "Історію та файли збережено; перевіряю стан робочої теки перед продовженням",
   "Run interrupted": "Виконання перервано",
   "Stopped at the run budget limit": "Зупинено через вичерпання бюджету виконання",
   "failed to start": "не запустилася",

@@ -1,3 +1,4 @@
+import { CHATGPT_PROVIDER_ID } from "../../../shared/chatgpt";
 import {
   mergeCompletedOnboardingSteps,
   ONBOARDING_STEPS,
@@ -6,6 +7,7 @@ import {
 } from "../../../shared/onboarding";
 import { cleanProviderBaseUrl } from "../../../shared/provider-url";
 import type { ThemeId } from "../../../shared/theme";
+import { chatgpt, mergeSignIn } from "./chatgpt.svelte";
 import { requestAgent } from "./desktop";
 import { t } from "./i18n.svelte";
 import { formatModelName } from "./model-name";
@@ -107,6 +109,7 @@ export class OnboardingStore {
     apiKeyEnv?: string;
     keyPlaceholder: string;
     local: boolean;
+    signIn: boolean;
   } {
     const id = this.selectedProvider;
     const featured = FEATURED_PROVIDERS.find((entry) => entry.id === id);
@@ -124,6 +127,7 @@ export class OnboardingStore {
       ...(apiKeyEnv ? { apiKeyEnv } : {}),
       keyPlaceholder: featured?.keyPlaceholder ?? t("Paste your API key"),
       local: Boolean(featured?.local) || isLocalUrl(baseUrl),
+      signIn: Boolean(configured?.signIn),
     };
   }
 
@@ -158,6 +162,7 @@ export class OnboardingStore {
       return hasDiscovered || this.custom.model.trim().length > 0;
     }
     const meta = this.activeProviderMeta;
+    if (meta.signIn) return chatgpt.state.accounts.some((entry) => entry.state !== "signed_out");
     return meta.local || this.apiKey.trim().length > 0 || this.hasExistingKey(meta.id);
   }
 
@@ -206,6 +211,15 @@ export class OnboardingStore {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** Signing in with ChatGPT saved a provider: take it and select it. */
+  async adoptSignIn(fresh: NonNullable<Response["settings"]>): Promise<void> {
+    if (!this.config || !this.baseline) return;
+    mergeSignIn(this.config, this.baseline, fresh.config);
+    this.info = fresh.info;
+    this.mode = "catalog";
+    await this.selectProvider(CHATGPT_PROVIDER_ID);
   }
 
   async selectProvider(id: string): Promise<void> {

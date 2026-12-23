@@ -44,7 +44,7 @@
 
 /* Native VS Code Find & Replace floating widget polish */
 .code-editor .monaco-editor .find-widget {
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 calc(8px * var(--round)) calc(8px * var(--round));
   border: 1px solid var(--line-strong);
   border-top: 0;
   background: var(--raised);
@@ -74,7 +74,7 @@
 /* Light-DOM context menu fallback polish */
 .context-view.monaco-menu-container,
 .monaco-menu-container .monaco-menu .monaco-action-bar.vertical {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--raised);
   color: var(--text);
   font-family: var(--font);

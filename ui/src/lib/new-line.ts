@@ -1,3 +1,4 @@
+import { isOwnWords } from "./message-types";
 import type { ThreadItem } from "./types";
 
 /**
@@ -7,7 +8,7 @@ import type { ThreadItem } from "./types";
 
 /** `news` is something to read; `own` is the person's message; the rest is activity around them. */
 export function itemKind(item: ThreadItem): "own" | "news" | "extra" {
-  if (item.kind === "message") return item.actor === "twin" ? "news" : "own";
+  if (item.kind === "message") return isOwnWords(item.actor) ? "own" : "news";
   if (item.kind === "error") return "news";
   if (item.kind !== "answer" || item.lineCard?.kind === "sent") return "extra";
   return item.lineCard || item.text || item.summaryHtml !== undefined ? "news" : "extra";

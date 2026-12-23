@@ -91,7 +91,7 @@
   .market-filters input, .category-field :global(.st-input) { min-height: 40px; }
   .market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: var(--space-8) var(--space-4); }
   .market-list > .st-empty { grid-column: 1 / -1; }
-  .module-glyph { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; border-radius: 8px; background: var(--raised); color: var(--text-2); }
+  .module-glyph { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; border-radius: calc(8px * var(--round)); background: var(--raised); color: var(--text-2); }
   .module-detail { display: grid; gap: var(--space-6); min-width: 0; }
   .module-detail > p { max-width: 65ch; color: var(--text-2); }
   .back { justify-self: start; min-height: 40px; }
@@ -99,7 +99,7 @@
   .module-facts { display: grid; gap: var(--space-3); margin: 0; font-size: 13px; }
   .module-facts > div { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr); gap: var(--space-4); }
   dt { color: var(--muted); } dd { margin: 0; }
-  .review-note { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: 10px; background: var(--surface); font-size: 13px; }
+  .review-note { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: calc(10px * var(--round)); background: var(--surface); font-size: 13px; }
   .package-hash { font-size: 12px; font-variant-numeric: tabular-nums; }
   .detail-toggle { min-height: 40px; gap: var(--space-3); }
   .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }

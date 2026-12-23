@@ -1,6 +1,7 @@
 import type { ToolCall } from "../core/types";
 import { isObject } from "../util/json";
 import { anthropicThinkingConfig, buildAnthropicBody } from "./anthropic-body";
+import { refuseThinking } from "./anthropic-thinking";
 import {
   apiModel,
   hasHeader,
@@ -125,8 +126,10 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
       const strictTools = model?.compat?.strictTools ?? runtime.config.strictTools;
       const extendedCache =
         promptCacheEnabled(runtime, model) && promptCacheTtl(runtime, model) === "1h";
-      const hasDeferredTools = request.tools.some((tool) => tool.deferLoading === true);
       const body = buildAnthropicBody(request, runtime);
+      const hasDeferredTools = (body.tools as { defer_loading?: boolean }[] | undefined)?.some(
+        (tool) => tool.defer_loading,
+      );
       const effortChanged = (body.messages as { role: string }[]).some(
         (message) => message.role === "system",
       );
@@ -144,19 +147,24 @@ export function createAnthropic(runtime: ProviderRuntime): ModelProvider {
         headers["anthropic-beta"] = [...new Set([...previous, ...betas])].join(",");
       }
 
-      const response = await postStream({
-        onRateLimit,
-        url: endpoint(runtime.baseUrl, "/v1/messages"),
-        headers,
-        body,
-        signal,
-        providerId: runtime.providerId,
-        model: apiModel(request),
-        ...(model?.quotaGroup ? { quotaGroup: model.quotaGroup } : {}),
-        ...(runtime.fetch ? { fetch: runtime.fetch } : {}),
-        ...(runtime.config.transport?.retries === undefined
-          ? {}
-          : { retries: runtime.config.transport.retries }),
+      const post = (content: Record<string, unknown>) =>
+        postStream({
+          onRateLimit,
+          url: endpoint(runtime.baseUrl, "/v1/messages"),
+          headers,
+          body: content,
+          signal,
+          providerId: runtime.providerId,
+          model: apiModel(request),
+          ...(model?.quotaGroup ? { quotaGroup: model.quotaGroup } : {}),
+          ...(runtime.fetch ? { fetch: runtime.fetch } : {}),
+          ...(runtime.config.transport?.retries === undefined
+            ? {}
+            : { retries: runtime.config.transport.retries }),
+        });
+      const response = await post(body).catch((error: unknown) => {
+        if (!refuseThinking(error, body)) throw error;
+        return post(buildAnthropicBody(request, runtime));
       });
       if (!response.body)
         throw new ModelOutputError("empty_body", "provider returned an empty body");

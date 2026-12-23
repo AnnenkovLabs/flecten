@@ -26,8 +26,6 @@ export default {
   History: "History",
   "Conversation and panel side by side": "Conversation and panel side by side",
   "Show only the selected panel": "Show only the selected panel",
-  "Show the conversation and selected panel side by side":
-    "Show the conversation and selected panel side by side",
   "Side by side": "Side by side",
   "Copy response": "Copy response",
   Retry: "Retry",

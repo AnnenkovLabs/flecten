@@ -3,6 +3,10 @@ import { stopChildProcessGracefully } from "./agent-process.mjs";
 import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon, waitForRelease } from "./daemon-client.mjs";
 import { workspaceLease } from "./workspace-lease.mjs";
 
+function workspaceKey({ cwd, location }) {
+  return `${location ?? ""}:${cwd}`;
+}
+
 /**
  * The shell's side of the core: finds the daemon of the profile or starts one that belongs to
  * this app, attaches to the selected workspace, and passes commands and messages through.
@@ -19,6 +23,7 @@ export function createAgentBridge({
   onDaemon,
   lost,
   log,
+  notify,
   deps = {},
 }) {
   // One id for the life of the app, so a reconnect still receives the replies it waited for.
@@ -87,9 +92,10 @@ export function createAgentBridge({
 
   async function connect(current) {
     const target = workspace();
-    const parked = background.get(target.cwd);
+    const key = workspaceKey(target);
+    const parked = background.get(key);
     if (parked) {
-      background.delete(target.cwd);
+      background.delete(key);
       link = parked;
       link.focus();
       if (idleRetry) link.checkIdle();
@@ -102,14 +108,16 @@ export function createAgentBridge({
     if (current !== generation) return;
     const client = workspaceLease({
       cwd: target.cwd,
+      location: target.location,
       release: () => {
-        if (background.get(target.cwd) !== client) return;
-        background.delete(target.cwd);
+        if (background.get(key) !== client) return;
+        background.delete(key);
         if (client.pending().length) waiting();
         client.close();
       },
       changed: () => message({ type: "projects.changed" }),
       waiting,
+      notify,
       onIdle: () => {
         const retry = idleRetry;
         idleRetry = null;
@@ -183,6 +191,9 @@ export function createAgentBridge({
       const current = await ensureDaemon(workspace());
       return current.record;
     },
+    workspaceId() {
+      return link?.workspaceId;
+    },
     /** Sends a command, connecting first when there is no core yet. */
     send(command) {
       if (command.type === "hello" && background.size) waiting({ replay: true });
@@ -202,7 +213,7 @@ export function createAgentBridge({
     /** Navigation is not Stop. Keep a busy runtime attached until it reports idle. */
     park() {
       if (link) {
-        background.set(link.cwd, link);
+        background.set(workspaceKey(link), link);
         link.park();
         link = null;
       }

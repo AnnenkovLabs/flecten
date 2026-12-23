@@ -1,3 +1,4 @@
+import { type Actor, isHuman } from "../../shared/actor";
 import {
   type CriterionReport,
   type WorkerAcceptance,
@@ -25,7 +26,7 @@ export class ConversationAcceptance {
   restore(events: readonly Event[]): void {
     for (const event of events) {
       if (event.type === "session.started") this.humanStart(event);
-      if (event.type === "steer.applied" && event.actor !== "twin") this.human(event.text);
+      if (event.type === "steer.applied" && isHuman(event.actor)) this.human(event.text);
       if (event.type === "worker.acceptance") {
         if (this.state?.taskId !== event.acceptance.taskId) this.#results.clear();
         this.state = WorkerAcceptanceSchema.parse(event.acceptance);
@@ -41,9 +42,9 @@ export class ConversationAcceptance {
     internal?: boolean;
     resumed?: boolean;
     continuation?: boolean;
-    actor?: "user" | "twin";
+    actor?: Actor;
   }): void {
-    if (!source.internal && !source.resumed && !source.continuation && source.actor !== "twin")
+    if (!source.internal && !source.resumed && !source.continuation && isHuman(source.actor))
       this.human(source.prompt);
   }
 

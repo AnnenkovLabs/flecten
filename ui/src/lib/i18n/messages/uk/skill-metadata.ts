@@ -28,11 +28,12 @@ export default {
   "Skill selection model": "Модель добору навичок",
   "Use the fast chat model": "Швидка модель чату",
   "Skill metadata": "Метадані навичок",
-  "Ready: {0}. Without metadata: {1}. Only skill selection reads it; skill files do not change.": [
-    "Готово: ",
-    0,
-    ". Без метаданих: ",
-    1,
-    ". Їх читає лише добір навичок, самі файли не змінюються.",
-  ],
+  "Ready: {0}. Without metadata: {1}. Agents see when to use a skill instead of its description; skill files do not change.":
+    [
+      "Готово: ",
+      0,
+      ". Без метаданих: ",
+      1,
+      ". Замість опису навички агент бачить, коли її використовувати. Самі файли не змінюються.",
+    ],
 } as const;

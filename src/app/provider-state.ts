@@ -2,6 +2,7 @@ import type { HarnessConfig, ModelConfig, ProviderConfig } from "../config/schem
 import type { Usage } from "../core/types";
 import { MissingKeyError } from "../errors";
 import { findCatalogModel, formatModelName } from "../providers/catalog";
+import { chatGptPool } from "../providers/chatgpt/pool";
 import { keepsCacheOnEffortChange } from "../providers/effort-cache";
 import type { ModelProvider } from "../providers/types";
 import { redactProviderError } from "./provider-secrets";
@@ -19,6 +20,8 @@ export interface ProviderView {
   headersSet: boolean;
   headersCount: number;
   authCommandSet: boolean;
+  /** Set when the provider is used through a signed-in account instead of a key. */
+  signIn?: ProviderConfig["signIn"];
   models: Record<string, ModelConfig & { keepsCacheOnEffortChange?: boolean }>;
   active: boolean;
 }
@@ -100,13 +103,19 @@ export function providerView(
 ): ProviderView {
   const envValue = definition.apiKeyEnv ? process.env[definition.apiKeyEnv]?.trim() : undefined;
   const authCommandSet = Boolean(definition.auth?.command);
-  const keySource: ProviderKeySource = envValue
-    ? "env"
-    : authCommandSet
-      ? "command"
-      : definition.apiKey
+  const signedIn = definition.signIn ? chatGptPool.signedIn() : undefined;
+  const keySource: ProviderKeySource =
+    signedIn !== undefined
+      ? signedIn
         ? "stored"
-        : "none";
+        : "none"
+      : envValue
+        ? "env"
+        : authCommandSet
+          ? "command"
+          : definition.apiKey
+            ? "stored"
+            : "none";
   const models: ProviderView["models"] = { ...definition.models };
   if (active && !models[activeModel]) {
     models[activeModel] = { name: formatModelName(activeModel) };
@@ -134,6 +143,7 @@ export function providerView(
     headersSet: headersCount > 0,
     headersCount,
     authCommandSet,
+    ...(definition.signIn ? { signIn: definition.signIn } : {}),
     models,
     active,
   };
@@ -200,7 +210,8 @@ export function costOf(
 
 export async function hydrateActiveModel(config: HarnessConfig, cwd: string): Promise<void> {
   const definition = config.providers[config.provider];
-  if (!definition) return;
+  // API prices and limits do not apply to a subscription.
+  if (!definition || definition.signIn) return;
   const current = definition.models[config.model];
   if (current?.context && current.output && current.reasoning !== undefined) return;
   const known = await findCatalogModel(cwd, config.model, definition.baseUrl);

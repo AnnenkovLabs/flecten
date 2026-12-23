@@ -20,7 +20,7 @@
   {#if actions}<footer class="ln-row">{@render actions()}</footer>{/if}
 </dialog>
 <style>
-  dialog {display:flex;flex-direction:column;width:min(540px,100vw - 32px);max-height:calc(100dvh - 40px);min-height:0;padding:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);overflow:hidden}
+  dialog {display:flex;flex-direction:column;width:min(540px,100vw - 32px);max-height:calc(100dvh - 40px);min-height:0;padding:0;border:1px solid var(--line-strong);border-radius:calc(14px * var(--round));background:var(--surface);overflow:hidden}
   dialog.side {margin:0 0 0 auto;height:100dvh;max-height:100dvh;border-radius:0;width:min(456px,100vw)}
   header,footer {padding:12px 20px;flex:none;color:var(--primary)}
   header {border-bottom:1px solid var(--line)}

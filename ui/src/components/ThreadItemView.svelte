@@ -76,6 +76,8 @@
       text={item.text}
       images={item.images}
       actor={item.actor}
+      orchestrator={item.orchestrator}
+      reveal={activeId === item.id}
       versions={item.versions}
       at={item.at}
       {now}
@@ -143,5 +145,5 @@
 </div>
 
 <style>
-  .thread-item { display: flow-root; border-radius: 12px; }
+  .thread-item { display: flow-root; border-radius: calc(12px * var(--round)); }
 </style>

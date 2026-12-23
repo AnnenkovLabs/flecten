@@ -5,6 +5,7 @@
   import { settings } from "../lib/settings.svelte";
   import { PROTOCOLS } from "../lib/settings-utils";
   import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
+  import ChatGptAccounts from "./ChatGptAccounts.svelte";
   import Icon from "./Icon.svelte";
   import ProviderHeaders from "./ProviderHeaders.svelte";
   import ProviderTest from "./ProviderTest.svelte";
@@ -134,34 +135,39 @@
 
 {#if provider}
   <section class="section">
+    {#if provider.signIn}
+      <ChatGptAccounts removable />
+    {/if}
     <div class="fields">
-      <label class="st-field">
-        <span class="st-label">{t("API URL")}</span>
-        <input
-          class="st-input"
-          bind:value={provider.baseUrl}
-          oninput={() => { baseUrlEdited = true; }}
-          onblur={normalizeBaseUrlInput}
-          placeholder="https://api.example.com/v1"
-          spellcheck="false"
-          data-settings-field={t("Base URL API address")}
-          aria-invalid={urlError ? "true" : undefined}
-        />
-        {#if urlError}
-          <span class="st-error" role="alert">{urlError}</span>
-        {/if}
-      </label>
+      {#if !provider.signIn}
+        <label class="st-field">
+          <span class="st-label">{t("API URL")}</span>
+          <input
+            class="st-input"
+            bind:value={provider.baseUrl}
+            oninput={() => { baseUrlEdited = true; }}
+            onblur={normalizeBaseUrlInput}
+            placeholder="https://api.example.com/v1"
+            spellcheck="false"
+            data-settings-field={t("Base URL API address")}
+            aria-invalid={urlError ? "true" : undefined}
+          />
+          {#if urlError}
+            <span class="st-error" role="alert">{urlError}</span>
+          {/if}
+        </label>
 
-      <label class="st-field">
-        <span class="st-label">{t("Protocol")}</span>
-        <Select
-          class="st-select"
-          bind:value={provider.protocol}
-          options={PROTOCOLS}
-          aria-label={t("Protocol")}
-          data-settings-field={t("Protocol")}
-        />
-      </label>
+        <label class="st-field">
+          <span class="st-label">{t("Protocol")}</span>
+          <Select
+            class="st-select"
+            bind:value={provider.protocol}
+            options={PROTOCOLS}
+            aria-label={t("Protocol")}
+            data-settings-field={t("Protocol")}
+          />
+        </label>
+      {/if}
 
       <label class="st-field">
         <span class="st-label">{t("Proxy")}</span>
@@ -201,93 +207,95 @@
         {/if}
       </label>
 
-      <div class="st-field key-field">
-        <span class="st-label">{t("API key")}</span>
-        <div class="key-row">
-          <div class="st-secret-wrap" use:apiKeyPrivacy={showKey}>
-            <input
-              class="st-input"
-              type={showKey ? "text" : "password"}
-              aria-label={t("API key for provider {0}", [providerId])}
-              value={provider.apiKey ?? ""}
-              data-settings-field={t("API key Key")}
-              oninput={(event) => updateKeySource(event.currentTarget.value)}
-              placeholder={clearing
-                ? t("key will be deleted")
-                : keyState === "command"
-                  ? t("using a command")
-                  : keyState === "set"
-                    ? t("key saved, enter a new one")
-                    : keyState === "new"
-                      ? t("new key")
-                      : t("not set")}
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button
-              class="st-secret-eye"
-              type="button"
-              aria-label={showKey ? t("Hide API key") : t("Show API key")}
-              aria-pressed={showKey}
-              onclick={() => { showKey = !showKey; }}
-            >
-              <Icon name={showKey ? "eye-off" : "eye"} size={14} />
-            </button>
-          </div>
-          {#if keyState !== "command" && (keyState === "set" || keyState === "new" || clearing)}
-            <button
-              class="st-btn st-btn--quiet st-btn--sm"
-              type="button"
-              onclick={requestClear}
-            >
-              {clearing ? t("Keep") : t("Delete")}
-            </button>
-          {/if}
-        </div>
-        <span class="key-source">
-          <Icon name="key" size={12} />
-          {keySource}
-        </span>
-        {#if provider.auth?.command}
-          <button class="st-btn st-btn--quiet" type="button" disabled={settings.dirty || reauthorizing || modelCount === 0} onclick={reauthorize}>
-            {reauthorizing ? t("Checking authentication…") : t("Refresh authentication")}
-          </button>
-          <span class="st-hint">{t("Run the saved authentication command again and check the model.")}</span>
-        {/if}
-        {#if confirmClear}
-          <div class="st-confirm key-confirm" role="alert">
-            <span>
-              {#if hasDraftKey} {t("Remove the new key from the draft for provider “{0}”?", [provider.name || providerId])} {:else} {t("Delete the saved key for provider “{0}”?", [provider.name || providerId])} {/if}
-              {#if envName} {t("Variable {0} will remain. You need to remove it from the environment.", [envName])} {:else} {t("The key will be removed when you save.")} {/if}
-            </span>
-            <div class="st-confirm-actions">
+      {#if !provider.signIn}
+        <div class="st-field key-field">
+          <span class="st-label">{t("API key")}</span>
+          <div class="key-row">
+            <div class="st-secret-wrap" use:apiKeyPrivacy={showKey}>
+              <input
+                class="st-input"
+                type={showKey ? "text" : "password"}
+                aria-label={t("API key for provider {0}", [providerId])}
+                value={provider.apiKey ?? ""}
+                data-settings-field={t("API key Key")}
+                oninput={(event) => updateKeySource(event.currentTarget.value)}
+                placeholder={clearing
+                  ? t("key will be deleted")
+                  : keyState === "command"
+                    ? t("using a command")
+                    : keyState === "set"
+                      ? t("key saved, enter a new one")
+                      : keyState === "new"
+                        ? t("new key")
+                        : t("not set")}
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button
+                class="st-secret-eye"
+                type="button"
+                aria-label={showKey ? t("Hide API key") : t("Show API key")}
+                aria-pressed={showKey}
+                onclick={() => { showKey = !showKey; }}
+              >
+                <Icon name={showKey ? "eye-off" : "eye"} size={14} />
+              </button>
+            </div>
+            {#if keyState !== "command" && (keyState === "set" || keyState === "new" || clearing)}
               <button
                 class="st-btn st-btn--quiet st-btn--sm"
                 type="button"
-                onclick={() => (confirmClear = false)}
-              > {t("Cancel")} </button>
-              <button class="st-btn st-btn--danger st-btn--sm" type="button" onclick={clearStoredKey}> {t("Delete key")} </button>
-            </div>
+                onclick={requestClear}
+              >
+                {clearing ? t("Keep") : t("Delete")}
+              </button>
+            {/if}
           </div>
-        {/if}
-      </div>
+          <span class="key-source">
+            <Icon name="key" size={12} />
+            {keySource}
+          </span>
+          {#if provider.auth?.command}
+            <button class="st-btn st-btn--quiet" type="button" disabled={settings.dirty || reauthorizing || modelCount === 0} onclick={reauthorize}>
+              {reauthorizing ? t("Checking authentication…") : t("Refresh authentication")}
+            </button>
+            <span class="st-hint">{t("Run the saved authentication command again and check the model.")}</span>
+          {/if}
+          {#if confirmClear}
+            <div class="st-confirm key-confirm" role="alert">
+              <span>
+                {#if hasDraftKey} {t("Remove the new key from the draft for provider “{0}”?", [provider.name || providerId])} {:else} {t("Delete the saved key for provider “{0}”?", [provider.name || providerId])} {/if}
+                {#if envName} {t("Variable {0} will remain. You need to remove it from the environment.", [envName])} {:else} {t("The key will be removed when you save.")} {/if}
+              </span>
+              <div class="st-confirm-actions">
+                <button
+                  class="st-btn st-btn--quiet st-btn--sm"
+                  type="button"
+                  onclick={() => (confirmClear = false)}
+                > {t("Cancel")} </button>
+                <button class="st-btn st-btn--danger st-btn--sm" type="button" onclick={clearStoredKey}> {t("Delete key")} </button>
+              </div>
+            </div>
+          {/if}
+        </div>
 
-      <label class="st-field">
-        <span class="st-label">{t("Environment variable")}</span>
-        <input
-          class="st-input"
-          bind:value={provider.apiKeyEnv}
-          placeholder="PROVIDER_API_KEY"
-          spellcheck="false"
-          data-settings-field={t("Environment variable")}
-          aria-invalid={envError ? "true" : undefined}
-        />
-        {#if envError}
-          <span class="st-error" role="alert">{envError}</span>
-        {/if}
-      </label>
+        <label class="st-field">
+          <span class="st-label">{t("Environment variable")}</span>
+          <input
+            class="st-input"
+            bind:value={provider.apiKeyEnv}
+            placeholder="PROVIDER_API_KEY"
+            spellcheck="false"
+            data-settings-field={t("Environment variable")}
+            aria-invalid={envError ? "true" : undefined}
+          />
+          {#if envError}
+            <span class="st-error" role="alert">{envError}</span>
+          {/if}
+        </label>
 
-      <ProviderHeaders {provider} {providerId} />
+        <ProviderHeaders {provider} {providerId} />
+      {/if}
     </div>
 
     <ProviderTest {providerId} {modelCount} {urlError} />

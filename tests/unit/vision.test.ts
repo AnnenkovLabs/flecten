@@ -7,15 +7,13 @@ import { visionOptions, visionTarget } from "../../src/app/vision";
 import { HarnessConfigSchema } from "../../src/config/schema";
 import { imageMediaType } from "../../src/core/image";
 import { readTool } from "../../src/tools/read/tool";
+import { PROMPT_CLIPBOARD_TYPE } from "../../ui/src/lib/composer/clipboard-type";
 import {
   appendImageMentions,
   imageMentions,
   pastedImageMentions,
 } from "../../ui/src/lib/composer/images";
-import {
-  PROMPT_CLIPBOARD_TYPE,
-  readPromptClipboard,
-} from "../../ui/src/lib/composer/prompt-clipboard";
+import { readPromptClipboard } from "../../ui/src/lib/composer/prompt-clipboard";
 import { promptContent, promptSnapshot } from "../../ui/src/lib/composer/prompt-document";
 import { promptExtensions } from "../../ui/src/lib/composer/prompt-schema";
 

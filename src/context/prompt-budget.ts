@@ -1,7 +1,7 @@
 import { estimateTokens } from "./tokenizer";
 import { PROFILE_4, type TokenProfile } from "./types";
 
-export const DEFAULT_PROMPT_BUDGET_TOKENS = 24_000;
+export const DEFAULT_PROMPT_BUDGET_TOKENS = 32_000;
 const MIN_TRIMMED_PART_CHARS = 160;
 const TRIMMED_MARKER_RESERVE = 96;
 
@@ -42,6 +42,8 @@ export interface PromptBudgetPart extends PromptTextPart {
   readonly id: string;
   readonly required?: boolean;
   readonly external?: boolean;
+  /** Shrinks the text to the given characters, and never below what must stay visible. */
+  readonly fit?: (chars: number) => string;
 }
 
 export interface PromptBudgetSectionResult {
@@ -173,6 +175,9 @@ function fit(
   const overBudget = requiredChars > capChars || requiredTokens > capTokens;
   let remaining = Math.max(0, Math.floor((capChars - requiredChars) * scale));
 
+  // Installed skills and servers stay visible, so room for their shortest form is kept aside.
+  let reserved = optional.reduce((total, part) => total + (part.fit?.(0).length ?? 0), 0);
+
   for (const part of optional) {
     const text = part.text.trim();
     if (text.length === 0) {
@@ -188,7 +193,9 @@ function fit(
       continue;
     }
     const separator = visibleCount > 0 ? 2 : 0;
-    if (text.length + separator <= remaining) {
+    reserved -= part.fit?.(0).length ?? 0;
+    const free = Math.max(0, remaining - reserved);
+    if (text.length + separator <= free) {
       pushVisible(text, part.workingLanguage, part.dynamic, part.sessionFrozen);
       remaining -= text.length + separator;
       sections.push({
@@ -203,7 +210,24 @@ function fit(
       continue;
     }
 
-    const room = remaining - separator - TRIMMED_MARKER_RESERVE;
+    if (part.fit) {
+      const kept = part.fit(Math.max(0, free - separator)).trim();
+      pushVisible(kept, part.workingLanguage, part.dynamic, part.sessionFrozen);
+      remaining = Math.max(0, remaining - kept.length - separator);
+      trimmed.push(part.id);
+      sections.push({
+        id: part.id,
+        tokens: estimateTokens(kept, profile).tokens,
+        chars: kept.length,
+        required: false,
+        external: false,
+        trimmed: true,
+        omitted: false,
+      });
+      continue;
+    }
+
+    const room = free - separator - TRIMMED_MARKER_RESERVE;
     if (room >= MIN_TRIMMED_PART_CHARS) {
       const kept = text.slice(0, room);
       const marker = omissionMarker(text.length - kept.length);

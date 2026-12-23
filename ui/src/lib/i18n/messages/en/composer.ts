@@ -99,4 +99,14 @@ export default {
   "Model variant": "Model variant",
   "Model reasoning level": "Model reasoning level",
   "Cancel voice input (Escape)": "Cancel voice input (Escape)",
+  "Not attached: {0}": ["Not attached: ", 0, ""],
+  "{0} (larger than 25 MiB)": ["", 0, " (larger than 25 MiB)"],
+  "{0} (folders cannot be sent to another computer)": [
+    "",
+    0,
+    " (folders cannot be sent to another computer)",
+  ],
+  "{0} (connection lost)": ["", 0, " (connection lost)"],
+  "{0} (could not be read)": ["", 0, " (could not be read)"],
+  "{0} (could not be sent: {1})": ["", 0, " (could not be sent: ", 1, ")"],
 } as const;

@@ -253,7 +253,7 @@
     width: var(--control-h);
     height: var(--control-h);
     flex: none;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     transition:
       background-color var(--t-touch) var(--ease),

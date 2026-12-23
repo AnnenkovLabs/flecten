@@ -6,6 +6,8 @@ const schema = z.object({
   order: z.array(z.string()),
   collapsed: z.array(z.string()),
   standaloneCollapsed: z.boolean().default(false),
+  /** "" for every computer, "local" for this one, else the id of an added computer. */
+  computer: z.string().default(""),
 });
 type Preferences = z.infer<typeof schema>;
 
@@ -16,7 +18,17 @@ export function readSidebarProjects(): Preferences {
   } catch {
     // The sidebar still works when preferences are unavailable.
   }
-  return { order: [], collapsed: [], standaloneCollapsed: false };
+  return { order: [], collapsed: [], standaloneCollapsed: false, computer: "" };
+}
+
+/** A computer that was removed, or the last one going, brings everything back. */
+export function chosenComputer(saved: string, ids: readonly string[]): string {
+  return ids.length > 0 && (saved === "local" || ids.includes(saved)) ? saved : "";
+}
+
+export function projectsOfComputer(projects: Project[], chosen: string): Project[] {
+  if (!chosen) return projects;
+  return projects.filter((project) => (project.location ?? "local") === chosen);
 }
 
 export function saveSidebarProjects(prefs: Preferences): void {

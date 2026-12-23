@@ -51,7 +51,7 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: color-mix(in srgb, var(--primary) 7%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
   }

@@ -1,0 +1,1 @@
+Shows what was left unfinished in this project: chats that are interrupted, stopped, running or waiting on the user, and sandboxes whose work is not applied. Use it when the user asks where they left off or what is still open.

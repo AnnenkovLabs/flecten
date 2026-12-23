@@ -144,7 +144,7 @@
     gap: 6px;
     min-height: 30px;
     padding: 0 11px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: var(--raised);
     color: var(--text-2);
     font-size: 12.5px;
@@ -188,7 +188,7 @@
     max-height: 200px;
     margin: 4px 0 0;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: rgba(0, 0, 0, 0.22);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     overflow: auto;

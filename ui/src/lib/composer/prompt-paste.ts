@@ -1,16 +1,19 @@
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type MarkType, Node, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
+import { PROMPT_CLIPBOARD_TYPE } from "./clipboard-type";
 import { pastedImageMentions } from "./images";
-import { PROMPT_CLIPBOARD_TYPE, readPromptClipboard } from "./prompt-clipboard";
+import { readPromptClipboard } from "./prompt-clipboard";
 import { type MentionSpan, promptContent } from "./prompt-document";
 import { type PastedHtml, readHtml } from "./prompt-html";
+import { PASTED } from "./prompt-links";
 import { promptMarkdown } from "./prompt-markdown";
 import type { Attachment } from "./types";
 
 /** One paste is one undo step, whatever was typed just before or after it. */
 function commit(view: EditorView, slice: Slice): void {
-  view.dispatch(closeHistory(view.state.tr).replaceSelection(slice).scrollIntoView());
+  const tr = closeHistory(view.state.tr).replaceSelection(slice).setMeta(PASTED, true);
+  view.dispatch(tr.scrollIntoView());
   view.dispatch(closeHistory(view.state.tr));
 }
 

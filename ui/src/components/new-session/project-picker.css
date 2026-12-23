@@ -14,7 +14,7 @@
   max-width: min(320px, 100%);
   height: var(--control-h);
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: transparent;
   color: var(--text-2);
   user-select: none;
@@ -64,6 +64,24 @@
   min-width: 0;
 }
 
+.ns-picker-computer {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ns-picker-row[aria-disabled="true"] {
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.6;
+}
+
 .ns-picker-chevron {
   display: grid;
   flex: none;
@@ -95,7 +113,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: var(--surface);
   box-shadow:
     inset 0 1px 0 rgba(240, 239, 237, 0.06),
@@ -126,7 +144,7 @@
   width: 100%;
   min-height: max(32px, var(--control-h));
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   font-size: 13px;
   font-weight: 500;
   text-align: left;

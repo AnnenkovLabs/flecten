@@ -68,9 +68,10 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     const changes = page.getByRole("tab", { name: "Изменения", exact: false });
     const history = page.getByRole("tab", { name: "История", exact: false });
     const terminal = page.getByRole("tab", { name: "Терминал", exact: true });
-    const splitButton = page.getByRole("button", { name: "Диалог и панель рядом", exact: true });
+    const more = page.locator(".main-head").getByRole("button", { name: "Ещё", exact: true });
+    const splitItem = page.getByRole("menuitem", { name: "Диалог и панель рядом", exact: true });
     await expect(dialog).toHaveAttribute("aria-selected", "true");
-    await expect(splitButton).toHaveAttribute("aria-pressed", "false");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(".work-area")).not.toHaveClass(/is-split/);
     await page.screenshot({ path: test.info().outputPath("dialog-1480.png") });
     await prompt.fill("Черновик останется при просмотре результата");
@@ -82,10 +83,11 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await expect(changes).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".thread-surface")).toBeHidden();
     await expect(page.locator("#pane-changes")).toBeVisible();
-    await expect(splitButton).toHaveCount(0);
     await withinWorkspace(page, false);
     await page.screenshot({ path: test.info().outputPath("changes-focused-1180.png") });
 
+    // No split view fits this width, so neither does its menu.
+    await expect(more).toHaveCount(0);
     await page.keyboard.press("ArrowRight");
     await expect(history).toBeFocused();
     await expect(page.getByRole("button", { name: "Обновить историю", exact: true })).toBeVisible();
@@ -98,8 +100,8 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await expect(prompt).toHaveText("Черновик останется при просмотре результата");
 
     await resize(app, page, 1480, 940);
-    await expect(splitButton).toBeVisible();
-    await splitButton.click();
+    await more.click();
+    await splitItem.click();
     const tabsButton = page.getByRole("button", { name: "Переключить на вкладки", exact: true });
     await expect(tabsButton).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("right-dock-bar")).toBeVisible();

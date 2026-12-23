@@ -70,6 +70,8 @@ export interface ContextToolMessage {
   readonly content: string;
   readonly isError?: boolean;
   readonly images?: number;
+  readonly loadedTools?: string[];
+  readonly loadNote?: string;
 }
 
 export type ContextMessage = ContextUserMessage | ContextAssistantMessage | ContextToolMessage;
@@ -80,7 +82,8 @@ export interface SummarizeContext {
   readonly signal?: AbortSignal;
   /** Full span before summary-only pruning, for lossless session archives. */
   readonly archiveMessages?: readonly ContextMessage[];
-  readonly activeMcpTools?: string[];
+  /** Stored in the summary as `activeMcpTools`. */
+  readonly loadedTools?: string[];
   readonly activePage?: ContextSummary["activePage"];
 }
 

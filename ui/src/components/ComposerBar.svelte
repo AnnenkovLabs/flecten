@@ -50,6 +50,8 @@
     onStop: () => void;
     editing?: boolean;
     editPending?: boolean;
+    /** Why nothing can be sent: the computer of this folder is out of reach. */
+    offline?: string | undefined;
   }
 
   let {
@@ -88,6 +90,7 @@
     onStop,
     editing = false,
     editPending = false,
+    offline,
   }: Props = $props();
 
   const action = $derived(
@@ -107,7 +110,7 @@
     send: t("Send"),
   }[action]);
   const actionTooltip = $derived(
-    action === "stop"
+    offline && action !== "stop" ? offline : action === "stop"
       ? stopping
         ? t("Waiting for the current step to finish. Click again to stop immediately")
         : t("Stop after the current response or command")
@@ -150,7 +153,7 @@
       onclick={onAttach}
       disabled={editPending}
     >
-      <Icon name={lineChat || themeState.current === "obsidian-prism" ? "plus" : "attachment"} size={lineChat ? 18 : 15} />
+      <Icon name={lineChat || themeState.current !== "default" ? "plus" : "attachment"} size={lineChat ? 18 : 15} />
     </button>
     {#if !lineChat}
       <ModelPicker
@@ -194,10 +197,10 @@
     <div class="composer-action-set" class:composer-actions={action === "stop"} class:is-split={split}
       role={action === "stop" ? "group" : undefined} aria-label={action === "stop" ? t("Agent actions") : undefined}>
       <div class="composer-followups" bind:this={followups} inert={!split} aria-hidden={!split ? true : undefined}>
-        <button class="queue-send" type="button" aria-label={t("Add to queue")} data-tooltip={t("Queue: send when the current run finishes")}
+        <button class="queue-send" type="button" aria-label={t("Add to queue")} data-tooltip={offline ?? t("Queue: send when the current run finishes")}
           disabled={!canSend} onclick={() => onSend("queue")}><Icon name="tasks" size={16} /></button>
         <button class="steer-send" type={isTalker ? "submit" : "button"} aria-label={t(isTalker ? "Send" : "Guide now")}
-          data-tooltip={t(isTalker ? "Send" : "Guide now: send at the next safe point")}
+          data-tooltip={offline ?? t(isTalker ? "Send" : "Guide now: send at the next safe point")}
           disabled={!canSend} onclick={isTalker ? undefined : () => onSend("steer")}>
           <Icon name={isTalker ? "arrow-up" : "spark"} size={16} />
         </button>
@@ -212,7 +215,7 @@
         type={action === "stop" || action === "continue" ? "button" : "submit"}
         aria-label={actionLabel}
         data-tooltip={actionTooltip}
-        disabled={action === "stop" ? controlCooldown : action === "continue" ? controlCooldown || voiceActive : !canSend || editPending}
+        disabled={action === "stop" ? controlCooldown : action === "continue" ? controlCooldown || voiceActive || Boolean(offline) : !canSend || editPending}
         onclick={action === "stop" ? onStop : action === "continue" ? onContinue : undefined}
       >
         <MorphIcon name={action === "stop" ? "stop" : action === "continue" ? "continue" : "arrow-up"} size={16} stroke={2} />

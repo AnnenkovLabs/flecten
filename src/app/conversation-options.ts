@@ -21,6 +21,8 @@ import { askTalkerTool, criterionTool, type WorkerRequest, workerTool } from "./
 const TALKER_TOOLS = new Set([
   "ask",
   "atlas",
+  "github",
+  "chats",
   "read",
   "grep",
   "glob",
@@ -90,34 +92,43 @@ export async function conversationOptions(
     [
       ...talkerSource
         .list()
-        .filter((tool) => TALKER_TOOLS.has(tool.name) && (options.memory || tool.name !== "memory"))
+        .filter(
+          (tool) =>
+            (TALKER_TOOLS.has(tool.name) || tool.roles?.includes("talker")) &&
+            (options.memory || tool.name !== "memory"),
+        )
+        // Its notes name the model that does the work, so the Talker takes the Worker's.
+        .map((tool) => (tool.name === "chats" ? (source.get("chats") ?? tool) : tool))
         .map((tool) => (tool.name === "module" ? moduleInspection(tool) : tool)),
       control,
     ],
     {
       limits: options.limits,
-      deferredMcp: source.deferredMcp,
+      deferred: talkerSource.deferred,
+      waitsUpTo: talkerSource.waitsUpTo,
       authorize: (tool, context) =>
         tool.name === control.name ? undefined : source.authorize(tool.name, context),
     },
   );
   const workerTools = new ToolRegistry(
     [
-      ...source
-        .list()
-        .filter(
-          (tool) =>
-            tool.name !== "done" &&
-            tool.name !== "context" &&
-            (options.memory || tool.name !== "memory"),
-        ),
+      ...source.list().filter(
+        (tool) =>
+          tool.name !== "done" &&
+          tool.name !== "context" &&
+          tool.name !== "chats" &&
+          // Tools of the conversation itself stay with the Talker.
+          (tool.roles?.includes("worker") ?? true) &&
+          (options.memory || tool.name !== "memory"),
+      ),
       ...(options.pages ? [contextTool] : []),
       criteria,
       question,
     ],
     {
       limits: options.limits,
-      deferredMcp: source.deferredMcp,
+      deferred: source.deferred,
+      waitsUpTo: source.waitsUpTo,
       authorize: (tool, context) =>
         tool.name === contextTool.name || tool.name === criteria.name || tool.name === question.name
           ? undefined
@@ -135,10 +146,10 @@ export async function conversationOptions(
     }),
   ]);
   const talker = promptStability
-    ? promptStability.stabilizeRole(options.sessionId, "talker", rawTalker, talkerTools)
+    ? promptStability.stabilizeRole(options.sessionId, "talker", rawTalker, talkerTools, false, cwd)
     : rawTalker;
   const worker = promptStability
-    ? promptStability.stabilizeRole(options.sessionId, "worker", rawWorker, workerTools)
+    ? promptStability.stabilizeRole(options.sessionId, "worker", rawWorker, workerTools, false, cwd)
     : rawWorker;
   const { reasoning: _talkerDefaultReasoning, ...talkerBase } = options;
   const workerModel = modelOf(workerConfig);

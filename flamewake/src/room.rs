@@ -3,6 +3,7 @@
 use crate::{pen::Lang, words::{Word, say}};
 use futures_channel::mpsc::UnboundedReceiver;
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use std::{
     io::{self, BufRead, Read, Seek, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
@@ -29,6 +30,10 @@ pub enum Tell {
     Study { text: String },
     Show,
     Pass { id: String, to: String, text: String },
+    /// The raw text keeps the fields of the tools in their order, which the model follows.
+    Think { id: String, provider: String, model: String, messages: Box<RawValue>, tools: Box<RawValue>,
+        effort: &'static str, max_tokens: u32 },
+    Unthink { id: String },
     Finished { task: String, ok: bool, text: String },
 }
 
@@ -52,7 +57,16 @@ pub enum Ask {
     Told { from: String, text: String },
     Task { id: String, from: String, text: String },
     Drop { id: String },
+    Thought { id: String, #[serde(default)] text: Option<String>, #[serde(default)] call: Option<ThoughtCall> },
+    ThoughtEnd { id: String, error: Option<String>, refused: bool, prompt_tokens: u32, usd: f64 },
     Quit,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ThoughtCall {
+    pub index: usize,
+    pub name: Option<String>,
+    pub args: String,
 }
 
 impl Ask {
@@ -60,7 +74,7 @@ impl Ask {
         let need = |what: &str| matches!(what, "key" | "ears" | "plugin" | "accessibility" | "screen" | "microphone");
         match self {
             Self::Say { text } => (1..=8000).contains(&text.encode_utf16().count()),
-            Self::Set { name, .. } => matches!(name.as_str(), "key" | "lang" | "usd_per_hour" | "private" | "terms" | "talk_key" | "mic" | "calm" | "met"),
+            Self::Set { name, .. } => matches!(name.as_str(), "key" | "model" | "lang" | "usd_per_hour" | "private" | "terms" | "talk_key" | "mic" | "calm" | "met"),
             Self::Check { what } => what == "all" || need(what),
             Self::Fix { what } => need(what),
             _ => true,

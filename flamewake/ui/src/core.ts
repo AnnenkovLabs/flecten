@@ -10,8 +10,14 @@ export type Need = "key" | "ears" | "plugin" | "accessibility" | "screen" | "mic
 export type FireState = "off" | "listening" | "thinking" | "working" | "waiting" | "needs";
 export type ActState = "now" | "done" | "failed" | "cancelled";
 
+/** A model of a provider that is set up in Flecten. */
+export interface ModelRef { provider: string; model: string }
+export interface Model extends ModelRef { providerName: string; name: string; priced: boolean }
+
 export interface Settings {
   key: boolean;
+  /** Null: Flamewake's own model at Fireworks, with the key. */
+  model: ModelRef | null;
   lang: Lang;
   usd_per_hour: number;
   private: string[];
@@ -37,6 +43,7 @@ export type Tell =
   | { type: "notes"; items: string[] }
   | { type: "spent"; hour: number; limit: number }
   | { type: "study"; text: string }
+  | { type: "models"; items: Model[] }
   | { type: "check"; what: string; ok: boolean; text: string; progress: number };
 
 export type Ask =
@@ -74,6 +81,7 @@ export interface State {
   version: string;
   settings: Settings;
   mics: string[];
+  models: Model[];
   perms: Need[];
   host: Host;
   fire: FireState;
@@ -97,14 +105,14 @@ export interface State {
 }
 
 const settings0: Settings = {
-  key: false, lang: "ru", usd_per_hour: 3, private: [], terms: [], talk_key: "ControlRight", mic: null, calm: false, met: true,
+  key: false, model: null, lang: "ru", usd_per_hour: 3, private: [], terms: [], talk_key: "ControlRight", mic: null, calm: false, met: true,
 };
 
 let helloAt = 0;
 let answerKey = 0;
 
 export let state: State = {
-  ready: false, system: "linux", version: "", settings: settings0, mics: [], perms: [], host: { status: "starting", error: "", phone: false, locale: "ru", background: false }, fire: "off", needs: "",
+  ready: false, system: "linux", version: "", settings: settings0, mics: [], models: [], perms: [], host: { status: "starting", error: "", phone: false, locale: "ru", background: false }, fire: "off", needs: "",
   heard: { firm: "", loose: "", done: false }, said: [], acts: [], answers: [], fuse: null, notes: [], spent: { hour: 0, limit: 3 },
   checks: {}, flash: {}, view: "talk", wave: null, draft: "", everHeard: false, awayFromBottom: false, lit: false,
   study: { phase: "idle", lines: [], before: 0 },
@@ -179,6 +187,8 @@ function reduce(s: State, tell: Tell): State {
       return { ...s, answers: [...s.answers, { key: ++answerKey, said: tell.said, text: tell.text, fresh: isFresh() }] };
     case "fuse":
       return { ...s, fuse: tell.left <= 0 ? null : { text: tell.text, left: tell.left, total: tell.total } };
+    case "models":
+      return { ...s, models: tell.items };
     case "notes":
       return { ...s, notes: tell.items };
     case "spent":

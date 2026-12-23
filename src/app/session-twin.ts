@@ -1,3 +1,4 @@
+import { isHuman } from "../../shared/actor";
 import type { Difficulty } from "../../shared/difficulty";
 import type {
   TwinArea,
@@ -459,10 +460,10 @@ export class SessionTwinDriver {
 
 /** Text a person typed into this chat, never Twin's own or the harness's. */
 function humanWords(event: Event): string | undefined {
-  if (event.type === "steer.applied") return event.actor === "twin" ? undefined : event.text;
+  if (event.type === "steer.applied") return isHuman(event.actor) ? event.text : undefined;
   if (event.type !== "session.started") return undefined;
   const { internal, resumed, continuation, role, actor, prompt } = event;
-  return internal || resumed || continuation || role === "worker" || actor === "twin"
+  return internal || resumed || continuation || role === "worker" || !isHuman(actor)
     ? undefined
     : prompt;
 }

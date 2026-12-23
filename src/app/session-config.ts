@@ -5,6 +5,7 @@ import {
   PermissionsConfigSchema,
   TerminalConfigSchema,
 } from "../config/schema";
+import { estimateTokens, PROFILE_4 } from "../context";
 import type { PromptTextPart } from "../context/prompt-budget";
 import {
   buildPrompt,
@@ -14,11 +15,13 @@ import {
   promptStamp,
 } from "../core/prompt";
 import type { BudgetLimits, UsagePrice } from "../core/session/budget";
-import { compileModelProfile } from "../core/session/model-profile";
+import { compileModelProfile, isFrontierModel, toolsWaitUpTo } from "../core/session/model-profile";
 import type { Usage } from "../core/types";
 import { fullTerminalEnvAllowlist, type TerminalSettingsInput } from "../terminal/settings";
 import type { ToolRegistry } from "../tools/registry";
-import { costOf, modelOf } from "./provider-state";
+import { TOOL_SEARCH } from "../tools/tool-search";
+import { contextWindow, costOf, modelOf } from "./provider-state";
+import { toolSearchSection } from "./tool-search-section";
 
 /** Terminal settings from the config: shell, env, scrollback, timeouts, ANSI, notifications, limits. */
 export function terminalSettings(config: HarnessConfig): TerminalSettingsInput {
@@ -106,15 +109,27 @@ export async function systemPrompt(
   const benchmark = options?.benchmark ?? process.env.FLECTEN_BENCHMARK === "1";
   const profile = compileModelProfile(config.model, config.provider);
   const noMemory = process.env.FLECTEN_NO_MEMORY === "1";
-  const effectiveTools = noMemory ? tools.without(new Set(["memory"])) : tools;
+  const effectiveTools = (noMemory ? tools.without(new Set(["memory"])) : tools).forModel(
+    toolsWaitUpTo(config.model, config.provider, contextWindow(config)),
+  );
+  const moreTools = toolSearchSection(
+    effectiveTools,
+    isFrontierModel(config.model, config.provider),
+  );
   const specs = headless
     ? effectiveTools.specs().filter((spec) => spec.name !== "ask")
     : effectiveTools.specs();
-  const maxPromptTokens = config.context.promptBudget ?? configuredBudget();
+  const window = contextWindow(config);
+  // The names of waiting tools come on top, so a large MCP server cannot crowd out the skills.
+  const waiting = specs.find((spec) => spec.name === TOOL_SEARCH)?.description ?? "";
+  const maxPromptTokens = Math.min(
+    (config.context.promptBudget ?? configuredBudget()) + estimateTokens(waiting, PROFILE_4).tokens,
+    window ? Math.floor(window / 2) : Number.POSITIVE_INFINITY,
+  );
   const includeRepoMap =
     options?.repoMap ?? (role !== "talker" && process.env.FLECTEN_NO_REPO_MAP !== "1");
   const built = await buildPrompt(cwd, {
-    sections,
+    sections: moreTools ? [...sections, moreTools] : sections,
     tools: specs,
     maxPromptTokens,
     archetype: profile.archetype,

@@ -48,7 +48,7 @@ button:enabled:active:not([aria-disabled="true"]),
     min-width: var(--control-h);
     flex: none;
     padding: 0 10px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: var(--raised);
     color: var(--text-2);
     font-size: 13px;
@@ -116,7 +116,7 @@ button:enabled:active:not([aria-disabled="true"]),
     width: var(--control-h);
     height: var(--control-h);
     flex: none;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     transition:
       background var(--t-touch) var(--ease),
@@ -158,7 +158,7 @@ button:enabled:active:not([aria-disabled="true"]),
   min-height: var(--control-h);
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   outline: 0;
   background: color-mix(in srgb, var(--bg) 75%, var(--panel));
   color: var(--text);
@@ -204,7 +204,7 @@ button:enabled:active:not([aria-disabled="true"]),
   height: var(--control-h);
   flex: none;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: var(--surface);
   color: var(--muted);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -233,7 +233,7 @@ button:enabled:active:not([aria-disabled="true"]),
   height: 20px;
   flex: none;
   margin-right: -4px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   color: var(--muted);
   transition:
     background var(--t-touch) var(--ease),
@@ -252,7 +252,7 @@ button:enabled:active:not([aria-disabled="true"]),
   height: 20px;
   flex: none;
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: rgba(240, 239, 237, 0.06);
   color: var(--text-2);
   font-size: 12px;
@@ -350,7 +350,7 @@ button:enabled:active:not([aria-disabled="true"]),
   .st-chip {
     height: var(--control-h);
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: transparent;
     color: var(--muted);
     font-size: 13px;
@@ -453,4 +453,42 @@ button:enabled:active:not([aria-disabled="true"]),
   .st-switch input:checked + .st-switch-track::after { background: HighlightText; }
   .st-switch input:disabled + .st-switch-track { border-color: GrayText; }
   .st-switch input:focus-visible + .st-switch-track { outline-color: Highlight; }
+}
+
+/* Segmented choice: a radiogroup of two or three fixed values. Segments are equal and wrap their
+   label between words; keep-all stops Japanese and Chinese labels from breaking inside a word. */
+.style-switch {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: calc(9px * var(--round));
+  background: var(--sidebar);
+}
+
+.style-switch button {
+  min-height: var(--control-h);
+  padding: 4px clamp(8px, 1.2vw, 14px);
+  border-radius: calc(6px * var(--round));
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
+}
+
+.style-switch button:hover {
+  color: var(--text);
+}
+
+.style-switch button[aria-checked="true"] {
+  background: var(--raised-hover);
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .style-switch button[aria-checked="true"] { border: 2px solid Highlight; }
 }

@@ -10,22 +10,19 @@ body.kb-is-dragging * {
   flex-direction: column;
   flex: none;
   min-width: 0;
-  gap: 8px;
-  padding: 10px 11px;
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px var(--line);
+  gap: 6px;
+  padding: 11px 12px 12px;
+  border-radius: calc(10px * var(--round));
+  background: var(--at-card);
+  box-shadow: var(--at-shadow);
   cursor: grab;
   transition:
     background-color var(--t-touch) var(--ease),
-    box-shadow var(--t-touch) var(--ease),
     opacity var(--t-touch) var(--ease);
 }
 
-.kb-card:hover {
-  background: color-mix(in srgb, var(--raised) 55%, var(--surface));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px var(--line-strong);
-}
+.kb-card:hover { background: var(--at-card-hover); }
+.kb-card:has(.kb-card-title:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
 
 .kb-card.is-dragging {
   opacity: 0.3;
@@ -93,12 +90,14 @@ body.kb-is-dragging * {
 }
 
 .kb-card.is-working {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
-.kb-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.kb-card-title { flex: 1; min-height: max(28px, var(--control-sm-h)); border-radius: 5px; transition: color var(--t-touch) var(--ease); min-width: 0; color: var(--text); font-size: 13.5px; font-weight: 500; line-height: 1.38; text-align: left; overflow-wrap: anywhere; }
-.kb-card-title:hover { color: var(--primary-hover); }
+/* The title is the card's button: it reaches over the whole card. */
+/* Static, so the pseudo-element below covers the card: a click anywhere on it opens the task. */
+.kb-card .kb-card-title { position: static; min-width: 0; color: var(--text); font-size: 14px; font-weight: 550; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: inherit; }
+.kb-card-title::after { content: ""; position: absolute; inset: 0; border-radius: calc(10px * var(--round)); }
+.kb-card-title:focus-visible { outline: none; }
 
 .kb-card-desc {
   color: var(--text-2);
@@ -112,63 +111,60 @@ body.kb-is-dragging * {
   overflow: hidden;
 }
 
-.kb-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.kb-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; }
+.kb-card-tags button { position: relative; z-index: 1; padding: 0 6px; border-radius: calc(6px * var(--round)); background: color-mix(in srgb, var(--text) 6%, transparent); }
 
 .kb-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 21px;
-  padding: 0 7px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  min-height: 20px;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   max-width: min(100%, 190px);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .kb-tag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-tag > .icon { flex: none; }
 
-.kb-tag--high { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.kb-tag--high { color: var(--warning); }
 .kb-tag--low { color: var(--muted); }
-.kb-tag--working { color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, transparent); }
-.kb-tag--done { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
-.kb-tag--error { color: var(--error); background: color-mix(in srgb, var(--error) 15%, transparent); }
+.kb-tag--milestone > .icon { color: var(--kind-milestone); }
+.kb-tag--working { color: var(--primary); }
+.kb-tag--done { color: var(--success); }
+.kb-tag--error { color: var(--error); }
 
-.kb-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px; }
-
-.kb-chat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: max(28px, var(--control-sm-h));
-  padding: 0 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
-}
-
-.kb-chat-pill:hover { background: color-mix(in srgb, var(--primary) 18%, var(--raised)); color: var(--text); }
-
-@media (hover: hover) {
-  .kb-card-hover-btn { opacity: 0; pointer-events: none; transition: opacity var(--t-touch) var(--ease), background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease); }
-  .kb-card:hover .kb-card-hover-btn,
-  .kb-card:focus-within .kb-card-hover-btn { opacity: 1; pointer-events: auto; }
-  .kb-card-hover-btn:focus-visible { transition: none; }
+/* One action, in the card's top corner while the pointer or focus is on it. */
+.kb-card-chat { position: absolute; z-index: 1; top: 7px; inset-inline-end: 7px; background: var(--raised-hover); color: var(--text); }
+.kb-card:not(:hover, :focus-within) .kb-card-chat { opacity: 0; pointer-events: none; }
+.kb-card.is-lifted .kb-card-chat { display: none; }
+@media (pointer: coarse) {
+  .kb-card { padding-inline-end: 52px; }
+  .kb-card:not(:hover, :focus-within) .kb-card-chat { opacity: 1; pointer-events: auto; }
 }
 
 .kb-modal-form { display: flex; flex-direction: column; gap: 11px; width: 100%; min-width: 0; }
 .kb-modal-form .st-field { min-width: 0; max-width: 100%; gap: 5px; }
-.kb-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+
+/* The task's name leads its dialog; the dialog's own heading only says what the window is. */
+.st-dialog:has(.kb-title-input) > h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.kb-title-input { width: 100%; min-width: 0; padding: 4px 0; border: 0; border-bottom: 1px solid transparent; outline: 0; background: none; color: var(--text); font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+.kb-title-input::placeholder { color: var(--muted); font-weight: 500; }
+.kb-title-input:focus-visible { border-bottom-color: var(--primary); }
+
+/* One tidy group: names on one edge, values on the next. */
+.kb-props { display: grid; grid-template-columns: minmax(88px, max-content) minmax(0, 1fr); align-items: center; gap: 6px 16px; margin-block-start: 4px; font-size: 13px; color: var(--muted); }
+.kb-props .st-input { width: 100%; min-width: 0; }
+.kb-props-wide { grid-column: 1 / -1; min-width: 0; }
 .kb-field-value { font-size: 12px; font-weight: 600; color: var(--primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The task dialog scrolls its fields, so Cancel and Save stay on screen in a low window. */
+dialog.st-dialog[open]:has(.kb-title-input) { display: flex; flex-direction: column; overflow: hidden; }
+dialog.st-dialog:has(.kb-title-input) > :is(h2, footer) { flex: none; }
+dialog.st-dialog:has(.kb-title-input) > .content { min-height: 0; overflow: hidden auto; margin: 11px -3px 0; padding: 3px; }
 
 .kb-composer {
   position: relative;
@@ -176,7 +172,7 @@ body.kb-is-dragging * {
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px 6px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition: box-shadow var(--t-touch) var(--ease);
@@ -211,7 +207,7 @@ body.kb-is-dragging * {
   z-index: 6;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: color-mix(in srgb, var(--bg) 86%, transparent);
   color: var(--primary);
   font-size: 13px;
@@ -243,7 +239,7 @@ body.kb-is-dragging * {
 .kb-composer-bar .model-picker .model-button {
   height: max(28px, var(--control-sm-h));
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   font-size: 12px;
 }
 
@@ -253,7 +249,7 @@ body.kb-is-dragging * {
   width: max(28px, var(--control-sm-h));
   height: max(28px, var(--control-sm-h));
   flex: none;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   color: var(--muted);
   transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
@@ -268,7 +264,7 @@ body.kb-is-dragging * {
   min-height: max(32px, var(--control-h));
   padding: 5px 8px;
   overflow-wrap: anywhere;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
@@ -290,7 +286,7 @@ body.kb-is-dragging * {
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: var(--sidebar);
   box-shadow: inset 0 1px 5px light-dark(transparent, rgba(0, 0, 0, 0.45)), inset 0 0 0 1px var(--line);
 }

@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
-import { PROMPT_CLIPBOARD_TYPE } from "../../ui/src/lib/composer/prompt-clipboard";
+import { PROMPT_CLIPBOARD_TYPE } from "../../ui/src/lib/composer/clipboard-type";
 import { environmentProblem, launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 

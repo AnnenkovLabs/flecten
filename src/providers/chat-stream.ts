@@ -124,7 +124,9 @@ export async function* streamChatResponse(
     throw new ProviderResponseError(snapshot(outcome));
   };
   const events = new StreamEvents();
-  const knownTools = new Set(request.tools.map((tool) => tool.name));
+  const knownTools = new Set(
+    [...request.tools, ...(request.deferredTools ?? [])].map((tool) => tool.name),
+  );
   const isKnownTool = (name: string): boolean => {
     const clean = name.trim();
     if (knownTools.has(clean)) return true;

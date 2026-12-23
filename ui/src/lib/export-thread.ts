@@ -6,7 +6,8 @@ export function exportThreadMarkdown(title: string, items: ThreadItem[]): void {
   const lines: string[] = [`# ${title}`, ""];
   for (const item of items) {
     if (item.kind === "message") {
-      lines.push(t("## User"), "", item.text, "");
+      const heading = item.actor === "agent" ? `## ${t("From another chat")}` : t("## User");
+      lines.push(heading, "", item.text, "");
     } else if (item.kind === "answer") {
       if (item.text) lines.push(t("## Response"), "", item.text, "");
       if (item.summaryHtml) lines.push(item.summaryHtml, "");

@@ -4,11 +4,15 @@
   import { t } from "../lib/i18n.svelte";
   import type { PickedFile } from "../lib/composer/attachments";
   import { userPrompts } from "../lib/composer/prompt-history";
+  import { planReview } from "../lib/plan-review.svelte";
   import type { MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
-  import type { ComponentProps } from "svelte";
+  import { type ComponentProps, setContext } from "svelte";
+  import { type CommandSource, commandsKey } from "../lib/composer/command-tag";
   import type { ComposerEdit } from "../lib/message-types";
+  import { computers } from "../lib/computers/store.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
   import type { NewSessionProject, NewSessionTask } from "../lib/new-session";
+  import { type Place, placeKey } from "../lib/place";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import type { PendingQuestionItem } from "../lib/run/questions.svelte";
   import { latestTodosFromThread } from "../lib/run/todos";
@@ -23,10 +27,13 @@
   } from "../lib/types";
   import Composer from "./Composer.svelte";
   import ApprovalDock from "./ApprovalDock.svelte";
+  import ChatMove from "./computers/ChatMove.svelte";
+  import ComputerAway from "./computers/ComputerAway.svelte";
   import NewSession from "./new-session/NewSession.svelte";
   import QuestionDock from "./QuestionDock.svelte";
   import RunStrip from "./RunStrip.svelte";
   import TodoDock from "./TodoDock.svelte";
+  import TagLayer from "./TagLayer.svelte";
   import Toast from "./Toast.svelte";
   import Thread from "./Thread.svelte";
 
@@ -45,6 +52,8 @@
     taskId: string;
     project: string;
     cwd: string;
+    /** Where the folder lives: absent for this computer. */
+    location?: string | undefined;
     stopping: boolean;
     canContinue: boolean;
     controlCooldown: boolean;
@@ -81,11 +90,11 @@
     onRequestFiles: () => void;
     onCommand: (name: string, args: string) => void;
     onPickAttachments: () => Promise<PickedFile[]>;
-    onPasteImage: () => Promise<PickedFile | null>;
+    onPasteImage: () => Promise<PickedFile[] | null>;
     onCompact: (focus?: string) => void;
     onSend: ComponentProps<typeof Composer>["onSend"];
     onSelectTask: (id: string) => void;
-    onSelectProject: (id: string) => void;
+    onSelectProject: (place: Place) => void | Promise<void>;
     onChooseFolder: () => void;
     onChooseProjectless: () => void;
     onQueueSend: (id: string) => void;
@@ -96,6 +105,8 @@
     progress: import("../lib/run/progress.svelte").ProgressView;
     jobs: AgentJob[];
     budget: AgentBudget | null;
+    /** The chat that is in plan mode, if the shown one is. */
+    planning?: string | undefined;
     questions?: PendingQuestionItem[];
     twin?: TwinView | undefined;
     twinEnabled?: boolean | undefined;
@@ -107,6 +118,7 @@
     taskId,
     project,
     cwd,
+    location,
     stopping,
     canContinue,
     controlCooldown,
@@ -158,13 +170,19 @@
     progress,
     jobs,
     budget,
+    planning,
     questions = [],
     twin,
     twinEnabled = false,
     onOpenTwin,
     onOpenModels,
   }: Props = $props();
+  setContext<CommandSource>(commandsKey, () => composer.commands);
 
+  const computer = $derived(computers.find(location));
+  const away = $derived(computer?.status === "online" ? undefined : computer);
+  /** A folder of a computer out of reach that nothing has been read from. */
+  const unread = $derived(Boolean(away) && !cwd && items.length === 0 && !live);
   const todos = $derived(latestTodosFromThread(items));
   const hasBlockingDock = $derived(
     questions.length > 0 || items.some((item) => item.kind === "approval" && item.state === "pending"),
@@ -172,11 +190,13 @@
 </script>
 
 {#snippet heroComposer()}
+  <ComputerAway computer={away} {live} />
   {@render composerView("hero")}
 {/snippet}
 
 {#snippet composerView(layout: "dock" | "hero")}
   <Composer
+    offline={away && t("{0} is offline", [away.name])}
     running={busy}
     {isTalker}
     {stopping}
@@ -185,7 +205,7 @@
     {onContinue}
     {focusToken}
     {layout}
-    placeholder={layout === "hero" ? t("Describe the task…") : t("Message the agent…")}
+    placeholder={layout === "hero" ? t("Describe the task…") : planReview.waitingIn(taskId) ? t("Say what should change in the plan…") : t("Message the agent…")}
     context={composer.context}
     commands={composer.commands}
     providers={composer.providers}
@@ -208,7 +228,7 @@
     {onReasoningChange}
     {onDifficultyChange}
     {onVariantChange}
-    {onSend}
+    onSend={(...args) => (computers.route ? computers.route(args, onSend) : onSend(...args))}
     {editing}
     editBlocked={historyDisabled}
     {onCancelEdit}
@@ -225,15 +245,20 @@
   />
 {/snippet}
 
+<TagLayer />
 <section class="main" id="pane-thread" role={items.length > 0 || live ? "tabpanel" : undefined}
   aria-labelledby={items.length > 0 || live ? "tab-thread" : undefined}>
-  {#if items.length === 0 && !live}
+  {#if unread}
+    <ComputerAway computer={away} centred />
+    <div class="dock"><Toast />{@render composerView("dock")}</div>
+  {:else if items.length === 0 && !live}
     <NewSession
-      project={project ? { id: cwd || "current", name: project, path: cwd } : null}
+      project={project ? { id: placeKey(cwd || "current", location), name: project, path: cwd, ...(location ? { location } : {}) } : null}
       {recentProjects}
       {tasks}
       {busy}
       composer={heroComposer}
+      model={`${composer.provider}/${composer.model}`}
       {onSelectProject}
       {onChooseFolder}
       {onChooseProjectless}
@@ -260,12 +285,14 @@
     />
     <div class="dock">
       <Toast />
-      <TodoDock items={hasBlockingDock ? [] : todos} {busy} {progress} />
-      <RunStrip {jobs} {budget}
+      {#if !planReview.waitingIn(taskId)}<TodoDock items={hasBlockingDock ? [] : todos} {busy} {progress} />{/if}
+      <RunStrip {jobs} {budget} {planning} chat={taskId}
         persistentSince={busy && composer.difficulty === "persistent" ? progress.current?.startedAt : undefined} />
-      <QuestionDock items={questions} />
+      <QuestionDock items={questions}
+        planStart={{ providers: composer.providers, provider: composer.provider, model: composer.model, project: Boolean(project) }} />
       <ApprovalDock {items} />
-      {@render composerView("dock")}
+      <ComputerAway computer={away} {live} />
+      <ChatMove {taskId} at={{ location, cwd }}>{@render composerView("dock")}</ChatMove>
     </div>
   {/if}
 </section>

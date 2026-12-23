@@ -53,6 +53,7 @@ async function prepareSteering(
         queueId: item.id,
         ...(item.voiceShare === undefined ? {} : { voiceShare: item.voiceShare }),
         ...(item.actor ? { actor: item.actor } : {}),
+        ...(item.orchestrator ? { orchestrator: item.orchestrator } : {}),
         ...(loaded.parts.length ? { attachments: loaded.parts } : {}),
         ...(loaded.media.length ? { attachmentRefs: loaded.media } : {}),
         ...(loaded.blocks.length || loaded.media.length

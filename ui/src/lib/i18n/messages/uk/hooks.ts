@@ -33,13 +33,13 @@ export default {
   "Move up": "Вище",
   "Observes only": "Лише спостерігає",
   "Only run when every filled condition matches. Paths are relative to the project folder; an empty field matches everything.":
-    "Запускати, лише якщо збіглися всі заповнені умови. Шляхи відносні до папки проєкту; порожнє поле підходить для будь-якого значення.",
+    "Запускати, лише якщо збіглися всі заповнені умови. Шляхи відносні до теки проєкту; порожнє поле підходить для будь-якого значення.",
   "Run a command": "Запустити команду",
   "Run test": "Запустити перевірку",
   "Run your scripts or send an HTTP request when the agent reaches an event.":
     "Запускайте скрипти або надсилайте HTTP-запит, коли агент досягає потрібної події.",
   "Runs in the project folder. Event data arrives as JSON on stdin. Exit 0 succeeds; exit 2 denies a blocking event.":
-    "Запускається в папці проєкту. Дані події надходять як JSON через stdin. Код 0 означає успіх; код 2 забороняє дію, яку можна блокувати.",
+    "Запускається в теці проєкту. Дані події надходять як JSON через stdin. Код 0 означає успіх; код 2 забороняє дію, яку можна блокувати.",
   "Send an HTTP request": "Надіслати HTTP-запит",
   "Sends a POST request containing the event data. Your endpoint can return a decision and additional context.":
     "Надсилає POST-запит із даними події. Ваш сервіс може повернути рішення й додатковий контекст.",

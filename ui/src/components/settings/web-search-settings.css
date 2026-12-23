@@ -3,7 +3,7 @@
   align-items: stretch;
   gap: 4px;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--round));
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -17,7 +17,7 @@
   min-width: 0;
   min-height: var(--control-h);
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
@@ -113,7 +113,7 @@
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: rgba(240, 239, 237, 0.06);
   color: var(--text-2);
   font-size: 11px;
@@ -203,7 +203,7 @@
   flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -211,7 +211,7 @@
 .ws-seg-btn {
   height: 28px;
   padding: 0 10px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
@@ -254,7 +254,7 @@
   display: grid;
   gap: 8px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: rgba(240, 239, 237, 0.03);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -282,7 +282,7 @@
 .ws-test-answer {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: rgba(240, 239, 237, 0.035);
   box-shadow: inset 2px 0 0 var(--primary);
   color: var(--text-2);

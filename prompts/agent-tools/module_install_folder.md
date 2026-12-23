@@ -1,0 +1,1 @@
+Validates a module in a local folder and installs it into this project, for a module you or the user made. The user gets a card that opens it in Settings. The module stays off until the user trusts and turns it on there. It does not install from catalogs or URLs.

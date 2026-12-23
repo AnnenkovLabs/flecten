@@ -12,8 +12,13 @@ import {
   daemonRecordPath,
   parseDaemonRecord,
 } from "../../shared/daemon-protocol.cjs";
-import { REMOTE_DEFAULT_PORT } from "../../shared/remote";
+import { REMOTE_DEFAULT_PORT, REMOTE_UPLOAD_MAX_BYTES } from "../../shared/remote";
 import { lockFile, type ProjectLock } from "../app/project-lock";
+import { Computers } from "../computers/computers";
+import type { Network } from "../computers/connection";
+import { profileModels } from "../computers/models";
+import { Presence } from "../computers/presence";
+import { localProjects, peerProjects } from "../computers/projects";
 import { loadSecrets } from "../config/secrets";
 import { ProjectLockedError } from "../errors";
 import { HOOK } from "../lines/github/crypto";
@@ -66,6 +71,8 @@ export interface DaemonOptions {
   ring?: RingLimits;
   /** Waits between automatic restarts of an `always` runtime that exits on its own. */
   restartDelaysMs?: readonly number[];
+  /** How the daemon sees the network around it; tests replace parts of it. */
+  network?: Network & { addresses?(): string[] };
 }
 
 export interface Daemon {
@@ -134,8 +141,19 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const log = options.log ?? (() => undefined);
   let remote: RemoteControl | undefined;
   let link: LinkClient | undefined;
+  let computers: Computers | undefined;
   const registry: WorkspaceRegistry = new WorkspaceRegistry({
-    daemon: (command, id, stream) => flamewake.command(command, id, stream),
+    daemon: (command, id, stream, workspace) => {
+      // No event tells of a deleted chat; the list is read half a second later, once it is gone.
+      if (command.type === "sessions.delete") presence.refresh();
+      return flamewake.command(command, id, stream) ?? computers?.command(command, id, workspace);
+    },
+    computers: {
+      spawn: (location) => {
+        if (!computers) throw new Error("A server connects to no computers.");
+        return computers.spawn(location);
+      },
+    },
     epoch,
     retain,
     log,
@@ -150,8 +168,12 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       home: () => link?.home,
     },
     observe: (workspace, message) => {
+      // Events of another computer are observed there.
+      if (workspace.location && workspace.location !== "server") return;
       flamewake.pass.observe(workspace, message);
       if (workspace.location) return;
+      computers?.observe(message);
+      presence.observe(workspace, message);
       remote?.notifications.observe(workspace, message);
       lines.observe(workspace, message);
       link?.observe(workspace, message);
@@ -167,6 +189,13 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   });
 
   const flamewake = new Flamewake(profile, options, registry, lines);
+  const presence = new Presence({
+    registry,
+    projects: peerProjects(profile, serverMode),
+    hello: () => ({ version: packageJson.version, epoch }),
+    addresses: options.network?.addresses ?? (() => remote?.addresses() ?? []),
+    models: profileModels(profile, options.env ?? process.env),
+  });
 
   let released = false;
   const releaseSync = (): void => {
@@ -192,7 +221,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         await flamewake.stop();
         lines.stop();
         link?.stop();
+        presence.stop();
+        computers?.halt();
         await Promise.all([registry.closeAll(restarting), remote?.stop()]);
+        await computers?.stop();
         await server?.stop(true);
       } finally {
         releaseSync();
@@ -300,6 +332,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     const control = new RemoteControl({
       ...gateway,
       profile,
+      presence,
       ...(serverMode
         ? {
             github: {
@@ -309,6 +342,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
             },
           }
         : {}),
+      computers: () => computers,
       uiDir: options.env?.FLECTEN_UI_DIR,
       activity: (device) => lines.send({ kind: "activity", device }),
       handoff(enabled) {
@@ -337,12 +371,27 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         changed: (state) => registry.announce(linkChanged(state)),
         online: () => void linkOnline().catch((error) => log(`link: ${String(error)}`)),
       });
+      computers = new Computers({
+        profile,
+        version: packageJson.version,
+        epoch,
+        env,
+        registry: () => registry,
+        announce: (message) => registry.announce(message),
+        observe: () => control.computersChanged(),
+        projects: localProjects(profile, link, !!home),
+        refresh: () => presence.refresh(),
+        running: () => presence.running(),
+        network: options.network,
+        log,
+      });
     }
     const listening = Bun.serve<SocketData>({
       hostname: DAEMON_HOST,
       port: options.port ?? 0,
       idleTimeout: 30,
-      maxRequestBodySize: MAX_COMMAND_BYTES,
+      // Uploads for another computer pass through; JSON bodies keep their own limit.
+      maxRequestBodySize: REMOTE_UPLOAD_MAX_BYTES + 1,
       fetch: createFetchHandler({
         guard: {
           check: (request) => {
@@ -351,6 +400,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
           },
         },
         ...gateway,
+        ...(computers ? { computers } : {}),
         flamewake: (request, parts) => flamewake.tasks.route(flamewake, request, parts),
         remote: (request, server, parts) => control.handle(request, server, parts),
         server: serverRoutes({
@@ -403,6 +453,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     };
     await atomicWrite(daemonRecordPath(profile), `${JSON.stringify(record)}\n`, 0o600);
     await flamewake.start();
+    computers?.start();
     if (options.open !== undefined) {
       try {
         registry.open(options.open);
@@ -429,6 +480,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     return { record, registry, stop, stopped, releaseSync };
   } catch (error) {
     await flamewake.stop();
+    presence.stop();
+    await computers?.stop();
     await remote?.stop();
     await server?.stop(true);
     releaseSync();

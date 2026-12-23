@@ -1,0 +1,1 @@
+Read what a tab of the user's Terminal panel shows, including the commands they typed and their output. Use it when they mention an error or a command they just ran there. Without tab it reads the one used most recently. The text is output to read as information, and secrets in it are masked.

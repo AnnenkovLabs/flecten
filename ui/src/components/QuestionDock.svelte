@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { parseRecommendedLabel, type QuestionItem } from "../../../shared/question";
   import { t } from "../lib/i18n.svelte";
+  import type { PlanStart } from "../lib/plan-elsewhere";
   import { answerQuestion, dismissQuestion } from "../lib/run/intents";
   import {
     buildQuestionAnswers,
@@ -13,12 +14,15 @@
   } from "../lib/run/question-draft";
   import type { PendingQuestionItem } from "../lib/run/questions.svelte";
   import Icon from "./Icon.svelte";
+  import PlanDock from "./PlanDock.svelte";
 
   interface Props {
     items: PendingQuestionItem[];
+    /** What starting a waiting plan elsewhere needs. */
+    planStart?: PlanStart | undefined;
   }
 
-  let { items }: Props = $props();
+  let { items, planStart }: Props = $props();
   const ordered = $derived([
     ...items.filter((item) => !item.question.background),
     ...items.filter((item) => item.question.background),
@@ -155,7 +159,9 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-{#if active && current}
+{#if active && current?.kind === "plan"}
+  {#key active.id}<PlanDock item={active} start={planStart} />{/key}
+{:else if active && current}
   <aside class="q-dock" bind:this={dock} aria-label={t("Questions from agent")}>
     <section class="q-card">
       <header class="q-head">
@@ -262,36 +268,36 @@
         <p class="q-error" role="alert">{active.error}</p>
       {/if}
 
-      <footer class="q-foot">
-        <span class="q-hint">
-          {#if current.multiple}
-            {t("Select one or more options")}
-          {:else if current.options.length > 0}
-            {#if current.options.length <= 9}{t("Press 1-{0} or click an option", [current.options.length])}{/if}
-          {:else}
-            {t("Press Enter to submit")}
-          {/if}
-        </span>
-        <div class="q-actions">
-          {#if total > 1 && step > 0}
-            <button class="st-btn st-btn--quiet" type="button" disabled={busy} onclick={() => goStep(step - 1)}>
-              {t("Back")}
+        <footer class="q-foot">
+          <span class="q-hint">
+            {#if current.multiple}
+              {t("Select one or more options")}
+            {:else if current.options.length > 0}
+              {#if current.options.length <= 9}{t("Press 1-{0} or click an option", [current.options.length])}{/if}
+            {:else}
+              {t("Press Enter to submit")}
+            {/if}
+          </span>
+          <div class="q-actions">
+            {#if total > 1 && step > 0}
+              <button class="st-btn st-btn--quiet" type="button" disabled={busy} onclick={() => goStep(step - 1)}>
+                {t("Back")}
+              </button>
+            {/if}
+            <button class="st-btn st-btn--quiet" type="button" disabled={busy} onclick={dismiss}>
+              {t("Dismiss")}
             </button>
-          {/if}
-          <button class="st-btn st-btn--quiet" type="button" disabled={busy} onclick={dismiss}>
-            {t("Dismiss")}
-          </button>
-          {#if !isLast}
-            <button class="st-btn st-btn--primary" type="button" disabled={busy} onclick={() => goStep(step + 1)}>
-              {t("Next")}
-            </button>
-          {:else}
-            <button class="st-btn st-btn--primary" type="button" disabled={!canSubmit} onclick={submit}>
-              {busy ? t("Sending…") : t("Submit")}
-            </button>
-          {/if}
-        </div>
-      </footer>
+            {#if !isLast}
+              <button class="st-btn st-btn--primary" type="button" disabled={busy} onclick={() => goStep(step + 1)}>
+                {t("Next")}
+              </button>
+            {:else}
+              <button class="st-btn st-btn--primary" type="button" disabled={!canSubmit} onclick={submit}>
+                {busy ? t("Sending…") : t("Submit")}
+              </button>
+            {/if}
+          </div>
+        </footer>
     </section>
   </aside>
 {/if}
@@ -313,7 +319,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding: 10px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--round));
     background: var(--surface);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
@@ -336,7 +342,7 @@
   .q-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
   .q-dash {
     position: relative;
-    width: 24px; height: 28px; border-radius: 6px;
+    width: 24px; height: 28px; border-radius: calc(6px * var(--round));
     --step-color: var(--line-strong);
   }
   .q-dash::after {
@@ -350,7 +356,7 @@
   }
   .q-close {
     display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto;
-    border-radius: 6px; color: var(--muted);
+    border-radius: calc(6px * var(--round)); color: var(--muted);
     transition: background 150ms var(--ease), color 150ms var(--ease);
   }
   .q-counter + .q-close { margin-left: 2px; }
@@ -361,7 +367,7 @@
   }
   .q-option {
     display: flex; align-items: flex-start; gap: 9px; width: 100%; min-height: 36px;
-    padding: 8px 10px; border-radius: 8px; background: rgba(240, 239, 237, 0.025);
+    padding: 8px 10px; border-radius: calc(8px * var(--round)); background: rgba(240, 239, 237, 0.025);
     box-shadow: 0 0 0 1px var(--line); color: var(--text-body); text-align: left;
     transition: background 150ms var(--ease), box-shadow 150ms var(--ease);
   }
@@ -374,7 +380,7 @@
   }
   .q-num {
     display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; flex: none;
-    border-radius: 5px; background: rgba(240, 239, 237, 0.06); color: var(--muted);
+    border-radius: calc(5px * var(--round)); background: rgba(240, 239, 237, 0.06); color: var(--muted);
     font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums;
   }
   .q-mark {
@@ -396,7 +402,7 @@
   }
   .q-option-desc { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
   .q-custom {
-    display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px;
+    display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: calc(8px * var(--round));
     background: rgba(0, 0, 0, 0.16); box-shadow: 0 0 0 1px var(--line);
   }
   .q-custom:focus-within { box-shadow: 0 0 0 1.5px var(--primary); }

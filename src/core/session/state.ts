@@ -3,6 +3,7 @@ import {
   type SessionState,
   SessionStateSchema,
 } from "../../../shared/session-state";
+import { isHeld } from "../../security/holds";
 import { jobView } from "../../tools/jobs/view";
 import type { Event } from "../types";
 import type { SessionRuntime } from "./runtime";
@@ -80,7 +81,8 @@ export class SessionStatePublisher {
       event.type === "job.finished" ||
       event.type === "steer.applied" ||
       event.type === "context.compaction" ||
-      event.type === "context.compacted"
+      event.type === "context.compacted" ||
+      event.type === "plan.changed"
     );
   }
 
@@ -121,6 +123,7 @@ export class SessionStatePublisher {
       approvalResolutions: runtime.approvals.resolutions(),
       questions: runtime.questions.pending(),
       questionResolutions: runtime.questions.resolutions(),
+      ...(isHeld(sessionId, "plan") ? { planning: true } : {}),
       jobs: runtime.terminals.listJobs().map((job) => jobView(job.snapshot())),
     });
     // Job duration changes on read, not state; structural job events publish its current value.

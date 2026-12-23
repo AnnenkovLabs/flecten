@@ -4,6 +4,7 @@
   import { FitAddon } from "@xterm/addon-fit";
   import "@xterm/xterm/css/xterm.css";
   import type { TerminalTabInfo } from "../../../../shared/terminal";
+  import { quoteInPrompt } from "../../lib/composer/quote";
   import { copyText } from "../../lib/clipboard.svelte";
   import { openExternal } from "../../lib/desktop";
   import {useLines} from "../../lib/lines/store.svelte";
@@ -382,6 +383,10 @@
       if(terminal)lines.share={anchor:host,context:{kind:"selection",title:t("Terminal"),text:terminal.getSelection()}};
       contextMenu=null;
     }:undefined}
+    onQuote={() => {
+      contextMenu = null;
+      if (terminal) quoteInPrompt("Terminal", terminal.getSelection());
+    }}
     onCopy={() => {
       if (terminal?.hasSelection()) void copyText(terminal.getSelection());
       contextMenu = null;

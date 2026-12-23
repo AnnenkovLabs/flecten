@@ -27,10 +27,10 @@ export default {
   "Review uncommitted changes, identify risks, and suggest fixes.":
     "Перевір зміни без коміту, знайди ризики та запропонуй виправлення.",
   "No project selected": "Проєкт не вибрано",
-  "Select a project folder": "Виберіть папку проєкту",
+  "Select a project folder": "Виберіть теку проєкту",
   "Recent projects": "Нещодавні проєкти",
   "No other projects yet": "Інших проєктів поки немає",
-  "Select folder": "Вибрати папку",
+  "Select folder": "Вибрати теку",
   "Tasks for this project will appear here.": "Тут з’являться завдання цього проєкту.",
   "What needs to be done?": "Що потрібно зробити?",
   "Example tasks": "Приклади завдань",

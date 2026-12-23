@@ -8,9 +8,9 @@ import type { McpHttpServerConfig, McpServerConfig } from "./config";
 import type { StreamableHttpClient } from "./http";
 import { mcpMedia } from "./media";
 
-export const MAX_MCP_TOOLS = 128;
 const MAX_DESCRIPTION = 2000;
-const MAX_SCHEMA_CHARS = 24_000;
+/** Schemas load one by one on demand, so only a broken one is this large. */
+const MAX_SCHEMA_CHARS = 100_000;
 const MAX_OUTPUT_CHARS = 2_000_000;
 
 export interface McpToolDefinition {
@@ -18,6 +18,7 @@ export interface McpToolDefinition {
   title?: string | undefined;
   description?: string | undefined;
   inputSchema: Record<string, unknown>;
+  annotations?: { readOnlyHint?: boolean | undefined } | undefined;
 }
 
 export interface McpCallToolResult {
@@ -48,13 +49,14 @@ export interface McpToolCaller {
   ): Promise<McpCallToolResult>;
 }
 
-const MAX_TOOL_PAGES = 4;
+export const MAX_TOOL_PAGES = 100;
 
 const HttpToolSchema = z.object({
   name: z.string().min(1),
   title: z.string().optional(),
   description: z.string().optional(),
   inputSchema: z.record(z.string(), z.unknown()),
+  annotations: z.object({ readOnlyHint: z.boolean().optional() }).optional().catch(undefined),
 });
 
 const HttpToolListSchema = z.object({
@@ -86,13 +88,13 @@ export async function listHttpTools(
       if (tool.success) tools.push(tool.data);
     }
     const next = listed.data.nextCursor;
-    if (next === undefined || tools.length >= config.maxTools) break;
+    if (next === undefined) return tools;
     if (seen.has(next)) throw new Error(`MCP tools/list repeated cursor "${next}"`);
     seen.add(next);
     cursor = next;
   }
 
-  return tools;
+  throw new Error(`MCP tools/list did not end after ${MAX_TOOL_PAGES} pages`);
 }
 
 let nextProgressToken = 1;
@@ -137,7 +139,16 @@ function shortHash(value: string): string {
 export function mcpToolName(serverId: string, name: string): string {
   const raw = `mcp_${serverId}_${name}`.replace(/[^A-Za-z0-9_-]/g, "_");
   if (raw.length <= 64) return raw;
-  return `${raw.slice(0, 56)}_${shortHash(raw)}`;
+  return hashedName(raw, raw);
+}
+
+/** A name of its own for a tool whose usual name another one took, such as `a.b` next to `a_b`. */
+export function distinctToolName(taken: string, serverId: string, name: string): string {
+  return hashedName(taken, `${serverId}/${name}`);
+}
+
+function hashedName(name: string, identity: string): string {
+  return `${name.slice(0, 56)}_${shortHash(identity)}`;
 }
 
 function byteLength(base64: string): number {
@@ -281,7 +292,9 @@ export function createMcpTool(
     parameters,
     schema: z.record(z.string(), z.unknown()),
     source: "mcp",
+    group: serverId,
     mutating: true,
+    ...(tool.annotations?.readOnlyHint ? { readOnlyHint: true } : {}),
     timeoutMs: () => config.timeoutMs,
     provenance: () => ({ source: "mcp", ref: `${serverId}/${tool.name}` }),
     async execute(args, context): Promise<ToolResult> {

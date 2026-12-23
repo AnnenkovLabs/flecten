@@ -14,6 +14,8 @@ export const ATLAS_COMMANDS = [
   "atlas.write",
   "atlas.move",
   "atlas.delete",
+  "atlas.trash.list",
+  "atlas.trash.restore",
   "atlas.search",
   "atlas.link",
   "atlas.board.get",
@@ -48,6 +50,8 @@ export function atlasHandlers(app: AppService): Record<AtlasCommandType, Handler
     "atlas.move": (input) =>
       space(input).move(required(input, "from"), required(input, "to"), timeout()),
     "atlas.delete": (input) => space(input).trash(path(input), timeout()),
+    "atlas.trash.list": async (input) => ({ items: await space(input).trashList(timeout()) }),
+    "atlas.trash.restore": (input) => space(input).restore(required(input, "id"), timeout()),
     "atlas.search": async (input) => ({
       hits: await app.atlas.search(
         required(input, "query"),

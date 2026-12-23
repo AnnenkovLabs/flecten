@@ -151,7 +151,7 @@
     height: 44px;
     padding: 0 14px;
     border: 0;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     outline: 0;
     background: rgba(240, 239, 237, 0.04);
     color: var(--text);

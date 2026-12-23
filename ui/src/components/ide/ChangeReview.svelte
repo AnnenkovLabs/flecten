@@ -25,7 +25,7 @@
   .path { display: flex; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-2); font-family: var(--mono); }
   .dir { overflow: hidden; text-overflow: ellipsis; }
   .name { flex: none; max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
-  button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 8px; border-radius: 5px; color: var(--text-2); white-space: nowrap; } button:hover { background: var(--raised); color: var(--text); }
+  button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 8px; border-radius: calc(5px * var(--round)); color: var(--text-2); white-space: nowrap; } button:hover { background: var(--raised); color: var(--text); }
   .diff { flex: 1; overflow: auto; min-height: 0; font-family: var(--mono); font-size: 13px; line-height: 22px; padding-bottom: 24px; }
   .hunk { padding: 8px 20px; color: var(--muted); background: var(--surface); white-space: pre; }
   .line { display: flex; width: max-content; min-width: 100%; color: var(--text-body); }

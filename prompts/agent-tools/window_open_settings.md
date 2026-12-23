@@ -1,0 +1,1 @@
+Opens Settings, on the given page when you name one. Use it when the person wants to see or change something themselves, and for everything only they may change, such as access mode, permissions, hooks, MCP servers and provider keys. It changes no setting.

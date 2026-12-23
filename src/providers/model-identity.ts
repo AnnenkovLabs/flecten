@@ -34,7 +34,7 @@ function identity(id: string): string {
   return withoutPrefix(id.trim(), "~").toLowerCase();
 }
 
-function modelLeaf(id: string): string {
+export function modelLeaf(id: string): string {
   let leaf = identity(id).split("/").at(-1) ?? "";
   for (const modifier of DERIVATIVE_MODIFIERS) leaf = leaf.replaceAll(modifier, "");
   return leaf;

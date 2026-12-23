@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { type ContextReference, ContextReferenceSchema } from "../core/context-reference";
+import { access, rest } from "../github/api";
+import { redact } from "../util/redact";
 
 const PullRequestSchema = z.object({
   number: z.number().int().positive(),
@@ -56,19 +58,33 @@ async function boundedBody(response: Response, limit: number): Promise<string> {
   }
 }
 
-export async function pullRequestContext(raw: string): Promise<ContextReference> {
+export async function pullRequestContext(
+  raw: string,
+  cwd = process.cwd(),
+): Promise<ContextReference> {
   const { owner, repository, number } = pullRequestParts(raw);
-  const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/pulls/${number}`;
-  const response = await fetch(endpoint, {
+  const host = "github.com";
+  const repo = `${owner}/${repository}`;
+  const path = `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/pulls/${number}`;
+  const authenticated = (await access({ cwd, host, repo }, true)) === "ready";
+  const pr = authenticated
+    ? await rest(cwd, host, "GET", path, undefined, PullRequestSchema)
+    : await publicPull(path);
+  return ContextReferenceSchema.parse({
+    kind: "pull-request",
+    source: redact(pr.html_url),
+    label: redact(`${repo} #${pr.number}: ${pr.title}`),
+    text: redact(
+      `Author: ${pr.user.login}\nState: ${pr.state}\nBase: ${pr.base.ref}\nHead: ${pr.head.ref}\n\n${(pr.body ?? "").slice(0, 50_000)}`,
+    ),
+  });
+}
+
+async function publicPull(path: string) {
+  const response = await fetch(`https://api.github.com/${path}`, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "Flecten" },
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
-  const pr = PullRequestSchema.parse(JSON.parse(await boundedBody(response, 250_000)));
-  return ContextReferenceSchema.parse({
-    kind: "pull-request",
-    source: pr.html_url,
-    label: `${owner}/${repository} #${pr.number}: ${pr.title}`,
-    text: `Author: ${pr.user.login}\nState: ${pr.state}\nBase: ${pr.base.ref}\nHead: ${pr.head.ref}\n\n${(pr.body ?? "").slice(0, 50_000)}`,
-  });
+  return PullRequestSchema.parse(JSON.parse(await boundedBody(response, 250_000)));
 }

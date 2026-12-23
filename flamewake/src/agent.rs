@@ -1,13 +1,13 @@
 //! The loop: when to think, what the model sees, versions, watchers.
 
-use crate::{action::{Part, ShowKind, Step, Wait, WaitFor}, body::{self, Body, BodyEvent, Look, Rect, Refused, Window},
+use crate::{action::{Part, ShowKind, Wait, WaitFor}, body::{self, Body, BodyEvent, Look, Rect, Refused, Window},
     ears::{Ears, Heard}, eyes::{Novelty, Pic}, hands::{Done, Hands}, head::{self, Head, Out}, pen::{Pen, Status},
     room::{Ask, Room, Tell}, settings::{Settings, data}, setup, study::{self, News}, tape::{Call, Tape}, words::{Word, say}};
 use base64::prelude::*;
 use compio::{runtime::{spawn, JoinHandle}, time::sleep};
 use futures_channel::mpsc::{unbounded, UnboundedSender, UnboundedReceiver};
 use futures_util::{StreamExt, future::{select, Either}};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{cell::OnceCell, collections::{HashMap, VecDeque}, rc::Rc, time::{Duration, Instant}};
 use time::OffsetDateTime;
 
@@ -18,9 +18,9 @@ type View = (Look, Option<[i32; 4]>);
 
 pub enum Event {
     Line(String, String, String), Erase(String, Instant), Ask(Ask), Body(BodyEvent), Heard(Heard), Done(Done),
-    Picture(u64, Option<(Pic, Vec<Window>, View)>), Piece(u64, Out), End(u64, Result<(), head::Error>),
+    Picture(u64, Option<(Pic, Vec<Window>, View)>), Ahead(Pic), Piece(u64, Out), End(u64, Result<(), head::Error>),
     Watched(Instant, Result<String, head::Error>), Checked(String, Result<(), String>, bool),
-    Next(u64), Home(u64), Partial(String),
+    Next(u64), Home(u64),
     Study(News), Studied(Result<(), Result<Word, String>>),
 }
 
@@ -38,8 +38,8 @@ impl Agent {
 
     async fn complete(&mut self) {
         let s = &self.settings;
-        if self.head.is_none() && !s.key.is_empty() {
-            let head = Rc::new(Head::new(s.key.clone()));
+        if self.head.is_none() && (s.model.is_some() || !s.key.is_empty()) {
+            let head = Rc::new(Head::new(s.key.clone(), s.model.clone(), self.room.clone()));
             self.head = Some(head.clone());
             spawn(async move { head.warm().await }).detach();
         }
@@ -61,7 +61,7 @@ impl Agent {
         if self.desk.is_none() && self.needs.is_empty() { self.needs = self.say(Word::NoHands) }
         if let Some(d) = &self.desk { d.body.talk_key(&s.talk_key); d.pen.calm(s.calm); d.pen.lang(s.lang) }
         let lang = json!(s.lang);
-        if self.ears.is_none() && setup::models_ready() {
+        if self.ears.is_none() && setup::can_listen() {
             let (send, mut recv) = unbounded();
             match Ears::start(&data().join("models"), lang.as_str().unwrap(), send) {
                 Ok(ears) => {
@@ -73,6 +73,12 @@ impl Agent {
             }
         }
         if let Some(e) = &self.ears { e.set_mic(s.mic.clone()); e.set_lang(lang.as_str().unwrap()) }
+        self.expect();
+    }
+
+    /// The recognizer knows the user's terms and how their projects and lines are called.
+    fn expect(&self) {
+        if let Some(e) = &self.ears { e.set_terms([&self.settings.terms[..], &self.projects, &self.lines].concat()) }
     }
 
     /// In the order of time, the newest last: what happened, the screen, the words just said at this screen (`heard`).
@@ -95,7 +101,7 @@ impl Agent {
 
 struct Turn {
     version: u64, said: u64, words: Option<(&'static str, String, u64)>, pic: Option<Rc<Pic>>, focus: Option<Rect>,
-    text: String, calls: Vec<Call>, task: Option<Task>, again: bool, hand: bool, ignored: Option<usize>,
+    text: String, calls: Vec<Call>, task: Option<Task>, again: bool, hand: bool,
     from: Option<String>,
 }
 
@@ -131,16 +137,8 @@ impl Turn {
     }
     fn save(mut self, a: &mut Agent) {
         self.calls.retain(|c| !c.args.is_empty());
-        let executed = self.calls.iter().any(|c| {
-            let args: Value = serde_json::from_str(&c.args).unwrap();
-            match c.name {
-                "hand" => args["steps"].as_array().is_some_and(|s| !s.is_empty()),
-                "dictate" => args["text"] != "", "bad" => false, _ => true,
-            }
-        });
-        let partial = matches!(self.words, Some(("partial", ..)));
-        if !partial || executed { self.words(a) }
-        if (!partial || executed) && (!self.text.is_empty() || !self.calls.is_empty()) {
+        self.words(a);
+        if !self.text.is_empty() || !self.calls.is_empty() {
             a.tape.turn(self.version, self.said, &self.text, &self.calls);
         }
     }
@@ -213,8 +211,8 @@ async fn watch(w: &Wait, start: Instant, body: Rc<Body>) -> String {
     format!("{target} {reason}, after {} s.", start.elapsed().as_secs())
 }
 
-fn next_line(queue: &mut VecDeque<(String, String, String)>, running: bool, speaking: bool, waiting: bool, words: bool) -> Option<Event> {
-    if running || speaking || waiting || words { return None }
+fn next_line(queue: &mut VecDeque<(String, String, String)>, running: bool, speaking: bool, waiting: bool) -> Option<Event> {
+    if running || speaking || waiting { return None }
     queue.pop_front().map(|(id, from, text)| Event::Line(id, from, text))
 }
 
@@ -233,24 +231,24 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
     let mut timers: HashMap<String, (Instant, Task)> = HashMap::new();
     let mut view = (Look::Screen, None); let (mut previous, mut same, mut failures) = (None, 0, 0);
     let (mut listening, mut locked, mut discard) = (false, false, false);
-    let (mut draft, mut last, mut delayed) = (String::new(), None::<Instant>, None::<Task>);
     let (mut status, mut spent, mut awake) = (None, -1., false);
     let mut cooldown = Instant::now();
-    let mut phrase = None;
+    // When the phrase that is being heard began. Only the overlay and the lines care: the work never waits for the user to finish.
+    let mut phrase = None::<u64>;
     let mut studying = None::<Task>;
-    // Words that wait for the running turn, and a task that was interrupted by something that is not one.
-    let (mut queued, mut unfinished) = (None::<(&'static str, String, u64)>, false);
+    // A task that was interrupted by something that is not one.
+    let mut unfinished = false;
     // The next turn of the same task starts in a moment.
     let mut going = false;
     loop {
         let event = if let Ok(event) = rx.try_recv() { event }
             else if let Some(line) = next_line(&mut tasks,
                 turn.is_some() || going || studying.is_some() || active.is_some() || a.desk.is_none() || a.head.is_none(),
-                listening || !draft.is_empty(), !watchers.is_empty(), queued.is_some()) { line }
+                listening || phrase.is_some(), !watchers.is_empty()) { line }
             else { receive(&mut rx, &mut results).await };
         let mut line_from = None;
         let user_stop = matches!(event, Event::Ask(Ask::Stop | Ask::Clear) | Event::Body(BodyEvent::Stop | BodyEvent::Locked(true)));
-        let (mut start, mut cut, mut words, mut stop, mut failure) = (false, false, None, None, None);
+        let (mut start, mut words, mut stop, mut failure) = (false, None, None, None);
         let ready = matches!(event, Event::Ask(Ask::Ready));
         let quit = matches!(event, Event::Ask(Ask::Quit) | Event::Body(BodyEvent::Lost));
         let clear = matches!(event, Event::Ask(Ask::Clear));
@@ -274,7 +272,10 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 }
             }
             Event::Ask(Ask::Home { on }) => { a.home = on; if let Some(d) = desk { d.hands.home(on) } }
-            Event::Ask(Ask::Flecten { lines, projects }) => { a.lines = lines; a.projects = projects }
+            Event::Ask(Ask::Flecten { lines, projects }) => { a.lines = lines; a.projects = projects; a.expect() }
+            Event::Ask(ask @ (Ask::Thought { .. } | Ask::ThoughtEnd { .. })) => {
+                if let Some(head) = &a.head { head.thought(ask) }
+            }
             Event::Ask(Ask::Passed { id, ok, text }) => if let Some(to) = passed.remove(&id) {
                 if ok { a.tape.event(&format!("{} has it.", json!(to))) }
                 else {
@@ -333,10 +334,13 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 let result = a.settings.set(&name, &value);
                 if let Err(e) = result { a.needs = e } else {
                     if name == "usd_per_hour" { spent = -1. }
-                    if name == "key" { a.head = None; stop = Some("The key changed.") }
+                    let old = if matches!(name.as_str(), "key" | "model") { a.head.take() } else { None };
+                    if name == "key" { stop = Some("The key changed.") }
+                    if name == "model" { stop = Some("The model changed.") }
                     a.needs.clear();
                     a.complete().await; status = None;
-                    if name == "key" { crate::check(name, false, a.settings.lang, a.head.clone(), room.clone(), tx.clone()) }
+                    if let (Some(old), Some(head)) = (old, &a.head) { head.keep_spent(&old) }
+                    if matches!(name.as_str(), "key" | "model") { crate::check("key".into(), false, a.settings.lang, a.head.clone(), room.clone(), tx.clone()) }
                     crate::hello(&room, &a.settings);
                 }
             }
@@ -349,12 +353,19 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             Event::Ask(Ask::Quit) => stop = Some("Flamewake was turned off."),
             Event::Ask(Ask::Clear | Ask::Stop) | Event::Body(BodyEvent::Stop) => stop = Some("The user stopped it."),
             Event::Ask(Ask::Talk { on }) | Event::Body(BodyEvent::Talk(on)) => {
-                if on {
-                    discard = false;
-                    if active.is_some() { stop = Some("The user gave Flamewake something else to do.") }
-                }
+                if on { discard = false }
                 match a.ears.as_ref().ok_or_else(|| a.say(Word::NoEars)).and_then(|e| e.listen(on)) {
-                    Ok(()) => { listening = on; if let Some(d) = desk { d.hands.speaking(on || !draft.is_empty()) } }
+                    Ok(()) => {
+                        listening = on;
+                        if let Some(d) = desk {
+                            if on && turn.is_none() && !going && !locked && spent < a.settings.usd_per_hour {
+                                let (tx, body, private) = (tx.clone(), d.body.clone(), a.settings.private.clone());
+                                spawn(async move {
+                                    if let Some((pic, ..)) = picture(body, (Look::Screen, None), private, None).await { let _ = tx.unbounded_send(Event::Ahead(pic)); }
+                                }).detach();
+                            }
+                        }
+                    }
                     Err(e) => a.needs = e,
                 }
             }
@@ -371,27 +382,18 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 let text = format!("{firm}{loose}");
                 if let Some(d) = desk {
                     d.pen.heard(&firm, &loose, done);
-                    d.hands.speaking(!done && !discard);
-                    if draft.is_empty() && !done && !discard {
+                    if phrase.is_none() && !done && !discard {
                         let r = d.body.screen().0;
                         d.pen.lean(r.x + r.w / 2., r.y + r.h - 120.);
                     }
                 }
                 room.tell(Tell::Heard { firm, loose, done });
                 if done {
-                    delayed.take(); draft.clear(); last = None;
                     if !discard && !text.is_empty() { words = Some(("task", text, phrase.unwrap_or(now))) }
                     phrase = None;
                     discard = false;
-                } else if !discard && draft != text {
-                    phrase.get_or_insert(now);
-                    draft = text.clone();
-                    let wait = Duration::from_millis(300).saturating_sub(last.map_or(Duration::MAX, |t| t.elapsed()));
-                    let tx = tx.clone();
-                    delayed = Some(spawn(async move { sleep(wait).await; let _ = tx.unbounded_send(Event::Partial(text)); }));
-                }
+                } else if text.is_empty() { phrase = None } else if !discard { phrase.get_or_insert(now); }
             }
-            Event::Partial(text) if text == draft && !text.is_empty() => { last = Some(Instant::now()); words = Some(("partial", text, phrase.unwrap())) }
             Event::Ask(Ask::Say { text }) => words = Some(("typed", text, now)),
             Event::Watched(id, result) => if let Some(i) = watchers.iter().position(|w| w.1 == id) {
                 let (w, _, _) = watchers.remove(i);
@@ -401,6 +403,12 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             Event::Home(v) if v == version && turn.is_none() => if let Some(d) = desk { d.pen.home() },
             Event::Next(v) if v == version => start = true,
             Event::Done(d) if d.version == version => if let Some(t) = &mut turn { t.done(d) },
+            // The first words will come at this screen: the model reads everything in front of them now.
+            Event::Ahead(pic) => if let Some(head) = h && desk.is_some() && turn.is_none() && !going && !locked {
+                let url = format!("data:image/jpeg;base64,{}", BASE64_STANDARD.encode(&pic.jpeg));
+                let messages = a.messages(Some(&url), "The user", true);
+                spawn(async move { head.read_ahead(&messages).await }).detach();
+            },
             Event::Picture(v, None) if v == version => { a.needs = a.say(Word::Dark); stop = Some("The picture was unavailable.") },
             Event::Picture(v, Some((pic, windows, actual))) if v == version => {
                 let (d,t,head) = (desk.unwrap(), turn.as_mut().unwrap(), h.unwrap());
@@ -428,18 +436,9 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 }
             }
             Event::Piece(v, Out::Text(text)) if v == version => turn.as_mut().unwrap().text.push_str(&text),
-            // The user said more since: the newer words decide whether this happens.
-            Event::Piece(v, Out::Part(Part::Step(Step::Confirm(_)))) if v == version && queued.is_some() => { words = queued.take(); cut = true }
             Event::Piece(v, Out::Part(part)) if v == version && sorted(&turn.as_ref().unwrap().text).0 != "aside" => {
                 let t = turn.as_mut().unwrap();
-                let speaking = matches!(t.words, Some(("partial", ..)));
-                // Half a dictation cannot be taken back: the words are on the screen anyway, the text comes when they are final.
-                if let Part::Open { call, dictate: true, .. } = part && speaking { t.ignored = Some(call) }
-                if matches!(part, Part::Step(_) | Part::Close { .. } | Part::Open { .. }) && t.ignored.is_some() {
-                    if matches!(part, Part::Close { .. }) { t.ignored = None }
-                    continue
-                }
-                if !speaking { t.words(&mut a) }
+                t.words(&mut a);
                 let (pic,d) = (t.pic.as_ref().unwrap(), a.desk.as_ref().unwrap());
                 let (call, name, args, result) = match part {
                     Part::Open { call, dictate, .. } => {
@@ -532,30 +531,19 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
         if stop.is_none() && hour >= limit && (turn.is_some() || going || active.is_some() || !watchers.is_empty()) { stop = Some("The spending limit was reached.") }
         if let Some(e) = failure {
             failures += 1;
-            let bad_key = e.refused_key;
-            let e = if bad_key { a.say(Word::BadKey) } else { format!("{} ({e})", a.say(Word::Offline)) };
-            if failures >= 2 || bad_key { a.needs = e.clone() }
+            let refused = e.refused;
+            let e = if let Some(word) = refused { a.say(word) } else { format!("{} ({e})", a.say(Word::Offline)) };
+            if failures >= 2 || refused.is_some() { a.needs = e.clone() }
             if let Some(d) = &a.desk { d.pen.show("error", ShowKind::Text, &[], &e) }
             room.tell(Tell::Answer { said, text:e });
             cooldown = Instant::now() + Duration::from_secs(5);
             stop = Some("The request failed.");
         }
         let interrupted = active.is_some() && words.is_some() && line_from.is_none();
-        if interrupted {
-            cut = true;
-            watchers.clear();
-        }
-        // Words never cut off the turn that the same phrase has started: it would be cut off again every moment
-        // and nothing would happen until the user is silent. Words of a new phrase wait too, until they are final.
-        if let (Some(t), Some((kind, _, at))) = (&turn, &words) && stop.is_none() && !next {
-            let confirming = a.desk.as_ref().is_some_and(|d| d.hands.confirming());
-            if !confirming && !cut && (t.said == *at || *kind == "partial") { queued = words.take() }
-        }
-        if start && words.is_none() { words = queued.take() }
-        if words.is_some() || stop.is_some() { queued = None }
+        if interrupted { watchers.clear() }
         let desk = a.desk.as_ref();
         start = (start || words.is_some()) && !locked && stop.is_none() && hour < limit && desk.is_some() && a.head.is_some();
-        if !start && let Some((kind, text, at)) = &words && *kind != "partial" {
+        if !start && let Some((kind, text, at)) = &words {
             a.tape.words(*at, *at, kind, text, line_from.as_deref(), &room);
         }
         if start || stop.is_some() {
@@ -570,7 +558,11 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                     previous = None;
                 }
             }
-            if let Some(t) = turn.take() { unfinished |= t.again; t.save(&mut a) }
+            if let Some(t) = turn.take() {
+                // Words that nothing was done about yet are work too.
+                unfinished |= t.again || t.words.is_some() && sorted(&t.text).0 != "aside";
+                t.save(&mut a)
+            }
             if stop.is_some() || interrupted {
                 unfinished = false;
                 news = false;
@@ -589,12 +581,12 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 return
             }
             if stop.is_some() {
-                watchers.clear(); delayed.take();
+                watchers.clear();
                 if user_stop {
                     // The key is up: what is still being recognized was said before the stop.
-                    discard = !listening || !draft.is_empty();
-                    draft.clear(); last = None; phrase = None; timers.clear();
-                    if let Some(d) = &a.desk { d.hands.speaking(false); d.pen.snuff() }
+                    discard = !listening || phrase.is_some();
+                    phrase = None; timers.clear();
+                    if let Some(d) = &a.desk { d.pen.snuff() }
                     if studying.take().is_some() { let _ = tx.unbounded_send(Event::Studied(Ok(()))); }
                     if clear { a.tape.end(); a.tape = Tape::open(false); view = (Look::Screen,None) }
                     else if !locked { a.tape.event("The user pressed stop. Do not continue until asked.") }
@@ -611,7 +603,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                     let _ = tx.unbounded_send(Event::Picture(version, picture(body,view,private,None).await));
                 });
                 turn = Some(Turn { version, said, words, pic:None, focus:None, text:String::new(), calls:vec![],
-                    task:Some(task), again:false, hand:false, ignored:None, from:line_from });
+                    task:Some(task), again:false, hand:false, from:line_from });
             }
         } else if turn.as_ref().is_some_and(|t| t.task.is_none() && t.calls.iter().all(|c| !c.args.is_empty())) {
             let mut t = turn.take().unwrap();
@@ -622,7 +614,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             // An answer in plain words instead of a call must reach the user too.
             let spoken = sort == "answer" || sort.is_empty() && !t.again;
             let shown = t.calls.iter().any(|c| c.name == "show");
-            if spoken && !shown && !reply.is_empty() && !matches!(t.words, Some(("partial", ..))) {
+            if spoken && !shown && !reply.is_empty() {
                 let reply = reply.to_string();
                 t.words(&mut a);
                 a.tape.answer(said, &reply, &room);
@@ -633,7 +625,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                     spawn(async move { sleep(Duration::from_millis(4000 + 60 * reply.chars().count() as u64)).await; pen.erase("answer") }).detach();
                 }
             }
-            let again = t.again || unfinished || queued.is_some() || (news && watchers.is_empty());
+            let again = t.again || unfinished || (news && watchers.is_empty());
             going = again;
             t.save(&mut a);
             if a.head.as_ref().unwrap().prompt_tokens() > 40000 { a.tape.shrink() }
@@ -644,7 +636,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             }).detach();
         }
         let busy = turn.is_some() || going || !watchers.is_empty();
-        if !busy && queued.is_none() && let Some((task, text)) = active.take() {
+        if !busy && let Some((task, text)) = active.take() {
             room.tell(Tell::Finished { task, ok: true, text });
         }
         if !busy { a.about.take(); }
@@ -653,8 +645,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             else if hour >= limit { Status::Needs(a.say(Word::Limit)) }
             else if !a.needs.is_empty() { Status::Needs(a.needs.clone()) }
             else if turn.as_ref().is_some_and(|t| t.calls.iter().any(|c| c.args.is_empty())) { Status::Working }
-            else if !draft.is_empty() { Status::Listening }
-            else if turn.is_some() || going { Status::Thinking } else if listening { Status::Listening }
+            else if turn.is_some() || going { Status::Thinking } else if listening || phrase.is_some() { Status::Listening }
             else if busy { Status::Waiting } else { Status::Off };
         if ready || status.as_ref() != Some(&current) {
             if let Some(d) = &a.desk { d.pen.status(current.clone()) }
@@ -673,11 +664,10 @@ async fn receive(rx: &mut UnboundedReceiver<Event>, results: &mut UnboundedRecei
 #[test]
 fn a_line_waits_until_idle() {
     let mut tasks = VecDeque::from([("1".into(), "Mira".into(), "Read it".into())]);
-    assert!(next_line(&mut tasks, true, false, false, false).is_none());
-    assert!(next_line(&mut tasks, false, true, false, false).is_none());
-    assert!(next_line(&mut tasks, false, false, true, false).is_none());
-    assert!(next_line(&mut tasks, false, false, false, true).is_none());
-    assert!(matches!(next_line(&mut tasks, false, false, false, false),
+    assert!(next_line(&mut tasks, true, false, false).is_none());
+    assert!(next_line(&mut tasks, false, true, false).is_none());
+    assert!(next_line(&mut tasks, false, false, true).is_none());
+    assert!(matches!(next_line(&mut tasks, false, false, false),
         Some(Event::Line(id, from, text)) if id == "1" && from == "Mira" && text == "Read it"));
     assert!(tasks.is_empty());
 }

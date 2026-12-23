@@ -54,6 +54,10 @@ export default {
   "Reset to default": "Reset to default",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
     "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.",
+  "Interface style": "Interface style",
+  Simplified: "Simplified",
+  "Simplified removes frames and dividers. Works with every theme.":
+    "Simplified removes frames and dividers. Works with every theme.",
   "Choose a theme": "Choose a theme",
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.",
@@ -73,7 +77,6 @@ export default {
   Airy: "Airy",
   "Smoked glass": "Smoked glass",
   Cobalt: "Cobalt",
-  "Add context": "Add context",
   "Obsidian Prism options": "Obsidian Prism options",
   "Pixel companions": "Pixel companions",
   "Show interactive Clawd and Octo pixel mascots perched above the composer.":

@@ -39,6 +39,19 @@ export interface ManagedTab {
   unsubscribe: (() => void) | null;
   closeOwner?: () => Promise<void>;
   redactor?: RedactionStream;
+  openedByAgent?: boolean;
+  /** Someone typed on the current line and has not submitted or cancelled it. */
+  draft?: boolean;
+}
+
+/**
+ * Whether input leaves unsent text on the line: after Enter or Ctrl+C there is none. Focus and
+ * cursor reports the window sends by itself are not typing.
+ */
+export function leavesDraft(data: string, before: boolean): boolean {
+  if (data === "\x1b[I" || data === "\x1b[O") return before;
+  if (data.startsWith("\x1b") && (data.endsWith("R") || data.endsWith("c"))) return before;
+  return !(data.endsWith("\r") || data.endsWith("\x03"));
 }
 
 export function tabInfo(tab: ManagedTab): TerminalTabInfo {
@@ -59,6 +72,7 @@ export function tabInfo(tab: ManagedTab): TerminalTabInfo {
     signal: tab.signal,
     createdAt: tab.createdAt,
     lastActivityAt: tab.lastActivityAt,
+    ...(tab.openedByAgent ? { openedByAgent: true } : {}),
   };
 }
 

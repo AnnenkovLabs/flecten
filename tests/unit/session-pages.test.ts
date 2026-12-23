@@ -17,6 +17,7 @@ function fixture() {
   let reads = 0;
   const handlers = createHandlers(
     {
+      info: () => ({ cwd: "/nowhere" }),
       async readMessageHistory() {
         reads++;
         return { events: [...events], messageVersions: [] };

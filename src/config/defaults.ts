@@ -159,7 +159,7 @@ export function defaultConfig(): HarnessConfig {
     context: {
       window: 200_000,
       reserve: 16_000,
-      promptBudget: 24_000,
+      promptBudget: 32_000,
       compactWarn: [70, 85, 95],
       outputBudgetRatio: 0.1,
     },

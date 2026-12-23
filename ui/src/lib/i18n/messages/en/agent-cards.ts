@@ -1,0 +1,16 @@
+export default {
+  "Suggested modules": "Suggested modules",
+  "Installed a module from a folder": "Installed a module from a folder",
+  "Sent files": "Sent files",
+  "Suggested a chat": "Suggested a chat",
+  "Reported findings": "Reported findings",
+  "Started a chapter": "Started a chapter",
+  Start: "Start",
+  "Starting…": "Starting…",
+  "Review findings": "Review findings",
+  "Installed. Turn it on in Settings.": "Installed. Turn it on in Settings.",
+  "Not in a connected catalog": "Not in a connected catalog",
+  "The chat did not start.": "The chat did not start.",
+  "The file is no longer available": "The file is no longer available",
+  "Open {0}": ["Open ", 0],
+} as const;

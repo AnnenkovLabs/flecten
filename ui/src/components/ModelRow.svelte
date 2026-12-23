@@ -89,7 +89,7 @@
     gap: 4px;
     min-height: 44px;
     padding: 0 4px 0 2px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     transition: background var(--t-touch) var(--ease);
   }
 
@@ -121,7 +121,7 @@
     min-width: 0;
     min-height: 40px;
     padding: 4px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     text-align: left;
   }
 

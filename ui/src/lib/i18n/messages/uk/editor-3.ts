@@ -18,7 +18,7 @@ export default {
   "Create commit": "Створити коміт",
   "Checking Git…": "Перевіряємо Git…",
   "This folder has no Git repository. Create one by running git init in the terminal.":
-    "У цій папці немає Git-репозиторію. Створіть його командою git init у терміналі.",
+    "У цій теці немає Git-репозиторію. Створіть його командою git init у терміналі.",
   Staged: "Підготовлені",
   Unstage: "Прибрати з коміту",
   Stage: "Додати до коміту",

@@ -1,15 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { StartedBySchema } from "../../../shared/chats";
+import { MoveMarkSchema } from "../../../shared/moves";
 import type { SessionAttention, SessionSummary } from "../../core/services/storage";
 import { atomicWrite } from "../../util/atomic";
 import { redact } from "../../util/redact";
-import { projectPaths } from "../paths";
+import { projectPaths, sessionPaths } from "../paths";
 
 export const SESSION_INDEX_VERSION = 2;
+/** What a move left on a chat; written by `move/mark.ts`, kept here so listings need not open it. */
+export const MARK_FILE = "move.json";
+const MovedSchema = MoveMarkSchema.pick({ state: true, peer: true });
 
 interface SessionIndexFile {
   version: number;
+  marks?: true;
   sessions: SessionSummary[];
 }
 
@@ -26,13 +32,17 @@ export const summarySchema = z.object({
   messageCount: z.number().int().nonnegative(),
   tokens: z.number().int().nonnegative().optional(),
   lastPrompt: z.string(),
+  startedBy: StartedBySchema.optional(),
   attention: z
     .object({ waiting: z.boolean(), acceptance: z.enum(["accepted", "stopped"]).optional() })
     .optional(),
+  moved: MovedSchema.optional(),
 });
 
 const indexSchema = z.object({
   version: z.literal(SESSION_INDEX_VERSION),
+  /** Absent in an index written before it kept `moved`. */
+  marks: z.literal(true).optional(),
   sessions: z.array(summarySchema),
 });
 
@@ -50,6 +60,35 @@ export function serialized<T>(cwd: string, task: () => Promise<T>): Promise<T> {
 
 export function sessionIndexPath(cwd: string): string {
   return join(projectPaths(cwd).flecten, "sessions", "index.json");
+}
+
+/** A mark that is missing or cannot be read says nothing. */
+export async function movedSummary(
+  cwd: string,
+  sessionId: string,
+): Promise<SessionSummary["moved"]> {
+  try {
+    const file = join(sessionPaths(cwd, sessionId).session, MARK_FILE);
+    return MovedSchema.parse(JSON.parse(await readFile(file, "utf8")));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function withMoved(cwd: string, session: SessionSummary): Promise<SessionSummary> {
+  const { moved: _moved, ...rest } = session;
+  const moved = await movedSummary(cwd, session.id);
+  return moved ? { ...rest, moved } : rest;
+}
+
+/** Call inside `serialized`. A chat the index does not have is read from its mark when scanned. */
+export async function keepMoved(cwd: string, id: string, moved: SessionSummary["moved"]) {
+  const sessions = await readIndexFile(cwd);
+  const session = sessions?.find((entry) => entry.id === id);
+  if (!sessions || !session) return;
+  if (moved) session.moved = moved;
+  else delete session.moved;
+  await writeIndexFile(cwd, sessions);
 }
 
 /** What one session gained since the index was last written. */
@@ -114,10 +153,14 @@ function withDelta(session: SessionSummary, delta: Delta | undefined): SessionSu
 export async function readIndexFile(cwd: string): Promise<SessionSummary[] | undefined> {
   try {
     const text = await readFile(sessionIndexPath(cwd), "utf8");
-    const { sessions } = indexSchema.parse(JSON.parse(text) as SessionIndexFile);
-    return sessions.map((session) =>
+    const { sessions, marks } = indexSchema.parse(JSON.parse(text) as SessionIndexFile);
+    const current = sessions.map((session) =>
       withDelta(session, unwritten.get(cwd)?.sessions.get(session.id)),
     );
+    if (marks) return current;
+    const filled = await Promise.all(current.map((session) => withMoved(cwd, session)));
+    await writeIndexFile(cwd, filled).catch(() => undefined);
+    return filled;
   } catch {
     return undefined;
   }
@@ -126,6 +169,7 @@ export async function readIndexFile(cwd: string): Promise<SessionSummary[] | und
 export async function writeIndexFile(cwd: string, sessions: SessionSummary[]): Promise<void> {
   const body: SessionIndexFile = {
     version: SESSION_INDEX_VERSION,
+    marks: true,
     sessions: sortSessions(sessions).map((session) => ({
       ...session,
       title: redact(session.title),

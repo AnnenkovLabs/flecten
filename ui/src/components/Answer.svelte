@@ -75,7 +75,7 @@
     max-width: none;
     margin-top: 12px;
     color: var(--text-body);
-    font-size: calc(14.5px * var(--text-scale, 1));
+    font-size: calc(var(--prose-size) * var(--text-scale, 1));
     line-height: 1.62;
     text-wrap: pretty;
     transition: opacity 180ms var(--ease);

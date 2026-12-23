@@ -27,11 +27,14 @@ const CARD_FORMAT: StructuredOutputFormat = {
           additionalProperties: false,
         },
       },
+      when: { type: "string" },
     },
-    required: ["situations", "changes", "notFor", "closest"],
+    required: ["situations", "changes", "notFor", "closest", "when"],
     additionalProperties: false,
   },
 };
+
+const WrittenCardSchema = SkillCardSchema.required({ when: true });
 
 /** Describe one skill against all the others, which are the same cached prefix for every card. */
 export async function writeSkillCard(
@@ -63,7 +66,7 @@ export async function writeSkillCard(
       ].join("\n\n"),
       cacheKey: "flecten:skill-cards",
       format: CARD_FORMAT,
-      schema: SkillCardSchema,
+      schema: WrittenCardSchema,
       onUsage,
       onStart,
     },

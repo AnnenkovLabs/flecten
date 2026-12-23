@@ -1,0 +1,1 @@
+Opens a file of this project, optionally at a line, in the person's own editor: VS Code, Cursor, Windsurf or Zed, whichever is installed. Use it when they ask for their editor; for Flecten's editor use window_open_pane with pane ide. Returns the editor that opened, or says that none was found.

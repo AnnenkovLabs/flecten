@@ -10,8 +10,9 @@ import {
   parseDaemonRecord,
   readDaemonRecord,
 } from "../../shared/daemon-protocol.cjs";
-import { commandIssue, isWireCommand } from "../../src/daemon/command-check";
+import { commandIssue, commandTimeout, isWireCommand } from "../../src/daemon/command-check";
 import { EventRing, type RingLimits } from "../../src/daemon/event-ring";
+import { SANDBOX_WAIT_MS } from "../../src/sandbox/setup";
 
 const record: DaemonRecord = {
   name: "flectend",
@@ -95,6 +96,18 @@ describe("command envelope", () => {
       requestId: "r2",
     });
   });
+});
+
+test("a command that waits for a sandbox, a push or a checkout gets the time for it", () => {
+  const minutes = (type: string) => commandTimeout(type, 60_000) / 60_000;
+  // 3 min of checkout and 30 of setup happen inside the innermost limit.
+  expect(SANDBOX_WAIT_MS).toBeGreaterThan(33 * 60_000);
+  for (const type of ["chat.move.land", "chat.move.landed", "sandboxes.create"])
+    expect(commandTimeout(type, 60_000)).toBe(SANDBOX_WAIT_MS + 60_000);
+  expect([minutes("chat.move.pack"), minutes("git.run"), minutes("pulls.checkout")]).toEqual([
+    11, 19, 44,
+  ]);
+  expect(minutes("status")).toBe(1);
 });
 
 describe("replay ring", () => {

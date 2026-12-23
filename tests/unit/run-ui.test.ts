@@ -10,7 +10,7 @@ import {
   mergedSessions,
   startedSessions,
 } from "../../ui/src/lib/run/sessions";
-import { canContinue, errorReason, fallbackReason } from "../../ui/src/lib/run-errors";
+import { canContinue, errorReason, fallbackReason, retryLabel } from "../../ui/src/lib/run-errors";
 import {
   activateIfNeeded,
   mergeModels,
@@ -206,6 +206,18 @@ describe("error cards", () => {
     expect(errorReason(card("project_locked"))).toContain("открыт в другом окне");
     expect(canContinue(card("project_locked"))).toBe(false);
     expect(canContinue(card("provider_failed"))).toBe(true);
+  });
+
+  test("an error the provider returned is not reported as silence or overload", () => {
+    for (const reason of ["provider_server", "stream_provider_error"]) {
+      expect(errorReason({ ...card("provider_failed"), reason })).toBe(
+        "Задача остановилась из-за ошибки. Причина указана ниже.",
+      );
+    }
+    expect(errorReason({ ...card("provider_failed"), reason: "provider_network" })).toContain(
+      "Провайдер не ответил",
+    );
+    expect(retryLabel("server")).toBe("Ошибка провайдера");
   });
 
   test("a fallback answer says why the configured model was skipped", () => {

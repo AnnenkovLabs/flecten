@@ -6,6 +6,8 @@ import {
   RemoteSettingsPatchSchema,
   type RemoteState,
 } from "../../../shared/remote";
+import type { Computers } from "../../computers/computers";
+import type { Presence } from "../../computers/presence";
 import { type HubHooks, LinkHub } from "../../server/hub";
 import { Mutex } from "../../util/mutex";
 import { allow, notFound, type WorkspaceContext } from "../http";
@@ -24,6 +26,9 @@ import { Storage } from "./storage";
 interface Options extends WorkspaceContext {
   activity(device: "phone" | "browser" | "desktop"): void;
   profile: string;
+  presence: Presence;
+  /** Absent in server mode; made after this object, hence asked for when needed. */
+  computers?(): Computers | undefined;
   uiDir: string | undefined;
   handoff(enabled: boolean): void;
   /** Server mode: the listener is always on, has no tunnels, and accepts computer links. */
@@ -59,6 +64,12 @@ export class RemoteControl {
       : undefined;
   }
 
+  /** The added computers changed: their chats notify the phone from here. */
+  computersChanged() {
+    const computers = this.#options.computers?.();
+    if (computers) this.notifications.computers(computers.connections(), this.#options.registry);
+  }
+
   async start() {
     if (this.#options.server)
       await this.#storage.change({
@@ -82,6 +93,7 @@ export class RemoteControl {
           storage: this.#storage,
           devices: this.#devices,
           link: this.hub,
+          notifications: this.notifications,
         });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
@@ -137,6 +149,13 @@ export class RemoteControl {
       if (handoff) registry.cancelRestart();
       throw error;
     }
+  }
+
+  /** Where the listener answers from outside right now. */
+  addresses() {
+    return this.#routes
+      .list()
+      .flatMap((route) => (route.status === "on" && route.url ? [route.url] : []));
   }
 
   #state(): RemoteState {

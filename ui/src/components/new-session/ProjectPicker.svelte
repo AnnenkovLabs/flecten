@@ -1,6 +1,8 @@
 <script lang="ts">
   import { browser } from "../../lib/remote/state.svelte";
   import { tick } from "svelte";
+  import { openFolders } from "../../lib/computers/folder-browser.svelte";
+  import { computers } from "../../lib/computers/store.svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { NewSessionProject } from "../../lib/new-session";
   import Icon from "../Icon.svelte";
@@ -9,7 +11,7 @@
   interface Props {
     current: NewSessionProject | null;
     recent: NewSessionProject[];
-    onSelect: (id: string) => void;
+    onSelect: (project: NewSessionProject) => void;
     onChooseFolder: () => void;
     onChooseProjectless: () => void;
   }
@@ -22,7 +24,16 @@
   let panel: HTMLDivElement;
   const id = $props.id();
 
-  const currentName = $derived(current?.name ?? t("No project selected"));
+  const computerName = (project: NewSessionProject) => computers.find(project.location)?.name;
+  const currentName = $derived(
+    current ? [current.name, computerName(current)].filter(Boolean).join(", ") : t("No project selected"),
+  );
+
+  /** The other computer of a folder while it cannot open anything. */
+  function away(project: NewSessionProject) {
+    const computer = computers.find(project.location);
+    return computer && computer.status !== "online" ? computer : undefined;
+  }
 
   function choices(): HTMLButtonElement[] {
     return Array.from(panel.querySelectorAll<HTMLButtonElement>("button"));
@@ -40,9 +51,15 @@
     trigger.focus({ preventScroll: true });
   }
 
-  function select(id: string): void {
+  function select(project: NewSessionProject): void {
+    if (away(project)) return;
     close();
-    if (id !== current?.id) onSelect(id);
+    if (project.id !== current?.id) onSelect(project);
+  }
+
+  function chooseElsewhere(): void {
+    close();
+    openFolders();
   }
 
   function chooseFolder(): void {
@@ -95,7 +112,7 @@
   <button
     class="ns-picker-trigger"
     type="button"
-    disabled={browser && !current && recent.length === 0}
+    disabled={browser && !current && recent.length === 0 && !computers.any}
     bind:this={trigger}
     aria-controls={id}
     aria-expanded={open}
@@ -115,16 +132,20 @@
     {#if recent.length > 0}
       <div class="ns-picker-list">
         {#each recent as project (project.id)}
+          {@const offline = away(project)}
+          {@const computer = computerName(project)}
           <button
             class="ns-picker-row"
             class:is-current={project.id === current?.id}
             type="button"
-            data-tooltip={project.path}
+            data-tooltip={offline ? t("{0} is offline", [offline.name]) : project.path}
             aria-current={project.id === current?.id ? "true" : undefined}
-            onclick={() => select(project.id)}
+            aria-disabled={offline ? "true" : undefined}
+            onclick={() => select(project)}
           >
             <Icon name="folder" size={14} />
             <span class="ns-picker-row-name">{project.name}</span>
+            {#if computer}<span class="ns-picker-computer">{computer}</span>{/if}
             {#if project.id === current?.id}
               <span class="ns-picker-check" aria-hidden="true">
                 <Icon name="check" size={12} />
@@ -138,6 +159,10 @@
     {#if !browser}<button class="ns-picker-choose" type="button" onclick={chooseFolder}>
       <Icon name="folder-plus" size={14} />
       <span>{t("Select folder")}</span>
+    </button>{/if}
+    {#if computers.any}<button class="ns-picker-choose" type="button" onclick={chooseElsewhere}>
+      <Icon name="computer" size={14} />
+      <span>{t("Folder on another computer")}</span>
     </button>{/if}
     {#if current}
       <button class="ns-picker-row ns-picker-clear" type="button" onclick={chooseProjectless}>

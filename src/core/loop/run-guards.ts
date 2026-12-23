@@ -15,7 +15,7 @@ export interface RunGuardOptions {
   onStuck?(kind: StuckDetection["kind"] | undefined): void;
 }
 
-const FILE_TOOLS = new Set(["edit", "write", "apply_patch", "batch_exec"]);
+const FILE_TOOLS = new Set(["edit", "write", "apply_patch", "notebook_edit", "batch_exec"]);
 const SHELL_TOOLS = new Set(["bash", "terminal"]);
 const MAX_STATE_BYTES = 1_000_000;
 const MAX_STATE_FILES = 4;

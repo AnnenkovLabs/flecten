@@ -34,7 +34,7 @@
       name: t("Minimalism"),
       subtitle: "Cursor · Grok Build",
       description: t("Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks."),
-      traits: [t("Compact"), "Inter", t("Neutral")],
+      traits: [t("Compact"), "4px", t("Neutral")],
     },
     {
       id: "obsidian-prism",

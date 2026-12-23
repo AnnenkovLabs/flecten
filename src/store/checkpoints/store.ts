@@ -143,6 +143,7 @@ export class CheckpointStore {
         bytes: await this.#objects.sumBytes(files, sizes),
         ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
         ...(options.command === undefined ? {} : { command: options.command }),
+        ...(options.startedAt === undefined ? {} : { startedAt: options.startedAt }),
         ...(after === undefined ? {} : { finalizedAt: new Date().toISOString() }),
         ...(options.gap === undefined ? {} : { gap: options.gap }),
       };

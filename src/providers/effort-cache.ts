@@ -55,7 +55,9 @@ export function keepsCacheOnEffortChange(target: EffortEndpoint): boolean {
   if ((model?.compat?.thinking ?? target.thinking) === "disabled") return false;
   const host = URL.parse(baseUrl)?.hostname;
   if (protocol === "openai-responses")
-    return host === "api.openai.com" && (gptMajor(modelId) ?? 0) >= 6;
+    return (
+      model?.compat?.effortUpdates ?? (host === "api.openai.com" && (gptMajor(modelId) ?? 0) >= 6)
+    );
   if (protocol !== "anthropic-messages" || host !== "api.anthropic.com") return false;
   const found = claudeFamily(modelId);
   const from = found && CLAUDE_FROM[found.family];

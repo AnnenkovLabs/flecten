@@ -14,8 +14,8 @@ import type {
   TerminalLine,
 } from "./types";
 
-export function toolIcon(name: string): IconName {
-  return presentationIcon(name);
+export function toolIcon(name: string, args?: unknown): IconName {
+  return presentationIcon(name, args);
 }
 
 const PREVIEW_KEYS = [
@@ -311,7 +311,7 @@ export function toolAction(
   return {
     id: call.id,
     tool: call.name,
-    icon: toolIcon(call.name),
+    icon: toolIcon(call.name, call.args),
     get label() {
       return toolName(call.name, call.args);
     },

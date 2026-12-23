@@ -4,7 +4,7 @@ import type { SubagentResult } from "../../../../shared/subagents";
 import { formatDuration } from "../agent";
 import { i18n, t } from "../i18n.svelte";
 import { messageImagesFromAttachments } from "../message-images";
-import type { MessageImage } from "../message-types";
+import type { MessageActor, MessageImage } from "../message-types";
 import { formatModelName } from "../model-name";
 import { fallbackReason } from "../run-errors";
 import { nextId, nowIso } from "../run-helpers";
@@ -199,6 +199,7 @@ export function dispatchedQueueMessages(
         pendingDelivery: true,
         text: item.text,
         ...(item.actor ? { actor: item.actor } : {}),
+        ...(item.orchestrator ? { orchestrator: item.orchestrator } : {}),
         ...(images.length ? { images } : {}),
         at: new Date(item.dispatchedAt ?? Date.now()).toISOString(),
       };
@@ -225,7 +226,7 @@ export function approvalRequestedItem(
 
 export function steerMessageItem(
   text: string,
-  actor?: "twin" | "user",
+  actor?: MessageActor,
   images?: MessageImage[],
 ): Extract<ThreadItem, { kind: "message" }> {
   return {

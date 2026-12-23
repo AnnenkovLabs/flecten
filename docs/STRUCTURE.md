@@ -18,6 +18,10 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `shared/remote.ts`, `src/daemon/remote/control.ts`, `storage.ts`, `devices.ts` | Remote schemas, loopback management, settings, pairing, credentials and live device connections |
 | `src/daemon/remote/listener.ts`, `files.ts`, `routes.ts` | Browser API, static files, uploads, workspace protocols, LAN and tunnel lifecycle |
 | `src/server/hub.ts`, `link-client.ts`, `link-store.ts`, `host.ts`, `migrate.ts`, `routes.ts`, `shared/server.ts` | Server mode: the link between a computer and a server, server commands, migration and loopback routes |
+| `shared/computers.ts`, `src/computers/`, `src/git/origin.ts`, `install/computer.sh`, `shell/computer-files.mjs` | Several computers: saved computers and secrets, pairing by link or SSH with installation, presence, remote folders and their relayed runtimes, attachments sent there, and the repository identity that matches folders between computers; see [COMPUTERS.md](COMPUTERS.md) |
+| `shared/moves.ts`, `src/move/` | Moving a chat with its files and history to another computer, the side of the runtime: packing into git bundles, the choice between the old folder, a separate copy and a new one, taking back a land that did not finish, and the mark that holds a chat which left |
+| `src/app/daemon-commands.ts` | Protocol commands the daemon answers itself, before a runtime sees them |
+| `ui/src/lib/computers/`, `ui/src/components/computers/`, `ui/src/lib/place.ts` | Computers in the window: settings, sidebar filter, folder browser, chat chip, lost connection notice, and the key of a folder on a given computer |
 | `src/daemon/remote/notifications.ts`, `web-push.ts`, `awake.ts`, `background.ts` | Notification transitions, Web Push delivery, sleep inhibition and user services |
 | `src/daemon/http.ts`, `auth.ts`, `problem.ts`, `schema.ts`, `command-check.ts` | Daemon API routing, request guard (Host, Origin, bearer token), problem details, boundary schemas, and command envelope check |
 | `src/daemon/workspaces.ts`, `workspace.ts`, `runtime-process.ts`, `restart-policy.ts`, `line-pump.ts` | Workspace registry and ids, runtime supervision, reply routing, retention, unattended restarts, and bounded UTF-8 line reading |
@@ -41,6 +45,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/core/message-time.ts`, `src/util/local-time.ts` | Local time, pause and date change delivered with each message; formatting in the user's zone |
 | `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
 | `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
+| `shared/chats.ts`, `shared/actor.ts`, `src/app/chats/`, `src/tools/chats/`, `prompts/chats/`, `prompts/models.yaml` | [Orchestration](ORCHESTRATION.md): the `chats` tool, links between a leading chat and its chats, the wake, and the curated model notes |
 | `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
 | `shared/model-variants.ts`, `model-name.ts`, `reasoning-effort.ts`, `src/app/model-families.ts`, `ui/src/lib/models/`, `ui/src/components/models/` | Ids that are levels of one model folded together, the combined model, reasoning and speed popup, and the question before a change that drops the prompt cache |
 | `shared/difficulty.ts`, `src/core/difficulty.ts`, `src/core/subagents/inheritance.ts`, `prompts/difficulty/`, `ui/src/lib/run/difficulty.ts` | Per-chat difficulty mode: prompt delivery, restatement after compaction, Flash inheritance by subagents, and the composer choice; design in [DIFFICULTY.md](DIFFICULTY.md) |
@@ -89,22 +94,29 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/security/provider-protection.ts`, `src/security/provider-secrets/`, `shared/provider-protection.ts` | Per-provider secret tagging, reversible placeholders, and bounded response checks; see [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md) |
 | `src/providers/gateway-detection.ts`, `gateway-signals.ts` | Unauthenticated detection of public New API / One API gateway signatures |
 | `src/providers/` | Four protocol adapters, HTTP/SSE transport, auth helpers, model catalog, probes, discovery, and failover |
+| `src/providers/chatgpt/`, `shared/chatgpt.ts` | ChatGPT sign-in (`oauth.ts`), stored accounts (`store.ts`), the sticky account pool and its usage limits (`pool.ts`, `account.ts`, `limits.ts`), the streaming request that moves to the next account (`stream.ts`) and the plan's model list (`models.ts`) |
+| `src/app/chatgpt-service.ts`, `chatgpt-handlers.ts` | What a sign-in adds to the settings, and the `chatgpt.*` commands |
 | `src/providers/forced-tools.ts`, `claude-strict-schema.ts`, `src/config/model-compat.ts` | Documented forced tool use limits, the tool choice each request sends, strict schemas within the Claude subset, and per-model compatibility settings |
 | `src/providers/model-metadata.ts`, `ui/src/lib/settings/model-metadata.ts` | Generation-free model capability/limit lookup from provider APIs and catalog |
 | `src/providers/model-identity.ts`, `model-version-order.ts` | Catalog metadata matching across canonical IDs, declared version/tier orders and uncensored/abliterated derivatives, preserving checkpoints and API precedence |
 | `src/translation/`, `src/app/translation.ts` | Streaming Markdown/text node translation, bounded cache, session agent language, localized view projection, and provider routing |
 | `src/tools/` | Tool registry, argument repair, output budgets, log persistence, and built-in tools |
-| `src/tools/catalog.ts`, `registry.ts` | Explicit per-session MCP schema activation and restoration across compaction and checkpoints |
+| `src/tools/tool-search.ts`, `registry.ts`, `src/providers/anthropic-deferred.ts` | Tools that wait until loaded: search, loading, restoration across compaction and reopen, and native loading on the Anthropic API |
 | `src/tools/jobs/remote.ts`, `remote-runner.py`, `ssh-capability.ts` | Durable remote Linux jobs, process identity verification, reconnect, and scoped SSH agent access |
 | `src/tools/util/scratch.ts`, `src/security/session-grant.ts` | Session-scoped scratch directories and owner/policy-versioned grants |
 | `src/tools/grep/line-matcher.ts`, `glob/gitignore.ts`, `read/run.ts` | Interruptible regex worker, nested `.gitignore` scopes, and mid-line/byte-bounded file reads |
 | `src/sandbox/` | Sandboxes: git worktree lifecycle, port leases, include-list copy, project setup, records, and the manager; see [SANDBOXES.md](SANDBOXES.md) |
+| `src/app/agent/plan.ts`, `plan/`, `worktree.ts`, `src/app/sandbox-move.ts`, `src/security/holds.ts`, `read-only-command.ts`, `src/core/loop/carried-plan.ts`, `shared/plan.ts`, `ui/src/components/PlanCard.svelte`, `PlanDock.svelte`, `plan/` | [Plan mode](PLAN.md) and moving a running chat into a worktree: the tools, the plan files, the review, the refusals of the permission layer and the classifier of reading commands |
+| `src/tools/notebook/` | `notebook_edit`: one cell of a Jupyter notebook |
 | `src/app/sandbox-session.ts`, `subagent-sandbox.ts`, `sandbox-handlers.ts` | Session options bound to a sandbox, subagent worktree isolation and folder inheritance, and the `sandboxes.*` commands |
+| `shared/git.ts`, `src/git/`, `src/app/git-service.ts`, `git-handlers.ts` | Git status, commits, push, update and branch switching in the project or chat worktree, with progress and change events |
+| `src/github/`, `src/app/pull-service.ts`, `pull-handlers.ts`, `pull-links.ts`, `pull-watch.ts`, `src/tools/github/` | GitHub CLI transport, pull request details and actions, chat links and watches, and the project GitHub tool |
+| `shared/schedule.ts`, `src/app/schedule/`, `src/app/agent/schedule.ts`, `monitor.ts` | Cron and one-time entries, wake-ups, monitors and the runs that wake a chat; see [SCHEDULE.md](SCHEDULE.md) |
 | `src/terminal/` | Persistent PTY, background jobs, process-tree termination, and resource monitors |
 | `src/terminal/command-completion.ts` | Explicit shell command framing with nonce, exit code, and intact line endings across ConPTY/POSIX |
 | `src/terminal/process-scope.ts`, `native-processes.ts`, `windows-processes.ts` | Inherited Linux process markers, POSIX process/socket metrics, and schema-validated Windows CIM snapshots |
 | `src/security/` | PermissionEngine, workspace trust, OS/logical sandbox, protected paths, and secret backends |
-| `src/security/shell-paths.ts`, `src/tools/util/mutation-path.ts` | Lexer-driven shell path extraction and pre-mutation canonical path re-verification |
+| `src/security/shell-lexer.ts`, `shell-expansions.ts`, `shell-paths.ts`, `src/tools/util/mutation-path.ts` | Lexer-driven shell path extraction and pre-mutation canonical path re-verification |
 | `src/store/` | Durable event log, message queue, page archives, memory store, and file/shell checkpoints |
 | `src/util/abort.ts`, `mutex.ts`, `atomic.ts` | Abortable IO waits, async mutexes, and deadline-bounded atomic file writes |
 | `src/util/child-pipe.ts` | Child stdin writes whose broken-pipe rejection must never end the agent process |
@@ -137,6 +149,9 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `ui/src/lib/run/model.ts` | Per-chat model state, global defaults separation, and serialized updates immune to stale cross-chat responses |
 | `ui/src/lib/run/message-history.svelte.ts`, `composer/drafts.svelte.ts`, `composer/attachment-draft.ts` | In-composer message editing, isolated edit vs new-message drafts, and chat-bound async attachments |
 | `ui/src/lib/composer/draft-storage.ts` | Schema-validated per-chat/per-project composer draft persistence, throttled writes, lifecycle flush, and last-chat restore |
+| `ui/src/lib/link-tags/`, `ui/src/tags.css` | Tags for web addresses, files and GitHub references: labels, outline and filled icons (the style is chosen in Appearance), the form of a file path, and where a click leads |
+| `ui/src/components/TagLayer.svelte` | Shared behaviour of the chat's tags: context menu, pull request glance on hover, quoting a selected passage |
+| `ui/src/lib/composer/command-tag.ts`, `quote.ts` | Tag of a known command at the start of a message, and a selected passage as a mention with its text |
 | `ui/src/lib/updater.svelte.ts` | Reactive update status store shared by header pill and About settings card |
 | `ui/src/lib/tool-presentation.ts`, `subagent-report.ts` | Human-readable tool labels/states and validated subagent report presentation |
 | `ui/src/lib/run/subagents.svelte.ts`, `SubagentPane.svelte`, `SubagentAvatar.svelte` | Dedicated subagent tabs, live logs, independent stop controls, and deterministic subagent avatars |

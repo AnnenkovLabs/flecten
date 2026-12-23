@@ -121,7 +121,6 @@ rl.on("line", (line) => {
           enabled: true,
           protocol: "legacy",
           timeoutMs: 5000,
-          maxTools: 16,
         },
       },
       cwd,
@@ -219,7 +218,6 @@ rl.on("line", (line) => {
           url: server.url.toString(),
           enabled: true,
           timeoutMs: 5000,
-          maxTools: 16,
         },
       },
       cwd,
@@ -380,7 +378,6 @@ rl.on("line", (line) => {
       oauth: { scopes: ["read"], clientId: "client-1" },
       enabled: true,
       timeoutMs: 5000,
-      maxTools: 16,
     };
 
     const oauth = new McpOAuthClient("gw", config, store, async () => undefined);
@@ -433,7 +430,6 @@ rl.on("line", (line) => {
         enabled: true,
         protocol: "auto",
         timeoutMs: 5000,
-        maxTools: 16,
       },
       {
         callTool: async () => ({

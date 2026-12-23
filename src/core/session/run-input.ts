@@ -4,6 +4,7 @@ import { withAttachmentBlocks } from "../attachments";
 import { type ContextReference, contextReferenceBlock } from "../context-reference";
 import { deliverDifficulty } from "../difficulty";
 import type { Message, SessionId } from "../types";
+import { connectorNotice } from "./connector-notice";
 import { assertHistoryMedia, sessionAttachments } from "./media";
 import type { SessionOptions } from "./options";
 import type { RunExtras } from "./runtime";
@@ -67,6 +68,7 @@ export async function prepareSessionInput(
   const contexts = summary ? [...(extras.contexts ?? []), summary] : (extras.contexts ?? []);
   const delivered = deliverDifficulty(extras.difficulty, history, options.role);
   const task = withRunContext(expanded, attached.blocks, contexts);
-  const input = delivered?.note ? `${task}\n\n${delivered.note}` : task;
+  const connectors = extras.summaryWake ? undefined : connectorNotice(options, sessionId);
+  const input = [task, delivered?.note, connectors].filter(Boolean).join("\n\n");
   return { sessionId, expanded, input, attached, difficulty: delivered?.difficulty };
 }

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { projectPaths } from "../store/paths";
 import { SandboxError } from "./error";
-import { locateRepo, type Repo } from "./git";
+import { git, locateRepo, mustGit, type Repo } from "./git";
 import { copyIncluded } from "./include";
 import { leasePorts, PORT_BLOCK, releasePorts } from "./ports";
 import { newSandboxId, type SandboxRecord, SandboxRegistry } from "./registry";
@@ -12,7 +12,10 @@ import { loadSandboxConfig, runSetup } from "./setup";
 import {
   applyPatch,
   commitWorktree,
+  comparable,
   createWorktree,
+  ensureExcluded,
+  listCheckouts,
   mergedInto,
   removeWorktree,
   sandboxPatch,
@@ -99,16 +102,26 @@ export class SandboxManager {
   }
 
   /** Cuts a sandbox from the commit the checkout is on, or from `base`. */
-  async create(input: { owner: SandboxRecord["owner"]; base?: string }): Promise<SandboxCreated> {
+  async create(input: {
+    owner: SandboxRecord["owner"];
+    base?: string;
+    id?: string;
+    /** A branch of the caller's choice, which removal then keeps. */
+    branch?: string;
+    keepBranch?: boolean;
+    config?: readonly string[];
+  }): Promise<SandboxCreated> {
     const repo = await locateRepo(this.#project);
-    const id = newSandboxId();
+    const id = input.id ?? newSandboxId();
     const port = await leasePorts(this.#ports, id);
-    let tree: Worktree;
+    let tree: Worktree & { existed: boolean };
     try {
       tree = await createWorktree(repo, {
         id,
         root: this.#rootFor(repo),
         ...(input.base === undefined ? {} : { base: input.base }),
+        ...(input.branch === undefined ? {} : { branch: input.branch }),
+        ...(input.config === undefined ? {} : { config: input.config }),
       });
     } catch (error) {
       await releasePorts(this.#ports, port);
@@ -125,6 +138,7 @@ export class SandboxManager {
       createdAt: Date.now(),
       owner: input.owner,
       state: "active",
+      ...(input.keepBranch ? { keepBranch: true } : {}),
     };
     await this.#registry.save(record);
     try {
@@ -133,9 +147,71 @@ export class SandboxManager {
       return { ...record, copied };
     } catch (error) {
       // Nothing of value is in a sandbox that never became usable.
-      await this.#drop(record).catch(() => undefined);
+      await this.#drop({ ...record, keepBranch: tree.existed }).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * Takes a worktree of the repository into the sandboxes, so a chat can work in it. One the
+   * user made stays theirs: nothing of it is ever removed or committed here.
+   */
+  async adopt(input: { owner: SandboxRecord["owner"]; path: string }): Promise<SandboxRecord> {
+    const repo = await locateRepo(this.#project);
+    const wanted = await comparable(resolve(this.#project, input.path));
+    const [checkouts, records] = await Promise.all([listCheckouts(repo), this.#registry.list()]);
+    let found: string | undefined;
+    for (const item of checkouts) {
+      if ((await comparable(item.path)) === wanted) found = item.path;
+    }
+    if (!found || !existsSync(found))
+      throw new SandboxError(
+        "unknown_sandbox",
+        `${input.path} is not a worktree of this repository. worktree_list shows them.`,
+      );
+    if (wanted === (await comparable(repo.top)))
+      throw new SandboxError("unknown_sandbox", `${input.path} is the project folder itself.`);
+    for (const record of records) {
+      if ((await comparable(record.path)) !== wanted) continue;
+      const holder = record.owner.sessionId;
+      if (holder && holder !== input.owner.sessionId)
+        throw new SandboxError("has_changes", `Another chat works in ${found}.`);
+      const bound: SandboxRecord = { ...record, owner: input.owner };
+      await this.#registry.save(bound);
+      return bound;
+    }
+    const id = newSandboxId();
+    const port = await leasePorts(this.#ports, id);
+    await ensureExcluded(repo.commonDir);
+    const [head, branch] = await Promise.all([
+      mustGit(found, ["rev-parse", "HEAD"]),
+      git(found, ["symbolic-ref", "--short", "--quiet", "HEAD"]),
+    ]);
+    const record: SandboxRecord = {
+      id,
+      path: found,
+      branch: branch.stdout.trim() || "HEAD",
+      base: head.trim(),
+      repo: repo.top,
+      commonDir: repo.commonDir,
+      port,
+      createdAt: Date.now(),
+      owner: input.owner,
+      state: "active",
+      external: true,
+    };
+    await this.#registry.save(record);
+    return record;
+  }
+
+  /** Lets a chat go: the sandbox stays, and no chat works in it. */
+  async release(sessionId: string): Promise<SandboxRecord | undefined> {
+    const record = await this.forSession(sessionId);
+    if (!record) return undefined;
+    const { sessionId: _gone, ...owner } = record.owner;
+    const released: SandboxRecord = { ...record, owner };
+    await this.#registry.save(released);
+    return released;
   }
 
   /**
@@ -163,6 +239,11 @@ export class SandboxManager {
    */
   async apply(id: string): Promise<SandboxApply> {
     const record = await this.#must(id);
+    if (record.external)
+      throw new SandboxError(
+        "git_failed",
+        `${record.path} is your own worktree: merge its branch ${record.branch} instead.`,
+      );
     const tree = treeOf(record);
     await commitWorktree(tree, `flecten: sandbox ${id}`);
     const patch = await sandboxPatch(tree);
@@ -171,6 +252,13 @@ export class SandboxManager {
     if (conflict !== undefined) return { applied: false, reason: "conflict", detail: conflict };
     await this.#registry.save({ ...record, applied: true });
     return { applied: true, files: (await worktreeStatus(tree)).files };
+  }
+
+  /** Whether `remove` would take it without `force`: nothing in it exists only there. */
+  async removable(id: string): Promise<boolean> {
+    const record = await this.#must(id);
+    const status = await this.#status(record);
+    return status === undefined || this.#disposable(record, status);
   }
 
   /** Removes a sandbox. Work that exists nowhere else needs `force`. */
@@ -234,6 +322,8 @@ export class SandboxManager {
   }
 
   async #disposable(record: SandboxRecord, status: WorktreeStatus): Promise<boolean> {
+    // Forgetting a worktree the user made loses nothing of it.
+    if (record.external) return true;
     if (status.dirty > 0) return false;
     if (status.commits === 0 || record.applied === true) return true;
     return mergedInto(repoOf(record), treeOf(record));
@@ -258,7 +348,8 @@ export class SandboxManager {
   }
 
   async #drop(record: SandboxRecord, keepBranch = false): Promise<void> {
-    await removeWorktree(repoOf(record), treeOf(record), keepBranch);
+    const keep = keepBranch || record.keepBranch === true;
+    if (!record.external) await removeWorktree(repoOf(record), treeOf(record), keep);
     await releasePorts(this.#ports, record.port);
     await this.#registry.delete(record.id);
   }

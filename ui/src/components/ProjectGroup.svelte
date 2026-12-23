@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from "../lib/remote/state.svelte";
   import { copyText } from "../lib/clipboard.svelte";
+  import type { PlaceMark } from "../lib/computers/status";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
@@ -9,10 +10,13 @@
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
   import SidebarChatDrawer from "./SidebarChatDrawer.svelte";
-  import TaskRow from "./TaskRow.svelte";
+  import TaskFamily from "./TaskFamily.svelte";
+  import { familyWaits, taskFamilies } from "../lib/task-families";
 
   interface Props {
     project: Project;
+    /** Set for a folder of an added computer. */
+    place?: PlaceMark | undefined;
     activeTask: string;
     onSelectTask: (id: string) => void;
     onRenameTask: (id: string, title: string) => void;
@@ -36,7 +40,7 @@
   }
 
   let {
-    project, activeTask, onSelectTask, onRenameTask, onDeleteTask, onSelectProject,
+    project, place, activeTask, onSelectTask, onRenameTask, onDeleteTask, onSelectProject,
     onRemoveProject, onProjectTrust, expanded, searching, onToggle, draggable, dragging,
     dropSide, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onMoveUp, onMoveDown,
   }: Props = $props();
@@ -47,7 +51,8 @@
   const pageSize = 7;
   let limit = $state(initialLimit);
   const tasks = $derived(project.tasks ?? []);
-  const visibleTasks = $derived(searching ? tasks : tasks.filter((task, index) => index < limit || task.status === "waiting"));
+  const families = $derived(taskFamilies(tasks));
+  const visibleFamilies = $derived(searching ? families : families.filter((family, index) => index < limit || familyWaits(family)));
   const waiting = $derived(!expanded && tasks.some((task) => task.status === "waiting"));
   const newTaskLabel = $derived(t("New task in {0}", [project.name]));
   let menuOpen = $state(false);
@@ -77,7 +82,7 @@
     else onSelectProject(project, id);
   }
   function showMore(): void {
-    limit = visibleTasks.length + (limit === initialLimit ? pageSize - initialLimit : pageSize);
+    limit = visibleFamilies.length + (limit === initialLimit ? pageSize - initialLimit : pageSize);
   }
   function dragOver(event: DragEvent): void {
     const bounds = row.getBoundingClientRect();
@@ -94,17 +99,21 @@
   }
 </script>
 
-<div class="project-group" data-project-id={project.id} data-drop={dropSide}
+<div class="project-group" class:is-away={place?.away} data-project-id={project.id} data-drop={dropSide}
   role="presentation" ondragover={dragOver} ondragleave={dragLeave} ondrop={onDrop}>
   <div class="project-row" class:is-current={project.current} class:is-dragging={dragging} class:is-open={menuOpen}
     bind:this={row} oncontextmenu={contextMenu} role="group" aria-label={project.name}>
-    <button class="project-select" type="button" data-tooltip={project.path ?? project.name}
-      aria-label={waiting ? `${project.name}, ${t("Awaiting a decision")}` : undefined}
+    <button class="project-select" type="button"
+      data-tooltip={place?.away ? place.tooltip : (project.path ?? project.name)}
+      aria-label={waiting || place?.away
+        ? [project.name, place?.tooltip, waiting && t("Awaiting a decision")].filter(Boolean).join(", ")
+        : undefined}
       aria-expanded={expanded} aria-controls={tasksId} disabled={searching}
       {draggable} ondragstart={onDragStart} ondragend={onDragEnd} onclick={onToggle}>
       <span class="project-icon" class:waiting aria-hidden="true"><MorphIcon name={waiting ? "key" : expanded ? "folder-open" : "folder"} size={15} /></span>
       <span>{project.name}</span>
       {#if project.location === "server"}<span class="project-place" role="img" aria-label={t("On the server")} data-tooltip={t("On the server")}><Icon name="server" size={14} /></span>{/if}
+      {#if place?.tag}<span class="project-computer" data-tooltip={place.tooltip}>{place.tag}</span>{/if}
       {#if project.age}
         <span class="project-time">{project.age}</span>
       {/if}
@@ -133,7 +142,7 @@
       <div class="sidebar-action-list">
         {#if project.path}
           <p data-tooltip={project.path}>{project.path}</p>
-          {#if !browser}<button type="button" role="menuitem" tabindex="-1" onclick={() => {
+          {#if !browser && !project.location}<button type="button" role="menuitem" tabindex="-1" onclick={() => {
             closeMenu();
             void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
           }}><Icon name="folder-open" size={16} />{t("Open in file manager")}</button>{/if}
@@ -155,7 +164,7 @@
           onclick={() => { closeMenu(); onProjectTrust?.(project); }}>
           <Icon name="key" size={16} />{t("Change project trust")}
         </button>
-        {#if !browser}<hr />
+        {#if !browser && !project.location}<hr />
         <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); onRemoveProject?.(project); }}>
           <Icon name="x" size={16} />{t("Remove from sidebar")}
         </button>{/if}
@@ -167,19 +176,20 @@
   <SidebarChatDrawer id={tasksId} open={expanded} {searching}>
     {#if tasks.length}
       <div class="project-tasks">
-        {#each visibleTasks as task (task.id)}
-          <TaskRow
-            {task}
-            active={Boolean(project.current) && task.id === activeTask}
+        {#each visibleFamilies as family (family.task.id)}
+          <TaskFamily
+            {family}
+            {searching}
+            activeTask={project.current ? activeTask : ""}
             actions={project.current ?? true}
             onSelect={selectTask}
             onRename={onRenameTask}
             onDelete={onDeleteTask}
           />
         {/each}
-        {#if !searching && (tasks.length > visibleTasks.length || (tasks.length > initialLimit && limit > initialLimit))}
+        {#if !searching && (families.length > visibleFamilies.length || (families.length > initialLimit && limit > initialLimit))}
           <div class="task-pagination">
-            {#if tasks.length > visibleTasks.length}
+            {#if families.length > visibleFamilies.length}
               <button type="button" onclick={showMore}>{t("Show More")}</button>
             {/if}
             {#if limit > initialLimit}
@@ -201,7 +211,9 @@
   .project-group[data-drop="before"]::after { top: 0; }
   .project-group[data-drop="after"]::after { bottom: 0; }
   .project-row.is-dragging { opacity: 0.55; }
-  .project-select { display: flex; align-items: center; flex: 1; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: 6px; color: inherit; background: transparent; border: 0; font: inherit; text-align: start; cursor: pointer; }
+  .project-group.is-away { opacity: 0.6; }
+  .project-select > .project-computer { flex: 0 1000 auto; min-width: 28px; max-width: 88px; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .project-select { display: flex; align-items: center; flex: 1; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: calc(6px * var(--round)); color: inherit; background: transparent; border: 0; font: inherit; text-align: start; cursor: pointer; }
   .project-select[draggable="true"] { cursor: grab; }
   .project-select[draggable="true"]:active { cursor: grabbing; }
   .project-select :global(.icon) { flex: none; }
@@ -209,7 +221,7 @@
   .project-select > .project-place { display: grid; place-items: center; flex: none; overflow: visible; color: var(--muted); }
   .project-icon.waiting { color: var(--warning); }
   .project-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .project-action { display: grid; place-items: center; width: max(28px, var(--control-sm-h)); height: max(28px, var(--control-sm-h)); flex: none; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
+  .project-action { display: grid; place-items: center; width: max(28px, var(--control-sm-h)); height: max(28px, var(--control-sm-h)); flex: none; border: 0; border-radius: calc(6px * var(--round)); color: var(--muted); background: transparent; }
   .project-action, .project-select, .task-pagination button {
     transition: opacity var(--t-touch) var(--ease), color var(--t-touch) var(--ease),
       background-color var(--t-touch) var(--ease);
@@ -234,7 +246,7 @@
     width: 100%;
     height: max(var(--side-row-h, 30px), var(--control-sm-h));
     padding-inline: 0 4px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-2);
     font-size: 13px;
     font-weight: 500;
@@ -278,7 +290,7 @@
   .task-pagination button {
     min-height: max(28px, var(--control-sm-h));
     padding-inline: 8px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-2);
     font-size: 13px;
   }

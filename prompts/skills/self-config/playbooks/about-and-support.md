@@ -7,7 +7,7 @@
 - **License:** **AGPL-3.0-only** (`LICENSE` in repo root and `licenses/LICENSE` in packaged installers). Users have full legal freedom to use, study, modify, and share Flecten (including commercially) under AGPL-3.0 terms.
 - **Community Ethics & Conduct:** Governed by `ETHICS.md` and `CODE_OF_CONDUCT.md` (free software, respect, good faith, do no harm, honesty).
 - **Supported Platforms:** Windows (`.exe` NSIS installer), Linux (`.AppImage` / `.deb`), macOS (`.dmg` / `.zip`, Apple Silicon & Intel).
-- **UI Languages (7 locales):** English (`en`, default), Simplified Chinese (`zh-Hans`), Brazilian Portuguese (`pt-BR`), Spanish (`es`), Japanese (`ja`), Ukrainian (`uk`), Russian (`ru`). Switching UI locale persists in the window profile (`flecten.locale`) without changing agent prompt or model reply language.
+- **UI Languages (7 locales):** English (`en`, default), Simplified Chinese (`zh-Hans`), Brazilian Portuguese (`pt-BR`), Spanish (`es`), Japanese (`ja`), Ukrainian (`uk`), Russian (`ru`). Switching the interface language does not change the language of replies.
 - **Design Standard:** Deep graphite chrome, warm light text, iris (`#b7a1e8`) active focus accent, `Manrope` brand font + system monospace stack, WCAG 2.2 AA contrast, full `prefers-reduced-motion` support.
 
 ## 2. Upgrading from Liquid Harness
@@ -23,12 +23,12 @@ Existing Liquid Harness installations migrate safely without data loss:
 - **Three strict layers:**
   1. **Electron 45 Shell (`shell/`):** OS windowing, single-instance profile lock, allowlisted `preload.cjs` IPC bridge, `flecten://app` + opaque-origin `flecten-summary://` protocols, Ed25519 updater, and sidecar process supervision (auto-restarts on crash with 1, 2, 4, 8, 15 s backoff). Zero harness logic.
   2. **Svelte 5 + Vite Renderer (`ui/`):** Pure UI projection from canonical backend snapshots and events. Zero direct filesystem access, zero direct LLM network calls, zero `core` imports.
-  3. **Bun 1.4 Core Sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Standalone process communicating strictly via newline-delimited JSON over `stdin`/`stdout` (zero open listening ports, except transient `127.0.0.1` callbacks during explicit user-initiated MCP OAuth login). Acquires `.flecten/sidecar.lock` (single sidecar per workspace).
+  3. **Bun 1.4 Core Sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Speaks newline-delimited JSON with whoever runs it; a background daemon (`flectend`) keeps one process per workspace and serves Lines, other computers and, only when turned on, the remote access listener. Acquires `.flecten/sidecar.lock` (single sidecar per workspace).
 - **Core Goal:** Higher engineering quality at lower token cost through context discipline, byte-stable KV-cache prefixes, quote-verified memory, AST+BM25 search, Talker/Worker separation, Twin taste alignment, and deterministic runtime gates.
 
 ## 4. How to Report a Bug
 
-Guide users to file clear, actionable bug reports:
+`report_problem` writes the bundle for the user and says where it is; it sends nothing. Installed copies also carry Flecten's source as `source/` in the application resources. Guide users to file clear, actionable bug reports:
 1. **Where to report:** `https://github.com/AnnenkovLabs/flecten/issues`
 2. **Collect a redacted diagnostics bundle first:**
    - In the app: **Settings > About** (`flecten://settings/about`) -> expand **Diagnostics** -> click **Copy report** (also saves a local bundle under `.flecten/diagnostics/` and displays the exact path).

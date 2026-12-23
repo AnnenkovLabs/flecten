@@ -210,7 +210,7 @@
     place-items: center;
     min-width: 40px;
     height: 40px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     font-family: var(--mono);
     font-size: 12px;
@@ -266,7 +266,7 @@
   .term-note {
     margin-bottom: 8px;
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: rgba(211, 189, 145, 0.08);
     color: var(--warning);
     font-family: var(--font);
@@ -316,7 +316,7 @@
     gap: 6px;
     min-height: 36px;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--raised);
     box-shadow:
       0 0 0 1px rgba(240, 239, 237, 0.1),

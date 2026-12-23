@@ -115,7 +115,7 @@
     {#if cards && (cards.ready.length > 0 || cards.missing.length > 0)}
       <div class="st-group">
         <h3 class="st-group-title">{t("Skill metadata")}</h3>
-        <p class="st-hint">{t("Ready: {0}. Without metadata: {1}. Only skill selection reads it; skill files do not change.", [cards.ready.length, cards.missing.length])}</p>
+        <p class="st-hint">{t("Ready: {0}. Without metadata: {1}. Agents see when to use a skill instead of its description; skill files do not change.", [cards.ready.length, cards.missing.length])}</p>
         <div class="skill-metadata">
           <SkillCardsForm {providers} fallback={config.provider && config.model ? { provider: config.provider, model: config.model } : undefined} rewrite />
         </div>

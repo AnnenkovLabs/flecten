@@ -8,6 +8,7 @@ import {
   AtlasProposalSchema,
   AtlasSearchHitSchema,
   AtlasSpaceSchema,
+  AtlasTrashItemSchema,
   AtlasTreeSchema,
   AtlasUnfinishedSchema,
   type AtlasSpace as LocalSpace,
@@ -24,6 +25,8 @@ type Input = {
   "atlas.write": Location & { text: string; expectedRevision: string | null };
   "atlas.move": { space: AtlasSpace; from: string; to: string };
   "atlas.delete": Location;
+  "atlas.trash.list": { space: AtlasSpace };
+  "atlas.trash.restore": { space: AtlasSpace; id: string };
   "atlas.search": { space?: AtlasSpace; query: string; limit?: number };
   "atlas.link": Location & { sessionId: string };
   "atlas.board.get": Location;
@@ -58,7 +61,9 @@ const responses = {
   "atlas.read": AtlasDocumentSchema,
   "atlas.write": revision,
   "atlas.move": ok,
-  "atlas.delete": ok,
+  "atlas.delete": z.object({ id: z.string() }),
+  "atlas.trash.list": z.object({ items: z.array(AtlasTrashItemSchema) }),
+  "atlas.trash.restore": z.object({ path: AtlasPathSchema }),
   "atlas.search": z.object({ hits: z.array(AtlasSearchHitSchema) }),
   "atlas.link": ok,
   "atlas.board.get": AtlasBoardSchema,
@@ -86,9 +91,8 @@ export async function api<K extends keyof Input>(
   return responses[type].parse(data) as z.output<(typeof responses)[K]>;
 }
 
-export function conflict(error: unknown) {
+export function failed(error: unknown, code: "conflict" | "exists") {
   return (
-    error instanceof Error &&
-    z.object({ code: z.literal("conflict") }).safeParse(error.cause).success
+    error instanceof Error && z.object({ code: z.literal(code) }).safeParse(error.cause).success
   );
 }

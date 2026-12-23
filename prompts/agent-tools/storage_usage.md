@@ -1,0 +1,1 @@
+Measure what Flecten keeps on this computer for this project: chats, trash, checkpoints, sandboxes, caches, scratch files and logs, with their sizes and the free disk space. Use it when the user asks what takes space. It only reads.

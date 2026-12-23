@@ -80,7 +80,7 @@
 <style>
   .replace-options { padding: 0 12px 8px; } .replace-options summary { padding: 4px 0; } .replace-options label { display: block; margin-block: 6px; } .replace-options > button { min-height: 30px; padding-inline: 8px; margin-top: 8px; border-radius: 4px; background: var(--raised); color: var(--text-2); font-size: 12px; }
   .project-search { overflow-y: auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--sidebar); font-size: 13px; }
-  header { display: flex; align-items: center; justify-content: space-between; height: 36px; padding-inline: 12px 8px; flex: none; } header strong { font-weight: 600; } header button { width: 28px; height: 28px; border-radius: 5px; }
+  header { display: flex; align-items: center; justify-content: space-between; height: 36px; padding-inline: 12px 8px; flex: none; } header strong { font-weight: 600; } header button { width: 28px; height: 28px; border-radius: calc(5px * var(--round)); }
   header div { display: flex; align-items: center; gap: 2px; }
   button:disabled { opacity: .48; }
   header button:hover:enabled, .search-input button:hover:enabled { background: var(--raised); color: var(--text); }

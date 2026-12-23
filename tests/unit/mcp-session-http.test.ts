@@ -339,6 +339,7 @@ describe("MCP catalog prompt budget", () => {
     expect(text).toContain("### Resource");
     expect(text).toContain("file:///0");
     expect(text).not.toContain("file:///19");
+    expect(text).toContain("more entries are not shown here");
     expect(renderMcpCatalogs([], 100)).toBeUndefined();
   });
 });

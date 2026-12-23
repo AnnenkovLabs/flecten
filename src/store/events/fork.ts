@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { Event, SessionId } from "../../core/types";
 import { redactValue } from "../../util/redact";
 import { type SessionPaths, sessionPaths } from "../paths";
+import { isUserMessage } from "./branches";
 import { type EventEnvelope, SCHEMA_VERSION } from "./envelope";
 
 export type { ForkSessionOptions } from "../../core/services/storage";
@@ -28,6 +29,13 @@ export function forkCutoff(
   sourceId: string,
 ): number {
   if (options.sequence !== undefined) return options.sequence;
+  if (options.message !== undefined) {
+    const sent = envelopes.filter((envelope) => isUserMessage(envelope.event));
+    if (options.message < 1 || options.message > sent.length)
+      throw new Error(`session ${sourceId} has ${sent.length} user messages`);
+    const next = sent[options.message];
+    return next ? next.seq - 1 : Number.POSITIVE_INFINITY;
+  }
   if (options.turn === undefined) return Number.POSITIVE_INFINITY;
   const targetTurn = options.turn;
   const latest = [...envelopes].reverse();
@@ -55,7 +63,7 @@ function rewriteEventSession(event: Event, sessionId: SessionId): Event {
   return { ...event, sessionId };
 }
 
-function forkPageReferences(
+export function forkPageReferences(
   event: Event,
   paths?: { source: SessionPaths; target: SessionPaths },
 ): Event {

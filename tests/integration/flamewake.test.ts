@@ -5,6 +5,7 @@ import { formatCursor } from "../../shared/daemon-protocol.cjs";
 import { FlamewakeTellSchema } from "../../shared/flamewake";
 import { selectProject } from "../../shared/project-index.cjs";
 import { createAppService } from "../../src/app/service";
+import { CONFIG_FILE } from "../../src/config/load";
 import { loadSecrets, setSecretBackend } from "../../src/config/secrets";
 import { desktopTool } from "../../src/lines/desktop";
 import type { ModelEvent } from "../../src/providers/types";
@@ -70,7 +71,10 @@ async function fixture(profile: string, cwd = profile) {
 
 test("enable, ask and history work on a stopped workspace without starting its runtime", async () => {
   const { client, socket, send, enable } = await fixture(await tempDirectory("flamewake-"));
-  expect(await send("flamewake.state")).toMatchObject({ status: "off", history: [] });
+  expect(await send("flamewake.state")).toMatchObject({
+    status: "off",
+    history: [{ type: "models", items: [] }],
+  });
   await enable();
   socket.send({ type: "flamewake.ask", requestId: "say", ask: { type: "say", text: "Hello" } });
   const reply = await socket.next((frame) => frame.message.requestId === "say");
@@ -80,6 +84,7 @@ test("enable, ask and history work on a stopped workspace without starting its r
     status: "on",
     error: null,
     history: [
+      { type: "models", items: [] },
       { type: "hello" },
       { type: "state", state: "listening" },
       { type: "said", text: "Hello" },
@@ -87,6 +92,102 @@ test("enable, ask and history work on a stopped workspace without starting its r
     ],
   });
   expect((await client.workspaces())[0]?.state).toBe("stopped");
+});
+
+test("Flamewake lists vision models and streams profile model text and tool calls", async () => {
+  const profile = await tempDirectory("flamewake-");
+  let body: unknown;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    routes: {
+      "/v1/chat/completions": {
+        async POST(request) {
+          body = await request.json();
+          const chunks = [
+            { choices: [{ delta: { content: "Hi" } }] },
+            {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 2,
+                        id: "call_1",
+                        type: "function",
+                        function: { name: "hand", arguments: "{" },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+            {
+              choices: [
+                {
+                  delta: { tool_calls: [{ index: 2, function: { arguments: "}" } }] },
+                  finish_reason: "tool_calls",
+                },
+              ],
+            },
+            { choices: [], usage: { prompt_tokens: 12, completion_tokens: 4 } },
+          ];
+          return new Response(
+            chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") +
+              "data: [DONE]\n\n",
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        },
+      },
+    },
+  });
+  try {
+    await Bun.write(
+      join(profile, CONFIG_FILE),
+      JSON.stringify({
+        useDefaults: false,
+        provider: "test",
+        model: "seer",
+        providers: {
+          test: {
+            protocol: "openai-chat",
+            baseUrl: `http://127.0.0.1:${server.port}/v1`,
+            apiKey: "test-key",
+            models: { seer: { vision: true, tools: true }, blind: { vision: false } },
+          },
+        },
+      }),
+    );
+    const { ask, enable, send, socket } = await fixture(profile);
+    expect(await send("flamewake.state")).toMatchObject({
+      history: [{ type: "models", items: [{ provider: "test", model: "seer" }] }],
+    });
+    await enable();
+    await ask({ type: "say", text: "think" });
+    const answer = tell(await socket.next((frame) => tell(frame)?.type === "answer"));
+    if (answer?.type !== "answer") throw new Error("Missing Flamewake answer.");
+    expect(JSON.parse(answer.text)).toEqual({
+      text: "Hi",
+      calls: [{ name: "hand", args: "{}" }],
+      error: null,
+      prompt_tokens: 12,
+    });
+    expect(body).toMatchObject({
+      messages: [
+        { role: "system", content: "Rules" },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "past" },
+            { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+          ],
+        },
+        { role: "user", content: "now" },
+      ],
+    });
+  } finally {
+    await server.stop(true);
+  }
 });
 
 test("level goes live without a cursor or replay entry", async () => {

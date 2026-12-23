@@ -64,7 +64,7 @@
   }
 
   .diff-slot.is-focused {
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
   }
 

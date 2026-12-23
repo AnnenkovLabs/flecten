@@ -1,0 +1,27 @@
+export default {
+  Schedule: "Programación",
+  "Set a wake-up": "Programó un aviso para continuar",
+  "Scheduled a task": "Programó una tarea",
+  "Looked at the schedule": "Consultó la programación",
+  "Changed a schedule": "Cambió una programación",
+  "Deleted a schedule": "Eliminó una programación",
+  "Ran a schedule": "Ejecutó una programación",
+  "Started watching": "Empezó a vigilar",
+  "Once, {0}": ["Una vez, ", 0],
+  "Every day at {0}": ["Todos los días a las ", 0],
+  "Weekdays at {0}": ["Días laborables a las ", 0],
+  "Monthly on day {0} at {1}": ["Cada mes el día ", 0, " a las ", 1],
+  "Every hour at :{0}": ["Cada hora a los :", 0],
+  "Cron {0}": ["Cron ", 0],
+  "Missed by more than seven days": "Se perdió por más de siete días",
+  "Paused after three failures": "En pausa tras tres fallos",
+  "Next {0}": ["Próxima: ", 0],
+  "Last run {0}: {1}": ["Última ejecución ", 0, ": ", 1],
+  "Nothing is scheduled. Ask the agent to do something later or regularly, such as every weekday at nine.":
+    "No hay nada programado. Pide al agente que haga algo más tarde o con regularidad, por ejemplo cada día laborable a las nueve.",
+  "Turn on {0}": ["Activar ", 0],
+  "Schedules run while Flecten is open.":
+    "Las programaciones se ejecutan mientras Flecten está abierto.",
+  "Continues at {0}": ["Continúa a las ", 0],
+  "Cancel wake-up": "Cancelar el aviso",
+};

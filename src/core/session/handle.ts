@@ -16,6 +16,8 @@ export interface SessionPeek {
 export interface SessionHandle extends HarnessService {
   update(next: Partial<SessionOptions>): void;
   isBusy(): boolean;
+  /** A run is in progress; background commands alone do not count. Absent: same as `isBusy`. */
+  isRunning?(): boolean;
   peek(): SessionPeek;
   /** A tool call of this session waits for this approval. */
   waitsFor(approvalId: string): boolean;

@@ -18,7 +18,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     border: 1px solid var(--line-strong);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--raised);
     color: var(--text);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);

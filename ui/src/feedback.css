@@ -2,7 +2,7 @@
 .feedback-surface {
   --feedback-tint: var(--muted);
   border: 1px solid color-mix(in srgb, var(--feedback-tint) 18%, var(--line));
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: color-mix(in srgb, var(--feedback-tint) 6%, transparent);
   min-inline-size: 0;
 }
@@ -22,7 +22,7 @@
   width: fit-content;
   max-inline-size: 100%;
   list-style: none;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   cursor: pointer;
 }
 

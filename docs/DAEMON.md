@@ -23,6 +23,7 @@ other client ─┘      127.0.0.1 + token            └─ runtime (folder B) 
 flecten host start                    # serve the profile until stopped
 flecten host start --port 4317       # fixed loopback port instead of a free one
 flecten host status [--json]          # daemon, retention, open workspaces
+flecten host remote computer [--no-code] # enable loopback remote control if off, print port, code and version as JSON
 flecten host send '{"type":"status"}' # one command to the workspace of the current folder
 flecten host tail                     # live events of that workspace as JSON lines
 flecten host close                    # stop the workspace of the current folder
@@ -97,6 +98,7 @@ All paths are under `/v1`. Successful answers are JSON; refusals are problem det
 | `POST /v1/workspaces/:id/commands` | Send one command and wait for its `response` | the `response` document of the runtime |
 | `GET /v1/workspaces/:id/events` | Event stream as server-sent events | `text/event-stream` |
 | `GET /v1/workspaces/:id/socket` | Bidirectional stream as a WebSocket. Query: `client?`, `after?` | `101` |
+| `POST /v1/workspaces/:id/uploads`, `GET /v1/workspaces/:id/protocol/:rest` | Only for a folder of another computer: passed to the same endpoint of its daemon | as on the browser listener |
 
 A `workspace` object:
 
@@ -148,6 +150,9 @@ A `workspace` object:
 | `GET /api/workspaces/:id/events`, `GET /api/workspaces/:id/socket` | Same streams as loopback. The client id defaults to the device id. The socket accepts `flecten.v1` and consumes visibility frames. |
 | `POST /api/workspaces/:id/uploads` | Raw body up to 25 MiB with `Content-Type` and `X-File-Name`. Returns an absolute `path`. |
 | `GET /api/workspaces/:id/protocol/:scheme/:rest` | Desktop media, summary shell and module frame documents |
+| `GET /api/computer` | Only for a device of kind `computer`: a WebSocket with the `hello`, saved folders and activity of this computer (`ComputerFrameSchema`); answers `ping` |
+| `GET /api/computer/folders?path=` | Only for a device of kind `computer`: folders inside `path`, or inside the home folder |
+| `POST /api/computer/projects` | Only for a device of kind `computer`: remember the existing folder `path` as a project |
 
 ## Server mode
 
@@ -160,8 +165,11 @@ A `workspace` object:
 | `POST /v1/server/calls` | `{project, command}`: one call to a linked computer, refused unless the command is in `LINK_CALLS` and the project is shared |
 | `GET`, `POST`, `DELETE /v1/link` | `ServerLinkState` of this computer, connect with `{url, code}`, disconnect |
 | `GET /v1/link/projects`, `PUT /v1/link/shared`, `POST /v1/link/migrate` | Server projects, the shared local projects, and the move of the local lines to the server |
+| `POST /v1/computers/led` | How a runtime of this computer leads chats on added computers: one `op` of `src/computers/led-wire.ts` (list computers, relay a command, carry a code package, keep `computers/led.json`) |
 
 A workspace opened with `location: "server"` is served through the link by the daemon of the computer; its runtime is the link.
+
+`location` of a workspace may also be the id of an added computer (`pc_` and 16 hex digits): the daemon opens the folder on that computer and relays its workspace socket, resuming from the last cursor after a lost network. Such a workspace keeps `retain: clients` on this computer.
 
 ## Commands
 
@@ -183,6 +191,8 @@ Both stream transports carry the same messages in the same order and open with a
 - **WebSocket.** Frames from the daemon are `{"cursor":N,"message":{...}}`; stream control (`stream.hello`, `stream.error`) has no cursor. A frame the daemon cannot read is answered with `stream.error` and the connection stays open.
 
 **Cursors.** Flamewake levels, live transcription and countdowns have no cursor or replay entry. Every replayable message has a cursor from one sequence shared by the whole daemon, written as `<epoch>-<n>`. The epoch names the daemon instance, so a position from an earlier daemon can never be mistaken for a current one.
+
+**Repeated commands.** A client that lost its connection before the answer to a command may send the same frame again with `"again": true`. The daemon ignores it when the runtime already has that `requestId` and still owes the answer, so a command cut off by the network runs once.
 
 **Resume.** A client continues after a drop by sending its last cursor: `Last-Event-ID` (or `?after=`) for SSE, `?after=` for a WebSocket. The daemon keeps the most recent 5,000 messages or 16 million characters of each workspace. It either replays everything after the cursor and says `resumed: true`, or says `resumed: false` with a `reason` and the client reloads state with `hello`, `sessions.get` and `events.replay`. A replay with a hole in it is never sent.
 
@@ -208,11 +218,13 @@ A planned replacement closes workspace sockets with code `1012`. Clients redisco
 
 ## Flamewake
 
-The daemon uses `FLECTEN_FLAMEWAKE` if set. Otherwise it looks for `flecten-flamewake` beside its executable or in the repository's `dist/` when running from source. Windows uses `.exe`. Server mode and builds without the engine report `missing`. The switch defaults to off and lives in `<profile>/flamewake.json` (mode `0600`). When enabled, the engine starts with the daemon, uses the profile's Fireworks key and writes notes to `<profile>/atlas/flamewake/`. The daemon sends `quit` on shutdown and allows five seconds before killing the child. Unexpected exits use the workspace restart policy. Exit code 3 or exhaustion leaves it `failed` until enabled again.
+The daemon uses `FLECTEN_FLAMEWAKE` if set. Otherwise it looks for `flecten-flamewake` beside its executable or in the repository's `dist/` when running from source. Windows uses `.exe`. Server mode and builds without the engine report `missing`. The switch defaults to off and lives in `<profile>/flamewake.json` (mode `0600`). When enabled, the engine starts with the daemon, uses the profile's Fireworks key, or the provider and model chosen in its settings, and writes notes to `<profile>/atlas/flamewake/`. The daemon sends `quit` on shutdown and allows five seconds before killing the child. Unexpected exits use the workspace restart policy. Exit code 3 or exhaustion leaves it `failed` until enabled again.
 
 The daemon answers `flamewake.state`, `flamewake.enable` and `flamewake.ask` over WebSocket and HTTP in every workspace, including on paired devices, without starting a workspace runtime. Only connected loopback streams count toward `home`. For HTTP, use the same `client` query parameter on the event stream and the command. The first active page turns home on and the last one leaving turns it off.
 
 The child exchanges JSON lines on stdin and stdout under `shared/flamewake.ts`. The daemon sends `ready` once per start and keeps `flecten` up to date with line names and local projects. A `pass` becomes a personal message in a line or a new session with project defaults. The engine receives `passed` and, for a project, later `told` messages about pending questions, approvals and completion. A `finished` result wakes the requesting line. Outstanding desktop tasks fail when the engine stops.
+
+With a chosen model, the engine sends each request as `think` and the daemon runs it through the provider layer of the profile, so provider keys never reach the engine. Every snapshot starts with `models`, the connected models that accept images and tools.
 
 ## Lines home
 
@@ -225,7 +237,7 @@ The daemon observes every relayed message, as for remote notifications, and send
 Retention decides how long a runtime lives, per daemon (`--retain`):
 
 - `always` (default for `flecten host start`): a runtime works until its workspace is closed or the daemon stops, with or without clients. A runtime that exits on its own is started again after 1, 2, 4, 8 and 15 seconds; 30 seconds of stable operation resets the sequence, and after the last attempt the runtime stays down until a command asks for it.
-- `clients` (default for a daemon owned by the desktop app): a runtime stops when its last client lets go. A client that closes its WebSocket with code `1000` lets go on purpose and the runtime stops at once; a connection that just drops has 10 seconds to come back.
+- `clients` (default for a daemon owned by the desktop app): a runtime stops when its last client lets go. A client that closes its WebSocket with code `1000` lets go on purpose and the runtime stops at once; a connection that just drops has 10 seconds to come back. If the runtime is busy when they end (a running chat, a pending approval or question, a job), it keeps working and is asked again every 10 seconds, so it stops only once it is idle.
 
 Switching folders or opening a separate chat is not a stop request. The desktop keeps its existing connection to a busy workspace in the background. It checks the runtime's idle state before releasing that connection, so ordinary navigation never cancels a running chat, approval, job or review. The sidebar refreshes after the old workspace has written its index. Returning to a live workspace requests fresh status and reattaches to the original run without submitting the prompt again. Closing the app still releases its connections.
 

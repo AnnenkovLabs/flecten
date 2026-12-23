@@ -53,7 +53,7 @@
   min-width: 16px;
   padding-inline: 4px;
   height: 16px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--raised-hover);
   color: var(--text);
   font-size: 11px;
@@ -125,7 +125,7 @@
   height: 28px;
   padding-inline: 8px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: var(--surface);
   color: var(--muted);
   font-size: 12px;

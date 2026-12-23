@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { planReview } from "../lib/plan-review.svelte";
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { t } from "../lib/i18n.svelte";
   import { type Snippet, onDestroy, onMount, tick, untrack } from "svelte";
@@ -475,7 +476,7 @@
     />
 
     <!-- A compaction row says what is happening; a second "working" line would contradict it. -->
-    {#if live && !items.some(item => item.kind === "compaction" && item.state === "running")}
+    {#if live && !planReview.waitingIn(taskId) && !items.some(item => item.kind === "compaction" && item.state === "running")}
       <LiveRun label={liveLabel} {retryUntil} />
       {#if pendingCalls.length > 0}
         <ToolCallProgress calls={pendingCalls} />

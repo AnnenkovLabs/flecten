@@ -1,0 +1,1 @@
+Sends a message to one of the user's Lines, marked as coming from this chat. Use it when the user asks to pass something to a line or to have it keep an eye on something. The line answers in Lines, not here.

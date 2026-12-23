@@ -41,7 +41,7 @@ export function changedFiles(events: unknown[]) {
     const parsed = z
       .object({
         type: z.literal("tool.finished"),
-        call: z.object({ name: z.enum(["write", "edit", "apply_patch"]) }),
+        call: z.object({ name: z.enum(["write", "edit", "apply_patch", "notebook_edit"]) }),
         result: z.object({
           ok: z.literal(true),
           data: z.object({

@@ -1,11 +1,13 @@
 <script lang="ts">
   import { DEFAULT_THEME, type ThemeId } from "../../../../shared/theme";
   import { t } from "../../lib/i18n.svelte";
+  import { radioKeydown } from "../../lib/settings/navigation";
   import { trackUiAction } from "../../lib/telemetry";
   import {
     hasCustomThemeColors,
     resetThemeColors,
     setPrismOption,
+    setSimpleLook,
     setTheme,
     themeState,
   } from "../../lib/theme.svelte";
@@ -14,7 +16,7 @@
   import ThemeColorsCard from "./ThemeColorsCard.svelte";
 
   const isCustom = $derived(
-    themeState.current !== DEFAULT_THEME || hasCustomThemeColors(themeState.current),
+    themeState.current !== DEFAULT_THEME || themeState.simple || hasCustomThemeColors(themeState.current),
   );
 
   function selectTheme(next: ThemeId, from?: Element): void {
@@ -24,6 +26,7 @@
   function resetToDefault(from: Element): void {
     resetThemeColors(themeState.current);
     resetThemeColors(DEFAULT_THEME);
+    setSimpleLook(false);
     selectTheme(DEFAULT_THEME, from);
   }
 </script>
@@ -46,6 +49,29 @@
   </p>
 
   <ThemePicker value={themeState.current} onchange={selectTheme} />
+
+  <div class="st-card">
+    <div class="st-row">
+      <div class="st-row-copy">
+        <span class="st-row-title" id="interface-style">{t("Interface style")}</span>
+        <span class="st-row-desc">{t("Simplified removes frames and dividers. Works with every theme.")}</span>
+      </div>
+      <div class="st-row-control">
+        <div class="style-switch" role="radiogroup" aria-labelledby="interface-style">
+          {#each [{ simple: false, label: t("Standard") }, { simple: true, label: t("Simplified") }] as option (option.simple)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={themeState.simple === option.simple}
+              tabindex={themeState.simple === option.simple ? 0 : -1}
+              onclick={() => setSimpleLook(option.simple)}
+              onkeydown={radioKeydown}
+            >{option.label}</button>
+          {/each}
+        </div>
+      </div>
+    </div>
+  </div>
 
   <ThemeColorsCard />
 

@@ -172,13 +172,13 @@
     );
     if (pasted.length === 0 && !hasImage) return;
     event.preventDefault();
-    const { accepted } = await describeDroppedFiles(pasted);
-    if (accepted.length > 0) {
+    const { accepted, unsent } = await describeDroppedFiles(pasted);
+    if (accepted.length > 0 || unsent > 0) {
       attachPicked(accepted);
       return;
     }
     const image = await pasteImage();
-    if (image) attachPicked([image]);
+    if (image) attachPicked(image);
     else if (hasImage) toast.error(t("Clipboard image format is not supported."));
   }
 

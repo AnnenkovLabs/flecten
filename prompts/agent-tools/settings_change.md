@@ -1,0 +1,1 @@
+Changes one Flecten setting, after the person confirms the old and new value. Read it with settings_read first and pass what it shows as currentValue. A model setting takes provider and model; every other setting takes value. Access mode, permissions, sandbox, trust, hooks, MCP servers, modules and provider keys are changed only by the person in Settings.

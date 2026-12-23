@@ -113,7 +113,7 @@
     width: 100%;
     min-height: 28px;
     padding: 2px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     font-size: 13px;
     line-height: 1.4;

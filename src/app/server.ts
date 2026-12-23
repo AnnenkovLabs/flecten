@@ -1,18 +1,22 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { AtlasChangedSchema } from "../../shared/atlas";
+import { ChatGptChangedSchema } from "../../shared/chatgpt";
 import { productEnv } from "../../shared/environment.cjs";
+import { GitEventSchema } from "../../shared/git";
 import { AtlasError } from "../atlas/files";
 import { startupRepoMap } from "../core/repo-map";
 import { runHostCli } from "../daemon/cli";
-import { DaemonError } from "../daemon/problem";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
+import { LIST_CHANGES, refusalCode } from "../move/error";
 import { DiagnosticsRuntime } from "../observability/runtime";
 import { TelemetryRuntime } from "../observability/telemetry";
 import { isObject } from "../util/json";
 import { redact } from "../util/redact";
+import { attachPeers } from "./agent/peers/service";
 import type { ProjectLock } from "./project-lock";
+import { scheduleRuntime } from "./schedule/wire";
 import { type CommandInput, createHandlers, isCommandType, REFRESH_AFTER } from "./server-handlers";
 import { createAppService } from "./service";
 import {
@@ -78,8 +82,9 @@ function fail(sink: ReplySink, requestId: string | undefined) {
       else sink.send({ type: "error", code, message });
       return;
     }
-    if (error instanceof DaemonError && error.reason && requestId) {
-      respond(sink, requestId, { ok: false, error: redact(message), code: error.reason });
+    const code = refusalCode(error);
+    if (code && requestId) {
+      respond(sink, requestId, { ok: false, error: redact(message), code });
       return;
     }
     if (requestId) respondError(sink, requestId, message);
@@ -291,6 +296,11 @@ async function main(): Promise<void> {
         for (const line of lines.lines) lines.background(line.memory.changed(path));
     broadcast(AtlasChangedSchema.parse({ type: "atlas.changed", space, paths }));
   });
+  app.chatgpt.subscribe((state) =>
+    broadcast(ChatGptChangedSchema.parse({ type: "chatgpt.changed", state })),
+  );
+  app.git?.subscribe((event) => broadcast(GitEventSchema.parse(event)));
+  app.pulls?.subscribe((event) => broadcast(GitEventSchema.parse(event)));
   app.session.subscribeStamped((event) => {
     if (
       lines &&
@@ -311,6 +321,17 @@ async function main(): Promise<void> {
     diagnostics,
     telemetry,
   );
+  app.agentHost.attach({
+    command: async (type, args) => {
+      const reply = await handlers[type]({ ...args, type });
+      // The interface learns about a change an agent made as it does about its own.
+      if (REFRESH_AFTER.has(type)) await ready();
+      return reply;
+    },
+    broadcast,
+  });
+  attachPeers(cwd, app);
+  const schedules = lines ? undefined : scheduleRuntime(cwd, app, broadcast);
   let recovering = true;
   let inFlight = 0;
   dispatch = async (input, sink) => {
@@ -333,7 +354,8 @@ async function main(): Promise<void> {
             (task) => task.running || task.approvals || task.jobs || task.state?.questions?.length,
           ) &&
         !app.ideTerminal.tabs().some((tab) => tab.running);
-      respond(sink, requestId, { ok: true, restartable });
+      // A parked workspace stays loaded while something is still to come.
+      respond(sink, requestId, { ok: true, restartable, scheduled: await schedules?.holds() });
       return;
     }
     if ((STORAGE_COMMANDS as readonly string[]).includes(input.type)) {
@@ -365,6 +387,7 @@ async function main(): Promise<void> {
             ...(reply !== undefined ? { reply } : {}),
           });
         }
+        if (LIST_CHANGES.has(input.type)) broadcast({ type: "projects.changed" });
         if (reply !== undefined) respond(sink, requestId, { ok: true, ...reply });
         // A correlated command always gets exactly one response, even when its result streams.
         else if (requestId) respond(sink, requestId, { ok: true });
@@ -401,6 +424,7 @@ async function main(): Promise<void> {
     watchdog.unref?.();
     try {
       const telemetryDone = telemetry.shutdown();
+      await schedules?.dispose();
       await app.dispose().catch(() => undefined);
       lock.release();
       await broker?.close().catch(() => undefined);
@@ -428,6 +452,7 @@ async function main(): Promise<void> {
     .catch(() => ({ interrupted: [] as string[], resumed: [] as string[] }))
     .then((result) => {
       recovering = false;
+      schedules?.start();
       const startupMs = performance.now() - bootStartedAt;
       const launchTsRaw = Number(productEnv("LAUNCH_TS"));
       const electronStartupMs =

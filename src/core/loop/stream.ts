@@ -176,7 +176,7 @@ export async function streamAssistant(
     system: splitSystem.staticText,
     ...(splitSystem.dynamicText.length > 0 ? { systemDynamic: splitSystem.dynamicText } : {}),
     messages: modelMessages,
-    tools: options.tools.specs(),
+    ...options.tools.modelTools(),
     toolAliases: TOOL_NAME_ALIASES,
     maxTokens: Math.max(1, Math.min(options.maxTokens, options.contextWindow - requestEstimate)),
     ...(options.reasoning ? { reasoning: options.reasoning } : {}),

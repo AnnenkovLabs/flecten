@@ -239,7 +239,7 @@
     max-width: 100%;
     height: var(--control-h);
     padding: 0 11px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--bg);
     color: var(--text);
     font-size: 13px;
@@ -284,7 +284,7 @@
     min-height: 24px;
     padding: 2px 6px;
     margin-right: -6px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
     color: var(--muted);
     font-size: 11.5px;
     font-weight: 500;

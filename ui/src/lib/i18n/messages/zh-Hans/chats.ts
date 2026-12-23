@@ -1,0 +1,15 @@
+export default {
+  "Message from {0}": ["来自 ", 0, " 的消息"],
+  "Message from another chat": "来自其他对话的消息",
+  "From another chat": "来自其他对话",
+  "Compared models": "比较了模型",
+  "Started a chat": "启动了对话",
+  "Looked at the chats": "查看了对话列表",
+  "Read a chat": "阅读了对话",
+  "Wrote to a chat": "向对话发送了消息",
+  "Answered a chat": "回复了对话",
+  "Stopped a chat": "停止了对话",
+  "Brought in a chat's work": "合并了对话的成果",
+  "Show {0} chats": ["显示 ", 0, " 个对话"],
+  "Hide {0} chats": ["隐藏 ", 0, " 个对话"],
+} as const;

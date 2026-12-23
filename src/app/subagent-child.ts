@@ -15,6 +15,7 @@ import type { SandboxPolicy } from "../security/sandbox";
 import { loadSessionMedia, saveSessionMedia } from "../store/attachments";
 import type { CheckpointStore, ShellCheckpointService } from "../store/checkpoints";
 import { sessionPaths } from "../store/paths";
+import { githubForSubagent } from "../tools/github/run";
 import { memoryReadTool } from "../tools/memory/run";
 import { readTool } from "../tools/read/tool";
 import { ToolRegistry } from "../tools/registry";
@@ -95,7 +96,9 @@ export function subagentChildRunner(runtime: ChildRuntime) {
           .filter(
             (tool) =>
               allowed.has(tool.name) &&
+              !tool.app &&
               tool.name !== "atlas" &&
+              tool.name !== "chats" &&
               tool.name !== "task" &&
               tool.name !== "agent_chat",
           )
@@ -104,7 +107,7 @@ export function subagentChildRunner(runtime: ChildRuntime) {
             if (tool.name === "memory") return memoryReadTool;
             return tool.name === "read"
               ? readTool(!acceptsImages(inputModalities(childConfig)))
-              : tool;
+              : githubForSubagent(tool);
           }),
       ],
       {

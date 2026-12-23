@@ -5,7 +5,7 @@ import type { LeafSessionEvent } from "../../core/types/event";
 import { isObject } from "../../util/json";
 import { normalizePath } from "./checks";
 
-const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"]);
+const WRITE_TOOLS = new Set(["write", "edit", "apply_patch", "notebook_edit"]);
 const PATCH_MARKS = ["*** Add File: ", "*** Update File: ", "*** Move to: "];
 const MAX_PROMPTS = 12;
 const SESSIONS_SCANNED = 16;

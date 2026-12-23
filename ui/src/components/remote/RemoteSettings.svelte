@@ -112,5 +112,5 @@
   .live .wire { border-top:2px solid var(--primary); }
   .hero-row { display:flex; align-items:center; gap:16px; }
   .actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  .toast { border-radius:8px; background:var(--raised); padding:8px 12px; font-size:13px; }
+  .toast { border-radius:calc(8px * var(--round)); background:var(--raised); padding:8px 12px; font-size:13px; }
 </style>

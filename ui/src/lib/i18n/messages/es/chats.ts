@@ -1,0 +1,15 @@
+export default {
+  "Message from {0}": ["Mensaje de ", 0],
+  "Message from another chat": "Mensaje de otro chat",
+  "From another chat": "Desde otro chat",
+  "Compared models": "Comparó modelos",
+  "Started a chat": "Inició un chat",
+  "Looked at the chats": "Revisó los chats",
+  "Read a chat": "Leyó un chat",
+  "Wrote to a chat": "Escribió a un chat",
+  "Answered a chat": "Respondió a un chat",
+  "Stopped a chat": "Detuvo un chat",
+  "Brought in a chat's work": "Incorporó el trabajo de un chat",
+  "Show {0} chats": ["Mostrar chats: ", 0],
+  "Hide {0} chats": ["Ocultar chats: ", 0],
+} as const;

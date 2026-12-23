@@ -16,7 +16,9 @@ import {
   parseTheme,
   resetThemeColor,
   resetThemeColors,
+  SIMPLE_LOOK_STORAGE_KEY,
   setPrismOption,
+  setSimpleLook,
   setTheme,
   setThemeColor,
   setThemePalette,
@@ -198,6 +200,23 @@ describe("themes", () => {
     setLocale("ru");
     expect(searchSettingsSections("Темы").map((s) => s.id)).toEqual(["themes"]);
     expect(searchSettingsSections("Цвета").map((s) => s.id)).toEqual(["themes"]);
+  });
+
+  test("the simplified look is kept, survives a theme change, and leaves no mark when off", () => {
+    const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
+    setSimpleLook(true);
+    setTheme("obsidian-prism");
+    applyTheme(root);
+    expect(root.dataset).toEqual({ theme: "obsidian-prism", look: "simple" });
+
+    themeState.simple = false;
+    initializeTheme(root)();
+    expect(themeState.simple).toBe(true);
+
+    setSimpleLook(false);
+    applyTheme(root);
+    expect(localStorage.getItem(SIMPLE_LOOK_STORAGE_KEY)).toBe("false");
+    expect("look" in root.dataset).toBe(false);
   });
 
   test("persists Obsidian Prism companion/shader options and advances mascot moods", () => {

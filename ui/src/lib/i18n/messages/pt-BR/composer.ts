@@ -101,4 +101,14 @@ export default {
   "Model variant": "Variante do modelo",
   "Model reasoning level": "Nível de raciocínio do modelo",
   "Cancel voice input (Escape)": "Cancelar entrada por voz (Escape)",
+  "Not attached: {0}": ["Não anexados: ", 0, ""],
+  "{0} (larger than 25 MiB)": ["", 0, " (maior que 25 MiB)"],
+  "{0} (folders cannot be sent to another computer)": [
+    "",
+    0,
+    " (não é possível enviar pastas para outro computador)",
+  ],
+  "{0} (connection lost)": ["", 0, " (conexão perdida)"],
+  "{0} (could not be read)": ["", 0, " (não foi possível ler)"],
+  "{0} (could not be sent: {1})": ["", 0, " (não foi possível enviar: ", 1, ")"],
 } as const;

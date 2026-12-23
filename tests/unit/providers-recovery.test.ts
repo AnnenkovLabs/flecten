@@ -231,6 +231,63 @@ describe("anthropic recovery", () => {
     expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
   });
 
+  test("thinking the API refuses is left out, then and later", async () => {
+    const bodies: string[] = [];
+    let refusal = "messages.1.content.0: The block is bound to a different conversation";
+    const provider = createAnthropic({
+      ...runtime("https://provider.invalid/v1", { protocol: "anthropic-messages" }),
+      fetch: async (_input, init) => {
+        const body = String(init?.body);
+        bodies.push(body);
+        if (body.includes("old-signature"))
+          return Response.json(
+            { type: "error", error: { type: "invalid_request_error", message: refusal } },
+            { status: 400 },
+          );
+        const events = sse(
+          `event: message_start\n${data({ type: "message_start", message: { usage: {} } })}`,
+          `event: message_delta\n${data({ type: "message_delta", delta: { stop_reason: "end_turn" } })}`,
+          `event: message_stop\n${data({ type: "message_stop" })}`,
+        );
+        return new Response(events, { headers: { "content-type": "text/event-stream" } });
+      },
+    });
+    const input = (signature: string): ModelRequest => ({
+      ...request(),
+      messages: [
+        { role: "user", content: "hi" },
+        {
+          role: "assistant",
+          content: "answer",
+          reasoning: "",
+          toolCalls: [],
+          providerData: {
+            kind: "anthropic",
+            blocks: [
+              { type: "thinking", thinking: "", signature },
+              { type: "text", text: "answer" },
+            ],
+          },
+        },
+        { role: "user", content: "next" },
+      ],
+    });
+    const run = (signature: string) =>
+      collect(provider.stream(input(signature), new AbortController().signal));
+
+    expect((await run("old-signature")).at(-1)).toEqual({ type: "done", reason: "end" });
+    expect(bodies.map((body) => body.includes("old-signature"))).toEqual([true, false]);
+    expect(bodies[1]).toContain("answer");
+    await run("old-signature");
+    expect(bodies).toHaveLength(3);
+    await run("new-signature");
+    expect(bodies[3]).toContain("new-signature");
+
+    refusal = "messages: something else is wrong";
+    await expect(run("other-old-signature")).rejects.toThrow("something else is wrong");
+    expect(bodies).toHaveLength(5);
+  });
+
   test("max_tokens wins over tool calls", async () => {
     const url = serve(
       sse(

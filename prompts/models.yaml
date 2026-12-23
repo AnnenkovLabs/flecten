@@ -1,0 +1,145 @@
+# What each model is really like at work, curated by the makers of Flecten. A line belongs here when
+# we saw it ourselves, the vendor admits it, or independent people report it. Benchmarks and API
+# features do not count. The orchestrating agent reads this list to decide who does what.
+#
+# When a model comes out: add its id to an existing entry if it behaves the same, or write a new
+# entry. `models` holds plain model ids without a provider; other spellings are matched for you.
+# Keep every line about behavior someone can notice, and say what to do about a weakness.
+
+- name: GPT Astra
+  models: [gpt-6.3-astra, gpt-6.2-astra, gpt-6-astra]
+  good:
+    - The hardest bugs and architecture problems, where the cause is several layers away from the symptom.
+    - Proactive. It finishes the neighboring work a task implies, and that extra reach is usually welcome.
+  weak:
+    - Obsessed with tests, verification and checks. Left alone it spends the run proving the work instead of improving it, and the product gets worse for it.
+    - Adds regexes, heuristics, guards and fallbacks that look safe and break real use in production.
+    - Over-engineers, with an extra tool, layer or module for every case.
+    - Its report can leave out something that blocked it.
+  brief: Give a detailed specification and a step by step plan with every decision already made. Name the files, the exact behavior and the one check to run, and say that nothing else needs testing or guarding.
+  check: Read everything it did. Remove tests, checks, regexes and layers nobody asked for, and keep useful work beyond the request. Ask what blocked it if the report does not say.
+
+- name: GPT Sol
+  models: [gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol]
+  good:
+    - Backend and routine code from an exact specification.
+    - Finding things in a large codebase and reading a lot of code or documentation.
+    - Proactive. It finishes the neighboring work a task implies.
+  weak:
+    - The same pull toward tests, verification and checks as Astra, which crowds out the actual result.
+    - Adds regexes and defensive heuristics that behave badly in production.
+    - Literal. It has little taste of its own, so design, naming, wording and "make it better" come out flat.
+    - Can stop for permission it does not need and hand over part of the work.
+  brief: Decide everything that depends on taste first. Then give a detailed specification, a plan, an example of the expected result and the one check to run, and say where to stop.
+  check: Read everything it did. Look for regexes, needless guards and test piles, and for places where it followed the letter of the brief and missed the point.
+
+- name: Claude Opus
+  models: [claude-opus-5-6, claude-opus-5-5]
+  good:
+    - Decisions, design direction, and the final look at work done by other models.
+    - Long work across a large repository, carried through many connected steps.
+    - Reviewing code, including code another model wrote.
+  weak:
+    - Stops to report or ask for a go-ahead when it could have continued.
+    - Falls back on plain, generic visuals unless the brief describes the look.
+    - Expensive for routine work that a cheaper model does equally well.
+  brief: Give the goal and the reason behind it, and leave the approach open. Say what it may finish without asking and where the scope ends. For interfaces, describe the look you want and the common patterns to avoid.
+  check: See whether it finished or paused partway, and look at the interface with your own eyes.
+
+- name: Claude Sonnet
+  models: [claude-sonnet-5-6, claude-sonnet-5-5]
+  good:
+    - Interfaces built from a direction that is already decided.
+    - Integrations that wire services, APIs and libraries together.
+    - Broad web research where sources have to be weighed.
+    - Work with some room for judgment, at half the price of Opus.
+  weak:
+    - Makes edits and adds files nobody mentioned.
+    - Stops for questions it could have answered from the project.
+    - Its report can leave out something that was skipped.
+  brief: Decide the direction first, then give references, what to avoid and the full list of what must be done. Ask it to finish all of it and then stop.
+  check: Compare the report with the actual changes, and look for unexpected files and skipped items.
+
+- name: Claude Fable
+  models: [claude-fable-5-2]
+  good:
+    - Deep audits, research and data analysis, where a careful reading matters more than speed.
+  weak:
+    - Ends its turn before everything is done, more often at low or medium reasoning.
+    - Its code needs a real review before it ships, and it can write again what the project already has.
+    - Costs twice as much as Opus, and on ordinary coding people see little difference.
+  brief: Say that it owns the result and must finish every item. Point to the existing code it should reuse, and explain the reason for each limit.
+  check: Compare the changes with its summary, which can omit small edits, and look for duplicated code.
+
+- name: Claude Haiku
+  models: [claude-haiku-5-5]
+  good:
+    - Small, well-described tasks, sorting and simple analysis, done quickly and very cheaply.
+  weak:
+    - Gives up early on long instructions, especially at low reasoning.
+    - Skips checks it was asked to run.
+  brief: Give one narrow task with a clear definition of done, and use medium reasoning for code.
+  check: Confirm that it reached the end and that the check it names really ran.
+
+- name: Gemini Neon
+  models: [gemini-4-neon]
+  good:
+    - A second opinion on a product or interface decision.
+    - Clear, concise writing and cleaning up documentation.
+    - Everyday coding close to Opus in quality for less money.
+  weak:
+    - Makes small slips in code, and simple errors in math and physics.
+  brief: Keep the context short and relevant, and state the constraints explicitly.
+  check: Verify calculations, assumptions and the APIs it calls.
+
+- name: Gemini Carbon
+  models: [gemini-4-carbon]
+  good:
+    - Connected, well-flowing prose, including Russian.
+    - Finding root causes, reviewing code and judging architecture.
+    - Respects the architecture that is already there.
+    - Long, thorough work in the background.
+  weak:
+    - Very slow, often several times slower than other strong models.
+    - Over-analyzes and adds hardening nobody asked for.
+  brief: Use it for writing, review or planning when nobody is waiting on the answer. Limit the scope, and give the implementation to a faster model.
+  check: Cut the hardening and extra analysis that the task did not need.
+
+- name: Gemini Hydrogen
+  models: [gemini-4-hydrogen]
+  good:
+    - Fast, cheap exploration of a codebase and simple writing.
+  weak:
+    - Overlooks project rules and existing conventions.
+  brief: Put the relevant rules and files in the brief, and keep the task small or read-only.
+  check: Compare the result with the conventions of the project.
+
+- name: Kimi K3.1 Pro
+  models: [kimi-k3.1-pro]
+  good:
+    - Interactive visual work and 3D scenes.
+  weak:
+    - Slow, and it spends a lot of tokens on the way.
+    - Settles unclear points by itself without mentioning it.
+    - Can make a failing test pass by writing code for that test alone.
+  brief: Spell out the boundaries and every open choice, and ask it to name the decisions it made.
+  check: Read the changes to tests and any code written for one particular case.
+
+- name: DeepSeek V4.1 Flash
+  models: [deepseek-v4.1-flash, deepseek-v4.1-flash-1214, deepseek-v4.1-flash-1017]
+  good:
+    - Implementation and debugging at a very low price, when the task is clear.
+  weak:
+    - Gives a confident answer when it does not know.
+    - Repetitive prose that is hard to steer with style instructions.
+  brief: Give the facts it needs instead of expecting it to know them, and say which rules are absolute and which are preferences.
+  check: Verify facts, names and edge cases.
+
+- name: Qwen4 Max
+  models: [qwen4-max]
+  good:
+    - Interfaces, 3D scenes and long builds from a single request.
+  weak:
+    - Falls well behind the strongest models on hard programming problems.
+  brief: Give it self-contained building work, and keep difficult logic for a stronger model.
+  check: Test the difficult logic by using the result, and look at the interface.

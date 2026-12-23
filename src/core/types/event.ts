@@ -1,3 +1,4 @@
+import type { Actor } from "../../../shared/actor";
 import type { CompactionProgress, CompactionTrigger } from "../../../shared/compaction";
 import type { Difficulty } from "../../../shared/difficulty";
 import type { HistoryEdited, HistorySelected } from "../../../shared/message-branches";
@@ -102,7 +103,9 @@ export type LeafSessionEvent =
       /** The run continues stopped or failed work silently without adding a user message. */
       continuation?: boolean;
       internal?: boolean;
-      actor?: "user" | "twin";
+      actor?: Actor;
+      orchestrator?: string;
+      startedBy?: import("../../../shared/chats").StartedBy;
       budget?: BudgetView;
     }
   | { type: "turn.started"; sessionId: SessionId; turn: number }
@@ -182,7 +185,8 @@ export type LeafSessionEvent =
       text: string;
       input?: string;
       time?: MessageTime;
-      actor?: "user" | "twin";
+      actor?: Actor;
+      orchestrator?: string;
       attachments?: AttachmentReference[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
@@ -303,6 +307,8 @@ export type LeafSessionEvent =
       sessionId: SessionId;
       resolution: QuestionResolution;
     }
+  /** Plan mode of the chat: nothing may be changed while it is on. */
+  | { type: "plan.changed"; sessionId: SessionId; active: boolean; approved?: string }
   | {
       type: "error";
       sessionId?: SessionId;

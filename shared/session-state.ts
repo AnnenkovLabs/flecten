@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ActorSchema } from "./actor";
 import { InlineImageSchema } from "./inline-images";
 import { PendingQuestionSchema, QuestionResolutionSchema } from "./question";
 
@@ -22,7 +23,8 @@ const queueSchema = z.object({
   id: z.string(),
   text: z.string(),
   mode: z.enum(["queue", "steer"]),
-  actor: z.enum(["user", "twin"]).optional(),
+  actor: ActorSchema.optional(),
+  orchestrator: z.string().optional(),
   state: z.enum(["pending", "sending", "sent", "cancelled"]),
   dispatchedAt: z.number().int().nonnegative().optional(),
   attachments: z.array(z.string()).optional(),
@@ -86,6 +88,8 @@ export const SessionStateSchema = z.object({
     .optional(),
   questions: z.array(PendingQuestionSchema).optional(),
   questionResolutions: z.array(QuestionResolutionSchema).optional(),
+  /** Plan mode: nothing may be changed until the user approves a plan or ends it. */
+  planning: z.boolean().optional(),
   jobs: z.array(jobSchema),
 });
 export type SessionState = z.infer<typeof SessionStateSchema>;

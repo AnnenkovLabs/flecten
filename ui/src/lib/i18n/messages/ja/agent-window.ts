@@ -1,0 +1,15 @@
+export default {
+  "Looked at the window": "ウィンドウを確認",
+  "Opened a pane": "パネルを開いた",
+  "Closed a pane": "パネルを閉じた",
+  "Toggled the sidebar": "サイドバーを切り替えた",
+  "Opened a chat": "チャットを開いた",
+  "Opened settings": "設定を開いた",
+  "Showed in the file manager": "ファイルマネージャーで表示",
+  "Opened in the editor": "エディターで開いた",
+  "Sent a notification": "通知を送った",
+  "Looked at the appearance": "外観を確認",
+  "Changed the appearance": "外観を変更",
+  "Read settings": "設定を読んだ",
+  "Changed a setting": "設定を変更",
+} as const;

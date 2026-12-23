@@ -25,6 +25,7 @@ import { type PageMemoryCheckpoint, type PageSink, PageWriter } from "../pages/w
 import type { Message, ReasoningEffort, SessionId } from "../types";
 import { resolveRunTools, sessionDiagnosticsAvailable } from "./available-tools";
 import { sessionMemory } from "./memory";
+import { forgetStableTools, stableTools } from "./stable-tools";
 
 export interface ContextReading {
   used: number;
@@ -315,7 +316,7 @@ export class SessionCompaction {
     const memory = options.cwd
       ? sessionMemory({ ...options, cwd: options.cwd }, sessionId, system, history)
       : undefined;
-    const tools =
+    const listed =
       options.cwd && options.limits
         ? resolveRunTools(
             {
@@ -325,6 +326,7 @@ export class SessionCompaction {
               providerId: options.providerId,
               ...(options.permissions ? { permissions: options.permissions } : {}),
               ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+              context: options.context,
               limits: options.limits,
               ...(options.modules ? { modules: options.modules } : {}),
             },
@@ -336,8 +338,10 @@ export class SessionCompaction {
                 ? sessionDiagnosticsAvailable(options.diagnostics)
                 : hasAvailableLanguageServer(options.cwd, true),
             },
-          ).forSession(history)
-        : options.tools.forSession(history);
+          )
+        : options.tools;
+    const model = options.model ?? options.provider.model;
+    const tools = stableTools(listed, history, model).forSession(history);
     const pageWriter = await this.writer(sessionId, memory?.checkpoint(), emit);
     const result = await compactContextIfNeeded(history, {
       ...(options.role ? { role: options.role } : {}),
@@ -377,6 +381,7 @@ export class SessionCompaction {
         ...(options.secrets ? { secrets: options.secrets() } : {}),
       },
     });
+    if (result.compacted) forgetStableTools(history);
     const notice = memory?.takeNotice();
     if (notice) {
       history.push({ role: "user", content: notice.text, memoryReferences: notice.references });

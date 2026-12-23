@@ -32,8 +32,13 @@ import File01Icon from "@hugeicons/core-free-icons/File01Icon";
 import FlashIcon from "@hugeicons/core-free-icons/FlashIcon";
 import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
 import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
+import FolderGit2Icon from "@hugeicons/core-free-icons/FolderGit2Icon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
+import GitMergeIcon from "@hugeicons/core-free-icons/GitMergeIcon";
+import GitPullRequestClosedIcon from "@hugeicons/core-free-icons/GitPullRequestClosedIcon";
+import GitPullRequestDraftIcon from "@hugeicons/core-free-icons/GitPullRequestDraftIcon";
+import GitPullRequestIcon from "@hugeicons/core-free-icons/GitPullRequestIcon";
 import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import Hammer01Icon from "@hugeicons/core-free-icons/Hammer01Icon";
 import HighlighterIcon from "@hugeicons/core-free-icons/HighlighterIcon";
@@ -43,6 +48,7 @@ import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import KanbanIcon from "@hugeicons/core-free-icons/KanbanIcon";
 import Key01Icon from "@hugeicons/core-free-icons/Key01Icon";
+import LaptopIcon from "@hugeicons/core-free-icons/LaptopIcon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import MagicWand01Icon from "@hugeicons/core-free-icons/MagicWand01Icon";
 import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
@@ -242,6 +248,7 @@ export const ICONS = {
   lines: LinesIcon,
   flamewake: FlamewakeIcon,
   desktop: ComputerIcon,
+  computer: LaptopIcon,
   browser: Globe02Icon,
   phone: SmartPhone01Icon,
   like: ThumbsUpIcon,
@@ -293,6 +300,11 @@ export const ICONS = {
   edit: Edit01Icon,
   x: Cancel01Icon,
   branch: GitBranchIcon,
+  "folder-git": FolderGit2Icon,
+  merge: GitMergeIcon,
+  pull: GitPullRequestIcon,
+  "pull-closed": GitPullRequestClosedIcon,
+  "pull-draft": GitPullRequestDraftIcon,
   trash: Delete01Icon,
   server: ServerStack01Icon,
   wifi: Wifi01Icon,

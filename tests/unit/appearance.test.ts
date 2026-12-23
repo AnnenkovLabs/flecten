@@ -14,6 +14,7 @@ import {
   setCodeFontSize,
   setShowTaskProgress,
   setSummaryScale,
+  setTagIcons,
   setTerminalFontSize,
   setTextScale,
   TERMINAL_FONT_SIZE,
@@ -52,6 +53,7 @@ function createMemoryStorage(): Storage {
 function createFakeRoot(): { root: HTMLElement; props: Map<string, string> } {
   const props = new Map<string, string>();
   const root = {
+    dataset: {},
     style: {
       setProperty(name: string, value: string) {
         props.set(name, value);
@@ -104,6 +106,20 @@ describe("appearance settings", () => {
     });
   });
 
+  test("the style of tag icons is applied, kept, and reset to the filled one", () => {
+    const { root } = createFakeRoot();
+    setTagIcons("outline");
+    applyAppearance(root);
+    expect(root.dataset.tagIcons).toBe("outline");
+    expect(isAppearanceCustomized()).toBe(true);
+    setTagIcons("sepia");
+    const stop = initializeAppearance();
+    expect(appearance.tagIcons).toBe("outline");
+    stop();
+    resetAppearance();
+    expect(appearance.tagIcons).toBe("filled");
+  });
+
   test("applies, persists, validates, and resets all appearance size controls", () => {
     const { root, props } = createFakeRoot();
     expect(isAppearanceCustomized()).toBe(false);
@@ -133,6 +149,7 @@ describe("appearance settings", () => {
       summaryScale: 130,
       chatWidth: 940,
       showTaskProgress: true,
+      tagIcons: "filled",
     });
     expect(JSON.parse(localStorage.getItem(IDE_LAYOUT_STORAGE_KEY) ?? "{}").fontSize).toBe(16);
     expect(localStorage.getItem(TERMINAL_FONT_SIZE_STORAGE_KEY)).toBe("15");
@@ -166,6 +183,7 @@ describe("appearance settings", () => {
       summaryScale: SUMMARY_SCALE.default,
       chatWidth: CHAT_WIDTH.default,
       showTaskProgress: true,
+      tagIcons: "filled",
       codeFontSize: CODE_FONT_SIZE.default,
       terminalFontSize: TERMINAL_FONT_SIZE.default,
     });

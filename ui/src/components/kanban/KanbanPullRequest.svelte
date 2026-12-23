@@ -69,8 +69,8 @@
 <style>
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .repo { color: var(--text-2); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; flex: 1; }
-  .list { display: grid; gap: 2px; max-height: 190px; overflow-y: auto; padding: 4px; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-  .item { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 7px; text-align: start; color: var(--text); font-size: 13px; }
+  .list { display: grid; gap: 2px; max-height: 190px; overflow-y: auto; padding: 4px; border-radius: calc(10px * var(--round)); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .item { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: calc(7px * var(--round)); text-align: start; color: var(--text); font-size: 13px; }
   .item:hover { background: var(--raised); }
   .title { flex: 1 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .num { flex: none; margin-inline-start: auto; color: var(--muted); font-size: 12px; }

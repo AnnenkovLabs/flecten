@@ -88,21 +88,42 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `atlas.read` | no | `space`, `path` | `AtlasDocument` with text, revision, backlinks, outdated sources and proposal count |
 | `atlas.write` | no | `space`, `path`, `text`, `expectedRevision` (null to create) | `revision` |
 | `atlas.move` | no | `space`, `from`, `to` | ACK after moving and updating wiki links |
-| `atlas.delete` | no | `space`, `path` | ACK after moving to trash |
+| `atlas.delete` | no | `space`, `path` | Trash item `id` |
+| `atlas.trash.list` | no | `space` | `items` containing `AtlasTrashItem` records, newest first |
+| `atlas.trash.restore` | no | `space`, `id` | Restored `path` |
 | `atlas.search` | no | `query`, `space?`, `limit?` | `hits` across selected or both spaces, titles first, default limit 30 |
 | `atlas.link` | no | `space`, `path`, `sessionId` | ACK after linking the session once |
 | `atlas.board.get` | no | `space`, `path` | `AtlasBoard` with cards |
 | `atlas.board.save` | no | `space`, `path`, `board` | ACK after saving board metadata |
 | `atlas.card.save` | no | `space`, `board`, `card` | `revision`, checking the supplied card revision |
-| `atlas.card.delete` | no | `space`, `board`, `id` | ACK after moving the card to trash |
+| `atlas.card.delete` | no | `space`, `board`, `id` | Trash item `id` |
 | `atlas.proposals.list` | no | `space?`, `path?` | `proposals` awaiting review |
 | `atlas.proposals.accept` | no | `id`, `text?` | `revision` after applying the proposal or edited text against the base revision |
 | `atlas.proposals.reject` | no | `id` | ACK after discarding the proposal |
 | `atlas.unfinished` | no | none | `items` for unfinished sessions and unapplied sandboxes |
 | `atlas.import.kanban` | no | `state` | `boards` with id, space and path for each new board |
-| `flamewake.state` | no | none | Daemon snapshot with `status` (missing, off, starting, on, failed), `error` or null, and `history` |
+| `flamewake.state` | no | none | Daemon snapshot with `status` (missing, off, starting, on, failed), `error` or null, and `history`, which starts with `models`, the models Flamewake can use |
 | `flamewake.enable` | no | `on` (boolean) | Save the switch and return the same snapshot |
 | `flamewake.ask` | no | `ask` (`FlamewakeAsk` in `shared/flamewake.ts`) | ACK. Only the daemon sends `ready`. Setting `key` stores the Fireworks key in profile secrets |
+| `computers.list` | no | none | `self` (`name`, `version`, `load`, read while another computer is online) and `computers`, the added computers (`ComputersState` in `shared/computers.ts`). The `computers.*` commands are answered by the daemon, not on a server. A failure also carries `code`, a `ComputerErrorCode`, when there is one |
+| `computers.projects` | no | `known?` (computer id to `revision`) | `computers`: per computer its `id`, `revision`, `activityRevision`, saved folders (`projects`, left out while `known` names the current `revision`) and what runs or waits in them (`activity`) |
+| `computers.pair` | no | `url` (an address or a whole pairing link), `code?` | `computer` once it is online, or after 15 s |
+| `computers.ssh.hosts` | no | none | `hosts` from the SSH configuration of this computer |
+| `computers.ssh` | no | `host`, `install?` | `computer`, after setting up and pairing over SSH; progress arrives as `computers.step` |
+| `computers.update` | no | `id` | `computer`, after installing Flecten again over SSH (SSH computers only) |
+| `computers.rename` | no | `id`, `name` (1 to 80 characters) | `computer` |
+| `computers.retry` | no | `id?` (none means all) | ACK; reconnects at once |
+| `computers.wake` | no | `id` | ACK after sending a Wake-on-LAN packet to each known hardware address; reconnects every 3 s for 90 s. Refused unless the computer is not online, told its addresses and was last reached over the local network |
+| `computers.remove` | no | `id` | ACK after closing its workspaces, forgetting it and asking it to drop this device |
+| `computers.folders` | no | `id`, `path?` (none means the home folder) | `path`, `parent`, `folders` (`name`, `path`, `repository`) |
+| `computers.projects.add` | no | `id`, `path` | `project` (`path`, `name`) remembered on that computer |
+| `computers.move.look` | no | `from` (`location?`, `cwd`), `sessionId` | `look`: `MoveLook` (`shared/moves.ts`) of the chat, asked from its computer. A failure of the `computers.move*` commands carries `code`, a `MoveErrorCode` |
+| `computers.move` | no | `from` (`location?`, `cwd`), `sessionId`, `to` (`location?`, `cwd?`), `include?` | `move`, at once; the daemon goes on alone. Without `to.cwd` a new folder is made in `~/Flecten` there. No `location` means this computer |
+| `computers.move.cancel` | no | `id` | `move`; gives the chat back. After it arrived nothing changes |
+| `computers.moves` | no | none | `moves`: running ones and those finished in the last day |
+| `computers.ports` | no | `id` | `ports` (`port`, `program`, `cwd`, `local?`) listening on that computer; `local` is set when open here |
+| `computers.ports.open` | no | `id`, `port` | `local`: the port on 127.0.0.1 of this computer, the same number when free |
+| `computers.ports.close` | no | `id`, `port` | ACK |
 | `lines.state` | no | none | `LinesState` (`shared/lines.ts`): settings, pause, every line with threads, watches, tasks, journal, digest, activity, rhythm, presence, plugins, inbox, templates and active snoozes. A profile that never used Lines answers with an empty state (no lines, the templates) and does not create the Lines home; the first other Lines command opens it |
 | `lines.inbox.respond` | no | `itemId`, `response` | ACK after an approval (`approval` of `allow_once` or `deny`, optional `feedback`), question or ask (`answers`) or thread closure (`thread` of `done` or `cancelled`, `reason`) |
 | `lines.send` | no | `lineId`, `text`, `context` (array of `LinesContext`), `origin`, optional `attachments` (paths) and `inlineImages` as in `run` | ACK for the person message with up to 20,000 characters of attached text |
@@ -195,7 +216,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.oauth.cancel` | no | `id` | cancels pending OAuth flow |
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
-| `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` in the response, without a broadcast. |
+| `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` and, while something is scheduled, `scheduled` in the response, without a broadcast. |
 | `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?`, `origin?`, `voiceShare?` | acknowledges `requestId` if present; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
@@ -218,30 +239,69 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `checkpoint.diff` | yes | `id` | `diff` |
 | `checkpoint.restore` | yes | `id`, `target?`, `paths?`, `force?`, `includeProtected?`, `currentTaskOnly?` | `restore` |
 | `context.compact` | yes | `focus?`, `action?` (`cancel`, `check`) | `compacted`, `scheduled`, `running`, `reason`, `context`; `cancel` answers `cancelled`, `check` answers `compactable`. Progress and result arrive as events |
+| `plan.set` | yes | `active`, `approved?` | `plan.active`; starts or ends plan mode of the chat. `approved` names the file of a plan now being carried out. A change arrives as `plan.changed` and as `state.planning`. See [PLAN.md](PLAN.md) |
 | `events.replay` | yes | `sessionId`, `paged?`, `pageToken?` | `replay` (with `nextPage` when `paged: true` spans multiple responses) |
-| `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions` |
+| `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions`; one that moved between computers carries `moved` (`state`: `leaving`, `left`, `arrived`; `peer`: `location`, `name`, `cwd`), as in `projects.list` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id`, `paged?`, `pageToken?`, `versionsOnly?` | `events`, `messageVersions` for the active branch (or `messageVersions` only when `versionsOnly: true`; `nextPage` when `paged: true` spans multiple responses) |
 | `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `voiceShare?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |
-| `sessions.fork` | no | `id`, `sequence?` or `turn?` | `session` |
+| `sessions.fork` | no | `id`, `sequence?`, `turn?` or `message?` (user message number to end after its reply) | `session` |
 | `settings.get` | no | none | `settings` |
 | `access.set` | no | `mode: agent/confirm/full` | `info`; followed by `status` |
+| `agent.ui.result` | no | `result` (`id`, `ok`, `data?`, `error?`) | no body; a window answers an `agent.ui` message, and the first answer counts |
 | `voice.status` | no | none | `voice`: `engine`, `providerId`, provider/engine label, `model`, `language`, plus local install readiness |
 | `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
 | `voice.cancel` | no | `id` | aborts transcription or setup and kills its process tree |
 | `voice.check` | no | `id` (UUID), `engine` (`faster-whisper` or `vosk`), `local` (`python`, `whisperModel`, `voskModel`, `device`) | `voiceSetup`: `ready`, `message` |
 | `voice.prepare` | no | `id` (UUID), `engine`, `local` | installs Python runtime and downloads model; returns `voiceSetup`: `ready`, `message` |
+| `chatgpt.status` | no | `refresh?` | `chatgpt`: `ChatGptState` of `shared/chatgpt.ts` (accounts with plan, priority, state and usage windows, `activeId`, sign-in progress). `refresh` asks for new usage, at most once a minute. |
+| `chatgpt.login` | no | none | `chatgpt` with `login.state` `pending` and the browser `url`; completion arrives as `chatgpt.changed` |
+| `chatgpt.login.cancel` | no | none | `chatgpt` |
+| `chatgpt.priority` | no | `id`, `priority`: `burn_first`, `normal` or `preserve` | `chatgpt`; accounts of an earlier priority serve while any of them is usable |
+| `chatgpt.remove` | no | `id` | `chatgpt` without that account |
 | `settings.save` | no | `config`, `clearApiKeys?` | `info`; followed by `status` |
 | `trust.accept` | no | none | `info`; persists workspace trust, followed by `status` |
 | `trust.reject` | no | none | `info`; persists workspace rejection, followed by `status` |
 | `projects.list` | no | none | `projects`: registered folders, trust state, sessions, plus the `projectRoot: null` group |
+| `git.status` | optional | `sessionId?`, `fetch?` | `gitStatus` for the project folder or the chat worktree. An optional fetch refreshes remote tracking refs at most once per 45 seconds per repository. |
+| `git.run` | optional | `actionId`, `sessionId?`, `action`, `expectedBranch`, `message?`, `paths?`, `newBranch?`, `draft?` | `gitResult` with the branch, completed changes and current status. A branch mismatch stops the action before changes. |
+| `git.cancel` | no | `actionId` | ACK after requesting cancellation of that git action |
+| `git.branches` | optional | `sessionId?` | `branches` in newest-first order, including branches available to track |
+| `git.switch` | optional | `sessionId?`, `branch`, `create?` | `gitStatus` after switching or creating the branch |
+| `pulls.links` | no | none | `pullLinks` by chat id |
+| `pulls.list` | optional | `sessionId?`, `state?`, `involvement?`, `query?` | `pulls` ordered by latest update. State defaults to `open`. |
+| `pulls.get` | optional | `sessionId?`, `number` | `pullDetail` with checks and review discussion |
+| `pulls.act` | optional | `PullActSchema` | Updated `pullDetail`. Merge and auto-merge check the expected head commit. |
+| `pulls.link` | yes | `sessionId`, `number` | Updated `pullLinks` |
+| `pulls.unlink` | yes | `sessionId`, `number` | Updated `pullLinks`. Discovery skips the removed pull request for this chat. |
+| `pulls.watch` | yes | `sessionId`, `number`, `watching` | Updated `pullLinks`. A watch links the pull request and can wake an idle trusted chat. |
+| `pulls.checkout` | optional | `number`, `sessionId?`, `worktree` | `gitStatus` and, for a new chat worktree, its `sessionId` |
+| `schedules.list` | no | none | `schedules`: every entry with its `when` in structured form. See [SCHEDULE.md](SCHEDULE.md) |
+| `schedules.save` | no | `ScheduleSaveSchema`: `id?`, `sessionId?`, `title?`, `prompt?`, `cron?`, `at?`, `newChat?`, `wake?`, `model?`, `enabled?` | `schedule`: the created or changed entry |
+| `schedules.run` | no | `id` | Runs the entry now and keeps its planned time |
+| `schedules.delete` | no | `id` | Removes the entry |
 | `sandboxes.create` | no | `label?`, `base?` | `sandbox`, `sessionId`: cuts a git worktree for a new chat; the first `run` with this `sessionId` starts the chat inside it. See [SANDBOXES.md](SANDBOXES.md) |
+| `sandboxes.enter` | no | `sessionId`, `name?` or `path?` | `sandbox`, `when` (`now`, `next_turn`), `previous?`: moves the chat into a new worktree, or with `path` into an existing one of the repository. A running chat moves when its run ends and then continues by itself; `error` with code `move_failed` if it cannot |
+| `sandboxes.leave` | no | `sessionId`, `action` (`keep`, `remove`), `discardChanges?` | `sandbox`, `when`, `removed`: back to the project folder. `remove` is refused with the list of changed files and unmerged commits without `discardChanges` |
 | `sandboxes.list` | no | none | `sandboxes`: each with `id`, `path`, `branch`, `base`, `port`, `owner`, `state` (`active`, `finished`) and `status` (`dirty`, `commits`, `files`, `insertions`, `deletions`) |
-| `sandboxes.apply` | no | `id` | `apply`: `applied: true` with `files`, or `applied: false` with `reason` (`no_changes`, `conflict`) and `detail`; a conflict changes nothing |
-| `sandboxes.remove` | no | `id`, `force?` | `removed`; work that exists nowhere else is refused without `force` |
+| `sandboxes.apply` | no | `id`, `by?` | `apply`: `applied: true` with `files`, or `applied: false` with `reason` (`no_changes`, `conflict`) and `detail`; a conflict changes nothing |
+| `sandboxes.remove` | no | `id`, `force?`, `by?` | `removed`; work that exists nowhere else is refused without `force`. `by` is the chat of the agent that asks (also on `apply`): a sandbox somebody works in is then refused |
+| `chat.move.look` | yes | `sessionId` | `look` (`MoveLook` in `shared/moves.ts`): what stops a move and what would travel. Reads only. A failed `chat.move.*` command also carries `code`, a `MoveErrorCode` |
+| `chat.move.commits` | yes | `sessionId` | `commits`: up to 4000 newest commits of the folder the chat works in, empty without Git |
+| `chat.move.known` | no | `commits` | `known`: at most 200 of them that this repository has with their history, newest first |
+| `chat.move.pack` | yes | `sessionId`, `moveId`, `known`, `to` (`location`, `name`), `include?` | `manifest`; the package is in `<profile>/moves/<moveId>/`. From here the chat is `leaving`: `run`, `steer`, queue and history changes fail with `code` `chat_moved` |
+| `chat.move.land` | no | `manifest` | `landed` (`MoveLanded`): the chat and its files are in place. A repeat answers the same. `projects.changed` follows |
+| `chat.move.landed` | no | `moveId`, `close?` | `landed`, or `null`. With `close` a move that has not arrived never will |
+| `chat.move.settle` | yes | `sessionId`, `moveId`, `outcome` (`left`, `stayed`), `to?` (`location`, `name`, `cwd`) | ACK. `left`: the chat stays here as history only; `stayed`: it works on here. `projects.changed` follows |
+| `chats.led` | yes | `leader` (`id`, `title`, `computer`), `args` of the `chats` tool, `access?`, `chat?`, `drop?`, `unland?` | `result` (`ok`, `output`) of the tool, run for a leading chat on another computer (`LedCommandSchema` in `shared/chats.ts`). `start` needs `access` and `chat`; the chat never gets more than `access`, and the folder must be trusted. With `drop` the chat and its sandbox are removed; `unland` is the commit that landed in a folder made for it, taken out again while nothing else is in that folder. `apply` is refused: its work goes back with `code.pack` |
+| `chats.led.news` | no | `leader` | `news` (`LedNews`): `prompt` to wake the leader with, or `null`, the `chats` it covers and the `states` of all its chats here, each with `sandbox`: whether that still exists |
+| `chats.led.heard` | no | `leader`, `chats` (`chat`, `state`, `news`) | ACK: that news is delivered; what changed since is not |
+| `chats.wake` | yes | `sessionId`, `prompt`, `id` | `accepted`: an internal run of the chat started with news from another computer, or that `id` already ran. `false` while the chat is busy |
+| `code.land` | no | `code` (`id`, `file`, `work`), `chat`, `title` | `folder`, `branch`: a sandbox for the chat holding the code whose package is in `<profile>/moves/<id>/`. A repeat answers the same sandbox. The folder must be trusted |
+| `code.pack` | yes | `id`, `chat`, `leader` | `packed`: what a finished chat of that leader changed, as one commit on the code it started from, packed into `<profile>/moves/<id>/` |
 | `model.set` | optional | `sessionId?`, `provider`, `model`, `reasoning?`, `variant?` | `info` for target chat or global defaults; followed by global `status` |
 | `model.probe` | no | `provider`, `model` | model connectivity probe result |
 | `provider.discover` | no | `protocol`, `baseUrl`, `apiKey?`, `headers?` | `result` |
@@ -262,7 +322,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `files.search` | no | `query`, `caseSensitive`, `wholeWord`, `include` | `search`: workspace search matches |
 | `files.replace` | no | search and replacement parameters | `replacement`: verified workspace replacement result |
 | `files.git` | no | `action`, `path?`, `staged?`, `message?` | `git`: repository status or operation result |
-| `ide.terminal` | no | `action`, `id?`, `shell?`, `cwd?`, `title?`, `data?`, `cursor?`, `cols?`, `rows?`, `noReply?` | `terminal`: multi-tab native user PTYs and live agent PTY tabs |
+| `ide.terminal` | no | `action`, `id?`, `shell?`, `cwd?`, `title?`, `data?`, `cursor?`, `cols?`, `rows?`, `noReply?`, `agent?` | `terminal`: multi-tab native user PTYs and live agent PTY tabs. `create` with `agent` marks a tab an agent opened; `run` types one line into such a tab only when its line is empty and no program holds it |
 | `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `kind?`, `mime?`, `hash?`, `readOnlyReason?` |
 | `files.sqlite` | no | `action`, `path`, `table?`, `limit?`, `offset?`, `orderBy?`, `orderDir?`, `search?`, `sql?` | `sqlite`: read-only SQLite schema inspection, paginated table rows, or query result |
 | `files.write` | no | `path`, `text`, `expectedHash` | updated `file` snapshot |
@@ -307,7 +367,7 @@ Field semantics:
 
 | Event | Payload |
 |---|---|
-| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `budget?` |
+| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `actor?`, `orchestrator?`, `startedBy?` (`chat`, `model`), `budget?` |
 | `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
@@ -332,7 +392,7 @@ Field semantics:
 | `tool.explained` | `callId`, `explanation`: short 2-5 word plain-language command description generated by the small-tasks model |
 | `session.titled` | `title`, `source` (`auto` / `user`): updated session title from small-tasks generation or manual rename |
 | `tool.finished` | `call`, `result` |
-| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `effort?`, `voiceShare?`, `queueId?` |
+| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `effort?`, `voiceShare?`, `queueId?`, `actor?`, `orchestrator?` |
 | `clock.applied` | `text` |
 | `notice.applied` | `text`, `skillReferences?` |
 | `job.started` | `job` |
@@ -359,6 +419,7 @@ Field semantics:
 | `approval.resolved` | `id`, `choice`, `by` |
 | `question.requested` | `question`: blocking `ask` prompt payload (`id`, `callId`, `questions`, `createdAt`) |
 | `question.resolved` | `id`, `outcome` (`answered`, `dismissed`, `aborted`), `answers?` |
+| `plan.changed` | `active`, `approved?`: plan mode of the chat started or ended, and the file of the approved plan. It is stored, so it survives a restart |
 | `error` | `code`, `message`, `sessionId?`, `limit?`, `resetAt?` |
 
 Every event (except non-session `error` events) carries `sessionId` plus wire `seq`.
@@ -370,6 +431,7 @@ Every event (except non-session `error` events) carries `sessionId` plus wire `s
 - `provider.retry` announces that the request will retry at epoch timestamp `until` (ms).
 - `model.fallback` fires before the first token from a backup route after primary failure `reason` (`rate_limit`, `quota`, `server`, `network`, `timeout`, `circuit_open`, etc.) and persists in the log to record which model answered.
 - `steer.applied` fires when a steered user message enters model context (`queueId` links back to a dequeued item).
+- `actor` is `user`, `twin` or `agent`; absent means the user. `agent` marks text written by the agent of another chat, whose id is `orchestrator`; it never counts as the user's words. `startedBy` is set on the first run of a chat that another chat started, and `sessions.list` returns it for that chat. Clients cannot set any of the three.
 - `time.note` is the text the model read right after the message, and `clock.applied.text` the line it read after the last result of a tool batch. Clients show neither as user or tool text.
 - `notice.applied` fires when the model receives a runtime notice (such as background job completion) or skills picked in the background, listed in `skillReferences`.
 - `budget` fires on every spend update; `budget.exceeded` names the limit (`tokens`, `cost`, or `time`) that halted the run.
@@ -387,10 +449,19 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `response` | sidecar, daemon and shell | `requestId`, `ok`, response payload fields or `error` |
 | `sessions.interrupted` | sidecar | `interrupted`, `resumed` |
 | `atlas.changed` | sidecar | `space` and relative `paths`, debounced for 200 ms. An empty array signals a root change. `space` is `project` or `personal` on this computer, and `server` for a change in the personal space of the linked server (never a folder on this computer). |
+| `chatgpt.changed` | sidecar | `state`: the full `ChatGptState`, on every account, limit or sign-in change. Never carries a token. |
+| `git.changed` | sidecar | `cwd` of the project folder or chat worktree whose git status changed |
+| `git.progress` | sidecar | `actionId`, `step` and optional latest output `line` |
+| `pulls.changed` | sidecar | `links` with current pull requests and watch status by chat id |
+| `schedules.changed` | sidecar | `schedules`: every entry with its `when` in structured form, on each change |
+| `agent.ui` | sidecar | `id`, `sessionId`, `sentAt`, `action`: what an agent asks of the open window, described below |
 | `flamewake.changed` | daemon | `status`, `error` on engine status changes across all workspaces |
 | `flamewake.tell` | daemon | `tell` validated by `FlamewakeTellSchema`. Only live streams receive `level`, `heard` and `fuse`, without cursors. Slow readers receive the newest level. The daemon consumes `pass` and `finished` privately |
 | `lines.changed` | sidecar | `state`: the full `lines.state` object, debounced for 300 ms |
 | `link.changed` | daemon | `state`: `ServerLinkState`, sent to every workspace stream when the link of this computer changes |
+| `computers.changed` | daemon | `ComputersState`, sent to every workspace stream when anything but `latencyMs` or `lastSeenAt` changes, including `revision` and `activityRevision`; load changes come at most every 15 s |
+| `computers.step` | daemon | `host`, `step` (`connecting`, `checking`, `installing`, `starting`, `pairing`) while a computer is added or updated over SSH |
+| `computers.moves.changed` | daemon | `moves` (`Move[]`, `shared/moves.ts`), sent to every workspace stream when a move changes, at most every 200 ms while bytes grow |
 | `lines.push` | sidecar | `lineId`, `name`, `text`: a delivered proactive message of that line; the daemon turns it into a `message` push that opens the line |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
 | `agent.exit` | daemon and shell | `code`, `signal?`, `message?`, `restarting?` (shell only, planned host replacement) |
@@ -398,7 +469,7 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
 | `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
 | `project.changed` | shell | `cwd` |
-| `projects.changed` | shell | Without `pending`, refresh the workspace list via `projects.list`. With `pending`, replace parked waits with the complete array of `{cwd, sessionId, approvals, questions}` counts, including an empty array when cleared. Never includes request ids, tools, arguments or chat content. |
+| `projects.changed` | shell and sidecar | Without `pending`, refresh the workspace list via `projects.list`. With `pending`, replace parked waits with the complete array of `{cwd, sessionId, approvals, questions}` counts, including an empty array when cleared. Never includes request ids, tools, arguments or chat content. |
 | `session.open` | shell | `id`; open target session once workspace is ready |
 
 `status` carries `projectRoot: string | null` (`null` when running without an open project) and `trustState: "unknown" | "trusted" | "untrusted"`.
@@ -410,6 +481,10 @@ Global `status` broadcasts the default `provider` and `model` without `sessionId
 `sessions.interrupted` emits on boot when prior sessions were cut short, listing all `interrupted` IDs alongside any auto-`resumed` IDs (`sessions.autoResume`, capped at `sessions.maxConcurrent` and never re-resuming an already resumed run).
 
 `agent.exit` notifies clients that a runtime exited without being asked to, or tells the window that the shell lost its connection to the daemon, so the window can reconnect using bounded backoff. A planned service restart reconnects without spending a crash retry. A `response` from the daemon fails the commands that were waiting on that runtime. `project.changed` announces that the shell switched workspaces and attached to the runtime of the new one. `stream.hello`, `stream.error` and `daemon.ready` never reach the renderer: the shell consumes them.
+
+## Window actions
+
+An agent reaches the open window with the message `agent.ui`: `id`, `sessionId` of the chat, `sentAt` (epoch milliseconds) and `action` (`shared/agent-ui.ts`: layout, panes, sidebar, chats, settings page, appearance, notification, file manager, editor). Every window of the workspace gets it, runs it and answers with `agent.ui.result`; the tool gives up after 8 seconds. A window ignores an action sent more than 60 seconds earlier, which only a replay can bring, and stays silent about what it cannot do at all, such as a file manager in a browser. A browser or phone answers 1.5 seconds late so that the desktop window is heard first. An action that would move the view is refused while the person types or looks at another chat. A background workspace passes only `notify` on; the daemon also pushes it to paired phones.
 
 ## Errors
 
@@ -430,7 +505,14 @@ Uncorrelated command failures (without `requestId`) and fatal task errors emit a
 | `startup_failed` | Sidecar failed during initialization |
 | `project_locked` | Another Flecten sidecar holds `.flecten/sidecar.lock` (message includes PID and lock path) |
 | `protocol` | The daemon received a non-JSON or oversized line from a runtime, or the shell a frame it cannot read |
+| `computer_folder` | The other computer does not open this folder; its runtime on this computer ends |
 | `invalid_frame` | `stream.error` only: a WebSocket frame was not a JSON text frame with a `command` |
+
+## Between computers
+
+A computer keeps `GET /api/computer` of every added one open (`ComputerFrameSchema` in `shared/computers.ts`). Its `hello` carries `features`, the `addresses` its listener answers at and the `macs` of its network cards; `addresses`, `load` and `models` frames follow while it is connected, looked at every 15 s.
+
+Before a device secret goes to an address the computer told by itself, that address answers `POST /api/proof` `{deviceId, nonce}` without a cookie with `{proof}`: HMAC-SHA-256 keyed with the SHA-256 of the device secret over `flecten-computer-proof-1`, a newline and the nonce. An unknown device gets a random answer. A secret paired over https or SSH never goes to a plain http address, and no request between computers follows a redirect.
 
 ## Versioning
 

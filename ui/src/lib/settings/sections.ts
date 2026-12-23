@@ -3,6 +3,7 @@ import type { IconName } from "../icons";
 
 export type SettingsSectionId =
   | "remote"
+  | "computers"
   | "server"
   | "general"
   | "appearance"
@@ -12,6 +13,7 @@ export type SettingsSectionId =
   | "permissions"
   | "tools"
   | "history"
+  | "schedule"
   | "dictionary"
   | "mcp"
   | "hooks"
@@ -60,6 +62,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Workspace panels"),
         t("Side by side"),
         t("Task progress bar"),
+        t("Tag icons"),
         t("Text scale"),
         t("HTML summary scale"),
         t("Chat width"),
@@ -82,6 +85,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         "Tailscale",
         t("Notifications on this device"),
       ];
+    },
+  },
+  {
+    id: "computers",
+    get label() {
+      return t("Computers");
+    },
+    icon: "computer",
+    get fields() {
+      return [t("Add a computer"), t("With a link"), t("Over SSH"), t("Pairing code")];
     },
   },
   {
@@ -118,6 +131,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         "Grok Build",
         "Obsidian Prism",
         t("Choose a theme"),
+        t("Interface style"),
+        t("Simplified"),
         t("Colors"),
         t("Accent"),
         t("Background"),
@@ -227,6 +242,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
   },
   {
+    id: "schedule",
+    get label() {
+      return t("Schedule");
+    },
+    icon: "clock",
+    get fields() {
+      return [t("Run now"), "cron"];
+    },
+  },
+  {
     id: "history",
     get label() {
       return t("History and rollback");
@@ -265,14 +290,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     label: "MCP",
     icon: "attachment",
     get fields() {
-      return [
-        t("Servers"),
-        t("Command"),
-        t("Arguments"),
-        t("Timeout"),
-        t("Tool limit"),
-        t("Protocol"),
-      ];
+      return [t("Servers"), t("Command"), t("Arguments"), t("Timeout"), t("Protocol")];
     },
   },
   {

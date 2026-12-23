@@ -1,0 +1,1 @@
+Move chats of this project to the trash. The first call only lists the titles that would go; call again with the same chatIds after the user wants exactly those, and the user is asked to confirm. Chats in the trash are removed for good after the retention time from the settings. A running chat and this chat are kept.

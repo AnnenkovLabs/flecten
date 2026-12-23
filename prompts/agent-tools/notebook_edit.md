@@ -1,0 +1,1 @@
+Changes one cell of a Jupyter notebook: replaces its text, inserts a new cell after it, or deletes it. Read the notebook first; read shows the number and id of each cell. A changed code cell loses its old outputs, and the notebook's metadata stays. It does not run cells.

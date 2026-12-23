@@ -1,14 +1,19 @@
 <script lang="ts">
+  import { ChatResultSchema } from "../../../shared/chats";
+  import { chatLinks } from "../lib/chats";
+  import { formatModelName } from "../lib/model-name";
   import { phone } from "../lib/phone.svelte";
+  import { selectProjectAt } from "../lib/server/open";
   import ToolSheet from "./remote/ToolSheet.svelte";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { cancelToolCall, openSubagent } from "../lib/run/intents";
   import { subagentRole } from "../lib/subagent-presentation";
-  import { toolState } from "../lib/tool-presentation";
+  import { textArg, toolArgs, toolState } from "../lib/tool-presentation";
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunAction } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import ModelGlyph from "./ModelGlyph.svelte";
   import SubagentAvatar from "./SubagentAvatar.svelte";
   import ToolDetail from "./ToolDetail.svelte";
 
@@ -33,7 +38,31 @@
   const uid = $props.id();
   const detailId = `tool-detail-${uid}`;
   const status = $derived(toolState(action));
-  const summarySubject = $derived(action.explanation ?? action.subject);
+  const chats = chatLinks();
+  const chatArgs = $derived(
+    action.tool === "chats" || action.tool === "message_another_chat"
+      ? toolArgs(action.detail?.input)
+      : undefined,
+  );
+  /** The chat a finished call was about; the row opens it. */
+  const chat = $derived(
+    chatArgs ? ChatResultSchema.safeParse(action.detail?.resultData).data : undefined,
+  );
+  const chatTitle = $derived(
+    chatArgs
+      ? (chat?.title ?? chats?.title(textArg(chatArgs, "id") || textArg(chatArgs, "chatId")))
+      : undefined,
+  );
+  const startModel = $derived(
+    chatArgs && textArg(chatArgs, "operation") === "start"
+      ? (chat?.model ?? textArg(chatArgs, "model"))
+      : "",
+  );
+  /** Set for a chat on another computer, also while the call still runs. */
+  const computerName = $derived(
+    chat?.computer?.name ?? (chatArgs ? textArg(chatArgs, "computer") : ""),
+  );
+  const summarySubject = $derived(action.explanation ?? chatTitle ?? action.subject);
   const isCodeSubject = $derived(
     !action.explanation && action.tool !== undefined && CODE_SUBJECT_TOOLS.has(action.tool),
   );
@@ -46,6 +75,17 @@
   $effect(() => {
     if (searchFocus && (searchFocus.openDetail || searchFocus.openTechnical)) expanded = true;
   });
+
+  function openChat(): void {
+    if (!chat) return;
+    // A chat elsewhere is opened in its folder on that computer.
+    if (chat.computer && chat.cwd)
+      void selectProjectAt(
+        { path: chat.cwd, projectRoot: chat.cwd, location: chat.computer.id },
+        chat.sessionId,
+      );
+    else chats?.open(chat.sessionId);
+  }
 
   function toggle(): void {
     if (action.subagent) {
@@ -88,7 +128,15 @@
         {#if action.subagent}
           <span class="action-subject">{subagentRole(action.subagent.agent)}</span>
         {:else if summarySubject && action.tool !== "task"}
-          <span class="action-subject" class:is-code={isCodeSubject}>{summarySubject}</span>
+          <span class="action-subject" class:is-code={isCodeSubject} class:is-fitted={startModel}>{summarySubject}</span>
+        {/if}
+        {#if startModel}
+          <span class="action-model">
+            <ModelGlyph modelId={startModel} size={14} />{formatModelName(startModel)}
+          </span>
+        {/if}
+        {#if computerName}
+          <span class="action-meta">{computerName}</span>
         {/if}
       </span>
       <span class="action-trail">
@@ -112,6 +160,11 @@
         </span>
       </span>
     </button>
+    {#if chat && chats}
+      <button class="action-open" type="button" onclick={openChat}>
+        {t("Open chat")}
+      </button>
+    {/if}
     <button
       class="action-cancel"
       class:is-inactive={!action.running || Boolean(action.subagent)}
@@ -154,7 +207,7 @@
     gap: 4px;
     height: 28px;
     padding: 0 8px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     font-size: 12px;
     transition:
@@ -179,7 +232,7 @@
     min-width: 0;
     min-height: 28px;
     padding: 2px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-2);
     font-size: 13px;
     line-height: 1.4;
@@ -244,6 +297,43 @@
   .action-subject.is-code {
     font-family: var(--mono);
     font-size: 12px;
+  }
+
+  .action-subject.is-fitted {
+    flex: 0 1 auto;
+  }
+
+  .action-model {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .action-open {
+    flex: none;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: calc(6px * var(--round));
+    color: var(--text-2);
+    font-size: 12px;
+    transition:
+      background 150ms var(--ease),
+      color 150ms var(--ease);
+  }
+
+  .action-open:hover {
+    background: rgba(240, 239, 237, 0.04);
+    color: var(--text);
+  }
+
+  .action-open:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
   }
 
   .action-trail {

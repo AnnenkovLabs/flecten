@@ -113,11 +113,11 @@
 <style>
   .combobox-field { position: relative; width: 100%; min-width: 0; }
   .custom-combobox { padding-right: 32px; }
-  .combobox-caret { position: absolute; inset-inline-end: 4px; top: 50%; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; transform: translateY(-50%); color: var(--muted); transition: color var(--t-touch) var(--ease); }
+  .combobox-caret { position: absolute; inset-inline-end: 4px; top: 50%; display: grid; place-items: center; width: 26px; height: 26px; border-radius: calc(6px * var(--round)); transform: translateY(-50%); color: var(--muted); transition: color var(--t-touch) var(--ease); }
   .combobox-caret:hover:not(:disabled) { color: var(--text-2); }
   .combobox-field.is-open .combobox-caret :global(.icon) { rotate: 180deg; }
   .combobox-options { padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
-  .combobox-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-h); padding: 6px 8px; border-radius: 6px; color: var(--text-2); font-size: 13px; line-height: 1.4; text-align: start; overflow-wrap: anywhere; }
+  .combobox-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-h); padding: 6px 8px; border-radius: calc(6px * var(--round)); color: var(--text-2); font-size: 13px; line-height: 1.4; text-align: start; overflow-wrap: anywhere; }
   .combobox-options button.is-active { background: var(--raised); color: var(--text); outline: 2px solid var(--primary); outline-offset: -2px; }
   .combobox-options button[aria-selected="true"] { color: var(--text); }
   .combobox-code { flex: none; color: var(--muted); font-size: 12px; }

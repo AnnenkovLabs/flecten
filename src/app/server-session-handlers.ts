@@ -9,6 +9,7 @@ import { VoiceShareSchema } from "../core/message-time";
 import type { RoutedCommand } from "../core/types";
 import { isReasoningEffort } from "../core/types";
 import { projectedMessages } from "../lines/delivery";
+import { MoveError } from "../move/error";
 import { isObject } from "../util/json";
 import type { JournalReplay } from "./event-journal";
 import { historyPages } from "./history-pages";
@@ -30,6 +31,7 @@ export const SESSION_COMMANDS = [
   "events.replay",
   "jobs.list",
   "jobs.stop",
+  "plan.set",
   "question.dismiss",
   "question.respond",
   "queue.add",
@@ -52,7 +54,7 @@ export type SessionCommandType = (typeof SESSION_COMMANDS)[number];
  */
 export type RunErrorReporter = (
   message: string,
-  context: { sessionId?: string; clientId?: string },
+  context: { sessionId?: string; clientId?: string; code?: string },
 ) => void;
 
 export function sessionHandlers(
@@ -134,6 +136,12 @@ export function sessionHandlers(
         throw new Error("invalid stop mode");
       if (input.target !== undefined && input.target !== "worker")
         throw new Error("invalid stop target");
+      const sessionId = optionalId(input, "sessionId") ?? app.session.getSessionId?.();
+      if (sessionId) app.pulls?.requestStop(sessionId, input.target === "worker");
+      if (sessionId && input.target !== "worker")
+        void app.chats?.stopLed(sessionId).catch((error: unknown) => {
+          onRunError(String(error), { sessionId });
+        });
       return send(input, {
         type: "stop",
         ...(mode ? { mode } : {}),
@@ -202,6 +210,13 @@ export function sessionHandlers(
         ...(typeof input.note === "string" ? { note: input.note } : {}),
       });
     },
+    "plan.set": async (input) => ({
+      plan: await call(input, {
+        type: "plan.set",
+        active: flag(input, "active"),
+        ...(typeof input.approved === "string" ? { approved: input.approved } : {}),
+      }),
+    }),
     "checkpoint.list": async (input) => ({
       checkpoints: (await call(input, { type: "checkpoint.list" })) ?? [],
     }),
@@ -266,7 +281,10 @@ export function sessionHandlers(
       const clientId = optionalId(input, "clientId");
       const context = { ...(sessionId ? { sessionId } : {}), ...(clientId ? { clientId } : {}) };
       const report = (error: unknown) =>
-        onRunError(error instanceof Error ? error.message : String(error), context);
+        onRunError(error instanceof Error ? error.message : String(error), {
+          ...context,
+          ...(error instanceof MoveError ? { code: error.code } : {}),
+        });
       try {
         const prompt = text(input, "prompt");
         const reasoning = input.reasoning;
@@ -299,7 +317,15 @@ export function sessionHandlers(
           void line.voice.person(run, origin).catch(report);
         } else {
           if (input.origin === "lines" && sessionId) delegateSession(sessionId, input.mode);
-          void app.session.send(run).catch(report);
+          const peers = run.resumed || run.continuation ? undefined : app.agentHost?.peers;
+          void (async () => {
+            // A note on the chats working alongside travels with the message.
+            if (peers) {
+              const all = await peers.alongside(sessionId, contexts);
+              if (all.length) run.contexts = all;
+            }
+            await app.session.send(run);
+          })().catch(report);
         }
       } catch (error) {
         // Correlated callers receive their single negative response through the dispatcher.

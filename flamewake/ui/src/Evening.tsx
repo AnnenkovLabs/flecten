@@ -6,6 +6,7 @@ import { Study } from "./Study";
 import { enable, goto, patch, send, setSetting, startStudy, useStore, type Lang, type View } from "./core";
 import { RoundButton } from "./Dock";
 import { Perms, usePerms } from "./Perms";
+import { ModelChooser } from "./Models";
 import { EarsRow, KeyField, KeyLink, langNames, MicRow, TalkKeyRow } from "./Settings";
 import { Caps, Segmented } from "./ui";
 import { keyName, useWords } from "./words";
@@ -56,7 +57,7 @@ export function EveningBar() {
   const w = useWords();
   const list = useSteps();
   const view = useStore((s) => s.view);
-  const has = useStore((s) => s.settings.key);
+  const has = useStore((s) => s.settings.key || s.settings.model !== null);
   const ever = useStore((s) => s.everHeard);
   const phase = useStore((s) => s.study.phase);
   const i = list.indexOf(view);
@@ -126,12 +127,14 @@ function One() {
 function Two() {
   const w = useWords();
   const t = w.evening.two;
+  const model = useStore((s) => s.settings.model);
+  const check = useStore((s) => s.checks.key);
   return (
     <Page n={2}>
       <h1>{t.title}</h1>
       <p className="lead">{t.lead}</p>
-      <KeyField />
-      <KeyLink />
+      <ModelChooser />
+      {model ? check && !check.ok && check.progress >= 1 && <p className="row-note" role="status">{check.text}</p> : <><KeyField /><KeyLink /></>}
       <p className="fine">{t.privacy}</p>
     </Page>
   );

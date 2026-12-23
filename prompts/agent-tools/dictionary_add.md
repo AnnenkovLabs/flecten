@@ -1,0 +1,1 @@
+Adds a term and its meaning to the project's local dictionary, which Flecten then explains to agents whenever the term appears. Use it when the user defines their own word, acronym or jargon and wants it remembered. An existing term gets the new meaning.

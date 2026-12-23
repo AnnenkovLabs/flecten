@@ -13,6 +13,12 @@ function present(path: string): boolean {
   }
 }
 
+/** False for a folder Flecten has never kept anything in; only opening it may create its data. */
+export function hasDataDirectory(root: string): boolean {
+  if (process.env.FLECTEN_STATE_DIR?.trim()) return true;
+  return present(resolve(root, ".flecten")) || present(resolve(root, ".liquid"));
+}
+
 /** Move existing data intact; old journal and installed-module paths keep resolving. */
 export function migrateDataDirectory(root: string): void {
   if (process.env.FLECTEN_STATE_DIR?.trim()) return;

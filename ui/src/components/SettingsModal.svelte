@@ -6,12 +6,15 @@
   import BrowserSettings from "./remote/BrowserSettings.svelte";
   import PhoneAppearance from "./remote/PhoneAppearance.svelte";
   import ServerSection from "./server/ServerSection.svelte";
-  import { tick } from "svelte";
+  import ComputersSection from "./computers/ComputersSection.svelte";
+  import { openFolders } from "../lib/computers/folder-browser.svelte";
+  import ComputerSettingsNote from "./computers/ComputerSettingsNote.svelte";
+  import { tick, untrack } from "svelte";
   import { moveInList } from "../lib/settings/navigation";
   import SettingsSearch from "./settings/SettingsSearch.svelte";
   import type { HookRun } from "../../../shared/hooks";
   import type { DictionaryStore } from "../lib/dictionary.svelte";
-  let { hookRuns = [], dictionary }: { hookRuns?: HookRun[]; dictionary: DictionaryStore } = $props();
+  let { hookRuns = [], dictionary, location }: { hookRuns?: HookRun[]; dictionary: DictionaryStore; location?: string | undefined } = $props();
   import { t } from "../lib/i18n.svelte";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
@@ -41,6 +44,8 @@
   import GeneralSettings from "./settings/GeneralSettings.svelte";
   import ModelsSettings from "./settings/ModelsSettings.svelte";
   import HistorySettings from "./settings/HistorySettings.svelte";
+  import ScheduleSettings from "./settings/ScheduleSettings.svelte";
+  import { chatLinks } from "../lib/chats";
   import PermissionsSettings from "./settings/PermissionsSettings.svelte";
   import ServerSettings from "./settings/ServerSettings.svelte";
   import McpSettings from "./settings/McpSettings.svelte";
@@ -63,9 +68,12 @@
   let pendingScrollRestore: number | null = null;
   const sectionScroll = new Map<SettingsSectionId, number>();
 
+  const chats = chatLinks();
   const config = $derived(settings.settings);
   const matches = $derived(searchSettingsSections(phone.current ? "" : settings.search).filter(entry =>
-    entry.id === "remote" ? browser || !!getDesktop()?.remote : !phone.current || entry.id === "appearance" || entry.id === "about" || entry.id === "server"));
+    entry.id === "remote" ? browser || !!getDesktop()?.remote : !phone.current || entry.id === "appearance" || entry.id === "about" || entry.id === "server" || entry.id === "computers"));
+  /** These have nothing to save through the dialog's own button. */
+  const selfSaving = $derived(section === "remote" || section === "server" || section === "computers" || section === "schedule");
   const contextError = $derived(settings.validationIssue);
   const backLabel = $derived(
     SETTINGS_SECTIONS.find((entry) => entry.id === previousSection)?.label ?? t("Previous"),
@@ -127,7 +135,7 @@
 
   $effect(() => {
     if (settings.open && !wasOpen) {
-      const initial = phone.current ? "remote" : settings.requestedSection ?? "general";
+      const initial = settings.requestedSection ?? (phone.current ? "remote" : "general");
       section = initial;
       previousSection = initial === "providers" ? "general" : initial;
       sectionScroll.clear();
@@ -138,6 +146,15 @@
     if (settings.open && phone.current && !matches.some(entry => entry.id === section)) section = matches[0]?.id ?? "about";
     wasOpen = settings.open;
   });
+
+  $effect(() => {
+    // An agent may ask for another page while the dialog is already open.
+    const next = settings.requestedSection;
+    if (!settings.open || !next) return;
+    settings.requestedSection = null;
+    untrack(() => selectSection(next));
+  });
+  $effect(() => { settings.activeSection = section; });
 
   $effect(() => {
     if (!settings.dirty && confirmDiscard) confirmDiscard = false;
@@ -160,7 +177,7 @@
         scrollEl.scrollTop = 0;
       }
     }
-    if (settings.open && section !== "server") trackScreen("settings", `settings:${section}`, "focus", window.innerWidth);
+    if (settings.open && section !== "server" && section !== "computers") trackScreen("settings", `settings:${section}`, "focus", window.innerWidth);
   });
 
   $effect(() => {
@@ -303,14 +320,19 @@
       <div class="settings-main">
         <div
           class="main-scroll"
-          inert={settings.loading && section !== "remote" && section !== "server" && !phone.current}
+          inert={settings.loading && !selfSaving && !phone.current}
           bind:this={scrollEl}
           use:settingsSection={section === "providers" ? `${section}:${settings.providerTab}:${settings.providerTab === "models" ? (settings.selected ?? "") : settings.selectedSearchProvider}` : section}
         >
+          <ComputerSettingsNote {section} {location} />
           {#if section === "remote"}
             {#if browser}<BrowserSettings />{:else}<RemoteSettings />{/if}
           {:else if section === "server"}
             <ServerSection />
+          {:else if section === "computers"}
+            <ComputersSection onOpenFolders={(computer) => { requestClose(); if (!settings.open) openFolders(computer); }} />
+          {:else if section === "schedule"}
+            <ScheduleSettings onOpenChat={(id) => { requestClose(); if (!settings.open) chats?.open(id); }} />
           {:else if phone.current && section === "appearance"}
             <PhoneAppearance />
           {:else if phone.current && section === "about"}
@@ -420,7 +442,7 @@
             </div>
             <div class="foot-actions">
               <button class="st-btn st-btn--quiet" type="button" onclick={requestClose}> {t("Close")} </button>
-              {#if (section !== "remote" && section !== "server") || settings.dirty}<button
+              {#if !selfSaving || settings.dirty}<button
                 class="st-btn st-btn--primary"
                 type="button"
                 data-tooltip={saveTitle}

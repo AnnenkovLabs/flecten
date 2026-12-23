@@ -11,7 +11,7 @@ setHost(host(scene === "offline" ? "failed" : scene === "loading" ? "starting" :
 const tell = (t: Tell, ms = 0) => void setTimeout(() => dispatch(t), ms);
 
 const settings: Settings = {
-  key: scene !== "nokey" && scene !== "evening", lang: "ru", usd_per_hour: 3, private: ["bitwarden", "keepassxc"], terms: ["Anogram", "Fireworks", "Саша Коваленко"],
+  key: scene !== "nokey" && scene !== "evening", model: null, lang: "ru", usd_per_hour: 3, private: ["bitwarden", "keepassxc"], terms: ["Anogram", "Fireworks", "Саша Коваленко"],
   talk_key: "ControlRight", mic: null, calm: scene === "calm", met: scene !== "evening",
 };
 const mics = scene === "nomic" ? [] : ["Встроенный микрофон", "USB-гарнитура Jabra", "Монитор HDMI"];
@@ -20,6 +20,11 @@ let notes = scene === "empty" ? [] : [
   "Терминал на этом компьютере: kitty. Открывать его на втором мониторе.",
   "По пятницам до обеда нужно отвечать на письма клиентов, без смайликов.",
   "Отчёты для бухгалтерии отправлять до пятого числа каждого месяца.",
+];
+const models = [
+  ...["Claude Opus 5", "Claude Sonnet 5", "Claude Haiku 5"].map((name) => ({ provider: "anthropic", providerName: "Anthropic", model: name.toLowerCase().replaceAll(" ", "-"), name, priced: true })),
+  ...["Qwen", "Llama", "Mistral", "Gemini", "DeepSeek"].flatMap((maker) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ provider: "openrouter", providerName: "OpenRouter", model: `${maker.toLowerCase()}/${maker.toLowerCase()}-${n}`, name: n === 8 ? `${maker} ${n} Vision Instruct with a very long name, extended context, preview of December` : `${maker} ${n} Vision`, priced: true }))),
+  { provider: "codex", providerName: "Codex", model: "gpt-6-codex", name: "GPT-6 Codex", priced: false },
 ];
 let nextId = 1;
 const perms: Record<string, boolean> = { plugin: true, microphone: false, accessibility: false, screen: false };
@@ -98,6 +103,7 @@ function work(id: number, text: string) {
 function ask(m: Ask) {
   switch (m.type) {
     case "ready":
+      tell({ type: "models", items: models });
       if (scene === "offline" || scene === "off") return;
       later(scene === "loading" ? 60_000 : 250, () => { hello(); if (!booted) { booted = true; boot(); } });
       break;
@@ -148,6 +154,7 @@ function ask(m: Ask) {
       } else {
         (settings as unknown as Record<string, unknown>)[m.name] = m.value;
         later(60, hello);
+        if (m.name === "model") later(700, () => tell({ type: "check", what: "key", ok: true, progress: 1, text: "" }));
       }
       break;
     case "check":

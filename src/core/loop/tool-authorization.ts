@@ -1,3 +1,4 @@
+import { holdRefusal } from "../../security/holds";
 import type { ApprovalOutcome, PermissionRequest } from "../../security/types";
 import type { ToolContext } from "../../tools/types";
 import type { ToolCall, ToolResult } from "../types";
@@ -68,6 +69,8 @@ export async function recheckPermission(
 ): Promise<ToolResult | undefined> {
   if (context.signal.aborted) return denied("Tool call cancelled before execution");
   if (!request) return undefined;
+  const held = holdRefusal(request);
+  if (held) return denied(held);
   const blocked = await sandbox(request, context);
   if (blocked) return blocked;
   const decision = context.permissions?.check(request);

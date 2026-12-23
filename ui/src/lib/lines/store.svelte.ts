@@ -13,6 +13,7 @@ import type { Attachment } from "../composer/types";
 import { onAgentEvent, requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import { phone } from "../phone.svelte";
+import { placeKey } from "../place";
 import { macPlatform } from "../platform";
 import { browser } from "../remote/state.svelte";
 import type { RunStore } from "../run.svelte";
@@ -37,7 +38,9 @@ export class LinesStore {
   data = $state.raw<Snapshot>();
   readonly github = new GitHubStore();
   home = $derived.by(() => this.run.directories.entries.find((p) => p.lines));
-  inside = $derived.by(() => !!this.home && this.home.path === this.run.info?.cwd);
+  inside = $derived.by(
+    () => !!this.home && this.#at(this.home, this.run.info?.cwd, this.run.info?.location),
+  );
   list = $derived(this.data?.lines ?? []);
   current = $derived.by(() =>
     this.inside ? this.list.find((l) => l.sessionId === this.run.activeTask) : undefined,
@@ -67,7 +70,25 @@ export class LinesStore {
   #told = new Map<string, string>();
   #generation = 0;
   #attempted = "";
-  #previous: string | null = null;
+  /** Where Code leads back to; a folder of another computer is named by its path and computer. */
+  #previous: { root: string | null; cwd?: string; location?: string } = { root: null };
+  #at(
+    folder: { path: string; location?: string | undefined },
+    cwd?: string,
+    location?: string | null,
+  ) {
+    return (
+      cwd !== undefined &&
+      placeKey(folder.path, folder.location) === placeKey(cwd, location ?? undefined)
+    );
+  }
+  #here() {
+    const info = this.run.info;
+    return {
+      root: info?.projectRoot ?? null,
+      ...(info?.location ? { cwd: info.cwd, location: info.location } : {}),
+    };
+  }
   #push = browser ? new URL(location.href).searchParams.get("chat") : null;
   constructor(
     readonly run: RunStore,
@@ -102,7 +123,11 @@ export class LinesStore {
     document.addEventListener("selectionchange", selection);
     const detach = onAgentEvent((event) => {
       if (event.type === "status") void this.refresh();
-      if (event.type === "project.changed" && event.cwd !== this.home?.path) this.inbox = false;
+      if (
+        event.type === "project.changed" &&
+        !(this.home && this.#at(this.home, event.cwd, event.location))
+      )
+        this.inbox = false;
       if (event.type === "line.open") void openLineLink(this, event);
       if (event.type === "lines.changed") {
         this.#generation++;
@@ -269,7 +294,7 @@ export class LinesStore {
     if (!(await this.showAgent())) return;
     this.inbox = true;
     if (!this.inside && this.home) {
-      this.#previous = this.run.info?.projectRoot ?? null;
+      this.#previous = this.#here();
       await this.navigate(this.home.path, this.list[0]?.sessionId);
     }
   }
@@ -285,7 +310,7 @@ export class LinesStore {
     this.#opened = sessionId;
     this.inbox = false;
     this.threadId = threadId;
-    if (!this.inside) this.#previous = this.run.info?.projectRoot ?? null;
+    if (!this.inside) this.#previous = this.#here();
     await this.navigate(this.home.path, sessionId);
     if (!threadId) return;
     this.target = this.list.find((l) => l.sessionId === sessionId)?.line.id ?? "";
@@ -294,20 +319,27 @@ export class LinesStore {
   async code() {
     if (!(await this.showAgent())) return;
     this.inbox = false;
-    if (this.inside) await this.navigate(this.#previous);
+    if (this.inside) await this.navigate(this.#previous.root, undefined, this.#previous);
   }
-  async navigate(path: string | null, sessionId?: string) {
+  async navigate(
+    path: string | null,
+    sessionId?: string,
+    from?: { cwd?: string; location?: string },
+  ) {
     this.panel = null;
     this.sheet = null;
-    if (path === this.run.info?.cwd && sessionId) return this.run.selectTask(sessionId);
+    const location =
+      from?.location ?? this.run.directories.entries.find((p) => p.path === path)?.location;
+    const info = this.run.info;
+    if (path !== null && sessionId && this.#at({ path, location }, info?.cwd, info?.location))
+      return this.run.selectTask(sessionId);
     if (this.run.ide.dirty) {
       toast.show(t("Save or close modified files in the IDE before switching projects"));
       return;
     }
     try {
-      const project = this.run.directories.entries.find((p) => p.path === path);
       await selectProjectAt(
-        { path: path ?? undefined, projectRoot: path, location: project?.location },
+        { path: from?.cwd ?? path ?? undefined, projectRoot: path, location },
         sessionId,
       );
     } catch (error) {

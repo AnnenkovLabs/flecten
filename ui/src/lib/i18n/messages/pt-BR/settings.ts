@@ -125,7 +125,6 @@ export default {
   Servers: "Servidores",
   Command: "Comando",
   Arguments: "Argumentos",
-  "Tool limit": "Limite de ferramentas",
   Hooks: "Ações automáticas",
   Events: "Eventos",
   "Block on failure": "Bloquear em caso de falha",

@@ -68,7 +68,7 @@
 </form>
 
 <style>
-  .command { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .command { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: calc(8px * var(--round)); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
   .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; color: var(--text-2); }
   .st-group { gap: var(--space-3); }
   .problem { display: grid; gap: 2px; }

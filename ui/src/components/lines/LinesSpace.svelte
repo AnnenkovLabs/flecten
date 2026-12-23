@@ -38,12 +38,12 @@
   .space {position:relative;display:flex;flex-direction:column;flex:1;min-height:0;container-type:inline-size}
   header {position:absolute;z-index:2;inset:0 0 auto;display:grid;justify-items:center;gap:6px;padding:14px 56px 0;pointer-events:none;--picture-ring:var(--bg)}
   header > * {pointer-events:auto}
-  .identity {display:grid;justify-items:center;gap:8px;max-width:100%;padding:4px 8px;border-radius:14px}
-  .name {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 10px;border-radius:12px;background:var(--panel);color:var(--text-2);font-size:12px;font-weight:500}
+  .identity {display:grid;justify-items:center;gap:8px;max-width:100%;padding:4px 8px;border-radius:calc(14px * var(--round))}
+  .name {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 10px;border-radius:calc(12px * var(--round));background:var(--panel);color:var(--text-2);font-size:12px;font-weight:500}
   .menu,.gear {position:absolute;top:12px}
   .menu {inset-inline-start:12px}
   .gear {inset-inline-end:16px}
-  .note {display:flex;align-items:center;gap:8px;padding:3px 12px;border-radius:12px;background:var(--raised);color:var(--text-2);font-size:12px}
+  .note {display:flex;align-items:center;gap:8px;padding:3px 12px;border-radius:calc(12px * var(--round));background:var(--raised);color:var(--text-2);font-size:12px}
   @media(width < 720px) {
     header {padding:calc(8px + env(safe-area-inset-top)) 52px 0}
     .menu,.gear {top:calc(8px + env(safe-area-inset-top))}

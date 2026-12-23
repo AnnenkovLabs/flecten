@@ -23,7 +23,7 @@ export default {
   Skills: "Навички",
   "Activate skills and read their resources.": "Активація навичок і читання їхніх ресурсів.",
   "External paths": "Зовнішні шляхи",
-  "Files outside the working folder.": "Файли за межами робочої папки.",
+  "Files outside the working folder.": "Файли за межами робочої теки.",
   "Read-only": "Лише читання",
   "Full access": "Повний доступ",
   "{0} sec": [0, " с"],

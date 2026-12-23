@@ -38,6 +38,8 @@ if (existsSync(join(cwd, "crash.flag"))) process.exit(4);
 write(status());
 if (existsSync(join(cwd, "flap.flag"))) process.exit(5);
 
+const open = new Map<string, unknown>();
+
 for await (const line of createInterface({ input: process.stdin })) {
   const command = JSON.parse(line) as Record<string, unknown>;
   const requestId = typeof command.requestId === "string" ? command.requestId : undefined;
@@ -56,8 +58,23 @@ for await (const line of createInterface({ input: process.stdin })) {
     continue;
   }
   if (command.fake === "events" && Array.isArray(command.events)) {
-    for (const event of command.events) write(event);
+    for (const event of command.events) {
+      if (event.type === "approval.requested") open.set(event.approval.id, event.approval);
+      write(event);
+    }
     respond();
+    continue;
+  }
+  // Approvals announced above stay open until answered, as in a real runtime.
+  if (command.type === "status" && typeof command.sessionId === "string") {
+    const state = { sessionId: command.sessionId, epoch: "fake", revision: 1, phase: "idle" };
+    const rest = { running: false, interrupted: false, turns: 0, queue: [], jobs: [] };
+    respond({ state: { ...state, ...rest, approvals: [...open.values()] } });
+    continue;
+  }
+  if (command.type === "approval.respond") {
+    const approval = open.delete(String(command.id)) ? { choice: command.decision } : undefined;
+    respond({ approval });
     continue;
   }
   if (command.fake === "emit") {

@@ -3,7 +3,7 @@ import { mutatedPaths } from "../loop/run-guards";
 import type { SessionEvent, ToolCall, ToolResult } from "../types";
 import type { ProgressObservation } from "./estimator";
 
-const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "batch_exec"]);
+const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "notebook_edit", "batch_exec"]);
 const SHELL_TOOLS = new Set(["bash", "terminal"]);
 /** Coordination and bookkeeping calls: they say nothing about how far the work is. */
 const SILENT_TOOLS = new Set([
@@ -15,7 +15,7 @@ const SILENT_TOOLS = new Set([
   "memory",
   "skill",
   "task",
-  "tool_catalog",
+  "tool_search",
   "worker",
 ]);
 /** The loop stopped a repetition or gave up on a goal that stopped moving. */

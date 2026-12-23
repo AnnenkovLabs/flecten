@@ -231,6 +231,7 @@ function launchEnvironment(
   env.FLECTEN_CWD = cwd;
   env.FLECTEN_CONFIG = configPath;
   env.FLECTEN_HEADLESS = "1";
+  env.FLECTEN_SECRET_BACKEND = "file";
   // The Twin library is shared by all projects of a person; a test run gets its own.
   env.FLECTEN_TWIN_HOME = twinHome(cwd);
   if (onboardingRequired) delete env.FLECTEN_SKIP_ONBOARDING;
@@ -391,7 +392,6 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
     if (options.projectless) delete env.FLECTEN_CWD;
     if (options.appProfile) {
       delete env.FLECTEN_CONFIG;
-      env.FLECTEN_SECRET_BACKEND = "file";
     }
     app = await electron.launch({
       executablePath,

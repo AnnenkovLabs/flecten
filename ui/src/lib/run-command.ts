@@ -3,6 +3,9 @@ import type { LinesMessageOrigin } from "../../../shared/lines";
 import type { ContextReference } from "./composer/context-types";
 import type { ReasoningEffort } from "./types";
 
+/** Ends or starts plan mode of one chat. */
+export type PlanCommand = { type: "plan.set"; sessionId: string; active: boolean };
+
 /** The `run` command the UI sends to start or continue a turn. */
 export type RunCommand = {
   type: "run";

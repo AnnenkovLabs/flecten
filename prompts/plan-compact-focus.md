@@ -1,0 +1,1 @@
+The plan was approved and the work starts now. Keep the decisions and their reasons, the ways that were rejected, the user's preferences, and the files and symbols that were found. The plan itself is kept in full separately.

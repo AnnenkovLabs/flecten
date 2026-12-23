@@ -40,7 +40,7 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     line-height: 1;
     color: var(--text);
     background: var(--raised);

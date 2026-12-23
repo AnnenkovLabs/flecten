@@ -26,7 +26,6 @@ export default {
   History: "历史记录",
   "Conversation and panel side by side": "并排显示对话与面板",
   "Show only the selected panel": "仅显示所选面板",
-  "Show the conversation and selected panel side by side": "并排显示对话与所选面板",
   "Side by side": "并排显示",
   "Copy response": "复制回答",
   Retry: "重试",

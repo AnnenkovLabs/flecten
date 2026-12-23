@@ -84,15 +84,15 @@ export default {
   "Give the agent a task. Its actions and replies will appear here, while your files stay in view.":
     "Доручіть агенту завдання. Тут будуть його дії та відповіді, а файли залишаться перед вами.",
   "Save or close modified files in this folder first.":
-    "Спочатку збережіть або закрийте змінені файли в цій папці.",
+    "Спочатку збережіть або закрийте змінені файли в цій теці.",
   "Search failed. {0}. Try searching again.": [
     "Не вдалося виконати пошук. ",
     0,
     ". Повторіть пошук.",
   ],
   "New file": "Створити файл",
-  "New folder": "Створити папку",
-  "Open project folder": "Відкрити папку проєкту",
+  "New folder": "Створити теку",
+  "Open project folder": "Відкрити теку проєкту",
   "Save all": "Зберегти все",
   "Close editor": "Закрити редактор",
   "Close others": "Закрити інші",

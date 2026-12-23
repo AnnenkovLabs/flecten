@@ -1,11 +1,19 @@
 //! `~/.config/flamewake.env`: plain KEY=value lines, written by the settings page and readable by a person.
 
 use crate::pen::Lang;
+use serde::{Deserialize, Serialize};
 use std::{env, fs, io::{self, Write}, path::{Path, PathBuf}};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Model {
+    pub provider: String,
+    pub model: String,
+}
 
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub key: String,
+    pub model: Option<Model>,
     pub lang: Lang,
     pub usd_per_hour: f64,
     /// Program names whose windows the head never sees.
@@ -57,6 +65,7 @@ impl Settings {
         let mic = get("FLAMEWAKE_MIC", "");
         Self {
             key: get("FIREWORKS_API_KEY", ""),
+            model: serde_json::from_str(&get("FLAMEWAKE_MODEL", "")).ok(),
             lang: language(&get("FLAMEWAKE_LANG", "")).or_else(|| {
                 let locale = sys_locale::get_locale()?;
                 language(locale.split(['-', '_']).next()?)
@@ -80,6 +89,10 @@ impl Settings {
                 let text = value.as_str().ok_or_else(wrong)?.to_owned();
                 if name == "talk_key" { next.talk_key = text.clone() }
                 text
+            }
+            "model" => {
+                next.model = serde_json::from_value(value.clone()).map_err(|_| wrong())?;
+                next.model.as_ref().map(|model| serde_json::to_string(model).unwrap()).unwrap_or_default()
             }
             "lang" => {
                 let code = value.as_str().ok_or_else(wrong)?;
@@ -107,7 +120,7 @@ impl Settings {
             }
             _ => return Err(format!("Unknown setting {name}.")),
         };
-        if raw.contains(char::is_control) {
+        if name != "model" && raw.contains(char::is_control) {
             return Err(wrong());
         }
         if name == "key" {

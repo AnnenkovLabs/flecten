@@ -7,6 +7,7 @@ import type { MarkType, NodeType } from "@tiptap/pm/model";
 import { liftListItem, sinkListItem, splitListItem } from "@tiptap/pm/schema-list";
 import { type Command, type EditorState, Plugin, TextSelection } from "@tiptap/pm/state";
 import { goToNextCell, tableEditing } from "@tiptap/pm/tables";
+import { addressTags } from "./prompt-links";
 
 const paragraphOf = (state: EditorState) => state.schema.nodes.paragraph as NodeType;
 const listItem = (state: EditorState) => state.schema.nodes.listItem as NodeType;
@@ -60,13 +61,14 @@ const literalNewline: Command = (state, dispatch) => {
 /** A line break, as far as the block under the caret has such a thing. */
 export const newline = chainCommands(exitBlock, nextListItem, afterHeading, literalNewline);
 
+const CHIPS = new Set(["mention", "address"]);
 const removeChip =
   (direction: -1 | 1): Command =>
   (state, dispatch) => {
     const { selection } = state;
     if (!selection.empty) return false;
     const adjacent = direction === -1 ? selection.$from.nodeBefore : selection.$from.nodeAfter;
-    if (adjacent?.type.name !== "mention") return false;
+    if (!adjacent || !CHIPS.has(adjacent.type.name)) return false;
     const from = selection.from - (direction === -1 ? adjacent.nodeSize : 0);
     dispatch?.(state.tr.delete(from, from + adjacent.nodeSize));
     return true;
@@ -142,5 +144,6 @@ export const promptEditing = Extension.create({
     tableEditing(),
     trailingLine,
     typedIsTyped,
+    addressTags,
   ],
 });

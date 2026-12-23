@@ -61,6 +61,7 @@ const HELP = [
   "  flecten host clone <git url> [--name <name>]",
   "  flecten host status [--json]",
   "  flecten host remote status|enable|disable|pair|devices|revoke <id>",
+  "  flecten host remote computer [--no-code]",
   "  flecten host restart",
   "  flecten host stop",
   "  flecten host send '<command json>' [--cwd <dir>]",
@@ -79,6 +80,7 @@ const HELP = [
   "  --cwd <dir>         Workspace for send, tail and close (default: current directory)",
   "  --projectless       Treat the workspace as a chat without a project",
   "  --json              Machine-readable status",
+  "  --no-code           Skip pairing for remote computer",
 ].join("\n");
 
 class UsageError extends Error {}
@@ -95,6 +97,7 @@ interface HostFlags {
   cwd?: string;
   projectless: boolean;
   json: boolean;
+  noCode: boolean;
   positional: string[];
 }
 
@@ -105,6 +108,7 @@ function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
     server: false,
     projectless: false,
     json: false,
+    noCode: false,
     positional: [],
   };
   let explicit = (productEnv("PROFILE", io.env)?.trim() ?? "") !== "";
@@ -122,6 +126,7 @@ function parseFlags(argv: readonly string[], io: HostIo): HostFlags {
     else if (arg === "--server") flags.server = true;
     else if (arg === "--name") flags.name = value();
     else if (arg === "--json") flags.json = true;
+    else if (arg === "--no-code") flags.noCode = true;
     else if (arg === "--profile") {
       flags.profile = value();
       explicit = true;
@@ -264,10 +269,15 @@ async function remote(daemon: LocatedDaemon, flags: HostFlags, io: HostIo) {
   const [action, id] = flags.positional;
   if (
     !action ||
-    !["status", "enable", "disable", "pair", "devices", "revoke"].includes(action) ||
+    !["status", "enable", "disable", "pair", "devices", "revoke", "computer"].includes(action) ||
     flags.positional.length !== (action === "revoke" ? 2 : 1)
   )
-    throw new UsageError("expected remote status|enable|disable|pair|devices|revoke <id>");
+    throw new UsageError("expected remote status|enable|disable|pair|devices|revoke <id>|computer");
+  if (action === "computer") {
+    const { port, code } = await daemon.client.remoteComputer(flags.noCode, io.signal);
+    io.out(`${JSON.stringify({ port, code, version: daemon.hello.version })}\n`);
+    return 0;
+  }
   const reply = await daemon.client.remote(action, id, io.signal);
   if ("code" in reply) {
     io.out(`${reply.code}\n`);

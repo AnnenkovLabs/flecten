@@ -84,7 +84,7 @@
     width: 28px;
     height: 28px;
     padding-right: 4px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     outline-offset: -2px;
   }
 

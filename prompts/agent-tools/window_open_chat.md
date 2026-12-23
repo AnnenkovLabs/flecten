@@ -1,0 +1,1 @@
+Opens another chat of this project in the Flecten window. Use place main to switch to it, or split to put a subagent of this chat beside the conversation. Returns the new layout. It is refused while the person is typing or looking elsewhere.

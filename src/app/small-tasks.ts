@@ -6,6 +6,7 @@ import { createProvider } from "../providers/registry";
 import { isObject } from "../util/json";
 import { maxOutputTokens } from "./provider-state";
 import type { SessionStorage } from "./session-storage";
+import { buildTitleInput, collectTitleContext, isUserPromptStart } from "./title-context";
 
 const SMALL_TASK_TIMEOUT_MS = 15_000;
 const EXPLANATION_CACHE_LIMIT = 256;
@@ -163,67 +164,6 @@ function unwrapCommandEvent(event: Event): {
   return { sessionId: event.sessionId, command, wrap: (explained) => explained };
 }
 
-function isUserPromptStart(
-  event: Event,
-): event is Extract<LeafSessionEvent, { type: "session.started" }> {
-  return (
-    event.type === "session.started" &&
-    !event.internal &&
-    !event.resumed &&
-    !event.continuation &&
-    event.actor !== "twin" &&
-    event.prompt.trim().length > 0
-  );
-}
-
-function collectTitleContext(
-  events: readonly Event[],
-  currentPrompt: string,
-): { prompts: string[]; summaries: string[]; customTitle: boolean } {
-  const prompts: string[] = [];
-  const summaries: string[] = [];
-  let customTitle = false;
-
-  for (const event of events) {
-    if (event.type === "session.titled" && event.source === "user") {
-      customTitle = true;
-    } else if (isUserPromptStart(event)) {
-      prompts.push(event.prompt.trim().slice(0, 400));
-    } else if (event.type === "message.finished") {
-      const text = (event.display?.summary ?? event.summary ?? event.text).trim();
-      if (text) summaries.push(text.slice(0, 400));
-    } else if (event.type === "context.compacted") {
-      const text = (event.displaySummary ?? event.summary).trim();
-      if (text) summaries.push(text.slice(0, 400));
-    } else if (event.type === "session.finished" && event.result.summary?.trim()) {
-      summaries.push(event.result.summary.trim().slice(0, 400));
-    }
-  }
-
-  const trimmedCurrent = currentPrompt.trim().slice(0, 400);
-  if (trimmedCurrent && prompts[prompts.length - 1] !== trimmedCurrent) {
-    prompts.push(trimmedCurrent);
-  }
-  return { prompts, summaries, customTitle };
-}
-
-function buildTitleInput(prompts: readonly string[], summaries: readonly string[]): string {
-  const sections: string[] = [];
-  if (prompts.length > 0) {
-    const selected = prompts.slice(-5);
-    sections.push(
-      `User prompts:\n${selected.map((prompt, index) => `${index + 1}. ${prompt}`).join("\n")}`,
-    );
-  }
-  if (summaries.length > 0) {
-    const selected = summaries.slice(-5);
-    sections.push(
-      `Agent summaries:\n${selected.map((summary, index) => `${index + 1}. ${summary}`).join("\n")}`,
-    );
-  }
-  return sections.join("\n\n");
-}
-
 export interface SmallTasksDeps {
   config: () => HarnessConfig;
   logs: Pick<SessionStorage, "persist" | "read" | "rename" | "list">;
@@ -315,11 +255,42 @@ export class SmallTasksRuntime {
     });
   }
 
+  async generate(
+    system: string,
+    content: string,
+    options?: { signal?: AbortSignal | undefined; sessionId?: string | undefined },
+  ): Promise<string> {
+    const config = this.#deps.config();
+    const target =
+      smallTasksTarget(config) ??
+      ({
+        provider: config.provider,
+        model: config.model,
+        reasoning: "none",
+        ...(config.variant ? { variant: config.variant } : {}),
+      } satisfies SmallTasksTarget);
+    return this.#complete(options?.sessionId, target, system, content, {
+      signal: options?.signal,
+      timeoutMs: 60_000,
+      // A pull request text carries the repository's whole template, up to 8000 characters.
+      tokens: 8000,
+      characters: 40_000,
+      whole: true,
+    });
+  }
+
   async #complete(
-    sessionId: string,
+    sessionId: string | undefined,
     target: SmallTasksTarget,
     system: string,
     userContent: string,
+    limits = {
+      signal: undefined as AbortSignal | undefined,
+      timeoutMs: SMALL_TASK_TIMEOUT_MS,
+      tokens: 128,
+      characters: 512,
+      whole: false,
+    },
   ): Promise<string> {
     const config = this.#deps.config();
     const selected: HarnessConfig = {
@@ -333,11 +304,13 @@ export class SmallTasksRuntime {
     const { provider } = createProvider(selected);
     const timeout = AbortSignal.any([
       this.#controller.signal,
-      AbortSignal.timeout(SMALL_TASK_TIMEOUT_MS),
+      AbortSignal.timeout(limits.timeoutMs),
+      ...(limits.signal ? [limits.signal] : []),
     ]);
     const started = Date.now();
     let text = "";
     let usage: Usage | undefined;
+    let cut = false;
     for await (const event of provider.stream(
       {
         model: target.model,
@@ -345,14 +318,19 @@ export class SmallTasksRuntime {
         ...(target.variant ? { variant: target.variant } : {}),
         system,
         tools: [],
-        maxTokens: Math.min(128, maxOutputTokens(selected)),
+        maxTokens: Math.min(limits.tokens, maxOutputTokens(selected)),
         messages: [{ role: "user", content: userContent }],
       },
       timeout,
     )) {
       if (event.type === "text") {
         text += event.delta;
-        if (text.length > 512) break;
+        if (text.length > limits.characters) {
+          cut = true;
+          break;
+        }
+      } else if (event.type === "done") {
+        cut = event.reason === "max_tokens";
       } else if (event.type === "usage") {
         usage = {
           input: event.input,
@@ -362,7 +340,7 @@ export class SmallTasksRuntime {
         };
       }
     }
-    if (usage) {
+    if (usage && sessionId) {
       const usageEvent: Event = {
         type: "usage",
         sessionId,
@@ -375,6 +353,8 @@ export class SmallTasksRuntime {
       await this.#deps.logs.persist(usageEvent).catch(() => undefined);
       this.#deps.publish(usageEvent);
     }
+    // Half a text must not be published as a whole one.
+    if (limits.whole && cut) throw new Error("The model's reply was cut off before its end.");
     return text;
   }
 

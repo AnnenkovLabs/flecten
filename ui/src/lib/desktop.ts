@@ -3,11 +3,17 @@ import type { MessageKey } from "./i18n/catalogs";
 import type { AgentCommand, AgentEvent } from "./types";
 
 let fallbackBridge: DesktopBridge | undefined;
-let t: (key: MessageKey) => string;
+let t: (key: MessageKey, values?: readonly unknown[]) => string;
+let notify: (text: string) => void = () => undefined;
 
-export function initializeDesktop(translate: typeof t, fallback?: DesktopBridge): void {
+export function initializeDesktop(
+  translate: typeof t,
+  fallback?: DesktopBridge,
+  onError: typeof notify = notify,
+): void {
   t = translate;
   fallbackBridge = fallback;
+  notify = onError;
 }
 
 export function getDesktop(): DesktopBridge | undefined {
@@ -39,6 +45,20 @@ export interface PickedFile {
   kind: string;
 }
 
+const UNSENT = {
+  "too-large": "{0} (larger than 25 MiB)",
+  folder: "{0} (folders cannot be sent to another computer)",
+  unreachable: "{0} (connection lost)",
+  unreadable: "{0} (could not be read)",
+  refused: "{0} (could not be sent: {1})",
+} as const satisfies Record<string, MessageKey>;
+
+/** What reached the chat's computer, and what stayed here and why. */
+export interface Delivery {
+  files: PickedFile[];
+  failed: { name: string; reason: keyof typeof UNSENT; detail?: string | undefined }[];
+}
+
 export interface LoadedImage {
   dataUrl: string;
   mime: string;
@@ -62,14 +82,23 @@ export interface DesktopBridge {
   pickModule?: () => Promise<string | null>;
   selectProject?: (path: string | null, sessionId?: string) => Promise<string>;
   selectServerProject?: (path: string, sessionId?: string) => Promise<string>;
+  selectComputerProject?: (
+    location: string,
+    path: string,
+    projectless: boolean,
+    sessionId?: string,
+  ) => Promise<string>;
   removeProject?: (path: string) => Promise<void>;
   revealPath?: (path: string) => Promise<void>;
-  pickAttachments?: () => Promise<PickedFile[]>;
-  pasteImage?: () => Promise<PickedFile | null>;
-  describePaths?: (paths: string[]) => Promise<PickedFile[]>;
-  uploadFiles?: (files: readonly File[]) => Promise<PickedFile[]>;
+  openInEditor?: (path: string, line?: number) => Promise<{ editor: string }>;
+  /** A system notification; clicking it brings the window back to that chat. */
+  notify?: (input: { title: string; body: string; sessionId: string }) => Promise<void>;
+  pickAttachments?: () => Promise<Delivery>;
+  pasteImage?: () => Promise<Delivery>;
+  describePaths?: (paths: string[]) => Promise<Delivery>;
+  uploadFiles?: (files: readonly File[]) => Promise<Delivery>;
   readImage?: (path: string) => Promise<LoadedImage | null>;
-  saveEditedImage?: (dataUrl: string, baseName?: string) => Promise<PickedFile | null>;
+  saveEditedImage?: (dataUrl: string, baseName?: string) => Promise<Delivery>;
   pathForFile?: (file: File) => string;
   findInPage?: (text: string) => Promise<number>;
   openExternal?: (url: string) => Promise<void>;
@@ -135,12 +164,26 @@ export async function openExternal(url: string): Promise<void> {
   await desktop.openExternal(url);
 }
 
-export async function pickAttachments(): Promise<PickedFile[]> {
-  return (await getDesktop()?.pickAttachments?.()) ?? [];
+/** Names every file that could not be sent in one message and returns the ones that could. */
+function delivered(delivery: Delivery | undefined): PickedFile[] {
+  if (delivery?.failed.length) {
+    const list = delivery.failed
+      .map((file) => t(UNSENT[file.reason], [file.name, file.detail]))
+      .join("; ");
+    notify(t("Not attached: {0}", [list]));
+  }
+  return delivery?.files ?? [];
 }
 
-export async function pasteImage(): Promise<PickedFile | null> {
-  return (await getDesktop()?.pasteImage?.()) ?? null;
+export async function pickAttachments(): Promise<PickedFile[]> {
+  return delivered(await getDesktop()?.pickAttachments?.());
+}
+
+/** Null when the clipboard holds no image, empty when it holds one that could not be sent. */
+export async function pasteImage(): Promise<PickedFile[] | null> {
+  const delivery = await getDesktop()?.pasteImage?.();
+  const files = delivered(delivery);
+  return files.length || delivery?.failed.length ? files : null;
 }
 
 export async function readImage(path: string): Promise<LoadedImage | null> {
@@ -151,7 +194,7 @@ export async function saveEditedImage(
   dataUrl: string,
   baseName?: string,
 ): Promise<PickedFile | null> {
-  return (await getDesktop()?.saveEditedImage?.(dataUrl, baseName)) ?? null;
+  return delivered(await getDesktop()?.saveEditedImage?.(dataUrl, baseName))[0] ?? null;
 }
 
 /** Highlights matches in the thread with Chromium find-in-page. Returns null outside Electron. */
@@ -164,12 +207,18 @@ export async function findInThread(text: string): Promise<number | null> {
 export async function describeDroppedFiles(files: readonly File[]): Promise<{
   accepted: PickedFile[];
   missing: number;
+  unsent: number;
 }> {
   const bridge = getDesktop();
-  if (bridge?.uploadFiles) return { accepted: await bridge.uploadFiles(files), missing: 0 };
-  const paths = files.map((file) => bridge?.pathForFile?.(file) ?? "").filter(Boolean);
-  const accepted = paths.length > 0 ? ((await bridge?.describePaths?.(paths)) ?? []) : [];
-  return { accepted, missing: files.length - accepted.length };
+  let delivery: Delivery | undefined;
+  if (bridge?.uploadFiles) delivery = await bridge.uploadFiles(files);
+  else {
+    const paths = files.map((file) => bridge?.pathForFile?.(file) ?? "").filter(Boolean);
+    if (paths.length > 0) delivery = await bridge?.describePaths?.(paths);
+  }
+  const accepted = delivered(delivery);
+  const unsent = delivery?.failed.length ?? 0;
+  return { accepted, missing: files.length - accepted.length - unsent, unsent };
 }
 
 interface AgentGate {

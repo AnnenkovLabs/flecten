@@ -1,11 +1,14 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { splitMessageImages } from "../lib/message-images";
-  import type { MessageImage, MessageVersions } from "../lib/message-types";
+  import { isOwnWords, type MessageActor, type MessageImage, type MessageVersions } from "../lib/message-types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
+  import { getContext } from "svelte";
+  import { type CommandSource, commandsKey, commandTag } from "../lib/composer/command-tag";
   import { formattedDoc } from "../lib/composer/prompt-document";
   import PlainText from "./composer/PlainText.svelte";
   import RichText from "./composer/RichText.svelte";
+  import ChatMessage from "./ChatMessage.svelte";
   import SendSelection from "./lines/SendSelection.svelte";
   import Icon from "./Icon.svelte";
   import TwinBlob from "./twin/TwinBlob.svelte";
@@ -14,7 +17,10 @@
   interface Props {
     text: string;
     images?: readonly MessageImage[] | undefined;
-    actor?: "user" | "twin" | undefined;
+    actor?: MessageActor | undefined;
+    orchestrator?: string | undefined;
+    /** Search landed in this message. */
+    reveal?: boolean;
     at?: string | undefined;
     now?: number;
     versions?: MessageVersions | undefined;
@@ -28,6 +34,8 @@
     text,
     images,
     actor,
+    orchestrator,
+    reveal = false,
     at,
     now = Date.now(),
     versions,
@@ -42,10 +50,12 @@
   const disabledTitle = $derived(t("Wait for the current work to finish before changing history."));
   const hasVersions = $derived(Boolean(versions && versions.count > 1));
   const hasMeta = $derived(
-    Boolean(at) || (actor !== "twin" && (Boolean(onEdit) || hasVersions)),
+    Boolean(at) || (isOwnWords(actor) && (Boolean(onEdit) || hasVersions)),
   );
   const parsed = $derived(splitMessageImages(text, images));
   const rich = $derived(formattedDoc(text));
+  const commands = getContext<CommandSource | undefined>(commandsKey);
+  const command = $derived(commandTag(text, commands?.() ?? []));
 
   function openByPath(path: string): void {
     const index = parsed.gallery.findIndex((image) => image.path === path);
@@ -74,9 +84,9 @@
 </script>
 
 {#snippet messageBody()}
-  {#if rich}<RichText doc={rich} onImage={openByPath} />{/if}{#each rich ? [] : parsed.segments as segment, idx (idx)}
+  {#if rich}<RichText doc={rich} {command} onImage={openByPath} />{/if}{#each rich ? [] : parsed.segments as segment, idx (idx)}
     {#if segment.kind === "text"}
-      <PlainText text={segment.text} />
+      <PlainText text={segment.text} command={idx === 0 ? command : null} />
     {:else}
       <button
         class="msg-image-chip"
@@ -113,6 +123,9 @@
   {/if}
 {/snippet}
 
+{#if actor === "agent"}
+<ChatMessage {text} from={orchestrator} {at} {now} {reveal} />
+{:else}
 <div class="msg user" class:is-twin={actor === "twin"} data-actor={actor ?? "user"}>
   <div class="message-content">
     {#if actor === "twin"}
@@ -128,7 +141,7 @@
     {/if}
     {#if hasMeta}
       <div class="msg-meta" class:is-pinned={hasVersions}>
-        {#if actor !== "twin" && (onEdit || hasVersions)}
+        {#if isOwnWords(actor) && (onEdit || hasVersions)}
           <div class="message-actions">
             {#if versions && versions.count > 1}
               <div class="message-versions" role="group" aria-label={t("Message versions")}>
@@ -184,6 +197,7 @@
     {#if error}<p class="st-error" role="alert">{error}</p>{/if}
   </div>
 </div>
+{/if}
 
 <style>
   .msg.user {
@@ -204,7 +218,7 @@
     /* A wide table or code line scrolls inside the bubble instead of widening the thread. */
     max-width: 100%;
     padding: 8px 14px 8px 15px;
-    border-radius: 4px 14px 14px 4px;
+    border-radius: 4px calc(14px * var(--round)) calc(14px * var(--round)) 4px;
     background: color-mix(in srgb, var(--raised) 76%, var(--surface));
     box-shadow: inset 0 0 0 1px var(--line);
     color: var(--text);
@@ -245,7 +259,7 @@
     max-width: min(240px, 100%);
     margin: 1px 2px;
     padding: 1px 8px 1px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: color-mix(in srgb, var(--primary) 11%, var(--raised));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, var(--line-strong));
     color: var(--text);

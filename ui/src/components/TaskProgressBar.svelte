@@ -166,7 +166,7 @@
   }
   button {
     min-height: 36px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: inherit;
     text-align: left;
     font-size: inherit;

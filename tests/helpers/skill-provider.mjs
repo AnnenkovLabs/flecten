@@ -10,6 +10,7 @@ export function skillReply(system) {
       changes: "Adds a canary check before the rollout.",
       notFor: ["Local builds"],
       closest: [{ skill: "changelog", difference: "Writes notes, ships nothing." }],
+      when: "Use when the user wants to ship a new version.",
     };
   return undefined;
 }

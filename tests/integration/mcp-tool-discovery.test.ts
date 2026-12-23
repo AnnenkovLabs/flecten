@@ -43,7 +43,7 @@ function extensions(tools: Tool[]): AppExtensions {
   };
 }
 
-test("production MCP discovery exposes activated schemas and restores selection through compaction, restart and model update", async () => {
+test("production MCP discovery exposes loaded schemas and restores selection through compaction, restart and model update", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "flecten-discovery-"));
   let calls = 0;
   const external = (toolName: string) =>
@@ -74,10 +74,9 @@ test("production MCP discovery exposes activated schemas and restores selection 
   const config = HarnessConfigSchema.parse({ useDefaults: false });
   const tools = () => registryFor(() => extensions([first, second]), config);
   const provider = scriptedProvider([
-    call("premature", name, { value: "premature" }),
-    call("list", "tool_catalog", { operation: "list" }),
-    call("bad-selection", "tool_catalog", { operation: "activate", names: [name, "mcp_unknown"] }),
-    call("selection", "tool_catalog", { operation: "activate", names: [name] }),
+    call("nothing", "tool_search", { query: "qqzzxx" }),
+    call("bad-selection", "tool_search", { names: ["mcp_unknown"] }),
+    call("selection", "tool_search", { names: [name] }),
     call("invalid-args", name, { value: 42 }),
     call("observed", name, { value: "first result" }),
     end,
@@ -131,11 +130,11 @@ test("production MCP discovery exposes activated schemas and restores selection 
     expect(result.stopReason).toBe("done");
     expect(calls).toBe(1);
     const names = (index: number) => provider.requests[index]?.tools.map((tool) => tool.name) ?? [];
-    expect(names(0)).toContain("tool_catalog");
+    expect(names(0)).toContain("tool_search");
     expect(names(0)).not.toContain(name);
-    expect(names(3)).not.toContain(name);
-    expect(names(4)).toContain(name);
-    expect(names(4)).not.toContain(other);
+    expect(names(2)).not.toContain(name);
+    expect(names(3)).toContain(name);
+    expect(names(3)).not.toContain(other);
     expect(
       events.find((event) => event.type === "tool.finished" && event.call.id === "bad-selection"),
     ).toMatchObject({ result: { ok: false } });

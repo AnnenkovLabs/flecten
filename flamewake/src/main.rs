@@ -54,7 +54,7 @@ fn main() {
 }
 
 fn hello(room: &Room, s: &Settings) {
-    let settings = json!({"key":!s.key.is_empty(),"lang":s.lang,"usd_per_hour":s.usd_per_hour,
+    let settings = json!({"key":!s.key.is_empty(),"model":s.model,"lang":s.lang,"usd_per_hour":s.usd_per_hour,
         "private":s.private,"terms":s.terms,"talk_key":s.talk_key,"mic":s.mic,"calm":s.calm,
         "met":s.met});
     let needs = ["key", "ears"].into_iter().chain(body::needs().into_iter().map(|(id, _)| id)).collect();
@@ -68,8 +68,8 @@ fn check(what: String, fix: bool, lang: pen::Lang, head: Option<Rc<Head>>, room:
         let out = tx.clone();
         spawn(async move {
             let result = match head {
-                Some(h) => h.check().await.map_err(|e| if e.refused_key {
-                    say(lang, Word::BadKey).into()
+                Some(h) => h.check().await.map_err(|e| if let Some(word) = e.refused {
+                    say(lang, word).into()
                 } else { format!("{} ({e})", say(lang, Word::Offline)) }),
                 None => Err(say(lang, Word::NoKey).into()),
             };

@@ -4,6 +4,8 @@ import { type BatchExecArgs, batchExecSpec } from "./schema";
 
 export const batchExecTool = defineTool({
   ...batchExecSpec,
+  group: "scripts",
+  loading: "large",
   mutating: true,
   timeoutMs: (args) => (args.timeoutMs ?? 30_000) + 10_000,
   provenance: () => ({ source: "shell", ref: "batch_exec" }),

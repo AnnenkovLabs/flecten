@@ -1,76 +1,96 @@
 <script lang="ts">
-  import type { AtlasBoard, AtlasEntry } from "../../../../shared/atlas";
-  import { api } from "../../lib/atlas/api";
+  import type { AtlasBoard } from "../../../../shared/atlas";
+  import { dateLabel, daysUntil, dueDistance, statusLabel, titleOf } from "../../lib/atlas/labels";
+  import { loadBoards, progress } from "../../lib/atlas/progress";
   import type { AtlasStore } from "../../lib/atlas/store.svelte";
   import { i18n, t } from "../../lib/i18n.svelte";
-  import { statusLabel } from "../../lib/atlas/labels";
   import Icon from "../Icon.svelte";
+  import Empty from "./Empty.svelte";
+  import KindIcon from "./KindIcon.svelte";
 
-  let {atlas}:{atlas:AtlasStore} = $props();
-  let boards = $state.raw<AtlasBoard[]>([]);
-  const scheduled = $derived(atlas.milestones.filter(m=>m.due).sort((a,b)=>String(a.due).localeCompare(String(b.due))));
-  const months = $derived([...new Set(scheduled.map(m=>m.due?.slice(0,7)))]);
-  const unscheduled = $derived(atlas.milestones.filter(m=>!m.due));
-  $effect(()=>{
-    const space = atlas.space;
+  let {atlas}: {atlas: AtlasStore} = $props();
+  let boards = $state.raw<Record<string, AtlasBoard[]>>({});
+  const month = (due: string | undefined) => due?.slice(0, 7) ?? "";
+  const sorted = $derived(atlas.milestones.toSorted((a, b) => (a.due ?? "").localeCompare(b.due ?? "")));
+  // Dated months in order, then the undated ones.
+  const months = $derived([...new Set(sorted.map(m => month(m.due)))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b)));
+  function monthLabel(key: string) {
+    const day = new Date(`${key}-01T00:00:00`);
+    return Number.isNaN(day.getTime()) ? key : day.toLocaleDateString(i18n.locale, {month: "long", year: "numeric"});
+  }
+  $effect(() => {
     let active = true;
-    void Promise.all(atlas.boards.map(({path})=>api("atlas.board.get",{space,path})))
-      .then(result=>{if(active)boards=result;}).catch(atlas.fail);
-    return ()=>{active=false;};
+    void Promise.all(atlas.spaces.map(async space => [space, await loadBoards(space, atlas.entries(space))] as const))
+      .then(result => { if (active) boards = Object.fromEntries(result); }).catch(atlas.fail);
+    return () => { active = false; };
   });
-  // A hand-written due date that is not ISO stays as it is.
-  function date(due:string) {
-    const day=new Date(due+"T00:00:00");
-    return Number.isNaN(day.getTime())?due:day.toLocaleDateString(i18n.locale,{day:"numeric",month:"long",year:"numeric"});
-  }
-  function progress(m:AtlasEntry) {
-    let total=0, done=0;
-    for (const board of boards) for (const card of board.cards) {
-      if (card.milestone !== m.title) continue;
-      total++;
-      if (board.columns.find(c=>c.id===card.status)?.role==="done") done++;
-    }
-    return {total,done};
-  }
 </script>
-{#snippet milestone(m:AtlasEntry)}
-  {@const count=progress(m)}
-  <button class="milestone" onclick={()=>atlas.open(m)}>
-    <strong>{m.title}</strong>
-    <div class="at-meta">{m.due?date(m.due):""}{m.due && m.status?" · ":""}{m.status?statusLabel(m.status):""}</div>
-    <div class="progress"><progress max={count.total||1} value={count.done} aria-label={t("Done")}></progress>{count.done} / {count.total}</div>
-  </button>
-{/snippet}
 
-<div class="at-scroll at-padded">
-  <div class="at-row"><h1 class="at-title">{t("Roadmap")}</h1>
-    <button class="st-btn st-btn--primary" onclick={()=>atlas.createKind="milestone"}><Icon name="plus" size={15}/>{t("New milestone")}</button>
-  </div>
-  <div class="timeline">
-    {#each months as month}
+<div class="at-scroll">
+  <div class="at-column">
+    <div class="at-row top">
+      <h1 class="at-title">{t("Roadmap")}</h1>
+      <button type="button" class="st-btn st-btn--primary" onclick={() => void atlas.draft({type: "milestone"})}><Icon name="plus" size={15}/>{t("New milestone")}</button>
+    </div>
+    {#each months as key (key)}
       <section>
-        <h2 class="at-label">{new Date(month+"-01T00:00:00").toLocaleDateString(i18n.locale,{month:"long",year:"numeric"})}</h2>
-        {#each scheduled.filter(m=>m.due?.slice(0,7)===month) as m}{@render milestone(m)}{/each}
+        <h2>{key ? monthLabel(key) : t("No date")}</h2>
+        <ol>
+          {#each sorted.filter(m => month(m.due) === key) as m (`${m.space}:${m.path}`)}
+            {@const count = progress(boards[m.space] ?? [], m.title)}
+            {@const done = m.status === "done"}
+            <li class:done>
+              <button type="button" class="at-card" onclick={() => void atlas.open(m, m.space)}>
+                <span class="line">
+                  <KindIcon entry={m}/>
+                  <span class="name">{titleOf(m.title)}</span>
+                  {#if m.status}<span class="at-pill is-{m.status}">{statusLabel(m.status)}</span>{/if}
+                </span>
+                {#if m.due || count.total}
+                  <span class="line facts">
+                    {#if m.due}
+                      <span>{dateLabel(m.due)}</span>
+                      {#if !done}<span class="distance" class:late={(daysUntil(m.due) ?? 0) < 0}>{dueDistance(m.due)}</span>{/if}
+                    {/if}
+                    {#if count.total}
+                      <span class="count"><progress max={count.total} value={count.done} aria-label={t("Progress")}></progress>{t("{0} of {1}", [count.done, count.total])}</span>
+                    {/if}
+                  </span>
+                {/if}
+              </button>
+            </li>
+          {/each}
+        </ol>
       </section>
+    {:else}
+      <Empty icon="star" text={t("A milestone is a date to reach, with the pages and tasks that lead to it.")}/>
     {/each}
   </div>
-  {#if unscheduled.length}
-    <h2 class="at-label">{t("Not scheduled")}</h2>
-    <div class="at-row">{#each unscheduled as m}{@render milestone(m)}{/each}</div>
-  {/if}
 </div>
+
 <style>
-  .at-row {justify-content:space-between}
-  .at-row h1 {margin:0}
-  .timeline {display:flex;overflow:auto;margin-block:32px}
-  section {flex:1 0 230px;padding-right:16px}
-  section h2 {border-bottom:2px solid var(--primary);padding:0 0 12px}
-  .milestone {display:grid;gap:6px;text-align:start;width:100%;padding:16px 0;margin-bottom:8px;overflow-wrap:anywhere}
-  strong {font-weight:600;color:var(--text);font-size:16px}
-  .milestone:hover strong {color:var(--primary)}
-  .progress {display:flex;align-items:center;gap:12px;color:var(--text-2);font-size:12px}
-  progress {flex:1;min-width:0;height:6px;accent-color:var(--primary)}
-  progress::-webkit-progress-bar {border-radius:5px;background:var(--raised-hover)}
-  progress::-webkit-progress-value {border-radius:5px;background:var(--primary)}
-  @media(width < 720px){.timeline{display:block}section{padding:0}}
+  .top { justify-content: space-between; margin-bottom: 32px; }
+  .top h1 { margin: 0; }
+  /* Month on the left step, its milestones one step right, on one line through all months. */
+  section { display: grid; grid-template-columns: 128px minmax(0, 1fr); column-gap: 8px; }
+  h2 { margin: 0; padding-top: 14px; font-size: 13px; font-weight: 650; line-height: 1.5; color: var(--text); }
+  h2::first-letter { text-transform: uppercase; }
+  ol { display: grid; gap: 10px; margin: 0; padding: 0 0 28px 24px; list-style: none; border-inline-start: 2px solid var(--line-strong); }
+  li { position: relative; }
+  li::before { content: ""; position: absolute; top: 19px; inset-inline-start: -30px; width: 10px; height: 10px; border-radius: 50%; background: var(--kind-milestone); box-shadow: 0 0 0 4px var(--bg); }
+  li.done::before { background: var(--atlas); }
+  li > button { display: grid; gap: 8px; width: 100%; padding: 14px 16px; text-align: start; font-size: 14px; }
+  .line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .facts { flex-wrap: wrap; gap: 4px 12px; padding-inline-start: 28px; font-size: 12.5px; color: var(--muted); }
+  .distance { color: var(--text-2); }
+  .distance.late { color: var(--warning); }
+  .count { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+  .count progress { flex: none; width: 96px; }
+  @media (width < 720px) {
+    section { grid-template-columns: minmax(0, 1fr); }
+    h2 { padding: 0 0 10px; }
+    ol { margin-inline-start: 4px; padding-inline-start: 20px; }
+    li::before { inset-inline-start: -26px; }
+  }
 </style>

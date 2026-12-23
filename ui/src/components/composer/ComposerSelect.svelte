@@ -112,7 +112,7 @@
     min-width: 0;
     height: 32px;
     padding: 0 6px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     font-size: 12.5px;
     transition:
@@ -138,7 +138,7 @@
     width: 100%;
     min-height: 40px;
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-2);
     font-size: 13px;
     text-align: start;

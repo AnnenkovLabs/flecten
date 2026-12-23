@@ -1,83 +1,68 @@
-import { acceptCompletion, autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { type ChangeSet, EditorState, Prec, Transaction } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorState, Prec, Transaction } from "@codemirror/state";
+import { EditorView, keymap, placeholder, ViewPlugin } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
-import { openExternal } from "../desktop";
-import { newline } from "./frontmatter";
-import { matches, type PageLink, resolvePage, wikiQuery } from "./links";
-import { preview, wiki } from "./preview";
+import { patch } from "./editor-blocks";
+import { clampCaret, editorKeys } from "./editor-keys";
+import { type SlashHost, slashMenu } from "./editor-slash";
+import { engage, engaged, type PreviewHost, preview, repaint, touches, wiki } from "./preview";
+import { openLink } from "./widgets";
 
-interface Options {
-  file: string;
+interface Options extends PreviewHost, SlashHost {
+  /** Holds the editor and its menus: focus anywhere inside counts as being in the editor. */
+  root: HTMLElement;
   text: string;
-  pages: () => PageLink[];
-  open: (target: string) => void;
+  placeholder: string | undefined;
   change: (text: string) => void;
-  select: (selection: string) => void;
-}
-
-// CM indexes line breaks as one character. Splice into the original bytes outside changed ranges.
-function patch(raw: string, changes: ChangeSet) {
-  const eol = newline(raw);
-  const starts = [0];
-  for (let i = 0; i < raw.length; i++) if (raw[i] === "\n") starts.push(i + 1);
-  const offsets: number[] = [];
-  let offset = 0;
-  for (const start of starts) {
-    if (start > 1 && raw[start - 2] === "\r") offset++;
-    offsets.push(offset);
-  }
-  const index = (pos: number) => {
-    let line = 0;
-    while (line + 1 < starts.length && (starts[line + 1] ?? 0) - (offsets[line + 1] ?? 0) <= pos)
-      line++;
-    return pos + (offsets[line] ?? 0);
-  };
-  let result = "",
-    last = 0;
-  changes.iterChanges((from, to, _a, _b, inserted) => {
-    result += raw.slice(last, index(from)) + inserted.sliceString(0, inserted.length, eol);
-    last = index(to);
-  });
-  return result + raw.slice(last);
+  blockMenu: () => void;
+  /** Ctrl+K on a selection. */
+  link: () => void;
+  /** Every update, for overlays placed over the text. */
+  updated: () => void;
 }
 
 export function editor(parent: HTMLElement, options: Options) {
   let raw = options.text;
   let syncing = false;
-  const view = new EditorView({
+
+  // Focus in a table cell is the cell's business: the text keeps its marks hidden then.
+  const focus = ViewPlugin.define((view) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const active = document.activeElement;
+        const inside = options.root.contains(active) && !active?.closest(".at-table");
+        if (inside !== view.state.field(engaged)) view.dispatch({ effects: engage.of(inside) });
+      });
+    };
+    options.root.addEventListener("focusin", check);
+    options.root.addEventListener("focusout", check);
+    return {
+      destroy() {
+        clearTimeout(timer);
+        options.root.removeEventListener("focusin", check);
+        options.root.removeEventListener("focusout", check);
+      },
+    };
+  });
+
+  const view: EditorView = new EditorView({
     parent,
     state: EditorState.create({
       doc: raw,
       extensions: [
-        markdown({ extensions: [GFM, wiki] }),
+        markdown({ extensions: [GFM, wiki], addKeymap: false }),
         EditorView.lineWrapping,
         history(),
-        preview(options.file, (target) => !!resolvePage(options.pages(), target)),
-        autocompletion({
-          activateOnTypingDelay: 40,
-          defaultKeymap: false,
-          override: [
-            (ctx) => {
-              const line = ctx.state.doc.lineAt(ctx.pos);
-              const match = wikiQuery(line.text, ctx.pos - line.from);
-              if (!match) return null;
-              return {
-                from: line.from + match.start,
-                filter: false,
-                options: matches(options.pages(), match.query).map((page) => ({
-                  label: page.title,
-                  detail: page.path,
-                  apply: `[[${page.title}]]`,
-                })),
-              };
-            },
-          ],
-        }),
-        Prec.highest(keymap.of([{ key: "Enter", run: acceptCompletion }, ...completionKeymap])),
+        preview(options),
+        clampCaret,
+        focus,
+        slashMenu(options),
+        Prec.high(editorKeys({ link: () => options.link(), blockMenu: () => options.blockMenu() })),
         keymap.of([...defaultKeymap, ...historyKeymap]),
+        ...(options.placeholder ? [placeholder(options.placeholder)] : []),
         EditorView.domEventHandlers({
           mousedown(event, view) {
             const target =
@@ -86,23 +71,17 @@ export function editor(parent: HTMLElement, options: Options) {
                 : null;
             if (!target) return false;
             const pos = view.posAtDOM(target);
-            const line = view.state.doc.lineAt(pos);
-            const cursor = view.state.selection.main.head;
-            if (
-              view.hasFocus &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              cursor >= line.from &&
-              cursor <= line.to
-            )
-              return false;
-            if (target.dataset.wiki) options.open(target.dataset.wiki);
-            else if (
-              target.dataset.href &&
-              URL.canParse(target.dataset.href) &&
-              ["http:", "https:"].includes(new URL(target.dataset.href).protocol)
-            )
-              void openExternal(target.dataset.href);
+            const length = target.textContent?.length ?? 0;
+            const mod = event.ctrlKey || event.metaKey;
+            // A link whose source is showing is being edited: a plain click places the caret.
+            if (target.dataset.wiki) {
+              if (!mod) return false;
+              options.open(target.dataset.wiki);
+            } else {
+              if (!mod && touches(view.state, pos, pos + length)) return false;
+              openLink(target.dataset.href);
+            }
+            event.preventDefault();
             return true;
           },
         }),
@@ -111,16 +90,15 @@ export function editor(parent: HTMLElement, options: Options) {
             raw = patch(raw, update.changes);
             options.change(raw);
           }
-          if (update.selectionSet || update.docChanged) {
-            const { from, to } = update.state.selection.main;
-            options.select(update.state.doc.sliceString(from, to));
-          }
+          options.updated();
         }),
       ],
     }),
   });
   return {
+    view,
     destroy: () => view.destroy(),
+    repaint: () => view.dispatch({ effects: repaint.of(null) }),
     sync(text: string) {
       if (text === raw) return;
       raw = text;
@@ -130,6 +108,7 @@ export function editor(parent: HTMLElement, options: Options) {
         changes: { from: 0, to: view.state.doc.length, insert: text },
         selection: { anchor: pos },
         annotations: Transaction.addToHistory.of(false),
+        filter: false,
       });
       syncing = false;
     },

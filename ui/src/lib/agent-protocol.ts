@@ -8,8 +8,9 @@ import type { AgentCheckpointRestore, AgentMemoryContext, AgentNotice } from "./
 import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
 import type { EventAttachmentRef } from "./message-images";
+import type { MessageActor } from "./message-types";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
-import type { RunCommand } from "./run-command";
+import type { PlanCommand, RunCommand } from "./run-command";
 import type { LimitKind } from "./run-errors";
 import type { ModelMetadataResult, ProviderCommand } from "./settings/provider-protocol";
 import type {
@@ -38,29 +39,23 @@ import type {
 } from "./types";
 
 export type { ContextSource, ContextUsage } from "./context-usage";
-export interface AgentReplay {
-  nextPage?: string;
-  sessionId: string;
-  events: AgentEvent[];
-  seq: number;
-  running: boolean;
-}
-
 export type AgentEvent = AgentEventBody & {
   seq?: number;
   timestamp?: number;
   reasoningStartedAt?: number;
 };
-
 type AgentEventBody =
   | AgentLeafEvent
   | SubagentEnvelope<AgentChildEvent>
   | { type: "worker.event"; sessionId: string; event: WorkerSessionEvent };
 type AgentChildEvent = Extract<AgentLeafEvent, { sessionId?: string }>;
 type AgentLeafEvent =
+  | import("zod").infer<typeof import("../../../shared/chatgpt").ChatGptChangedSchema>
   | import("./lines/api").LinesChanged
   | import("./server/api").ServerChanged
+  | import("./computers/api").ComputersEvent
   | import("./flamewake/api").FlamewakeEvent
+  | import("./git/api").GitEvent
   | import("zod").infer<typeof import("../../../shared/atlas").AtlasChangedSchema>
   | {
       type: "subagent.update";
@@ -74,7 +69,7 @@ type AgentLeafEvent =
   | import("../../../shared/message-branches").HistoryEdited
   | import("../../../shared/message-branches").HistorySelected
   | import("../../../shared/twin-activity").TwinActivityEvent
-  | import("../../../shared/question").QuestionEvent
+  | (import("../../../shared/question").QuestionEvent | import("../../../shared/plan").PlanEvent)
   | {
       type: "worker.acceptance";
       sessionId: string;
@@ -99,7 +94,10 @@ type AgentLeafEvent =
       resumed?: boolean;
       continuation?: boolean;
       internal?: boolean;
-      actor?: "user" | "twin";
+      actor?: MessageActor;
+      /** With `actor: "agent"`: the chat that wrote the message. */
+      orchestrator?: string;
+      startedBy?: import("../../../shared/chats").StartedBy;
       budget?: AgentBudget;
     }
   | AgentMemoryContext
@@ -164,6 +162,7 @@ type AgentLeafEvent =
   | { type: "tool.started"; sessionId: string; call: AgentToolCall }
   | { type: "tool.explained"; sessionId: string; callId: string; explanation: string }
   | { type: "session.titled"; sessionId: string; title: string; source: "auto" | "user" }
+  | import("../../../shared/agent-ui").AgentUiEvent
   | { type: "tool.finished"; sessionId: string; call: AgentToolCall; result: AgentToolResult }
   | {
       type: "steer.applied";
@@ -171,7 +170,8 @@ type AgentLeafEvent =
       messageId?: string;
       sessionId: string;
       text: string;
-      actor?: "user" | "twin";
+      actor?: MessageActor;
+      orchestrator?: string;
       attachments?: EventAttachmentRef[];
       attachmentSnapshot?: { media?: EventAttachmentRef[] };
       queueId?: string;
@@ -258,6 +258,7 @@ type AgentLeafEvent =
       providers?: CatalogSummary[];
       provider?: CatalogProviderInfo;
       status?: CatalogStatus;
+      chatgpt?: import("../../../shared/chatgpt").ChatGptState;
       result?:
         | import("../../../shared/provider-protection").ProviderGatewayInspection
         | DiscoverResult
@@ -284,7 +285,7 @@ type AgentLeafEvent =
       events?: AgentEvent[];
       nextPage?: string;
       messageVersions?: import("../../../shared/message-branches").MessageVersion[];
-      replay?: AgentReplay;
+      replay?: import("./run/attach").AgentReplay;
       restore?: AgentRestoreResult;
       jobs?: AgentJob[];
       job?: AgentJob | null;
@@ -294,15 +295,17 @@ type AgentLeafEvent =
   | ({ type: "status" } & AgentInfo)
   | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
   | import("./run/reconnect").AgentExit
-  | { type: "project.changed"; cwd: string }
+  | { type: "project.changed"; cwd: string; location?: string | null }
   | import("./run/projects.svelte").ProjectsChanged
   | { type: "session.open"; id: string }
   | { type: "line.open"; lineId: string; repo: string; number: number; comment: number };
 
 export type AgentCommand =
+  | { type: "agent.ui.result"; result: import("../../../shared/agent-ui").AgentUiResult }
   | (import("./lines/api").LinesCommand & { requestId: string })
   | (import("./atlas/api").AtlasCommand & { requestId: string })
   | (import("./server/api").ServerCommand & { requestId: string })
+  | (import("./computers/api").ComputersCommand & { requestId: string })
   | (import("./flamewake/api").FlamewakeCommand & { requestId: string })
   | (import("../../../shared/storage-migration").StorageMigrationCommand & { requestId: string })
   | import("../../../shared/terminal").IdeTerminalCommand
@@ -379,7 +382,7 @@ export type AgentCommand =
       local: import("./voice-settings").LocalVoiceOptions;
     }
   | RunCommand
-  | (RunCommand & { requestId: string })
+  | ((RunCommand | PlanCommand) & { requestId: string })
   | {
       type: "stop";
       requestId: string;
@@ -448,10 +451,8 @@ export type AgentCommand =
       wholeWord: boolean;
       include: string;
     }
-  | { type: "files.git"; requestId: string; action: "status" }
-  | { type: "files.git"; requestId: string; action: "diff"; path: string; staged: boolean }
-  | { type: "files.git"; requestId: string; action: "stage" | "unstage"; path: string }
-  | { type: "files.git"; requestId: string; action: "commit"; message: string }
+  | import("./git/api").GitCommand
+  | import("./schedules.svelte").ScheduleCommand
   | {
       type: "files.replace";
       requestId: string;
@@ -496,5 +497,4 @@ export type AgentCommand =
       baseline?: HarnessSettings;
       clearApiKeys?: string[];
     };
-
 export type WorkerSessionEvent = AgentChildEvent | SubagentEnvelope<AgentChildEvent>;

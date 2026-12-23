@@ -81,33 +81,7 @@
   color: var(--muted);
   pointer-events: none;
 }
-.prompt-mention {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  max-width: min(240px, 100%);
-  margin: 0 1px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--raised-hover);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--text);
-  font-size: 0.875em;
-  line-height: 1.4;
-  vertical-align: baseline;
-  user-select: all;
-}
-.prompt-mention-mark { flex: none; color: var(--muted); }
-.prompt-mention-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prompt-mention[data-kind="image"] {
-  cursor: pointer;
-  transition: background var(--t-touch) var(--ease), box-shadow var(--t-touch) var(--ease);
-}
-.prompt-mention[data-kind="image"]:hover {
-  background: rgba(183, 161, 232, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(183, 161, 232, 0.42);
-}
-.prompt-mention.ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 1px; }
+.prompt-mention { max-width: min(240px, 100%); user-select: all; }
 .composer-wrap.is-hero .prompt-editor { min-height: 72px; max-height: 240px; }
 .prompt-stage > .prompt-roll-ghost {
   position: absolute;

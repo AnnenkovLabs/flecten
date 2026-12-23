@@ -153,7 +153,10 @@ async function defaultCompaction(
 ): Promise<CompactionResult> {
   const system = options.system ?? "";
   const specs = options.tools.specs();
-  const toolsKey = JSON.stringify(specs.filter((tool) => !tool.name.startsWith("mcp_")));
+  // Loading a waiting tool appends to the request; it is not a change of the prefix.
+  const toolsKey = JSON.stringify(
+    options.tools.staticSpecs().filter((tool) => !tool.name.startsWith("mcp_")),
+  );
   checkStablePrefix(messages, system, options.emit, toolsKey);
 
   const toolTokens = estimateTokens(JSON.stringify(specs), PROFILE_4).tokens;
@@ -258,7 +261,7 @@ async function defaultCompaction(
     const activePage = new PageRuntime(messages.slice(0, old.length)).active();
     return {
       ...context,
-      activeMcpTools: options.tools.activeMcpTools(),
+      loadedTools: options.tools.loadedTools(),
       ...(activePage ? { activePage } : {}),
     };
   };
@@ -426,14 +429,13 @@ async function defaultCompaction(
   const recoveryHeadroom = Math.max(0, recoveryCeiling - estimateWith(outcome, system, toolTokens));
   const recoveryBudget = Math.min(Math.floor(limit * 0.15), recoveryHeadroom);
   const tc = options.toolContext;
-  const recovery =
-    request?.reason === "page_checkpoint" || recoveryBudget < 256
-      ? ""
-      : await buildWorkingSetRecovery({
-          ...tc,
-          priorMessages: priorSnapshot,
-          budgetTokens: recoveryBudget,
-        });
+  const recovery = await buildWorkingSetRecovery({
+    ...tc,
+    priorMessages: priorSnapshot,
+    // A page checkpoint restores nothing but the approved plan.
+    budgetTokens: request?.reason === "page_checkpoint" ? 0 : recoveryBudget,
+    contextLimit: limit,
+  });
   if (options.signal.aborted) return unchanged("aborted");
   const mode = restateDifficulty(priorSnapshot, options.role);
   const summaryText = `${outcome.summary}${recovery}${mode ? `\n\n${mode.note}` : ""}`;

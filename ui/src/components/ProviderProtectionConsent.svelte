@@ -68,11 +68,11 @@
   .protection-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
   .protection-details { margin-top: 18px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
   .protection-details p { margin: 8px 0; }
-  .protection-details ul { max-height: 120px; overflow-y: auto; padding: 12px 14px 12px 28px; margin: 10px 0 0; background: var(--surface); border-radius: 8px; }
+  .protection-details ul { max-height: 120px; overflow-y: auto; padding: 12px 14px 12px 28px; margin: 10px 0 0; background: var(--surface); border-radius: calc(8px * var(--round)); }
   .protection-details li { overflow-wrap: anywhere; }
   .protection-details li + li { margin-top: 8px; }
   .protection-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
-  .protection-actions button { flex: 1 1 200px; min-height: 52px; padding: 12px 18px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; white-space: normal; }
+  .protection-actions button { flex: 1 1 200px; min-height: 52px; padding: 12px 18px; border: 0; border-radius: calc(8px * var(--round)); font: inherit; font-size: 14px; font-weight: 600; white-space: normal; }
   .protection-primary { color: var(--on-primary); background: var(--primary); }
   .protection-secondary { color: var(--text-2); background: var(--raised); }
   @media (max-width: 600px), (max-height: 720px) {

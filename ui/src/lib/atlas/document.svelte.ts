@@ -1,5 +1,5 @@
 import type { AtlasDocument, AtlasProposal } from "../../../../shared/atlas";
-import { type AtlasSpace, api, atServer, conflict } from "./api";
+import { type AtlasSpace, api, atServer, failed } from "./api";
 import { properties, setField, splitPage } from "./frontmatter";
 
 export class DocumentBuffer {
@@ -13,20 +13,27 @@ export class DocumentBuffer {
   page = $derived(splitPage(this.text));
   meta = $derived.by(() => properties(this.page.header, this.title));
   dirty = $derived.by(() => this.text !== this.disk.text);
+  /** A draft: nothing is on disk until the first edit claims a file name. */
+  fresh = $state(false);
+  saving = $state(false);
+  location: { space: AtlasSpace; path: string };
+  moving = false;
+  #serial: Promise<unknown> = Promise.resolve();
   #timer?: ReturnType<typeof setTimeout>;
   #saving: Promise<void> | undefined;
   #load = 0;
   #related: ReturnType<typeof setTimeout> | undefined;
-  readonly location: { space: AtlasSpace; path: string };
   constructor(
     doc: AtlasDocument,
     readonly title: string,
     readonly refresh: () => void,
     space: AtlasSpace = doc.space,
+    private claim?: (title: string, taken: string[]) => string,
   ) {
     this.disk = $state.raw(doc);
     this.text = doc.text;
-    this.location = { space, path: doc.path };
+    this.fresh = !!claim;
+    this.location = $state.raw({ space, path: claim ? "" : doc.path });
   }
   dispose() {
     clearTimeout(this.#timer);
@@ -41,6 +48,7 @@ export class DocumentBuffer {
     }, 1000);
   }
   async #refreshRelated() {
+    if (this.fresh) return;
     const generation = this.#load;
     try {
       const { backlinks, outdated } = await api("atlas.read", this.location);
@@ -59,35 +67,111 @@ export class DocumentBuffer {
   field(key: string, value: string | string[]) {
     this.edit(setField(this.text, this.title, key, value));
   }
-  async flush(): Promise<boolean> {
+  #queue<T>(task: () => Promise<T>) {
+    const run = this.#serial.then(task);
+    this.#serial = run.catch(() => {});
+    return run;
+  }
+  /** `create` writes a draft that has no edit yet, for a page that needs the file to exist. */
+  async flush(create = false): Promise<boolean> {
     clearTimeout(this.#timer);
-    if (this.#saving) await this.#saving;
+    await this.#serial;
+    return this.#save(create);
+  }
+  async #save(create = false): Promise<boolean> {
+    clearTimeout(this.#timer);
+    while (this.#saving) await this.#saving;
     if (this.theirs) return false;
-    if (!this.dirty) return true;
+    if (!this.dirty && !(create && this.fresh)) return true;
     this.#saving = this.#write().finally(() => {
       this.#saving = undefined;
     });
     await this.#saving;
-    return !this.dirty;
+    return !this.dirty && !(create && this.fresh);
   }
   async #write() {
     const text = this.text;
+    this.saving = true;
     try {
       this.error = "";
-      const { revision } = await api("atlas.write", {
-        ...this.location,
-        text,
-        expectedRevision: this.disk.revision,
-      });
+      const { space } = this.location;
+      let { path } = this.location;
+      const taken: string[] = [];
+      let revision = "";
+      while (!revision) {
+        if (this.fresh && this.claim) path = this.claim(this.meta.title, taken);
+        try {
+          ({ revision } = await api("atlas.write", {
+            space,
+            path,
+            text,
+            expectedRevision: this.fresh ? null : this.disk.revision,
+          }));
+        } catch (error) {
+          // Someone took the name since the tree was read; a fixed name comes back and fails.
+          if (!this.fresh || !failed(error, "exists") || taken.includes(path)) throw error;
+          taken.push(path);
+        }
+      }
       this.#load++;
-      this.disk = { ...this.disk, revision, text };
+      this.fresh = false;
+      this.location = { space, path };
+      this.disk = { ...this.disk, path, revision, text };
       this.refresh();
     } catch (error) {
-      if (conflict(error)) await this.reload(true);
+      if (!this.fresh && failed(error, "conflict")) await this.reload(true);
       else this.error = String(error);
+    } finally {
+      this.saving = false;
     }
   }
+  /** Moves the file under the open buffer: pending edits go first, none are written meanwhile. */
+  async #follow(move: () => Promise<string>) {
+    if (!(await this.#save())) return false;
+    this.moving = true;
+    try {
+      this.location = { space: this.location.space, path: await move() };
+    } finally {
+      this.moving = false;
+    }
+    await this.reload();
+    return true;
+  }
+  relocate(move: () => Promise<string>) {
+    return this.#queue(() => this.#follow(move));
+  }
+  /**
+   * Writes a new title. `place` names the file it should have; the move goes first because it
+   * rewrites links by the old title.
+   */
+  rename(title: string, place: (path: string, old: string) => string) {
+    return this.#queue(async () => {
+      if (title === this.meta.title) return;
+      let moved: { from: string; to: string } | undefined;
+      if (!this.fresh) {
+        if (!(await this.#save())) return;
+        const { space, path: from } = this.location;
+        const to = place(from, this.meta.title);
+        // A change of letter case is the same file on macOS and Windows: the title alone changes.
+        if (to.toLowerCase() !== from.toLowerCase()) {
+          try {
+            await this.#follow(async () => {
+              await api("atlas.move", { space, from, to });
+              return to;
+            });
+            moved = { from, to };
+          } catch (error) {
+            this.error = String(error);
+          }
+        }
+      }
+      this.field("title", title);
+      await this.#save();
+      return moved;
+    });
+  }
   async reload(force = false) {
+    if (this.fresh) return;
     const generation = ++this.#load;
     try {
       if (!force) await this.#saving;
@@ -113,6 +197,7 @@ export class DocumentBuffer {
     else this.text = this.disk.text;
   }
   async suggestions() {
+    if (this.fresh) return;
     try {
       this.proposals = (await api("atlas.proposals.list", this.location)).proposals;
     } catch (error) {
@@ -137,7 +222,7 @@ export class DocumentBuffer {
       this.refresh();
     } catch (error) {
       this.error = String(error);
-      if (conflict(error)) await this.reload();
+      if (failed(error, "conflict")) await this.reload();
     }
   }
 }

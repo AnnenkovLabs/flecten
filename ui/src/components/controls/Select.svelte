@@ -144,7 +144,7 @@
   .is-open .custom-select-caret { rotate: 180deg; }
   .custom-select:disabled { opacity: 0.45; }
   .custom-select-list { padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
-  .custom-select-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-h); padding: 6px 8px; border-radius: 6px; color: var(--text-2); font-size: 13px; line-height: 1.4; text-align: start; overflow-wrap: anywhere; }
+  .custom-select-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-h); padding: 6px 8px; border-radius: calc(6px * var(--round)); color: var(--text-2); font-size: 13px; line-height: 1.4; text-align: start; overflow-wrap: anywhere; }
   .custom-select-list button:focus-visible { background: var(--raised); outline-offset: -2px; }
   .custom-select-list button[aria-selected="true"] { color: var(--text); }
   .custom-select-list button:disabled { opacity: 0.45; }

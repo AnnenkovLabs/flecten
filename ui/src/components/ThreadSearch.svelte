@@ -128,7 +128,7 @@
     min-height: calc(var(--control-sm-h) + 12px);
     margin: 10px auto 0;
     padding: 5px 6px 5px 12px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
@@ -190,7 +190,7 @@
     flex: none;
     width: var(--control-sm-h, 28px);
     height: var(--control-sm-h, 28px);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     transition:
       background-color var(--t-touch) var(--ease),

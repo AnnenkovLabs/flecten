@@ -1,0 +1,15 @@
+export default {
+  "Looked at the window": "Переглянув вікно",
+  "Opened a pane": "Відкрив панель",
+  "Closed a pane": "Закрив панель",
+  "Toggled the sidebar": "Перемкнув бічну панель",
+  "Opened a chat": "Відкрив чат",
+  "Opened settings": "Відкрив налаштування",
+  "Showed in the file manager": "Показав у файловому менеджері",
+  "Opened in the editor": "Відкрив у редакторі",
+  "Sent a notification": "Надіслав сповіщення",
+  "Looked at the appearance": "Переглянув оформлення",
+  "Changed the appearance": "Змінив оформлення",
+  "Read settings": "Прочитав налаштування",
+  "Changed a setting": "Змінив налаштування",
+} as const;

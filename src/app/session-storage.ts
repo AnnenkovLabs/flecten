@@ -69,6 +69,8 @@ export class SessionStorage {
       case "list":
         return listSessions(this.cwd, request.options);
       case "rename":
+        // A chat is announced before its first event is on disk, and may be named at once.
+        await this.logs.written(request.sessionId);
         return renameSession(this.cwd, request.sessionId, request.title, request.source);
       case "delete":
         return deleteSession(this.cwd, request.sessionId);

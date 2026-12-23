@@ -117,8 +117,8 @@
   .empty strong { color: var(--text); font-size: 16px; margin-top: 6px; }
   article { display: flex; gap: 8px; align-items: end; }
   .own { flex-direction: row-reverse; }
-  .bubble { max-width: min(76%, 62ch); min-width: 0; background: var(--raised); border-radius: 16px 16px 16px 4px; padding: 10px 15px 12px; }
-  .own .bubble { border-radius: 16px 16px 4px 16px; background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
+  .bubble { max-width: min(76%, 62ch); min-width: 0; background: var(--raised); border-radius: calc(16px * var(--round)) calc(16px * var(--round)) calc(16px * var(--round)) 4px; padding: 10px 15px 12px; }
+  .own .bubble { border-radius: calc(16px * var(--round)) calc(16px * var(--round)) 4px calc(16px * var(--round)); background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
   .meta, .row, .quote { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .meta { color: var(--text-2); font-size: 12px; }
   .own strong { color: var(--primary-hover); }
@@ -130,7 +130,7 @@
   article:hover .reply, .reply:focus-visible { opacity: 1; }
   blockquote { margin: 6px 0; padding-inline-start: 10px; font-size: 13px; color: var(--text-2); border-inline-start: 2px solid var(--primary); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   footer { padding-top: 0; }
-  .compose { padding: 8px 9px 8px 16px; border-radius: 20px; background: var(--raised); border: 1px solid var(--line-strong); }
+  .compose { padding: 8px 9px 8px 16px; border-radius: calc(20px * var(--round)); background: var(--raised); border: 1px solid var(--line-strong); }
   .compose:focus-within { border-color: color-mix(in srgb, var(--primary) 54%, transparent); }
   textarea { flex: 1; min-width: 0; min-height: 34px; max-height: 140px; field-sizing: content; padding: 6px 0; font: inherit; color: var(--text); font-size: 14px; line-height: 22px; resize: none; outline: none; background: transparent; border: none; }
   textarea::placeholder { color: var(--muted); }

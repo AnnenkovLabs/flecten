@@ -202,7 +202,19 @@ function addServerProject(profile, path, name) {
   return saveProjectIndex(profile, index);
 }
 
+function addProject(profile, path) {
+  const canonical = canonicalProjectPath(path);
+  const index = readProjectIndex(profile);
+  const known = index.projects.find((item) => sameProjectPath(item.path, canonical));
+  if (known) return known;
+  const project = { path: canonical, name: basename(canonical) || canonical, trust: "unknown" };
+  index.projects.push(project);
+  saveProjectIndex(profile, index);
+  return project;
+}
+
 module.exports = {
+  addProject,
   addServerProject,
   canonicalProjectPath,
   sameProjectPath,

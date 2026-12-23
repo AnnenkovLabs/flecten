@@ -206,7 +206,7 @@
     place-items: center;
     width: 40px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     background: var(--raised);
     color: var(--text-2);
   }

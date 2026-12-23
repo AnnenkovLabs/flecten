@@ -19,7 +19,7 @@ import {
 } from "./context";
 import { McpElicitationBroker } from "./elicitation";
 import type { McpHealthCounters } from "./health";
-import { createMcpTool, MAX_MCP_TOOLS, mcpToolName } from "./tools";
+import { createMcpTool, distinctToolName, mcpToolName } from "./tools";
 
 export type {
   McpServerCatalogs,
@@ -155,7 +155,7 @@ export async function connectMcpServers(
     tools.length = 0;
     instructions.length = 0;
     catalogs.length = 0;
-    let total = 0;
+    const names = new Set<string>();
 
     for (const entry of entries) {
       const connection = entry.connection;
@@ -167,19 +167,14 @@ export async function connectMcpServers(
       let filtered = 0;
 
       for (const loaded of connection.tools) {
-        if (total >= MAX_MCP_TOOLS) {
-          diagnostics.push(`global MCP tool limit ${MAX_MCP_TOOLS} reached`);
-          break;
-        }
         if (allowSet !== undefined && !allowSet.has(loaded.definition.name)) {
           filtered += 1;
           continue;
         }
-        const name = mcpToolName(connection.id, loaded.definition.name);
-        if (tools.some((tool) => tool.name === name)) {
-          diagnostics.push(`tool name collision for "${loaded.definition.name}"; skipped`);
-          continue;
-        }
+        const usual = mcpToolName(connection.id, loaded.definition.name);
+        const name = names.has(usual)
+          ? distinctToolName(usual, connection.id, loaded.definition.name)
+          : usual;
         const tool = createMcpTool(
           connection.id,
           connection.config,
@@ -195,17 +190,12 @@ export async function connectMcpServers(
           continue;
         }
         tools.push(tool);
+        names.add(name);
         exposed += 1;
-        total += 1;
       }
 
       if (filtered > 0) {
         diagnostics.push(`allowTools excluded ${filtered} server tools`);
-      }
-      if (connection.available !== undefined && connection.available > connection.tools.length) {
-        diagnostics.push(
-          `exposed ${connection.tools.length} of ${connection.available} tools; maxTools is ${connection.config.maxTools}`,
-        );
       }
 
       if (connection.catalogs !== undefined) {
@@ -216,17 +206,13 @@ export async function connectMcpServers(
           promptItems: connection.catalogs.promptItems,
         });
         for (const tool of extra) {
-          if (total >= MAX_MCP_TOOLS) {
-            diagnostics.push(`global MCP tool limit ${MAX_MCP_TOOLS} reached`);
-            break;
-          }
-          if (tools.some((existing) => existing.name === tool.name)) {
+          if (names.has(tool.name)) {
             diagnostics.push(`tool name collision for "${tool.name}"; skipped`);
             continue;
           }
           tools.push(tool);
+          names.add(tool.name);
           exposed += 1;
-          total += 1;
         }
         catalogs.push({
           server: connection.id,

@@ -1,0 +1,15 @@
+export default {
+  "Looked at the window": "查看了窗口",
+  "Opened a pane": "打开了面板",
+  "Closed a pane": "关闭了面板",
+  "Toggled the sidebar": "切换了侧边栏",
+  "Opened a chat": "打开了对话",
+  "Opened settings": "打开了设置",
+  "Showed in the file manager": "在文件管理器中显示",
+  "Opened in the editor": "在编辑器中打开",
+  "Sent a notification": "发送了通知",
+  "Looked at the appearance": "查看了外观",
+  "Changed the appearance": "更改了外观",
+  "Read settings": "读取了设置",
+  "Changed a setting": "更改了设置",
+} as const;

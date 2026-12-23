@@ -1,0 +1,31 @@
+// Sign-in with ChatGPT and its limits.
+export default {
+  "ChatGPT limits": "Limites do ChatGPT",
+  "ChatGPT limits are not known yet": "Os limites do ChatGPT ainda não são conhecidos",
+  "{0}: {1}% left": [0, ": restam ", 1, "%"],
+  Week: "Semana",
+  "resets at {0}": ["renova às ", 0],
+  "resets on {0}": ["renova: ", 0],
+  "Limit reached, back at {0}": ["Limite atingido, volta: ", 0],
+  "In use": "Em uso",
+  "Signed out": "Desconectada",
+  "Sign in again": "Entrar de novo",
+  "Add account": "Adicionar conta",
+  "Remove “{0}”?": ["Remover “", 0, "”?"],
+  "When one runs out, the next one takes over.": "Quando uma acabar, a próxima assume.",
+  "Sign in": "Entrar",
+  "Open again": "Abrir de novo",
+  "Finish signing in in your browser": "Conclua o login no navegador",
+  "Your Plus, Pro or Team plan. Models and voice input, no API key.":
+    "Seu plano Plus, Pro ou Team. Modelos e entrada por voz, sem chave de API.",
+  "Signed in as {0}": ["Conectado como ", 0],
+  "ChatGPT sign-in is not available.": "O login com ChatGPT não está disponível.",
+  "Models and sign-ins will be removed after saving.":
+    "Os modelos e os logins serão removidos ao salvar.",
+  "Burn first": "Gastar primeiro",
+  "Neutral priority": "Neutro",
+  Preserve: "Preservar",
+  "Priority of {0}": ["Prioridade de ", 0],
+  "Show the total for all accounts": "Mostrar o total de todas as contas",
+  "All accounts": "Todas as contas",
+};

@@ -1,16 +1,21 @@
 import { getDesktop } from "../desktop";
 
-/** Opens a project of this computer or of the server; the shell reaches them differently. */
+/**
+ * Opens a project of this computer, of the server or of another computer; the shell reaches each
+ * differently.
+ */
 export function selectProjectAt(
   project: {
     path?: string | undefined;
     projectRoot?: string | null | undefined;
-    location?: "server" | undefined;
+    location?: string | undefined;
   },
   sessionId?: string,
 ) {
   const desktop = getDesktop();
-  if (project.location === "server" && project.path && desktop?.selectServerProject)
-    return desktop.selectServerProject(project.path, sessionId);
-  return desktop?.selectProject?.(project.projectRoot ?? null, sessionId);
+  const { location, path } = project;
+  if (!location || !path) return desktop?.selectProject?.(project.projectRoot ?? null, sessionId);
+  // A folder of somewhere else must never be opened as a local one, so there is no fallback.
+  if (location === "server") return desktop?.selectServerProject?.(path, sessionId);
+  return desktop?.selectComputerProject?.(location, path, project.projectRoot === null, sessionId);
 }

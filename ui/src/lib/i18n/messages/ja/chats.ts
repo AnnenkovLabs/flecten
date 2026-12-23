@@ -1,0 +1,15 @@
+export default {
+  "Message from {0}": [0, " からのメッセージ"],
+  "Message from another chat": "別のチャットからのメッセージ",
+  "From another chat": "別のチャットから",
+  "Compared models": "モデルを比較しました",
+  "Started a chat": "チャットを開始しました",
+  "Looked at the chats": "チャットを確認しました",
+  "Read a chat": "チャットを読みました",
+  "Wrote to a chat": "チャットに書き込みました",
+  "Answered a chat": "チャットに回答しました",
+  "Stopped a chat": "チャットを停止しました",
+  "Brought in a chat's work": "チャットの作業を取り込みました",
+  "Show {0} chats": ["チャットを表示: ", 0, " 件"],
+  "Hide {0} chats": ["チャットを非表示: ", 0, " 件"],
+} as const;

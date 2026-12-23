@@ -1,0 +1,1 @@
+Starts Flecten's built-in code review: independent read-only reviewers check a change or a set of files and verify what they find. Use it when the user asks for a review. It runs in the background and uses model tokens; review_results returns the findings.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import loadedTools from "../../../prompts/loaded-tools.md" with { type: "text" };
 import pageContinuationPrompt from "../../../prompts/page-continuation.md" with { type: "text" };
 import {
   type ContextMessage,
@@ -59,7 +60,7 @@ const FIELD_TITLES: Record<PageField, string> = {
   risks: "Open risks",
 };
 
-const MUTATING_TOOLS = new Set(["write", "edit", "apply_patch", "delete", "move"]);
+const MUTATING_TOOLS = new Set(["write", "edit", "apply_patch", "notebook_edit", "delete", "move"]);
 const MAX_LINE_CHARS = 240;
 
 function clip(text: string, limit: number): string {
@@ -285,7 +286,7 @@ export function continuationPage(
     complete && (complete.op === "compact" || complete.op === "complete")
       ? (({ op: _op, title: _title, ...report }) => report)(complete)
       : previousSummary(messages)?.checkpoint;
-  const activeMcpTools = context.activeMcpTools ?? previousSummary(messages)?.activeMcpTools;
+  const activeMcpTools = context.loadedTools ?? previousSummary(messages)?.activeMcpTools;
   let result: ContextSummary = {
     page,
     fields: { ...fields },
@@ -345,9 +346,11 @@ export function renderContinuation(
     request: boundedRequest,
     ...pointers,
   });
-  return value.activePage
+  const active = value.activePage
     ? `${page}\n\n## Active logical page\n${value.activePage.title}\n\n${value.activePage.objective}\n\nContinue this page and call context complete before beginning another.`
     : page;
+  const loaded = value.activeMcpTools?.join(", ");
+  return loaded ? `${active}\n\n${loadedTools.trim().replace("{{names}}", () => loaded)}` : active;
 }
 
 export const PAGE_HEADER = "Context summary from earlier work";

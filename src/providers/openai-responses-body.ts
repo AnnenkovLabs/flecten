@@ -26,10 +26,18 @@ import {
 import { orderToolsForCache } from "./tool-order";
 import type { ModelRequest, ProviderRuntime } from "./types";
 
-function responseItems(message: Message): unknown[] | undefined {
+/** Encrypted reasoning and item ids only mean something to the account that produced them. */
+function responseItems(message: Message, account: string | undefined): unknown[] | undefined {
   if (message.role !== "assistant" || !isObject(message.providerData)) return undefined;
   if (message.providerData.kind !== "openai-responses") return undefined;
-  return Array.isArray(message.providerData.items) ? message.providerData.items : undefined;
+  const items = message.providerData.items;
+  if (!Array.isArray(items)) return undefined;
+  if (message.providerData.account === account) return items;
+  return items.flatMap((item) => {
+    if (!isObject(item) || item.type === "reasoning") return [];
+    const { id: _id, ...kept } = item;
+    return [kept];
+  });
 }
 
 function isAssistantOutputItem(item: Record<string, unknown>): boolean {
@@ -57,7 +65,10 @@ export function stripOrphanReasoningItems(items: readonly unknown[]): Record<str
   return kept;
 }
 
-export function convertResponsesInput(message: Message): Record<string, unknown>[] {
+export function convertResponsesInput(
+  message: Message,
+  account?: string,
+): Record<string, unknown>[] {
   if (message.role === "user") {
     return [
       {
@@ -71,7 +82,7 @@ export function convertResponsesInput(message: Message): Record<string, unknown>
     ];
   }
   if (message.role === "assistant") {
-    const items = responseItems(message);
+    const items = responseItems(message, account);
     if (items && items.length > 0) {
       const cleaned = stripOrphanReasoningItems(items);
       if (cleaned.length > 0) return cleaned;
@@ -139,7 +150,7 @@ function responsesEffort(
   });
   const input = request.messages.flatMap((message) => {
     const effort = plan?.updates.get(message);
-    const items = convertResponsesInput(message);
+    const items = convertResponsesInput(message, runtime.account);
     return effort ? [{ type: "configuration_update", reasoning: { effort } }, ...items] : items;
   });
   return {
@@ -218,5 +229,11 @@ export function buildResponsesBody(
     ...requestExtra(runtime, model, request),
   };
   body.stream = true;
+  if (runtime.account) {
+    // The ChatGPT backend refuses these.
+    delete body.max_output_tokens;
+    delete body.temperature;
+    delete body.prompt_cache_retention;
+  }
   return body;
 }

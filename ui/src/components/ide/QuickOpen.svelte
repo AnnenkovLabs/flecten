@@ -314,14 +314,14 @@
 </dialog>
 
 <style>
-  dialog { --overlay-offset: 0 -6px; top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
+  dialog { --overlay-offset: 0 -6px; top: 64px; margin: 0 auto; padding: 6px; width: min(680px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: calc(12px * var(--round)); background: var(--raised); color: var(--text); box-shadow: 0 14px 44px #0008; }
   dialog::backdrop { background: #0005; }
   label { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px 10px; color: var(--muted); }
-  input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); font-size: 13.5px; color: var(--text); }
+  input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: calc(5px * var(--round)); background: var(--bg); font-size: 13.5px; color: var(--text); }
   label button { width: 28px; height: 32px; }
   .quick-caption { display: flex; justify-content: space-between; padding: 2px 12px 6px; color: var(--muted); font-size: 11.5px; }
   .results { max-height: min(440px, calc(100dvh - 230px)); overflow: auto; }
-  .results button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 5px 10px; border-radius: 5px; color: var(--text-2); text-align: start; font-size: 13px; }
+  .results button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 5px 10px; border-radius: calc(5px * var(--round)); color: var(--text-2); text-align: start; font-size: 13px; }
   .results button.text-hit { flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 10px; }
   .hit-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
   .hit-file { color: var(--text); font-weight: 500; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

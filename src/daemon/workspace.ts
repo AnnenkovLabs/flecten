@@ -37,12 +37,13 @@ export interface WorkspaceOptions {
   epoch: string;
   retain: Retention;
   lines?: boolean;
-  location?: "server";
+  location?: string;
   spawn: RuntimeSpawner;
   daemon?(
     command: WireCommand,
     requestId: string,
-    stream?: WorkspaceSink,
+    stream: WorkspaceSink | undefined,
+    workspace: Workspace,
   ): Promise<Record<string, unknown>> | undefined;
   observe?(workspace: Workspace, message: Record<string, unknown>): void;
   nextCursor: () => number;
@@ -67,8 +68,7 @@ export class Workspace {
   readonly id: string;
   readonly cwd: string;
   readonly projectless: boolean;
-  /** `server` when the folder belongs to the linked server and its runtime is the link. */
-  readonly location: "server" | undefined;
+  readonly location: string | undefined;
   readonly #options: WorkspaceOptions;
   readonly #ring: EventRing;
   readonly #sinks = new Set<WorkspaceSink>();
@@ -167,7 +167,7 @@ export class Workspace {
 
   /** A command of an attached client; its reply comes back on that client's streams. */
   command(command: WireCommand, clientId: string, stream?: WorkspaceSink): void {
-    const response = this.#options.daemon?.(command, command.requestId ?? "", stream);
+    const response = this.#options.daemon?.(command, command.requestId ?? "", stream, this);
     if (response) {
       if (command.requestId !== undefined)
         void response.then((reply) => this.reply(clientId, reply));
@@ -188,13 +188,18 @@ export class Workspace {
     this.#forward(JSON.stringify(command));
   }
 
+  /** True while the runtime works on the command, so a client that lost its socket need not repeat it. */
+  awaits(requestId: string): boolean {
+    return this.#pending.has(requestId);
+  }
+
   /** A command over plain HTTP: resolves with the `response` line of the runtime. */
   request(command: WireCommand, timeoutMs: number, clientId?: string): Promise<string> {
     const requestId = command.requestId ?? `http-${randomUUID()}`;
     const stream = clientId
       ? [...this.#sinks].find((s) => s.local && s.clientId === clientId)
       : undefined;
-    const response = this.#options.daemon?.(command, requestId, stream);
+    const response = this.#options.daemon?.(command, requestId, stream, this);
     if (response) return response.then((reply) => JSON.stringify(reply));
     const refusal = this.#refusal(command, requestId);
     if (refusal !== null) return Promise.reject(new DaemonError(409, "command_refused", refusal));
@@ -203,6 +208,7 @@ export class Workspace {
 
   /** Block new commands before asking the live runtime, not a stale status snapshot. */
   async prepareRestart(): Promise<boolean> {
+    if (this.location && this.location !== "server") return true;
     // Settings performs a burst of reads as it opens. Let them finish before closing the gate.
     const deadline = performance.now() + 1_750;
     while (this.#pending.size && performance.now() < deadline) await sleep(25);
@@ -219,6 +225,7 @@ export class Workspace {
   }
 
   async restartable(): Promise<boolean> {
+    if (this.location && this.location !== "server") return true;
     if (!this.#runtime) return true;
     if (!this.#ready) return false;
     const probe = { type: "status", forRestart: true };
@@ -365,8 +372,10 @@ export class Workspace {
     this.#runtime = null;
     this.#ready = false;
     this.#failPending();
+    const message = agentExit(code, signal);
+    if (!this.location) this.#options.observe?.(this, message);
     if (asked) return;
-    this.#broadcast(JSON.stringify(agentExit(code, signal)));
+    this.#broadcast(JSON.stringify(message));
     this.#restartUnattended();
   }
 
@@ -435,11 +444,19 @@ export class Workspace {
     else this.#armIdleStop();
   }
 
+  /** Nobody watching is no reason to cut off an agent at work: a busy runtime is asked again later. */
+  async #stopIdle(): Promise<void> {
+    const idle = await this.restartable().catch(() => true);
+    if (this.#leases > 0 || this.#closed) return;
+    if (idle) await this.#stopRuntime();
+    else this.#armIdleStop();
+  }
+
   #armIdleStop(): void {
     if (this.#options.retain !== "clients") return;
     clearTimeout(this.#idleTimer);
     this.#idleTimer = setTimeout(() => {
-      if (this.#leases === 0) void this.#stopRuntime();
+      if (this.#leases === 0) void this.#stopIdle();
     }, this.#options.graceMs ?? RESUME_GRACE_MS);
     this.#idleTimer.unref?.();
   }

@@ -10,7 +10,7 @@
   width: max-content;
   height: 32px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -161,7 +161,7 @@
   height: var(--control-h);
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   outline: 0;
   background: rgba(240, 239, 237, 0.05);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -188,7 +188,7 @@
   width: 100%;
   min-height: var(--control-h);
   padding: 0 12px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--text);
   font-size: 12.5px;

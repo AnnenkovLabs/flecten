@@ -9,6 +9,7 @@ import {
   type FileDiagnostics,
   formatDiagnosticDelta,
 } from "../diagnostics/types";
+import { changedBy } from "../util/changed-by";
 import { diffText } from "../util/diff";
 import { decodeFileBytes, type Encoding, encodeFileText } from "../util/encoding";
 import { applyHashEdits } from "../util/hashline";
@@ -226,7 +227,7 @@ export async function runEdit(
     return {
       ok: false,
       output: "",
-      error: `${args.path} changed after it was read. Read it again before editing.`,
+      error: `${args.path} changed after it was read. Read it again before editing.${await changedBy(context, path, displayPath(context.cwd, path))}`,
     };
   }
 

@@ -3,8 +3,11 @@ import { z } from "zod";
 // Contract of server mode: a headless flectend on a VPS that runs Lines and GitHub around the clock,
 // and the link the person's computer opens to it. The desktop, the server and the UI share it.
 
+/** Id of an added computer. It is also the `location` of a workspace whose folder lives there. */
+export const ComputerIdSchema = z.string().regex(/^pc_[0-9a-f]{16}$/);
+
 /** Where a project lives. Local projects reach the server only through the link. */
-export const ProjectLocationSchema = z.enum(["local", "server"]);
+export const ProjectLocationSchema = z.union([z.enum(["local", "server"]), ComputerIdSchema]);
 
 /** A computer linked to the server. The computer dials out; nothing on it is exposed. */
 export const ServerComputerSchema = z.object({

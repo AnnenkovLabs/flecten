@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOwnWords } from "../message-types";
 import type { ThreadItem } from "../types";
 import { snapshotSchema } from "./prompt-clipboard";
 import type { PromptSnapshot } from "./prompt-document";
@@ -29,7 +30,7 @@ function cloneSnapshot(snapshot: PromptSnapshot): PromptSnapshot {
 export function userPrompts(items: readonly ThreadItem[]): string[] {
   const prompts: string[] = [];
   for (const item of items) {
-    if (item.kind === "message" && item.actor !== "twin" && item.text.trim().length > 0) {
+    if (item.kind === "message" && isOwnWords(item.actor) && item.text.trim().length > 0) {
       prompts.push(item.text);
     }
   }

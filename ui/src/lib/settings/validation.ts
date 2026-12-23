@@ -100,7 +100,6 @@ export function settingsIssue(config: HarnessSettings): string {
     } else if (!server.command.trim()) return t("{0}: enter an MCP command.", [id]);
     for (const [label, value, min, max] of [
       [t("Timeout"), server.timeoutMs, 1000, 300_000],
-      [t("Tools"), server.maxTools, 1, 128],
       [t("Context"), server.contextTokens, 64, 100_000],
     ] as const) {
       const issue = numberIssue(value, min, max);

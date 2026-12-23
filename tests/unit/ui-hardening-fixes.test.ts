@@ -207,7 +207,7 @@ describe("E10 ThreadViewport.row update and IDE refresh filter", () => {
       "web_fetch",
       "todo",
       "memory",
-      "tool_catalog",
+      "tool_search",
     ]) {
       ide.handle({
         type: "tool.finished",

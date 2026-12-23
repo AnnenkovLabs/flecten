@@ -18,11 +18,22 @@ export interface DockSurfaceDescriptor {
 export function buildDockSurfaces(input: {
   changes: number;
   checkpoints: number;
+  /** Offered with a pull request at hand; an open tab keeps its entry without one. */
+  pull?: { number: number | undefined; open: boolean };
   subagents: readonly SubagentView[];
   moduleSurfaces: readonly ModuleSurface[];
 }): DockSurfaceDescriptor[] {
   return [
     { id: "changes", label: t("Changes"), icon: "edit", count: input.changes },
+    ...(input.pull?.number || input.pull?.open
+      ? [
+          {
+            id: "pull" as const,
+            label: input.pull.number ? `#${input.pull.number}` : t("Pull request"),
+            icon: "pull" as const,
+          },
+        ]
+      : []),
     { id: "history", label: t("History"), icon: "refresh", count: input.checkpoints },
     { id: "terminal", label: t("Terminal"), icon: "terminal" },
     ...(input.subagents.length

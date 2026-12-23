@@ -16,9 +16,13 @@ export const AtlasKindSchema = z.enum(["page", "board", "canvas", "folder"]);
 export const AtlasAuthorSchema = z.enum(["user", "agent"]);
 export const AtlasPageTypeSchema = z.enum(["page", "spec", "plan", "milestone", "note"]);
 
+export const AtlasIconSchema = z.string().max(16);
+
 /** YAML frontmatter of a page. Unknown keys are kept as they are when a page is rewritten. */
 export const AtlasFrontmatterSchema = z.looseObject({
   title: z.string().min(1).max(200),
+  /** One emoji shown before the title. */
+  icon: AtlasIconSchema.optional(),
   type: AtlasPageTypeSchema.default("page"),
   author: AtlasAuthorSchema.default("user"),
   created: z.string(),
@@ -35,6 +39,7 @@ export const AtlasEntrySchema = z.object({
   path: AtlasPathSchema,
   kind: AtlasKindSchema,
   title: z.string(),
+  icon: AtlasIconSchema.optional(),
   type: AtlasPageTypeSchema.optional(),
   author: AtlasAuthorSchema.optional(),
   updated: z.string().optional(),
@@ -42,6 +47,8 @@ export const AtlasEntrySchema = z.object({
   status: z.string().optional(),
   due: z.string().optional(),
   milestone: z.string().optional(),
+  /** The first words of a page, without markup, for lists that preview it. */
+  excerpt: z.string().optional(),
 });
 
 export const AtlasTreeSchema = z.object({
@@ -73,6 +80,7 @@ export const AtlasColumnSchema = z.object({
 export const AtlasBoardMetaSchema = z.object({
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(80),
+  icon: AtlasIconSchema.optional(),
   columns: z.array(AtlasColumnSchema).min(1).max(20),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -175,6 +183,15 @@ export const AtlasProposalSchema = z.object({
   createdAt: z.string(),
 });
 
+/** A deleted page, board, canvas, folder or card that can still be restored. */
+export const AtlasTrashItemSchema = z.object({
+  id: z.string(),
+  path: AtlasPathSchema,
+  kind: z.enum([...AtlasKindSchema.options, "card"]),
+  title: z.string(),
+  deletedAt: z.string(),
+});
+
 export const AtlasSearchHitSchema = z.object({
   space: AtlasSpaceSchema,
   path: AtlasPathSchema,
@@ -213,5 +230,6 @@ export type AtlasCard = z.infer<typeof AtlasCardSchema>;
 export type AtlasBoard = z.infer<typeof AtlasBoardSchema>;
 export type AtlasCanvas = z.infer<typeof AtlasCanvasSchema>;
 export type AtlasProposal = z.infer<typeof AtlasProposalSchema>;
+export type AtlasTrashItem = z.infer<typeof AtlasTrashItemSchema>;
 export type AtlasSearchHit = z.infer<typeof AtlasSearchHitSchema>;
 export type AtlasUnfinished = z.infer<typeof AtlasUnfinishedSchema>;

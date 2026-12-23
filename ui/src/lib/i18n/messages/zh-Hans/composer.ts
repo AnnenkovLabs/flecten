@@ -95,4 +95,10 @@ export default {
   "Model variant": "模型变体",
   "Model reasoning level": "模型推理级别",
   "Cancel voice input (Escape)": "取消语音输入（Escape）",
+  "Not attached: {0}": ["未能添加：", 0, ""],
+  "{0} (larger than 25 MiB)": ["", 0, "（超过 25 MiB）"],
+  "{0} (folders cannot be sent to another computer)": ["", 0, "（无法将文件夹发送到其他电脑）"],
+  "{0} (connection lost)": ["", 0, "（连接已断开）"],
+  "{0} (could not be read)": ["", 0, "（无法读取）"],
+  "{0} (could not be sent: {1})": ["", 0, "（发送失败：", 1, "）"],
 } as const;

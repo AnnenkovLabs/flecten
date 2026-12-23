@@ -44,7 +44,7 @@
   gap: 5px;
   height: 28px;
   padding-inline: 8px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
@@ -120,7 +120,7 @@
 .term-split-create {
   display: inline-flex;
   align-items: center;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   overflow: hidden;
 }
 
@@ -130,7 +130,7 @@
   min-width: 28px;
   height: 28px;
   padding-inline: 5px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   color: var(--muted);
   font-size: 12px;
   transition:
@@ -203,7 +203,7 @@
   gap: 6px;
   height: 32px;
   padding-inline: 12px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: var(--raised);
   color: var(--text);
   font-size: 12.5px;
@@ -244,7 +244,7 @@
   align-items: center;
   gap: 4px;
   min-height: 30px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   padding-inline: 2px;
   transition: background-color var(--t-touch) var(--ease);
 }

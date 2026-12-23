@@ -53,7 +53,7 @@
     width: 100%;
     min-height: 58px;
     padding: 8px 10px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     text-align: start;
     transition: background-color var(--t-touch) var(--ease);
   }

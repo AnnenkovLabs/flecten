@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { isAbsolute, win32 } from "node:path";
 import { canonicalPath } from "../util/canonical-path";
 import type { RingLimits } from "./event-ring";
 import { DaemonError } from "./problem";
@@ -17,6 +17,7 @@ export interface RegistryOptions {
   home?: string;
   /** Folders of the linked Flecten server: their runtime is the link, not a child process. */
   server?: { spawn: RuntimeSpawner; home(): string | undefined };
+  computers?: { spawn(location: string): RuntimeSpawner };
   epoch: string;
   retain: Retention;
   spawn: RuntimeSpawner;
@@ -68,14 +69,31 @@ export class WorkspaceRegistry {
         "expected { cwd: string, projectless?: boolean }",
       );
     }
-    const remote = parsed.data.location === "server";
-    if (remote && !this.#options.server)
-      throw new DaemonError(409, "command_refused", "This computer is not linked to a server.");
-    if (remote && !isAbsolute(parsed.data.cwd))
+    const location = parsed.data.location === "local" ? undefined : parsed.data.location;
+    const remote = location !== undefined;
+    const computer = remote && location !== "server";
+    let spawn = this.#options.spawn;
+    if (location === "server") {
+      if (!this.#options.server)
+        throw new DaemonError(409, "command_refused", "This computer is not linked to a server.");
+      spawn = this.#options.server.spawn;
+    } else if (computer) {
+      try {
+        if (!this.#options.computers) throw new Error("Computers are unavailable.");
+        spawn = this.#options.computers.spawn(location);
+      } catch (error) {
+        throw new DaemonError(
+          409,
+          "command_refused",
+          String(error instanceof Error ? error.message : error),
+        );
+      }
+    }
+    if (remote && !(computer ? win32.isAbsolute(parsed.data.cwd) : isAbsolute(parsed.data.cwd)))
       throw new DaemonError(422, "invalid_workspace", "cwd must be an absolute path");
     const cwd = remote ? parsed.data.cwd : existingDirectory(parsed.data.cwd);
     const projectless = parsed.data.projectless ?? false;
-    const id = workspaceId(remote ? `server:${cwd}` : cwd);
+    const id = workspaceId(remote ? `${location}:${cwd}` : cwd);
     const existing = this.#workspaces.get(id);
     if (existing !== undefined) {
       if (existing.projectless !== projectless) {
@@ -89,16 +107,16 @@ export class WorkspaceRegistry {
       return existing;
     }
     const { epoch, retain, log, graceMs, ring, restartDelaysMs, server } = this.#options;
-    const home = remote ? server?.home() : this.#options.home;
+    const home = location === "server" ? server?.home() : this.#options.home;
     const workspace = new Workspace({
       id,
       cwd,
       projectless,
       epoch,
-      retain: cwd === home || remote ? "always" : retain,
-      lines: cwd === home,
-      ...(remote ? { location: "server" as const } : {}),
-      spawn: remote && server ? server.spawn : this.#options.spawn,
+      retain: computer ? "clients" : cwd === home || remote ? "always" : retain,
+      lines: !computer && cwd === home,
+      ...(location ? { location } : {}),
+      spawn,
       log,
       ...(this.#options.daemon ? { daemon: this.#options.daemon } : {}),
       ...(this.#options.observe ? { observe: this.#options.observe } : {}),
@@ -147,7 +165,7 @@ export class WorkspaceRegistry {
 
   /** Every folder served through the link, for when the link comes back or is removed. */
   remote(): Workspace[] {
-    return [...this.#workspaces.values()].filter((workspace) => workspace.info().location);
+    return [...this.#workspaces.values()].filter((workspace) => workspace.location === "server");
   }
 
   async busy() {
@@ -179,7 +197,7 @@ export class WorkspaceRegistry {
       throw new DaemonError(409, "command_refused", "wait for active workspaces to become idle");
     }
     return all
-      .filter((workspace) => workspace.info().state === "running")
+      .filter((workspace) => !workspace.location && workspace.info().state === "running")
       .map(({ cwd, projectless }) => ({ cwd, projectless }));
   }
 

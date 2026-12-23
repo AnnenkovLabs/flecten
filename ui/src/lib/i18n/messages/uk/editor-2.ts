@@ -30,10 +30,10 @@ export default {
   Explorer: "Провідник",
   "Open editors": "Відкриті редактори",
   "Close editor {0}": ["Закрити редактор ", 0],
-  "Collapse folders": "Згорнути папки",
+  "Collapse folders": "Згорнути теки",
   "No files found. Change the filter.": "Файлів не знайдено. Змініть фільтр.",
   "Only part of this folder is shown. Open a subfolder to see more files.":
-    "Показано лише частину папки. Відкрийте підпапку, щоб побачити більше файлів.",
+    "Показано лише частину теки. Відкрийте підтеку, щоб побачити більше файлів.",
   "This project has no files yet. Create your first file with the + button.":
     "У проєкті ще немає файлів. Створіть перший файл кнопкою +.",
   "Rename / move": "Перейменувати / перемістити",
@@ -85,12 +85,12 @@ export default {
   "Delete “{0}”? The file or folder will be moved to the project's local trash.": [
     "Видалити «",
     0,
-    "»? Файл або папку буде переміщено до локального кошика проєкту.",
+    "»? Файл або теку буде переміщено до локального кошика проєкту.",
   ],
   "Path from project root": "Шлях від кореня проєкту",
-  "You can move it to another existing folder.": "Можна перемістити до іншої наявної папки.",
+  "You can move it to another existing folder.": "Можна перемістити до іншої наявної теки.",
   "For example: src/example.ts. The parent folder must exist.":
-    "Наприклад: src/example.ts. Батьківська папка має існувати.",
+    "Наприклад: src/example.ts. Батьківська тека має існувати.",
   "Applying…": "Застосування…",
   "Enter a line number from 1 to {0}, optionally followed by a colon and column number.": [
     "Введіть номер рядка від 1 до ",

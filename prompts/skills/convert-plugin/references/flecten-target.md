@@ -27,7 +27,7 @@ Before writing a single file, check whether the source plugin's idea is already 
 | Auto-translate prompts/responses for non-English users | **Agent Language** (`translation` config) | Streaming chunk translation keeping verbatim raw prompt separate from English working context. |
 | Context compaction / sliding window / page archives | **Context Compaction + Worker `context` Pages** | Automatic emergency pruning + `PageWriter` JSON schema compaction + circuit breaker + Worker `pages/N.md` archive with `list`/`read`/`search`. |
 | Multi-agent / subagent orchestration | **Subagents (`task` tool)** | Built-in `explore`, `implement`, `review` + custom `.flecten/agents/*.md|json`, dedicated header tabs, independent Stop, strict JSON reports with repair pass. |
-| Lazy MCP tool loading / OAuth / elicitation | **Native MCP + `tool_catalog`** | `stdio` and Streamable HTTP, PKCE OAuth, UI elicitation forms, on-demand `tool_catalog` activation (zero upfront schema bloat). |
+| Lazy MCP tool loading / OAuth / elicitation | **Native MCP + `tool_search`** | `stdio` and Streamable HTTP, PKCE OAuth, UI elicitation forms, on-demand `tool_search` loading (zero upfront schema bloat). |
 | Custom desktop IDE / diff viewer | **Built-in IDE** (header toggle Agent / IDE) | File tree, CodeMirror editor, inline split diffs, line comments, docked chat, integrated terminal. |
 | Auto-update / diagnostics bundle | **Signed Auto-Updater + Diagnostics** (`Settings > About`) | Ed25519 + SHA-512 verified updates and redacted diagnostics bundles. |
 
@@ -225,7 +225,7 @@ Matchers use **exact literal matching only** (no regex, no glob): `tool`, `path`
 - **Skills** (`.flecten/skills/<name>/SKILL.md`): YAML frontmatter (`name`, `description`, optional `version`, `argument-hint`, `allowed-tools`, `compatibility`, `license`, `metadata`) + concise Markdown body + lazy companion files read via `skill({ name, resource })`. Cap: 256 KiB per file.
 - **Slash Commands** (`.flecten/commands/<name>.md`): lowercase `a-z0-9-_` filename; optional YAML frontmatter (`description`, `argument-hint`/`hint`); body expands `$ARGUMENTS` and `$1..$9`. Cap: 64 KiB.
 - **Subagents** (`.flecten/agents/<name>.md` or `.json`): kebab-case `name` matching filename; required `description`, `allowed-tools` (MD) / `allowedTools` (JSON), `permissions` array, `budget: { maxTokens, maxCost? }`, optional `model`/`provider`; Markdown body becomes system prompt; child returns JSON with non-empty `summary`.
-- **MCP Servers**: `stdio` (`command`, `args`, `env`, `protocol`, `timeoutMs`, `maxTools`, `allowTools`, `readOnly`) or Streamable HTTP (`url`, `headers`, `oauth`, `protocol`, `timeoutMs`, `maxTools`, `allowTools`, `readOnly`).
+- **MCP Servers**: `stdio` (`command`, `args`, `env`, `protocol`, `timeoutMs`, `allowTools`, `readOnly`) or Streamable HTTP (`url`, `headers`, `oauth`, `protocol`, `timeoutMs`, `allowTools`, `readOnly`).
 
 ## 4. Post-Conversion Trust and Verification Checklist
 

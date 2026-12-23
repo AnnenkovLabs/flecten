@@ -162,7 +162,7 @@
   .ln-error {flex:1 1 0;min-width:0}
   .now {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px}
   .remove {margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
-  .templates {display:grid;grid-template-columns:1fr 1fr}
+  .ln-segments.templates {display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
   .templates button {text-align:start;padding-block:8px}
   .templates .ln-meta {display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;white-space:normal}
 </style>

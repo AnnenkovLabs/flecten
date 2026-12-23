@@ -114,6 +114,9 @@ export function createOpenAiResponses(
         headers.session_id ??= cacheKey;
         headers.conversation_id ??= cacheKey;
       }
+      if (runtime.account && cacheKey) {
+        Object.assign(headers, { "session-id": cacheKey, "thread-id": cacheKey });
+      }
 
       const response = await postStream({
         onRateLimit,
@@ -483,7 +486,7 @@ export function createOpenAiResponses(
       if (cleanedItems.length > 0) {
         yield events.emit({
           type: "provider_data",
-          data: { kind: "openai-responses", items: cleanedItems },
+          data: { kind: "openai-responses", items: cleanedItems, account: runtime.account },
         });
       }
       if (usage) yield events.emit(usage);

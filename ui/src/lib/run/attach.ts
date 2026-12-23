@@ -1,5 +1,13 @@
-import type { AgentEvent, AgentReplay } from "../agent-protocol";
+import type { AgentEvent } from "../agent-protocol";
 import type { SessionEvent } from "./view.svelte";
+
+export interface AgentReplay {
+  nextPage?: string;
+  sessionId: string;
+  events: AgentEvent[];
+  seq: number;
+  running: boolean;
+}
 
 /**
  * Events to rebuild a task on screen: the stored log up to its last run, then that run as
@@ -48,6 +56,8 @@ export function isSessionEvent(event: AgentEvent): event is SessionEvent {
   return (
     event.type !== "status" &&
     event.type !== "error" &&
+    // For the window itself, not for the history of the chat.
+    event.type !== "agent.ui" &&
     "sessionId" in event &&
     typeof event.sessionId === "string"
   );

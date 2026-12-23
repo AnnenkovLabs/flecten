@@ -27,6 +27,10 @@ export interface AgentSessionSummary {
   messageCount?: number;
   tokens?: number;
   lastPrompt?: string;
+  /** Set when another chat started this one. */
+  startedBy?: import("../../../shared/chats").StartedBy;
+  /** Set for a chat that moved between computers. */
+  moved?: Pick<import("../../../shared/moves").MoveMark, "state" | "peer">;
 }
 
 export interface AgentUsage {
@@ -72,6 +76,8 @@ export interface AgentInfo {
   accessMode?: import("../../../shared/access-mode").ActiveAccessMode;
   configPath?: string;
   cwd: string;
+  /** Where the folder lives: absent for this computer, `server`, or the id of an added computer. */
+  location?: string;
   project: string;
   branch: string;
   user: string;

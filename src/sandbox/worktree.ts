@@ -28,33 +28,43 @@ export interface WorktreeStatus {
 
 type RepoRef = Pick<Repo, "top" | "commonDir">;
 
-async function comparable(path: string): Promise<string> {
+export async function comparable(path: string): Promise<string> {
   const real = await realpath(path).catch(() => path);
   return process.platform === "win32" ? real.toLowerCase() : real;
 }
 
-/** Folders git knows as worktrees of the repository. */
-export async function listWorktrees(repo: Pick<Repo, "top">): Promise<string[]> {
+export interface Checkout {
+  path: string;
+  /** Absent when its HEAD is detached. */
+  branch?: string;
+}
+
+/** The main checkout first, then every worktree git knows of the repository. */
+export async function listCheckouts(repo: Pick<Repo, "top">): Promise<Checkout[]> {
   // Line output: `-z` for this listing needs git 2.36, and older ones are still common.
   const listed = await git(repo.top, ["worktree", "list", "--porcelain"]);
   if (!listed.ok) return [];
-  return listed.stdout
-    .split("\n")
-    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => line.slice("worktree ".length));
+  const checkouts: Checkout[] = [];
+  for (const raw of listed.stdout.split("\n")) {
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (line.startsWith("worktree ")) checkouts.push({ path: line.slice("worktree ".length) });
+    const current = checkouts.at(-1);
+    if (current && line.startsWith("branch refs/heads/"))
+      current.branch = line.slice("branch refs/heads/".length);
+  }
+  return checkouts;
 }
 
 async function registered(repo: Pick<Repo, "top">, path: string): Promise<boolean> {
   const wanted = await comparable(path);
-  for (const known of await listWorktrees(repo)) {
-    if ((await comparable(known)) === wanted) return true;
+  for (const known of await listCheckouts(repo)) {
+    if ((await comparable(known.path)) === wanted) return true;
   }
   return false;
 }
 
 /** Keeps harness state out of `git status` and out of sandbox commits, in every worktree. */
-async function ensureExcluded(commonDir: string): Promise<void> {
+export async function ensureExcluded(commonDir: string): Promise<void> {
   const file = join(commonDir, "info", "exclude");
   const current = await readFile(file, "utf8").catch(() => "");
   const present = new Set(current.split("\n").map((line) => line.trim()));
@@ -82,22 +92,34 @@ async function resolveBase(repo: Repo, base: string | undefined): Promise<string
  */
 export function createWorktree(
   repo: Repo,
-  input: { id: string; root: string; base?: string },
-): Promise<Worktree> {
+  input: {
+    id: string;
+    root: string;
+    base?: string;
+    /** Instead of a new `flecten/<id>`; an existing one is moved to the base first. */
+    branch?: string;
+    /** `-c` settings of git for the checkout. */
+    config?: readonly string[];
+  },
+): Promise<Worktree & { existed: boolean }> {
   return serialized(repo.commonDir, async () => {
     const base = await resolveBase(repo, input.base);
     const path = join(input.root, input.id);
-    const branch = `${SANDBOX_BRANCH_PREFIX}${input.id}`;
+    const branch = input.branch ?? `${SANDBOX_BRANCH_PREFIX}${input.id}`;
+    const ref = `refs/heads/${branch}`;
+    const existed = (await git(repo.top, ["show-ref", "--verify", "--quiet", ref])).ok;
     await ensureExcluded(repo.commonDir);
     await mkdir(input.root, { recursive: true });
-    const added = await git(repo.top, ["worktree", "add", "-b", branch, path, base], {
+    if (existed) await mustGit(repo.top, ["update-ref", ref, base]);
+    const target = existed ? [path, branch] : ["-b", branch, path, base];
+    const added = await git(repo.top, [...(input.config ?? []), "worktree", "add", ...target], {
       timeoutMs: CHECKOUT_TIMEOUT_MS,
     });
     // A failing post-checkout hook exits non-zero after git has registered the tree.
     if (!added.ok && !(await registered(repo, path))) {
       throw new SandboxError("git_failed", `git worktree add failed: ${tail(added.stderr)}`);
     }
-    return { path, branch, base };
+    return { path, branch, base, existed };
   });
 }
 
@@ -144,6 +166,23 @@ export async function worktreeStatus(tree: Worktree): Promise<WorktreeStatus> {
     commits: Number.parseInt(ahead.trim(), 10) || 0,
     ...sumNumstat(stat),
   };
+}
+
+const LISTED = 50;
+
+/** The work that exists only in the sandbox, as lines a person can read. */
+export async function describeWork(tree: Worktree): Promise<string> {
+  const [status, log] = await Promise.all([
+    mustGit(tree.path, ["status", "--porcelain=v1", "--untracked-files=all"]),
+    mustGit(tree.path, ["log", "--oneline", "--no-decorate", `${tree.base}..HEAD`]),
+  ]);
+  const section = (title: string, raw: string) => {
+    const lines = raw.split("\n").filter((line) => line.length > 0);
+    if (lines.length === 0) return [];
+    const more = lines.length > LISTED ? [`- and ${lines.length - LISTED} more`] : [];
+    return [title, ...lines.slice(0, LISTED).map((line) => `- ${line}`), ...more];
+  };
+  return [...section("Changed files:", status), ...section("Unmerged commits:", log)].join("\n");
 }
 
 /** Commits everything in the sandbox on its branch. False when there was nothing to commit. */

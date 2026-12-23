@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { enable, onLevel, send, setSetting, useStore, type Lang } from "./core";
 import { Eye, EyeOff, Link } from "./icons";
+import { ModelRow, useChosen } from "./Models";
 import { Perms } from "./Perms";
 import { Caps, Row, Segmented, Slider, Switch, Words } from "./ui";
 import { keyName, money, useWords } from "./words";
@@ -105,7 +106,7 @@ export function KeyField({ onOk }: { onOk?: () => void }) {
     setBusy(true);
     send({ type: "set", name: "key", value: v.trim() });
   };
-  useEffect(() => { if (c && (c.progress >= 1 || c.ok)) { setBusy(false); if (c.ok) onOk?.(); } }, [c, onOk]);
+  useEffect(() => { if (c && (c.progress >= 1 || c.ok)) { setBusy(false); if (c.ok && sent.current) onOk?.(); } }, [c, onOk]);
   useEffect(() => {
     if (text.trim().length < 12) return;
     const t = window.setTimeout(() => submit(text), 600);
@@ -150,6 +151,7 @@ export function Settings() {
   const locale = useStore((x) => x.host.locale);
   const phone = useStore((x) => x.host.phone);
   const [changing, setChanging] = useState(false);
+  const chosen = useChosen();
   const g = w.settings.groups;
   const pct = Math.min(1, spent.hour / Math.max(0.01, s.usd_per_hour));
   return (
@@ -163,7 +165,7 @@ export function Settings() {
       </Group>
 
       <Group title={g.spend}>
-        <Row title={w.settings.limit} lead={w.settings.limitLead} flash={flash.usd_per_hour} wide>
+        <Row title={w.settings.limit} lead={w.settings.limitLead} flash={flash.usd_per_hour} note={chosen && !chosen.priced ? w.settings.modelUnpriced : undefined} wide>
           <Slider value={s.usd_per_hour} min={0.5} max={20} step={0.5} label={w.settings.slider} format={(v) => w.settings.perHour(money(locale, v))} onCommit={(v) => setSetting("usd_per_hour", v)} />
           <div className="spent" style={{ ["--p" as string]: `${pct * 100}%` }} data-high={pct > 0.8}>
             <span className="spent-bar" aria-hidden="true" />
@@ -188,20 +190,25 @@ export function Settings() {
       </Group>
 
       <Group title={g.head}>
-        <Row title={w.settings.key} lead={w.settings.keyLead} flash={flash.key} note={keyCheck && !keyCheck.ok && keyCheck.progress >= 1 && !changing ? keyCheck.text : undefined} wide={changing}>
-          {changing ? (
-            <div className="key-change">
-              <KeyField onOk={() => setChanging(false)} />
-              <button type="button" className="textlink" onClick={() => setChanging(false)}>{w.close}</button>
-            </div>
-          ) : (
-            <>
-              <span className={"state " + (s.key ? "ok" : "no")}>{s.key ? w.settings.keyYes : w.settings.keyNo}</span>
-              <button type="button" className="btn" onClick={() => setChanging(true)}>{s.key ? w.settings.keyChange : w.settings.keyAdd}</button>
-            </>
-          )}
-        </Row>
-        <div className="row-extra"><KeyLink /></div>
+        <ModelRow />
+        {s.model === null && (
+          <>
+            <Row title={w.settings.key} lead={w.settings.keyLead} flash={flash.key} note={keyCheck && !keyCheck.ok && keyCheck.progress >= 1 && !changing ? keyCheck.text : undefined} wide={changing}>
+              {changing ? (
+                <div className="key-change">
+                  <KeyField onOk={() => setChanging(false)} />
+                  <button type="button" className="textlink" onClick={() => setChanging(false)}>{w.close}</button>
+                </div>
+              ) : (
+                <>
+                  <span className={"state " + (s.key ? "ok" : "no")}>{s.key ? w.settings.keyYes : w.settings.keyNo}</span>
+                  <button type="button" className="btn" onClick={() => setChanging(true)}>{s.key ? w.settings.keyChange : w.settings.keyAdd}</button>
+                </>
+              )}
+            </Row>
+            <div className="row-extra"><KeyLink /></div>
+          </>
+        )}
       </Group>
 
       <Group title={g.start}>

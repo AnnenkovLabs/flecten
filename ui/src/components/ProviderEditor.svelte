@@ -172,7 +172,7 @@
         <div class="danger-zone">
           <div class="danger-copy">
             <h3 class="st-block-title">{t("Delete provider")}</h3>
-            <p class="st-hint">{t("Models and the key will be removed after saving.")}</p>
+            <p class="st-hint">{provider.signIn ? t("Models and sign-ins will be removed after saving.") : t("Models and the key will be removed after saving.")}</p>
           </div>
           {#if confirmDelete}
             <div class="st-confirm-actions">
@@ -242,7 +242,7 @@
     min-height: var(--control-h);
     padding-inline: 6px;
     margin-inline-start: -6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     border: 0;
     transition: background-color var(--t-touch) var(--ease);
     background: none;

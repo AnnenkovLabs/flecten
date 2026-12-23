@@ -155,11 +155,42 @@ describe("Claude Messages requests", () => {
     }
   });
 
+  test("a new Claude release follows its family without a list entry", async () => {
+    const off = { request: { reasoning: "none" as const } };
+    for (const id of [
+      "claude-opus-5-5",
+      "claude-opus-5-7",
+      "claude-opus-6",
+      "anthropic/claude-sonnet-5.7",
+      "claude-6.1-sonnet",
+      "claude-fable-5-1",
+      "claude-mythos-6",
+    ]) {
+      const body = await sent("anthropic-messages", claude, id, off);
+      expect([id, body.tool_choice]).toEqual([id, { type: "auto" }]);
+      expect([id, body.thinking]).toEqual([id, undefined]);
+    }
+    for (const id of [
+      "claude-opus-5",
+      "claude-opus-4-8",
+      "claude-sonnet-4-20250514",
+      "claude-fable-5",
+      "claude-haiku-5-5",
+      "claude-opus-6-distill",
+      "octopus-6",
+    ]) {
+      const body = await sent("anthropic-messages", claude, id);
+      expect([id, body.tool_choice]).toEqual([id, { type: "any" }]);
+    }
+  });
+
   test("thinking turns off the way each model accepts", async () => {
     const off = { request: { reasoning: "none" as const } };
-    const opus = await sent("anthropic-messages", claude, "claude-opus-5-5", off);
-    expect(opus.thinking).toBeUndefined();
-    expect(opus.output_config).toEqual({ effort: "low" });
+    for (const id of ["claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6"]) {
+      const body = await sent("anthropic-messages", claude, id, off);
+      expect(body.thinking).toBeUndefined();
+      expect(body.output_config).toEqual({ effort: "low" });
+    }
     const sonnet = await sent("anthropic-messages", claude, "claude-sonnet-5-5", off);
     expect(sonnet.thinking).toEqual({ type: "between_tools" });
     const older = await sent("anthropic-messages", claude, "claude-opus-5", off);

@@ -10,8 +10,8 @@ const IDLE_RECHECK_MS = 10_000;
  * Keep one client attached while a workspace still has work. When in the background,
  * only update the sidebar: never mix its responses, deltas or errors into another chat.
  */
-export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
-  const waits = workspaceWaits(cwd);
+export function workspaceLease({ cwd, location, release, changed, waiting, notify, ...options }) {
+  const waits = workspaceWaits(cwd, location);
   let background = false;
   let probe = null;
   let timer;
@@ -44,7 +44,8 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
         }
         if (changedDuringProbe) return check(true);
         if (event.ok && syncSessions) changed();
-        if (event.ok && event.restartable === true) release();
+        // A schedule or wake-up still to come keeps this runtime loaded.
+        if (event.ok && event.restartable === true && !event.scheduled) release();
         return;
       }
       const updated = waits.apply(event);
@@ -57,6 +58,18 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
         // An idle response captured before this new request must not release its lease.
         if (probe) changedDuringProbe = true;
         waiting();
+      }
+      // Another workspace's agent may still call the person back; the rest of its window actions wait.
+      if (event.type === "agent.ui" && event.action?.kind === "notify" && notify) {
+        const { id, sessionId, action } = event;
+        let result = { id, ok: true, data: { shown: true } };
+        try {
+          notify({ title: action.title, body: action.message, sessionId }, { cwd, location });
+        } catch (error) {
+          result = { id, ok: false, error: error.message };
+        }
+        socket.send({ type: "agent.ui.result", result });
+        return;
       }
       if (event.type === "agent.exit") {
         release();
@@ -86,6 +99,8 @@ export function workspaceLease({ cwd, release, changed, waiting, ...options }) {
 
   return {
     cwd,
+    location,
+    workspaceId: options.workspaceId,
     pending: waits.snapshot,
     send: socket.send,
     checkIdle() {

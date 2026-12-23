@@ -1,0 +1,1 @@
+Shows the user the plan written with plan_write and waits for the decision. The user reads it, comments on passages, may edit the text, and then starts the work or asks for changes. Approval ends plan mode and returns the approved plan; comments come back as a list and planning goes on. Submit once the plan leaves no design decision to whoever carries it out.

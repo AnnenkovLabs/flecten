@@ -1,4 +1,6 @@
 {
+  "shared/moves.ts": "validates move id and git commit id formats at the move command boundary",
+  "shared/chats.ts": "validates git commit id formats of a code package at the chats command boundary",
   "src/tools/jobs/remote-schema.ts": "validates SSH destination, user and UUID handle formats at the tool and persisted-record boundary",
   "src/security/session-grant.ts": "validates SHA-256 policy and exact request keys at the persisted session grant boundary",
   "src/tools/bash/outputs.ts": "validates an expected SHA-256 digest in the command output schema",
@@ -19,6 +21,7 @@
   "src/util/redact.ts": "detects secret formats (AWS, GitHub, JWT, PEM) before logs and UI",
   "ui/src/lib/model-name.ts": "display formatting of a model id, no behavior depends on it",
   "ui/src/components/ProviderConnection.svelte": "validates the environment variable name format",
+  "ui/src/lib/link-tags/file-path.ts": "validates file extension and line number formats of a path written in an answer",
   "ui/src/lib/markdown/render.ts": "escapes HTML and validates the code fence language token",
   "ui/src/lib/markdown/sanitize.ts": "validates URL schemes and attribute formats for HTML sanitizing",
   "ui/src/lib/platform.ts": "reads the platform from the user agent string",
@@ -33,7 +36,9 @@
   "shared/lines.ts": "validates the slug and HH:MM formats in the Lines schemas, and that a reaction is exactly one emoji",
   "shared/model-name.ts": "display formatting of a model id, no behavior depends on it",
   "shared/provider-url.ts": "splits a pasted provider address on whitespace and validates its port and scheme formats at the settings boundary",
+  "shared/server.ts": "validates the id format of an added computer at the protocol boundary",
   "shared/session-state.ts": "validates a SHA-256 id and recognizes the sortable epoch format of a session state",
+  "src/computers/move-peer.ts": "turns a folder path from another computer into a plain filename",
   "shared/update-settings.cjs": "validates the GitHub owner and repository name format of the update source",
   "src/store/events/session-scan.ts": "validates the session id format of an events file"
 }

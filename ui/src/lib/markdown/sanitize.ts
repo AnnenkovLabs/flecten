@@ -25,7 +25,7 @@ const FILE_LINE_REF =
   /^(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$/i;
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]*$/i;
 const ALLOWED_URI_REGEXP =
-  /^(?:(?:https?|mailto|tel|flecten):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
+  /^(?:(?:https?|mailto|tel|flecten):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
 const NAMED_ENTITIES = new Map([
   ["amp", "&"],
   ["apos", "'"],

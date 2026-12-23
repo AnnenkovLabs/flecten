@@ -1,10 +1,13 @@
 import { acceptsImages } from "../../shared/vision";
 import type { HarnessConfig } from "../config/schema";
+import { toolsWaitUpTo } from "../core/session/model-profile";
 import { createProvider } from "../providers/registry";
 import type { ModelProvider } from "../providers/types";
+import { withModelNotes } from "../tools/chats/run";
 import { readTool } from "../tools/read/tool";
 import { ToolRegistry } from "../tools/registry";
 import {
+  contextWindow,
   costOf,
   describeProviderError,
   maxOutputTokens,
@@ -71,17 +74,31 @@ export function configuredProvider(config: HarnessConfig) {
 /** Keep the shared catalog and authorization while exposing this model's image-read schema. */
 export function sessionModelTools(config: HarnessConfig, tools: ToolRegistry): ToolRegistry {
   return new ToolRegistry(
-    tools
-      .list()
-      .map((tool) =>
-        tool.name === "read" && tools.source(tool.name) === "builtin"
-          ? readTool(!acceptsImages(inputModalities(config)))
-          : tool,
-      ),
+    tools.list().map((tool) => {
+      if (tools.source(tool.name) !== "builtin") return tool;
+      if (tool.name === "read") return readTool(!acceptsImages(inputModalities(config)));
+      return tool.name === "chats" ? withModelNotes(tool, config) : tool;
+    }),
     {
       limits: config.tools,
-      deferredMcp: tools.deferredMcp,
+      deferred: tools.deferred,
+      waitsUpTo: toolsWaitUpTo(config.model, config.provider, contextWindow(config)),
       authorize: (tool, context) => tools.authorize(tool.name, context),
     },
   );
+}
+
+/** A model picked in the window reaches the open chat at once. */
+export function chooseModel(app: {
+  models: Pick<ReturnType<typeof import("./session-models").sessionModels>, "select">;
+  pool: Pick<import("./session-pool").SessionPool, "updateSession" | "publish">;
+  options(sessionId?: string): Partial<import("../core/session/options").SessionOptions>;
+  info(sessionId?: string): import("./service-types").AppInfo;
+}) {
+  return async (input: import("./service-types").ModelChoiceInput & { sessionId: string }) => {
+    const event = await app.models.select(input.sessionId, input);
+    app.pool.updateSession(input.sessionId, app.options(input.sessionId));
+    app.pool.publish(event);
+    return app.info(input.sessionId);
+  };
 }

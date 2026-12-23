@@ -10,7 +10,7 @@ import {
   writeComposerDraft,
 } from "../composer/drafts.svelte";
 import { requestAgent } from "../desktop";
-import type { ComposerEdit } from "../message-types";
+import { type ComposerEdit, isOwnWords } from "../message-types";
 import { uniqueId } from "../run-helpers";
 import type { ReasoningChoice, ThreadItem } from "../types";
 import { focusComposer } from "../ui-polish";
@@ -106,7 +106,7 @@ export class MessageHistory {
   get items(): ThreadItem[] {
     let index = 0;
     const committed = this.host.view.thread.items.map((item) => {
-      if (item.kind !== "message" || item.actor === "twin") return item;
+      if (item.kind !== "message" || !isOwnWords(item.actor)) return item;
       const version = this.versions[index++];
       return version
         ? {

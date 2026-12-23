@@ -20,6 +20,7 @@ import { McpHealth } from "./health";
 import { McpPromptCatalog } from "./prompts";
 import { McpResourceCatalog } from "./resources";
 import { sdkRequestClient } from "./sdk-catalogs";
+import { MAX_TOOL_PAGES } from "./tools";
 
 const MAX_STDERR = 8000;
 
@@ -34,7 +35,7 @@ function connectionOptions(
         ? "legacy"
         : { pin: config.protocol };
   return {
-    listMaxPages: 4,
+    listMaxPages: MAX_TOOL_PAGES,
     versionNegotiation: {
       mode,
       probe: { timeoutMs: Math.min(config.timeoutMs, 10_000), maxRetries: 0 },

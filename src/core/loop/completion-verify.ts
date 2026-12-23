@@ -20,7 +20,13 @@ import {
 } from "./turn";
 import type { LoopOptions, LoopResult } from "./types";
 
-const FILE_MUTATION_TOOLS = new Set(["edit", "write", "apply_patch", "batch_exec"]);
+const FILE_MUTATION_TOOLS = new Set([
+  "edit",
+  "write",
+  "apply_patch",
+  "notebook_edit",
+  "batch_exec",
+]);
 const CHECK_TOOLS = new Set(["bash", "terminal"]);
 
 const INTERRUPTED_TOOL_RESULT: ToolResult = {

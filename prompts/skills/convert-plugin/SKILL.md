@@ -1,6 +1,6 @@
 ---
 name: convert-plugin
-description: Convert an extension or plugin from Pi, Oh My Pi (OMP), OpenCode 1, OpenCode 2, or DeepSeek Harness (DSH) into idiomatic Flecten modules, skills, hooks, MCP servers, subagents, or commands, adapting to Flecten architecture and flagging capabilities Flecten already ships natively.
+description: Use when the user wants a plugin or extension from another coding agent to work in Flecten.
 version: 1.0.0
 argument-hint: "[source-path-or-repo]"
 ---

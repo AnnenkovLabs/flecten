@@ -76,7 +76,7 @@ export async function translatedRunInput(
     input: modelInput,
     language: language.language,
     ...(options.promptStamp
-      ? { system: translatedPromptStamp(system, options.promptStamp, options.tools.specs()) }
+      ? { system: translatedPromptStamp(system, options.promptStamp, options.tools.staticSpecs()) }
       : {}),
   });
   return { modelInput, system };

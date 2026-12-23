@@ -6,6 +6,7 @@ import type { ContextReference } from "./composer/context-types";
 import * as drafts from "./composer/drafts.svelte";
 import { promptAttachments } from "./composer/images";
 import type { SendMode } from "./composer/types";
+import { Front } from "./computers/front.svelte";
 import type { ContextView } from "./context-meter.svelte";
 import { bindAgentGate, onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { DictionaryStore } from "./dictionary.svelte";
@@ -48,7 +49,6 @@ import type {
 } from "./types";
 import { focusComposer, taskStatus } from "./ui-polish";
 import { UserProfile } from "./user-profile.svelte";
-
 export class RunStore implements TaskHost, ModelHost {
   readonly profile = new UserProfile();
   readonly dictionary = new DictionaryStore();
@@ -108,6 +108,7 @@ export class RunStore implements TaskHost, ModelHost {
   #projectSequence = 0;
   #attached = false;
   readonly #reconnect = new Reconnect();
+  readonly front = new Front(this.#reconnect);
   get title(): string {
     return this.view.title;
   }
@@ -183,9 +184,9 @@ export class RunStore implements TaskHost, ModelHost {
         this.migration.handle(event);
         return;
       case "projects.changed":
-        if (event.pending) this.directories.waiting(event.pending, this.info?.cwd);
+        if (event.pending) this.directories.waiting(event.pending, this.front.key);
         else if (this.connection === "ready" && !this.migration.snapshot)
-          void this.directories.refresh();
+          void (this.directories.switching ? this.directories.refresh() : this.refreshSessions());
         return;
       case "session.open":
         void this.selectTask(event.id).catch((error: unknown) =>
@@ -211,7 +212,7 @@ export class RunStore implements TaskHost, ModelHost {
         this.#exit(event.message, event.restarting);
         return;
       case "project.changed":
-        this.#projectChanged(event.cwd);
+        this.#projectChanged(event.cwd, event.location);
         return;
       case "sessions.interrupted":
         this.#interrupted(event.interrupted, event.resumed);
@@ -229,7 +230,8 @@ export class RunStore implements TaskHost, ModelHost {
   ): boolean {
     if (text.trim().length === 0 && attachments.length === 0) return false;
     const sessionId = this.#sessionId;
-    if (serviceRecovery.blocked || this.history.changing) return false;
+    if (serviceRecovery.blocked || this.front.away || this.history.changing) return false;
+    if (this.view.questions.takeFeedback(text, attachments.length)) return true;
     if (!this.view.busy || !sessionId)
       return this.start(text, attachments, contexts, false, inlineImages, origin, voiceShare);
     if (rejectInvalidPrompt(text, inlineImages)) return false;
@@ -256,7 +258,8 @@ export class RunStore implements TaskHost, ModelHost {
     origin?: import("../../../shared/lines").LinesMessageOrigin,
     voiceShare?: number,
   ): boolean {
-    if (serviceRecovery.blocked || this.busy || this.migration.snapshot) return false;
+    if (serviceRecovery.blocked || this.front.away || this.busy || this.migration.snapshot)
+      return false;
     if (rejectInvalidPrompt(text, inlineImages)) return false;
     const sessionId = this.ensureSession();
     const clientId = continuation
@@ -294,8 +297,8 @@ export class RunStore implements TaskHost, ModelHost {
     return true;
   }
   sessionId = (): string | null => this.#sessionId;
-  ensureSession(): string {
-    const sessionId = this.#sessionId ?? uniqueId("s");
+  ensureSession(id = uniqueId("s")): string {
+    const sessionId = this.#sessionId ?? id;
     if (this.#sessionId === null) {
       drafts.moveComposerDraft(drafts.composerDrafts.task, drafts.composerTaskKey(sessionId));
       this.#sessionId = sessionId;
@@ -415,12 +418,11 @@ export class RunStore implements TaskHost, ModelHost {
       void this.history.refresh();
     if (this.#buffer?.id === event.sessionId) this.#buffer.events.push(event);
     else if (event.sessionId === this.#sessionId) this.view.apply(event);
-    else
-      backgroundEvent(event, this.#titleOf(event.sessionId), () => void this.checkpoints.refresh());
+    else backgroundEvent(event, this.sessions, () => void this.checkpoints.refresh());
   }
   #status(event: Extract<AgentEvent, { type: "status" }>): void {
     const restored = serviceRecovery.connected();
-    drafts.setComposerProject(event.cwd);
+    this.front.at(event.cwd, event.location);
     applyPreferences(event.ui);
     const { type: _type, ...info } = event;
     this.#models.status(info);
@@ -453,10 +455,11 @@ export class RunStore implements TaskHost, ModelHost {
   }
   #exit(reason: string | undefined, planned = false): void {
     this.connection = "offline";
+    this.#attached = true;
+    if (this.front.elsewhere && (this.front.rejoin(false) || this.front.away)) return;
     this.migration.interrupted();
     this.view.coreLost();
     this.activity.sync([]);
-    this.#attached = true;
     if (this.#reconnect.held) {
       serviceRecovery.reset();
       return;
@@ -470,8 +473,8 @@ export class RunStore implements TaskHost, ModelHost {
     if (reason && !this.migration.snapshot)
       this.view.thread.push(threadError(reason, "agent_exit"));
   }
-  #projectChanged(cwd: string): void {
-    drafts.setComposerProject(cwd);
+  #projectChanged(cwd: string, location?: string | null): void {
+    this.front.at(cwd, location);
     this.#projectSequence++;
     this.#models.reset();
     this.dictionary.reset();

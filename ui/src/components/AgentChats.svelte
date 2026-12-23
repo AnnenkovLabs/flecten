@@ -99,12 +99,12 @@
   .finder, header { display: flex; align-items: center; min-height: 70px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   header { gap: 12px; padding-inline: 24px; }
   header button { display: none; transform: rotate(180deg); padding: 8px; }
-  label { display: flex; gap: 9px; align-items: center; flex: 1; min-width: 0; padding: 0 12px; color: var(--muted); border-radius: 10px; background: var(--raised); }
+  label { display: flex; gap: 9px; align-items: center; flex: 1; min-width: 0; padding: 0 12px; color: var(--muted); border-radius: calc(10px * var(--round)); background: var(--raised); }
   label:focus-within { outline: 1px solid var(--primary); }
   input { min-width: 0; flex: 1; height: 36px; color: var(--text); font: inherit; font-size: 13px; border: 0; outline: none; background: transparent; }
   input::placeholder { color: var(--muted); }
   .rooms { padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
-  .rooms button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: start; border-radius: 12px; }
+  .rooms button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: start; border-radius: calc(12px * var(--round)); }
   .rooms button:hover { background: var(--surface); }
   .rooms button[aria-current] { background: color-mix(in srgb, var(--primary) 13%, var(--surface)); }
   [aria-current] strong { color: var(--primary-hover); }

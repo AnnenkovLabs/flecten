@@ -49,6 +49,8 @@ export type PermissionRisk = {
 };
 
 export type PermissionRequest = {
+  /** An MCP tool whose server calls it read-only. Never a reason to allow it. */
+  saysReadOnly?: boolean;
   /** Trusted execution boundary requires a fresh human answer, regardless of saved grants. */
   humanOnly?: boolean;
   action: PermissionAction;

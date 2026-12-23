@@ -48,6 +48,7 @@ function resourceTool(serverId: string, config: McpServerConfig, surface: McpCat
     },
     schema: z.object({ uri: z.string().min(1).max(MAX_URI) }).strict(),
     source: "mcp",
+    group: serverId,
     mutating: false,
     timeoutMs: () => config.timeoutMs,
     async execute(args, context): Promise<ToolResult> {
@@ -110,6 +111,7 @@ function promptTool(serverId: string, config: McpServerConfig, surface: McpCatal
       })
       .strict(),
     source: "mcp",
+    group: serverId,
     mutating: false,
     timeoutMs: () => config.timeoutMs,
     async execute(args, context): Promise<ToolResult> {

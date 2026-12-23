@@ -1,3 +1,4 @@
+import type { Actor } from "../../../shared/actor";
 import type { Difficulty } from "../../../shared/difficulty";
 import type { SessionState } from "../../../shared/session-state";
 import type { TerminalManager } from "../../terminal/manager";
@@ -20,7 +21,9 @@ export interface RunExtras {
   resumed?: boolean;
   continuation?: boolean;
   internal?: boolean;
-  actor?: "user" | "twin";
+  actor?: Actor;
+  orchestrator?: string;
+  startedBy?: import("../../../shared/chats").StartedBy;
   summaryWake?: true;
   /** When a queued message was written. */
   writtenAt?: number;

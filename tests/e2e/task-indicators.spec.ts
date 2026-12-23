@@ -62,7 +62,7 @@ test("header and sidebar show live work, shared stop controls and compact outcom
     await control.hover();
     await expect(header.locator(".stop-square")).toHaveCSS("opacity", "1");
     await page.mouse.move(1, 1);
-    await page.locator('[data-tab="changes"]').press("Shift+Tab");
+    await page.locator(".git-main").press("Shift+Tab");
     await expect(control).toBeFocused();
     await expect(header.locator(".stop-square")).toHaveCSS("opacity", "1");
     await control.press("Enter");

@@ -5,6 +5,7 @@ import { ProviderProtection } from "../security/provider-protection";
 import { spawnCommandSpec } from "../terminal/shell";
 import { createAnthropic } from "./anthropic";
 import { providerAttempt } from "./attempt";
+import { chatGptStream } from "./chatgpt/stream";
 import { buildFailoverPlan, createFailoverProvider } from "./failover";
 import { createGemini } from "./gemini";
 import { scaleRequestImages } from "./image-scale";
@@ -61,6 +62,8 @@ function commandApiKey(name: string, definition: ProviderConfig): string | undef
 }
 
 export function resolveApiKey(name: string, definition: ProviderConfig): string | undefined {
+  // A signed-in provider takes its token from the account pool, per request.
+  if (definition.signIn) return undefined;
   const fromEnvironment = definition.apiKeyEnv
     ? process.env[definition.apiKeyEnv]?.trim()
     : undefined;
@@ -200,7 +203,10 @@ function createSingleProvider(
         adapters.clear();
       }
       const model = definition.models[request.model];
-      const protocol = model?.protocol ?? definition.protocol;
+      // The ChatGPT backend speaks Responses only.
+      const protocol = definition.signIn
+        ? "openai-responses"
+        : (model?.protocol ?? definition.protocol);
       const variant = request.variant ? model?.variants?.[request.variant] : undefined;
       const adapted: ModelRequest = scaleRequestImages(
         {
@@ -222,11 +228,15 @@ function createSingleProvider(
                     }),
               }),
           tools: model?.tools === false ? [] : request.tools,
+          ...(model?.tools === false ? { deferredTools: [] } : {}),
         },
         protocol,
       );
       const protectedRequest = protection ? protection.request(adapted) : adapted;
-      const stream = adapterFor(protocol).stream(protectedRequest, signal, onRateLimit);
+      const stream =
+        definition.signIn === "chatgpt"
+          ? chatGptStream(baseRuntime, protectedRequest, signal, onRateLimit)
+          : adapterFor(protocol).stream(protectedRequest, signal, onRateLimit);
       return providerAttempt(protection ? protection.events(stream, protectedRequest) : stream, {
         provider: id,
         model: request.model,

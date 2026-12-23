@@ -40,7 +40,9 @@ export class BoardFiles {
     private kanban: KanbanStore,
     private cwd: () => string | undefined,
     private fail: (error: unknown) => void,
+    private icon: () => string,
   ) {}
+  /** Resolves to the board that is now shown, or nothing when a newer load replaced it. */
   async load(space: AtlasSpace, path: string) {
     const generation = ++this.#generation;
     const cwd = this.cwd();
@@ -75,10 +77,13 @@ export class BoardFiles {
           this.fail(error);
         });
     };
+    return board;
   }
   private async save({ space, path }: AtlasBoard, before: KanbanBoard, after: KanbanBoard) {
     if (before.name !== after.name || before.columns !== after.columns) {
-      await api("atlas.board.save", { space, path, board: AtlasBoardMetaSchema.parse(after) });
+      // The kanban model has no icon, so it is added back to what it saves.
+      const meta = AtlasBoardMetaSchema.parse({ ...after, icon: this.icon() || undefined });
+      await api("atlas.board.save", { space, path, board: meta });
     }
     for (const card of before.cards) {
       if (after.cards.some((c) => c.id === card.id)) continue;

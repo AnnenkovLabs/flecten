@@ -1,3 +1,4 @@
+import { isHuman } from "../../shared/actor";
 import type { Event, SessionEvent } from "../core/types";
 import { RemoteJobSchema } from "../tools/jobs/remote-schema";
 import { isObject } from "../util/json";
@@ -37,7 +38,7 @@ export function parentAllowsWorker(events: readonly SessionEvent[]): boolean {
 export function safeToResume(events: readonly SessionEvent[]): boolean {
   const start = events.findLastIndex((event) => event.type === "session.started");
   const run = events[start];
-  if (run?.type !== "session.started" || run.resumed || run.internal || run.actor === "twin")
+  if (run?.type !== "session.started" || run.resumed || run.internal || !isHuman(run.actor))
     return false;
   const calls = new Set<string>();
   const approvals = new Set<string>();

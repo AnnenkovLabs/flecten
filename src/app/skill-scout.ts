@@ -78,12 +78,17 @@ export class SkillScout implements SkillSessionPort {
         worker ? `${event.sessionId}_worker` : event.sessionId,
         worker ? WORKER_RECIPIENT : SINGLE_RECIPIENT,
         {
-          title: event.actor === "twin" ? "Correction after review" : "New user message",
+          title:
+            event.actor === "twin"
+              ? "Correction after review"
+              : event.actor === "agent"
+                ? "Task from another chat"
+                : "New user message",
           text: event.prompt,
         },
         event.prompt,
       );
-      this.#conversations.add(event.sessionId, "user", event.prompt);
+      if (event.actor !== "agent") this.#conversations.add(event.sessionId, "user", event.prompt);
       return;
     }
     if (event.type === "steer.applied") {
@@ -92,10 +97,16 @@ export class SkillScout implements SkillSessionPort {
         event.sessionId,
         worker ? `${event.sessionId}_worker` : event.sessionId,
         worker ? WORKER_RECIPIENT : SINGLE_RECIPIENT,
-        { title: "New user message during the work", text: event.text },
+        {
+          title:
+            event.actor === "agent"
+              ? "Message from another chat"
+              : "New user message during the work",
+          text: event.text,
+        },
         event.text,
       );
-      this.#conversations.add(event.sessionId, "user", event.text);
+      if (event.actor !== "agent") this.#conversations.add(event.sessionId, "user", event.text);
       return;
     }
     if (event.type === "message.finished") {

@@ -350,7 +350,7 @@
     place-items: center;
     width: var(--control-h);
     height: var(--control-h);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
   }
 
   .ob-dash::before {

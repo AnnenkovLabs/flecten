@@ -67,7 +67,7 @@ export class CanvasModel {
     const w = Math.max(...nodes.map((n) => n.x + n.width)) - left;
     const h = Math.max(...nodes.map((n) => n.y + n.height)) - top;
     this.zoom = Math.min(
-      2,
+      1,
       Math.max(0.25, Math.min((this.host.clientWidth - 64) / w, (this.host.clientHeight - 64) / h)),
     );
     this.x = (this.host.clientWidth - w * this.zoom) / 2 - left * this.zoom;

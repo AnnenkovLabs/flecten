@@ -2,17 +2,22 @@ import { acceptsImages } from "../../shared/vision";
 import type { Atlas } from "../atlas/atlas";
 import type { HarnessConfig } from "../config/schema";
 import type { PromptSection } from "../core/prompt";
-import { renderMcpInstructions } from "../mcp/prompt";
+import { fitMcpInstructions, renderMcpInstructions } from "../mcp/prompt";
 import { connectMcpServers, type McpRuntime, type McpSessionOptions } from "../mcp/session";
-import { renderSkillCatalog } from "../skills/catalog";
+import { fitSkillCatalog, renderSkillCatalog } from "../skills/catalog";
 import { discoverSkills, type SkillDiscovery } from "../skills/discover";
 import { skillToolPolicy } from "../skills/policy";
 import { createSkillTool, type SkillActivations, type SkillFinder } from "../skills/tool";
 import { builtinTools } from "../tools/builtin";
+import { chatsTool } from "../tools/chats/run";
+import { githubTool } from "../tools/github/run";
 import { generateImageTool } from "../tools/image/run";
 import { ToolRegistry } from "../tools/registry";
 import type { Tool } from "../tools/types";
+import { agentTools } from "./agent";
+import type { AgentHost } from "./agent/host";
 import { inputModalities } from "./service-policy";
+import { skillMoments } from "./skill-cards";
 
 /** State that outlives a rebuilt catalog. */
 interface SkillAccess {
@@ -23,24 +28,25 @@ interface SkillAccess {
 
 export interface AppExtensions extends SkillAccess {
   tools: Tool[];
-  /** Optional prompt sections; the prompt budget trims them before anything required. */
+  /** Skills and server guidance: shortened when the prompt budget is short, never left out. */
   sections: PromptSection[];
   skills: SkillDiscovery;
   mcp: McpRuntime;
   dispose(): Promise<void>;
 }
 
-export function discoverAppSkills(
+export async function discoverAppSkills(
   cwd: string,
   config: HarnessConfig,
   projectRoot?: string | null,
 ): Promise<SkillDiscovery> {
-  return discoverSkills(cwd, {
+  const discovery = await discoverSkills(cwd, {
     ...(projectRoot === undefined ? {} : { projectRoot }),
     sources: config.skills?.sources,
     builtin: config.skills?.builtin ?? true,
     ...(config.skills?.trust ? { trust: config.skills.trust } : {}),
   });
+  return { ...discovery, moments: await skillMoments(discovery.skills) };
 }
 
 export function activeSkills(discovery: SkillDiscovery, trusted: boolean): SkillDiscovery {
@@ -80,16 +86,26 @@ export function withSkills(
     ...extensions,
     skillActivations: activations,
     tools: [...(skillTool ? [skillTool] : []), ...extensions.mcp.tools],
-    sections: promptSections({
-      skills: active ? renderSkillCatalog(skills.skills) : undefined,
-      mcp: renderMcpInstructions(extensions.mcp.instructions),
-    }),
+    sections: [
+      ...(active
+        ? section("skills", renderSkillCatalog(skills.skills, skills.moments), (chars) =>
+            fitSkillCatalog(skills.skills, skills.moments, chars),
+          )
+        : []),
+      ...section("mcp", renderMcpInstructions(extensions.mcp.instructions), (chars) =>
+        fitMcpInstructions(extensions.mcp.instructions, chars),
+      ),
+    ],
     skills,
   };
 }
 
-function promptSections(texts: Record<string, string | undefined>): PromptSection[] {
-  return Object.entries(texts).flatMap(([id, text]) => (text === undefined ? [] : [{ id, text }]));
+function section(
+  id: string,
+  text: string | undefined,
+  fit: (chars: number) => string,
+): PromptSection[] {
+  return text === undefined ? [] : [{ id, text, fit }];
 }
 
 export function deferredExtensions(
@@ -117,18 +133,25 @@ export function registryFor(
   config: HarnessConfig,
   moduleTool?: Tool,
   atlas?: Atlas,
+  pulls?: Parameters<typeof githubTool>[0],
+  chats?: Parameters<typeof chatsTool>[0],
+  host?: AgentHost,
 ): ToolRegistry {
   const imageTool = generateImageTool(config);
   return new ToolRegistry(
     [
-      ...builtinTools(!acceptsImages(inputModalities(config)), atlas),
+      ...builtinTools(!acceptsImages(inputModalities(config)), atlas).flatMap((tool) =>
+        tool.name === "atlas" && pulls ? [tool, githubTool(pulls)] : [tool],
+      ),
+      ...(chats ? [chatsTool(chats, config)] : []),
       ...(imageTool ? [imageTool] : []),
+      ...(host ? agentTools(host) : []),
       ...extensions().tools,
       ...(moduleTool ? [moduleTool] : []),
     ],
     {
       limits: config.tools,
-      deferredMcp: true,
+      deferred: true,
       authorize: skillToolPolicy(extensions().skillActivations, () => extensions().skills),
     },
   );

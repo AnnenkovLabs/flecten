@@ -65,6 +65,77 @@ function htmlOf(node: Node, range: Range, preserved: boolean): string {
   return VOID_TAGS.has(node.tagName) ? open : `${open}${inner}</${tag}>`;
 }
 
+/** What a tag stands for: the address, the path or the mention that was really written. */
+function tagSource(tag: HTMLElement): string {
+  if (tag.dataset.path) return `@${tag.dataset.path}`;
+  if (tag.matches(".link-tag")) return tag.getAttribute("href") ?? "";
+  const place = tag.dataset.tooltip ?? "";
+  // A file link with words of its own keeps them.
+  return place.endsWith(tag.textContent ?? "") ? place : "";
+}
+
+const TAGS = "a.link-tag, a.file-chip, .prompt-mention";
+
+/** Tags lying inside a range whole; a tag cut by the selection is only its visible letters. */
+function tagsIn(range: Range): HTMLElement[] {
+  const root = range.commonAncestorContainer;
+  if (!(root instanceof Element)) return [];
+  return [...root.querySelectorAll<HTMLElement>(TAGS)].filter(
+    (tag) =>
+      range.intersectsNode(tag) &&
+      !tag.contains(range.startContainer) &&
+      !tag.contains(range.endContainer),
+  );
+}
+
+/** Reads a range while its tags spell out their sources, in one step without a repaint. */
+function withTagSources<T>(range: Range, read: () => T): T {
+  const changed: [Text, string][] = [];
+  for (const tag of tagsIn(range)) {
+    const label = tag.firstChild;
+    const source = tagSource(tag);
+    if (!(label instanceof Text) || !source) continue;
+    changed.push([label, label.data]);
+    label.data = source;
+  }
+  try {
+    return read();
+  } finally {
+    for (const [label, data] of changed) label.data = data;
+  }
+}
+
+/** Moves an end that stands at the edge of a tag outside it, so the tag counts as whole. */
+function aroundTags(range: Range): Range {
+  const wide = range.cloneRange();
+  const tagOf = (node: Node) => (node instanceof Text ? node.parentElement?.closest(TAGS) : null);
+  const first = tagOf(range.startContainer);
+  const last = tagOf(range.endContainer);
+  if (first && range.startOffset === 0) wide.setStartBefore(first);
+  if (last && range.endOffset === (range.endContainer as Text).data.length) wide.setEndAfter(last);
+  return wide;
+}
+
+/** A selection as the person sees it, with every tag as its source. */
+export function selectedText(range: Range): string {
+  const read = reader();
+  const text = read.text(aroundTags(range));
+  read.done();
+  return text;
+}
+
+/** The selected text with every tag as its source, or null when it holds no tags. */
+export function copyTags(range: Range): Copied | null {
+  const wide = aroundTags(range);
+  if (!tagsIn(wide).length) return null;
+  const read = reader();
+  const text = read.text(wide);
+  const root = wide.commonAncestorContainer;
+  const html = withTagSources(wide, () => htmlOf(root, wide, false));
+  read.done();
+  return { text, html };
+}
+
 /** The browser's own plain text for a range; the person's selection is put back at once. */
 function reader() {
   const selection = document.getSelection() as Selection;
@@ -74,7 +145,7 @@ function reader() {
     text(range: Range): string {
       selection.removeAllRanges();
       selection.addRange(range);
-      return selection.toString();
+      return withTagSources(range, () => selection.toString());
     },
     done(): void {
       if (anchorNode?.isConnected && focusNode?.isConnected)

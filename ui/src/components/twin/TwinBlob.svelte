@@ -136,7 +136,7 @@
     position: relative;
     display: inline-block;
     max-width: 100%;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--round));
     padding: 14px 18px;
     margin: 12px 12px 6px;
     isolation: isolate;

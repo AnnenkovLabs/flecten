@@ -9,7 +9,7 @@ import type { PickedFile } from "./attachments";
  */
 export async function pastedFiles(
   event: ClipboardEvent,
-  pasteImage: () => Promise<PickedFile | null>,
+  pasteImage: () => Promise<PickedFile[] | null>,
 ): Promise<PickedFile[] | null> {
   const pasted = [...(event.clipboardData?.files ?? [])];
   const hasImage = [...(event.clipboardData?.items ?? [])].some((item) =>
@@ -17,10 +17,11 @@ export async function pastedFiles(
   );
   if (pasted.length === 0 && !hasImage) return null;
   event.preventDefault();
-  const { accepted } = await describeDroppedFiles(pasted);
-  if (accepted.length > 0) return accepted;
+  const { accepted, unsent } = await describeDroppedFiles(pasted);
+  // A file that could not be sent is already reported: the clipboard is not read in its place.
+  if (accepted.length > 0 || unsent > 0) return accepted;
   const image = await pasteImage();
-  if (image) return [image];
+  if (image) return image;
   if (hasImage) toast.error(t("Clipboard image format is not supported."));
   return [];
 }

@@ -9,7 +9,14 @@ import { SandboxManager } from "../sandbox/manager";
 import { isObject } from "../util/json";
 import { type SandboxSession, sandboxSection, sandboxSession } from "./sandbox-session";
 
-const WRITING_TOOLS = new Set(["write", "edit", "apply_patch", "bash", "terminal"]);
+const WRITING_TOOLS = new Set([
+  "write",
+  "edit",
+  "apply_patch",
+  "notebook_edit",
+  "bash",
+  "terminal",
+]);
 
 /** The sandbox of one subagent run. */
 export interface SubagentIsolation extends SandboxSession {

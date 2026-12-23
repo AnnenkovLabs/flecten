@@ -9,6 +9,7 @@
   import { settings } from "../lib/settings.svelte";
   import { PROTOCOLS, protocolShort } from "../lib/settings-utils";
   import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
+  import ChatGptSignIn from "./ChatGptSignIn.svelte";
   import Icon from "./Icon.svelte";
   import ProviderGlyph from "./ProviderGlyph.svelte";
 
@@ -88,6 +89,7 @@
           label={t("Search the provider catalog")}
           results={() => catalogList}
         />
+        <ChatGptSignIn variant="row" />
 
         {#if settings.catalogLoading}
           <div class="st-empty" role="status">
@@ -252,7 +254,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     width: min(880px, calc(100vw - 48px));
     height: min(680px, calc(100vh - 48px));
-    border-radius: 12px;
+    border-radius: calc(12px * var(--round));
     overflow: hidden;
     box-shadow:
       0 0 0 1px rgba(240, 239, 237, 0.08),
@@ -288,19 +290,17 @@
     width: fit-content;
     margin: 0 24px 4px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     background: rgba(240, 239, 237, 0.04);
   }
 
   .tab {
     height: 40px;
     padding: 0 12px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     font-size: 13px;
-    transition:
-      background var(--t-touch) var(--ease),
-      color var(--t-touch) var(--ease);
+    transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
   }
 
 @media (hover: hover) and (pointer: fine) {
@@ -337,7 +337,7 @@
     gap: 12px;
     min-height: 58px;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     text-align: left;
     transition: background var(--t-touch) var(--ease);
   }
@@ -388,11 +388,9 @@
     width: 30px;
     height: 30px;
     flex: none;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
-    transition:
-      background var(--t-touch) var(--ease),
-      color var(--t-touch) var(--ease);
+    transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
   }
 
 @media (hover: hover) and (pointer: fine) {
@@ -419,7 +417,7 @@
     gap: 4px;
     min-height: 76px;
     padding: 12px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--round));
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line);
     text-align: left;

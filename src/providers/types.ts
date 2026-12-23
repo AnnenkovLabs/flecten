@@ -21,6 +21,11 @@ export interface ModelRequest {
   systemDynamic?: string;
   messages: Message[];
   tools: ToolSchema[];
+  /**
+   * Every tool that waits behind `tool_search`, loaded or not; loaded ones are in `tools` too.
+   * Only protocols that load tools by reference send it.
+   */
+  deferredTools?: ToolSchema[];
   maxTokens: number;
   temperature?: number;
   reasoning?: ReasoningEffort;
@@ -84,6 +89,8 @@ export interface ProviderRuntime {
   protocol: ProviderConfig["protocol"];
   baseUrl: string;
   apiKey?: string;
+  /** The signed-in account this request runs on; its encrypted reasoning opens nowhere else. */
+  account?: string;
   headers: Record<string, string>;
   fetch?: ProviderFetch;
   config: ProviderConfig;

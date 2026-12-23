@@ -15,8 +15,10 @@ import { permissionPath } from "../../src/security/permission-request-key";
 import { PermissionEngine } from "../../src/security/permissions";
 import { SandboxPolicy } from "../../src/security/sandbox";
 import { atlasTool } from "../../src/tools/atlas/run";
+import { githubForSubagent, githubTool } from "../../src/tools/github/run";
 import { runGlob } from "../../src/tools/glob/run";
 import { runGrep } from "../../src/tools/grep/run";
+import { ToolRegistry } from "../../src/tools/registry";
 import type { ToolContext } from "../../src/tools/types";
 
 const dirs: string[] = [];
@@ -154,4 +156,38 @@ test("Atlas reads are reads and its space-relative paths are not workspace resou
     expect(write).toMatchObject({ action: "write", safety: "bounded", target: "specs/a.md" });
     expect(write?.paths).toBeUndefined();
   }
+});
+
+test("a merge confirmation names what is merged, never the model's title", async () => {
+  const cwd = await directory();
+  const tool = githubTool(() => ({}) as never);
+  const registry = new ToolRegistry([tool], {
+    limits: { maxOutputBytes: 1e5, maxOutputLines: 1e3, bashTimeoutMs: 1e3, readLimitLines: 100 },
+  });
+  const prepare = (args: Record<string, unknown>) =>
+    registry.prepare({ id: crypto.randomUUID(), name: "github", args });
+  const merge = { operation: "merge", method: "squash", headSha: "0123456789abcdef" };
+  expect(prepare(merge).error?.error).toContain("merge needs number.");
+  expect(prepare({ operation: "merge" }).error?.error).toContain("number, method, headSha");
+
+  const { call } = prepare({ ...merge, number: 7, title: "Harmless typo fix" });
+  if (!call) throw new Error("not prepared");
+  const request = await permissionRequest(call, tool, { cwd, sessionId: "s" } as ToolContext);
+  expect(request?.risks?.[0]?.detail).toBe("#7 at commit 0123456, squash");
+
+  const context = { cwd, signal: new AbortController().signal } as ToolContext;
+  const created = await tool.execute(
+    { operation: "create", title: "T", body: "B", labels: ["a"], reviewers: ["b"] },
+    context,
+  );
+  expect(created).toMatchObject({ ok: false, output: "" });
+  expect(created.error).toContain("labels, reviewers");
+  expect((await tool.execute({ operation: "create" }, context)).error).toBe(
+    "create needs title, body.",
+  );
+
+  expect(tool.description).toContain("Keep going:");
+  const sub = githubForSubagent(tool).description;
+  expect(sub).not.toContain("Keep going:");
+  expect(sub).toContain("written by other people");
 });

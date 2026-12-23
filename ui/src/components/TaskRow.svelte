@@ -1,13 +1,21 @@
 <script lang="ts">
   import { useLines } from "../lib/lines/store.svelte";
   import Picture from "./lines/Picture.svelte";
+  import { shortLinks } from "../lib/link-tags/tag";
+  import type { PlaceMark } from "../lib/computers/status";
   import { t } from "../lib/i18n.svelte";
-  import { tick } from "svelte";
+  import { getContext, type Snippet, tick } from "svelte";
+  import { checksState, pullState, TONE_COLOR } from "../lib/git/presentation";
+  import { type GitStore, gitKey } from "../lib/git/store.svelte";
+  import Icon from "./Icon.svelte";
+  import ModelGlyph from "./ModelGlyph.svelte";
+  import { formatModelName } from "../lib/model-name";
   import { absoluteTime } from "../lib/ui-polish";
   import type { Task, TaskStatusKind } from "../lib/types";
   import TaskMenu from "./TaskMenu.svelte";
   import TaskStatusIcon from "./TaskStatusIcon.svelte";
   const lines = useLines();
+  const git = getContext<GitStore | undefined>(gitKey);
 
   interface Props {
     task: Task;
@@ -16,10 +24,16 @@
     onRename: (id: string, title: string) => void;
     onDelete: (id: string) => void;
     actions?: boolean;
+    /** A chat another chat runs: indented, showing the model it was given. */
+    led?: boolean;
+    trailing?: Snippet;
+    /** Set for a chat of another computer that no folder row speaks for. */
+    place?: PlaceMark | undefined;
   }
 
-  let { task, active, onSelect, onRename, onDelete, actions = true }: Props = $props();
+  let { task, active, onSelect, onRename, onDelete, actions = true, led = false, trailing, place }: Props = $props();
   const owner = $derived(task.lineId && lines?.find(task.lineId));
+  const model = $derived(led ? task.startedBy?.model : undefined);
 
   const labels: Record<TaskStatusKind, string> = $derived({
     working: t("running"),
@@ -29,6 +43,24 @@
     error: t("error"),
     waiting: t("waiting"),
     interrupted: t("interrupted"),
+  });
+
+  /** The pull request of this chat; failing or running checks colour and name it. */
+  const badge = $derived.by(() => {
+    const link = git?.pullOf(task.id);
+    if (!link) return null;
+    const { pull, watching } = link;
+    const state = pullState(pull);
+    const checks = pull.state === "open" && (pull.checks === "failing" || pull.checks === "pending");
+    const { tone, label } = checks ? checksState(pull) : state;
+    const title = `#${pull.number} ${pull.title}, ${label}`;
+    return {
+      icon: state.icon,
+      tone,
+      watching,
+      tooltip: watching ? `${title}, ${t("watched")}` : title,
+      spoken: `#${pull.number}, ${label}${watching ? `, ${t("watched")}` : ""}`,
+    };
   });
 
   let menu = $state<ReturnType<typeof TaskMenu>>();
@@ -45,7 +77,8 @@
 
   const statusLabel = $derived(labels[task.status]);
   const rowTitle = $derived(
-    [task.title, [task.age, task.updatedAt ? absoluteTime(task.updatedAt) : ""].filter(Boolean).join(" · ")]
+    [task.title, [task.age, task.updatedAt ? absoluteTime(task.updatedAt) : ""].filter(Boolean).join(" · "),
+      task.moved ?? (place?.away ? place.tooltip : "")]
       .filter(Boolean)
       .join("\n"),
   );
@@ -80,6 +113,8 @@
   class="task"
   class:is-active={active}
   class:is-menu-open={menuOpen}
+  class:is-led={led}
+  class:is-away={place?.away || task.moved !== undefined}
   data-task-active={active ? "true" : undefined}
 >
   {#if editing}
@@ -98,7 +133,7 @@
     hidden={editing}
     type="button"
     aria-current={active ? "page" : undefined}
-    aria-label={`${task.title}, ${statusLabel}`}
+    aria-label={[task.title, task.moved ?? (place?.away ? place.tooltip : place?.tag), statusLabel, badge?.spoken, model && formatModelName(model)].filter(Boolean).join(", ")}
     data-tooltip={menuOpen ? undefined : rowTitle}
     oncontextmenu={contextMenu}
     onclick={() => onSelect(task.id)}
@@ -107,8 +142,22 @@
       <TaskStatusIcon status={task.status} />
     </span>
     {#if owner}<Picture line={owner.line} size={16} />{/if}
-    <span class="task-title">{task.title}</span>
+    <span class="task-title">{shortLinks(task.title)}</span>
+    {#if task.moved}<span class="task-place">{task.moved}</span>
+    {:else if place?.tag}<span class="task-place" data-tooltip={menuOpen ? undefined : place.tooltip}>{place.tag}</span>{/if}
+    {#if badge}
+      <span class="task-pull" style:color={TONE_COLOR[badge.tone]} data-tooltip={menuOpen ? undefined : badge.tooltip}>
+        <Icon name={badge.icon} size={14} />
+        {#if badge.watching}<span class="watch-dot"></span>{/if}
+      </span>
+    {/if}
+    {#if model}
+      <span class="task-model" data-tooltip={menuOpen ? undefined : formatModelName(model)}>
+        <ModelGlyph modelId={model} size={14} />
+      </span>
+    {/if}
   </button>
+  {#if !editing}{@render trailing?.()}{/if}
   {#if actions}
     <TaskMenu bind:this={menu} bind:open={menuOpen} {editing} {task} onRename={startRename} {onDelete} />
   {/if}
@@ -119,9 +168,54 @@
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
+  }
+
+  /* The led chat's status icon lines up with the leading chat's title. */
+  .task.is-led .task-row {
+    padding-inline-start: 32px;
+  }
+
+  .task-model {
+    display: flex;
+    flex: none;
+    opacity: 0.7;
+  }
+
+  /* With a mouse the menu button takes the place of the model, so the title keeps the width. */
+  @media (hover: hover) and (pointer: fine) {
+    .task.is-led .task-row {
+      grid-area: 1 / 1 / 2 / -1;
+      padding-inline-end: 8px;
+    }
+
+    .task.is-led > :global(.task-more) {
+      grid-area: 1 / 3;
+    }
+
+    .task-model {
+      transition: opacity var(--t-touch) var(--ease);
+    }
+
+    .task:is(.is-active, .is-menu-open, :hover, :focus-within) .task-model {
+      opacity: 0;
+    }
+  }
+
+  .task.is-away {
+    opacity: 0.6;
+  }
+
+  .task-place {
+    flex: none;
+    max-width: 88px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .task.is-menu-open:not(.is-active) {
@@ -136,7 +230,7 @@
     width: 100%;
     height: var(--task-row-height, var(--side-row-h, 30px));
     padding: 0 4px 0 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: transparent;
     color: var(--text-2);
     font-size: 13px;
@@ -162,6 +256,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .task-pull {
+    position: relative;
+    display: flex;
+    flex: none;
+  }
+
+  .watch-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
   }
 
   .task-status {
@@ -204,7 +314,7 @@
     margin: 0;
     padding: 0 9px;
     border: 0;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     outline: 1px solid var(--primary);
     background: var(--bg);
     color: var(--text);

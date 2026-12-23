@@ -53,7 +53,7 @@
 
 <style>
   .devices { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:var(--space-2); }
-  .device { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:16px 12px 10px; border-radius:12px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); text-align:center; }
+  .device { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:16px 12px 10px; border-radius:calc(12px * var(--round)); background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); text-align:center; }
   .glyph { position:relative; color:var(--text-2); margin-bottom:4px; }
   .online::after { content:""; position:absolute; right:-6px; top:-2px; width:8px; height:8px; border-radius:50%; background:var(--success); }
   .name { max-width:100%; color:var(--text); font-size:13px; font-weight:500; overflow-wrap:anywhere; }

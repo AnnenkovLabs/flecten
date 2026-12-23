@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { t } from "../lib/i18n.svelte";
+  import ChatGptMeter from "./ChatGptMeter.svelte";
   import Dialog from "./Dialog.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -61,6 +62,7 @@
     <span class="avatar" aria-hidden="true">{user.initial}</span>
     <strong class="user-name">{user.name}</strong>
   </button>
+  <ChatGptMeter {hidden} />
   <button class="user-settings" type="button" aria-label={t("Settings")} data-tooltip={t("Settings")} onclick={onOpenSettings}>
     <Icon name="settings" />
   </button>
@@ -101,7 +103,7 @@
     min-height: 46px;
     flex: none;
     padding: 4px 6px;
-    border-radius: var(--side-well-radius, 12px);
+    border-radius: var(--side-well-radius, calc(12px * var(--round)));
     background: var(--side-well, #0c0c0c);
     box-shadow: var(
       --side-well-shadow,
@@ -113,7 +115,7 @@
 
   .user-profile, .user-settings {
     height: 36px;
-    border-radius: var(--side-inner-radius, 7px);
+    border-radius: var(--side-inner-radius, calc(7px * var(--round)));
     color: var(--text-2);
     transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
   }

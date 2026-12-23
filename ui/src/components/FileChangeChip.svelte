@@ -37,7 +37,7 @@
     gap: 6px;
     height: 26px;
     padding: 0 9px 0 7px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: rgba(240, 239, 237, 0.02);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),

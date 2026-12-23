@@ -58,7 +58,7 @@ export class SessionLogs {
   readonly #maxOpenLogs: number;
   readonly #logs = new Map<string, Promise<DurableEventLog>>();
   readonly #closing = new Map<string, Promise<void>>();
-  readonly #activeWrites = new Map<string, number>();
+  readonly #activeWrites = new Map<string, Set<Promise<void>>>();
   readonly #lastState = new Map<string, string>();
   #indexWrites: Promise<void> = Promise.resolve();
   #indexFailure: { error: unknown } | undefined;
@@ -94,7 +94,9 @@ export class SessionLogs {
       throw failed.error;
     }
     const sessionId = event.sessionId ?? "system";
-    this.#activeWrites.set(sessionId, (this.#activeWrites.get(sessionId) ?? 0) + 1);
+    const { promise: written, resolve } = Promise.withResolvers<void>();
+    const writes = this.#activeWrites.get(sessionId) ?? new Set();
+    this.#activeWrites.set(sessionId, writes.add(written));
     try {
       const log = await this.#open(sessionId);
       const safe = JSON.parse(redactSecrets(JSON.stringify(event), this.#secrets())) as Event;
@@ -106,11 +108,16 @@ export class SessionLogs {
       });
       this.#indexWrites = Promise.all([this.#indexWrites, indexed]).then(() => undefined);
     } finally {
-      const remaining = (this.#activeWrites.get(sessionId) ?? 1) - 1;
-      if (remaining <= 0) this.#activeWrites.delete(sessionId);
-      else this.#activeWrites.set(sessionId, remaining);
+      writes.delete(written);
+      if (writes.size === 0) this.#activeWrites.delete(sessionId);
+      resolve();
       this.#evictOverflow(sessionId);
     }
+  }
+
+  /** Wait until the events already handed over for this session are in its log. */
+  async written(sessionId: string): Promise<void> {
+    await Promise.all(this.#activeWrites.get(sessionId) ?? []);
   }
 
   /** Wait for the derived sidebar index without closing a live session's log. */
@@ -162,7 +169,7 @@ export class SessionLogs {
     if (this.#logs.size <= this.#maxOpenLogs) return;
     for (const candidate of [...this.#logs.keys()]) {
       if (this.#logs.size <= this.#maxOpenLogs) break;
-      if (candidate === keepSessionId || (this.#activeWrites.get(candidate) ?? 0) > 0) continue;
+      if (candidate === keepSessionId || this.#activeWrites.has(candidate)) continue;
       void this.close(candidate).catch(() => undefined);
     }
   }

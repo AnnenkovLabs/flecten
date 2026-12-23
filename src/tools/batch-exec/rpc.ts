@@ -28,8 +28,7 @@ const BLOCKED_DYNAMIC_TOOLS = new Set([
   "batch_exec",
   "done",
   "ask",
-  "task",
-  "tool_catalog",
+  "tool_search",
   "context",
   "criterion",
 ]);
@@ -126,7 +125,7 @@ function recordMutatedPaths(
   result: ToolResult,
   edited: Set<string>,
 ): void {
-  if (toolName === "edit" || toolName === "write") {
+  if (["edit", "write", "notebook_edit"].includes(toolName)) {
     if (isObject(result.data) && typeof result.data.path === "string") {
       edited.add(result.data.path);
     } else if (isObject(params) && typeof params.path === "string") {

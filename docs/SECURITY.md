@@ -24,6 +24,8 @@ Holders of the loopback token and paired devices can drive the desktop through F
 
 ## Server Mode and Computer Links
 
+[Several computers](COMPUTERS.md) use the same listener from the other side: this computer pairs with another as a device of kind `computer` and holds its secret in `<profile>/computers/secrets.json` with mode 0600. Such a device may do more than a phone: it can list folders by name anywhere the daemon's user can read and save one as a project. Any paired phone or computer can also send the `computers.*` commands of this daemon, so it can add computers here and start SSH with your keys: pair only devices you trust that far. Links must use HTTPS except on loopback, private network addresses, `*.local` and single-label names, where the list shows that the connection is not encrypted. SSH runs in batch mode with your configuration and host keys, the host is passed as one argument after `--`, and nothing is exposed besides loopback. Events and answers of another computer are data of that computer: its daemon state never replaces the state of this one.
+
 A [server](SERVER.md) exposes its remote listener to the internet behind Caddy and HTTPS. The listener is the same one as for phones: pairing codes are one-time and short-lived, cookies are HttpOnly, Origin is checked for non-GET requests and socket upgrades, and every device can be revoked. A paired phone can control the server's workspaces. A paired computer can additionally open `/api/link`; only a device of kind `computer`, chosen when it paired, is accepted. Devices list their kind.
 
 What the server can do on a linked computer is limited to the commands in `LINK_CALLS` in the projects that computer shared. The computer checks every call itself and answers "Not allowed" for anything else, so a stolen server cannot read or write other files or run other commands. It can, however, run agents in a shared project, and an agent there is bound only by that project's permissions, approvals and sandboxes. Share only what a line should work on. Revoking the device on the server, or disconnecting on the computer, closes the link immediately.
@@ -36,6 +38,8 @@ The server stores what the lines and projects on it need: line files, memory, jo
 - **Scope binding**: keychain entries bind to the canonical scope path (desktop profile or explicit project config), and stored provider API keys additionally bind to `{ protocol, baseUrl, proxy }` so changing an endpoint URL never leaks an existing key to a new host. Legacy unbound keys stay untouched on disk without auto-populating requests until re-entered.
 - **Filesystem hygiene**: `.flecten/secrets.json` and atomic staging files use mode `0600`; `.env*`, `.flecten/`, `.liquid/`, logs, and private exports are git-ignored.
 - **Streaming redaction**: runs prior to live UI events, listeners, replay buffers, and full tool logs, scrubbing configured secret values as well as AWS, Google, GitHub, Bearer, JWT, and PEM credentials even when split across stream chunks.
+
+Signing in with ChatGPT stores the account tokens as one secret, `chatgpt.accounts`, in the same keychain or `.flecten/secrets.json` of the settings directory. The sign-in is OAuth with PKCE and a `127.0.0.1` callback on port 1455 or 1457. The tokens go only to `auth.openai.com` (sign-in and renewal) and `chatgpt.com/backend-api` (models, usage, requests, dictation). These addresses are constants in the program: no provider or project configuration can redirect them, redirects are refused, and the interface never receives a token.
 
 Per-provider secret protection, reversible secret placeholders, and mandatory human checkpoints are detailed in [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md).
 
@@ -89,7 +93,7 @@ HTML summaries render inside an opaque-origin `sandbox="allow-scripts"` iframe (
 
 ## MCP, Hooks, and Modules
 
-Project-scoped MCP servers, command hooks, and modules run only in trusted workspaces with allowlisted environment variables. Upstream MCP `readOnlyHint` annotations grant no privileges. MCP servers default to a `60s` (`60000` ms) request timeout and `64` tools per server (`maxTools`, configurable up to `128` max); see [EXTENSIONS.md](EXTENSIONS.md).
+Project-scoped MCP servers, command hooks, and modules run only in trusted workspaces with allowlisted environment variables. Upstream MCP `readOnlyHint` annotations grant no privileges. MCP servers default to a `60s` (`60000` ms) request timeout and `allowTools` narrows what a server may offer; see [EXTENSIONS.md](EXTENSIONS.md).
 
 Command and HTTP hooks default to a `10s` (`10000` ms) timeout up to a `60s` (`60000` ms) maximum, capping `stdin`/`stdout`/`stderr` at 64 KiB. Hooks with `failClosed: true` (mandatory in strict mode) block interceptable events on errors, timeouts, or malformed JSON, while async observer hooks cannot undo completed operations ([HOOKS.md](HOOKS.md)).
 

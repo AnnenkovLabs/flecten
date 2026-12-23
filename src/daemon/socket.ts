@@ -40,7 +40,8 @@ const GOING_AWAY = 1001;
 /**
  * The bidirectional transport of one workspace. Frames from the daemon are
  * `{"cursor":N,"message":{...}}` (or without a cursor for stream control); frames from the
- * client are `{"command":{...}}`. The producer never waits for a slow reader.
+ * client are `{"command":{...}}`, with `"again":true` when it does not know whether the command
+ * arrived over an earlier connection. The producer never waits for a slow reader.
  */
 const commands: ReadonlySet<string> = new Set(LINES_COMMANDS);
 export function socketHandlers(lines?: LinesObserver): Bun.WebSocketHandler<SocketData> {
@@ -109,6 +110,8 @@ export function socketHandlers(lines?: LinesObserver): Bun.WebSocketHandler<Sock
       const command = frame.command;
       if (isWireCommand(command)) {
         const id = command.requestId;
+        // Repeated after a lost network, although the first one did arrive.
+        if (id && frame.again === true && workspace.awaits(id)) return;
         if (lines && id && commands.has(command.type) && workspace !== lines.home) {
           void (async () => {
             // A profile that never used Lines has an empty state; asking must not open a home.

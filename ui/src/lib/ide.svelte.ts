@@ -27,7 +27,7 @@ const READ_ONLY_IDE_TOOLS = new Set([
   "web_fetch",
   "todo",
   "memory",
-  "tool_catalog",
+  "tool_search",
   "ask",
   "done",
 ]);
@@ -55,6 +55,8 @@ export class IdeWorkspace {
   #history: string[] = [];
   #historyIndex = -1;
   context = $state<EditorContext>({});
+  /** Where the caret stands, as the editor last reported it. */
+  cursor = $state<{ path: string; line: number } | null>(null);
   tabs = $state<IdeDocument[]>([]);
   activePath = $state<string | null>(null);
   files = $state<string[]>([]);
@@ -299,6 +301,7 @@ export class IdeWorkspace {
     this.git.reset();
     this.search.reset();
     this.context = {};
+    this.cursor = null;
     this.directories = [];
     this.location = null;
     this.#closed = [];

@@ -35,7 +35,23 @@ The project setting `sandboxes.subagents` does the same for every subagent that 
 
 Parallel `task` calls therefore never write to the same files, and the parent decides what reaches the checkout.
 
-**A chat.** `sandboxes.create` cuts a sandbox and returns a `sessionId`; the first `run` with that id starts a chat whose Talker and Worker read, write and run commands in the worktree. Subagents of such a chat work in the same folder, or in a sandbox cut from it when they are isolated. The history of the chat stays in the project, so it survives the removal of the worktree. Chats in single-agent mode are not bound to a sandbox.
+**A chat.** `sandboxes.create` cuts a sandbox and returns a `sessionId`; the first `run` with that id starts a chat whose agents read, write and run commands in the worktree. Subagents of such a chat work in the same folder, or in a sandbox cut from it when they are isolated. The history of the chat stays in the project, so it survives the removal of the worktree.
+
+**The agent of a chat.** When the user or the project instructions ask for a worktree, the Talker, the Worker or a single agent moves the chat itself. These tools are rare (group `worktree`):
+
+| Tool | What it does |
+|---|---|
+| `worktree_enter` (`name?` or `path?`) | A new sandbox, or with `path` an existing worktree of the repository as git lists it |
+| `worktree_leave` (`action` `keep` or `remove`, `discardChanges?`) | Back to the project folder. `remove` refuses with the changed files and unmerged commits unless `discardChanges` is true |
+| `worktree_list` | Sandboxes of the project and the user's other worktrees |
+| `worktree_apply` (`id`) | `sandboxes.apply` |
+| `worktree_remove` (`id`, `discardChanges?`) | Removes a sandbox nobody works in |
+
+The folder of a run is fixed when it starts: tool context, system prompt, diagnostics and terminals all hold it. So a chat that is running moves when its run ends. Until then it may change nothing (the permission layer refuses writes and commands), after it the session is rebuilt from its journal in the new folder and an internal run continues the task, so the user never has to say "go on". A run the user stopped, or one that failed, moves and stays quiet. The move is refused while subagents or background commands run, and in a Lines chat. What binds a chat to its folder is `owner.sessionId` of the sandbox record, written at once, so a restart lands in the new folder too.
+
+A worktree the user made is recorded as `external`. Leaving keeps it, `sandboxes.remove` only forgets it, and it is never applied or committed by Flecten.
+
+The changes view, checkpoints, git status and branch menu of the chat follow it. The files pane still shows the project folder, as it does for every sandboxed chat.
 
 ## Getting the work back
 
@@ -100,11 +116,10 @@ Blocks are taken from `4000` to `31999`: above common system ports and below the
 
 ## Limits
 
-- The desktop app has no control for sandboxes yet: chats are bound through `sandboxes.create`, subagents through definitions and settings.
 - Sandboxes that hold work are never removed automatically, so they accumulate until they are removed.
 - A sandbox cut for a subagent of a sandboxed chat is recorded in that chat's worktree, not in the list of the project.
 - Submodules and Git LFS are not handled specially. Git 2.31 or newer is required.
 
 ## Verification
 
-`tests/integration/sandbox-manager.test.ts` covers the lifecycle against real repositories: base commit, unchanged removal, commit, apply, conflict, merge, force, parallel creation, a failing hook, the include list and setup. `tests/unit/sandbox-ports.test.ts` covers leases. `tests/integration/sandbox-subagent.test.ts` runs an isolated subagent end to end and exercises the client commands. `tests/integration/sandbox-chat.test.ts` covers the binding of a chat, the environment of its commands and the folder a subagent inherits.
+`tests/integration/sandbox-manager.test.ts` covers the lifecycle against real repositories: base commit, unchanged removal, commit, apply, conflict, merge, force, parallel creation, a failing hook, the include list and setup. `tests/unit/sandbox-ports.test.ts` covers leases. `tests/integration/sandbox-subagent.test.ts` runs an isolated subagent end to end and exercises the client commands. `tests/integration/sandbox-chat.test.ts` covers the binding of a chat, the environment of its commands and the folder a subagent inherits. `tests/integration/agent-worktree-plan.test.ts` runs a chat that enters a worktree and continues there, and the refusals to lose work.

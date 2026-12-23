@@ -11,7 +11,7 @@
 </div>
 
 <style>
-  .product-preview { aspect-ratio: 4 / 3; display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-5); overflow: hidden; background: var(--surface); color: var(--text-2); border-radius: 10px; text-align: center; overflow-wrap: anywhere; }
+  .product-preview { aspect-ratio: 4 / 3; display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-5); overflow: hidden; background: var(--surface); color: var(--text-2); border-radius: calc(10px * var(--round)); text-align: center; overflow-wrap: anywhere; }
   strong { font-size: 15px; font-weight: 500; }
   span { font-size: 12px; color: var(--muted); }
 </style>

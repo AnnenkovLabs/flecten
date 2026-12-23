@@ -16,13 +16,12 @@
   interface Props {
     board: KanbanBoard | null;
     projects: Project[];
-    canDelete: boolean;
     onSave: (data: { name: string; scope: BoardScope; columns: KanbanColumn[] }) => void;
     onDelete?: (() => void) | undefined;
     onDismiss: () => void;
   }
 
-  let { board, projects, canDelete, onSave, onDelete, onDismiss }: Props = $props();
+  let { board, projects, onSave, onDelete, onDismiss }: Props = $props();
 
   const formId = $props.id();
   const folderProjects = $derived(projects.filter((p) => p.projectRoot !== null && Boolean(p.path)));
@@ -235,7 +234,7 @@
 
   {#snippet actions()}
     <div class="kb-modal-spacer">
-      {#if board && canDelete && onDelete}
+      {#if board && onDelete}
         <button class="kb-btn kb-btn--danger" type="button" aria-haspopup="dialog" onclick={onDelete}>{t("Delete board")}</button>
       {/if}
     </div>

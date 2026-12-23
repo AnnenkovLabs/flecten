@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import packageJson from "../../package.json";
 import type { ModelConfig } from "../config/schema";
 
-const CLIENT_USER_AGENT = `flecten/${packageJson.version}`;
+export const CLIENT_USER_AGENT = `flecten/${packageJson.version}`;
 
 export {
   anthropicBudgetFor,

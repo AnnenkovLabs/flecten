@@ -1,3 +1,4 @@
+import { isHuman } from "../../shared/actor";
 import { lastDifficulty } from "../../shared/difficulty";
 import { createEventBus } from "../core/session/event-bus";
 import { isPersistentEvent, SessionPersistence } from "../core/session/persistence";
@@ -9,6 +10,7 @@ import type { ToolContext } from "../tools/types";
 import { ConversationAcceptance } from "./conversation-acceptance";
 import { conversationBudget } from "./conversation-budget";
 import {
+  authorOf,
   compactConversation,
   conversationBudgetChanged,
   isWaiterCommand,
@@ -339,7 +341,7 @@ export async function createConversation(
   });
   talker.subscribe((event) => {
     if (event.type === "session.started") acceptance.humanStart(event);
-    if (event.type === "steer.applied" && event.actor !== "twin") acceptance.human(event.text);
+    if (event.type === "steer.applied" && isHuman(event.actor)) acceptance.human(event.text);
     if (event.type !== "worker.event") attachmentsRelay.noteEvent(event);
     emit(event);
     if (event.type === "session.finished") {
@@ -367,13 +369,9 @@ export async function createConversation(
     getSessionId: () => parentId,
     getHistory: () => talker.getHistory(),
     appendHistory: (...messages) => talker.appendHistory?.(...messages),
-    isBusy: () =>
-      run.executing ||
-      talker.isBusy() ||
-      worker.isBusy() ||
-      notices.busy ||
-      rollback.busy ||
-      talker.peek().jobs + worker.peek().jobs > 0,
+    isRunning: () =>
+      run.executing || talker.isBusy() || worker.isBusy() || notices.busy || rollback.busy,
+    isBusy: () => handle.isRunning?.() === true || talker.peek().jobs + worker.peek().jobs > 0,
     peek: () => peekConversation(talker, worker),
     waitsFor: (id) => talker.waitsFor(id) || worker.waitsFor(id),
     subscribe: (listener) => bus.subscribe(listener),
@@ -415,7 +413,9 @@ export async function createConversation(
         const onIdleWorkerAnswer =
           !run.executing && !worker.isBusy()
             ? (prompt: string) =>
-                void handle.send({ type: "run", sessionId: parentId, prompt }).catch(report)
+                void handle
+                  .send({ type: "run", sessionId: parentId, prompt, ...authorOf(command) })
+                  .catch(report)
             : undefined;
         return routeWaiterCommand(worker, talker, command, onIdleWorkerAnswer);
       }
@@ -461,6 +461,8 @@ export async function createConversation(
         acceptance.humanStart(command);
         const { reasoning: _r, ...talkerCmd } = command;
         if (!talker.isBusy()) return startTalker(talkerCmd);
+        // Queued text counts as the words of the person, so a wake never becomes one.
+        if (command.internal) throw new Error("The chat is busy.");
         const { difficulty: _d, ...steer } = talkerCmd;
         command = {
           ...steer,
@@ -473,7 +475,7 @@ export async function createConversation(
       if (command.type === "queue.send") muted = false;
       if (command.type === "queue.add") {
         if (command.attachments?.length) attachmentsRelay.noteCommandPaths(command.attachments);
-        if (command.mode === "steer" && command.actor !== "twin") acceptance.human(command.text);
+        if (command.mode === "steer" && isHuman(command.actor)) acceptance.human(command.text);
       }
       return talker.send(command);
     },

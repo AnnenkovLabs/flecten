@@ -63,7 +63,6 @@ function httpConfig(url: string): McpHttpServerConfig {
     oauth: { scopes: ["read"], clientId: "client-1" },
     enabled: true,
     timeoutMs: 5000,
-    maxTools: 64,
   };
 }
 

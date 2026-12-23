@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { realpath, rename, stat, utimes } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { REMOTE_UPLOAD_MAX_BYTES } from "../../../shared/remote";
@@ -73,7 +73,18 @@ export async function upload(request: Request, cwd: string) {
   const data = await request.bytes();
   if (data.length > REMOTE_UPLOAD_MAX_BYTES)
     throw new DaemonError(413, "too_large", "upload exceeds 25 MiB");
-  const path = join(resolveStateRoot(cwd), "remote-uploads", `${randomUUID()}-${name.data}`);
-  await Bun.write(path, data, { createPath: true });
+  const folder = join(resolveStateRoot(cwd), "remote-uploads");
+  // Sent again, the same file is the same copy. Nothing is removed: chats read it from here later.
+  const hash = createHash("sha256").update(data).digest("hex").slice(0, 32);
+  const path = join(folder, `${hash}-${name.data}`);
+  if ((await stat(path).catch(() => undefined))?.size === data.length) {
+    const now = new Date();
+    await utimes(path, now, now);
+  } else {
+    // Under another name first, so a copy cut short is never taken for the file.
+    const part = join(folder, `.${randomUUID()}.part`);
+    await Bun.write(part, data, { createPath: true });
+    await rename(part, path);
+  }
   return json({ path });
 }

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { McpServerConfig } from "../../src/config/schema";
-import { renderMcpInstructions } from "../../src/mcp/prompt";
+import { type McpServerConfig, McpServerConfigSchema } from "../../src/config/schema";
+import { fitMcpInstructions, renderMcpInstructions } from "../../src/mcp/prompt";
 import { connectMcpServers } from "../../src/mcp/session";
 import { ToolRegistry } from "../../src/tools/registry";
 import type { ToolContext } from "../../src/tools/types";
@@ -31,7 +31,6 @@ function serverConfig(): McpServerConfig {
     enabled: true,
     protocol: "legacy",
     timeoutMs: 5000,
-    maxTools: 64,
   };
 }
 
@@ -159,22 +158,27 @@ describe("MCP stdio", () => {
     }
   });
 
-  test("bounds combined server instructions in the prompt", () => {
-    const instructions = Array.from({ length: 10 }, (_, index) => ({
+  test("shortens the guidance of many servers and leaves none out", () => {
+    const instructions = Array.from({ length: 40 }, (_, index) => ({
       server: `server-${index}`,
-      text: "x".repeat(4000),
+      text: `guidance ${index} ${"x".repeat(4000)}`,
     }));
-    const text = renderMcpInstructions(instructions);
-    expect(text?.length).toBeLessThan(17_000);
-    expect(text).toContain("server guidance blocks omitted");
+    const text = renderMcpInstructions(instructions) ?? "";
+    expect(text.length).toBeLessThan(30_000);
+    const least = fitMcpInstructions(instructions, 0);
+    expect(least.length).toBeLessThan(text.length);
+    for (const { server } of instructions)
+      for (const shown of [text, least]) expect(shown).toContain(`\`${server}\``);
+    expect(least).toContain("guidance 39 ");
   });
 
-  test("respects per-server tool limits", async () => {
+  test("a tool limit from an older config hides nothing", async () => {
     const cwd = await tempDir();
-    const runtime = await connectMcpServers({ local: { ...serverConfig(), maxTools: 1 } }, cwd);
+    const config = McpServerConfigSchema.parse({ ...serverConfig(), maxTools: 1 });
+    const runtime = await connectMcpServers({ local: config }, cwd);
     try {
-      expect(runtime.tools).toHaveLength(1);
-      expect(runtime.statuses[0]?.tools).toBe(1);
+      expect(runtime.tools.length).toBeGreaterThan(1);
+      expect(runtime.statuses[0]?.tools).toBe(runtime.tools.length);
     } finally {
       await runtime.close();
     }

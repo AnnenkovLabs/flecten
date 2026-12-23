@@ -222,6 +222,11 @@ function inline(node: Node): Markdown {
       lines.at(-1)?.push({ text: `@${path}`, marks: child.marks, mention });
       return;
     }
+    if (child.type.name === "address") {
+      lines.at(-1)?.push({ text: String(child.attrs.href), marks: child.marks });
+      formatted ||= child.marks.some((mark) => mark.type.name !== "dictated");
+      return;
+    }
     const text = child.text ?? "";
     chars += text.length;
     for (const mark of child.marks) {

@@ -26,6 +26,7 @@ import { failedResponse, flamewakeChanged, flamewakeTell } from "../wire";
 import type { WorkspaceSink } from "../workspace";
 import type { WorkspaceRegistry } from "../workspaces";
 import { History } from "./history";
+import { Models } from "./models";
 import { Pass } from "./pass";
 import { DesktopTasks } from "./tasks";
 
@@ -48,6 +49,7 @@ export class Flamewake {
   status: FlamewakeStatus;
   history = new History();
   readonly pass: Pass;
+  private readonly models: Models;
   private readonly path;
   private readonly settings;
   private readonly homes = new Set<WorkspaceSink>();
@@ -70,6 +72,9 @@ export class Flamewake {
     this.status = { status: this.path ? "off" : "missing", error: null };
     this.tasks = new DesktopTasks(lines);
     this.pass = new Pass(profile, registry, lines, (ask) => {
+      if (this.child && this.enabled) this.send(ask);
+    });
+    this.models = new Models(profile, options.env ?? process.env, (ask) => {
       if (this.child && this.enabled) this.send(ask);
     });
     this.restarts = new RestartPolicy(options.restartDelaysMs);
@@ -126,7 +131,10 @@ export class Flamewake {
           this.send(ask);
           return reply;
         }
-        return { ...reply, ...this.status, history: this.history.list() };
+        const history = this.path
+          ? [await this.models.list(), ...this.history.list()]
+          : this.history.list();
+        return { ...reply, ...this.status, history };
       })
       .catch(() => failedResponse(requestId, "Flamewake could not complete the request."));
   }
@@ -230,6 +238,7 @@ export class Flamewake {
 
   private exited(code: number | null) {
     this.child = undefined;
+    this.models.stop();
     this.pass.stop();
     this.tasks.failAll();
     if (!this.enabled) return;
@@ -256,6 +265,9 @@ export class Flamewake {
     const tell = parsed.data;
     if (tell.type === "finished") return this.tasks.finish(tell.task, tell.ok, tell.text);
     if (!this.enabled) return;
+    if (tell.type === "think") return this.models.think(tell);
+    if (tell.type === "unthink") return this.models.unthink(tell.id);
+    if (tell.type === "models") return;
     if (tell.type === "pass") {
       void this.pass.accept(tell);
       return;

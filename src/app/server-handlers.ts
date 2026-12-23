@@ -2,11 +2,16 @@ import { AccessModeSchema } from "../../shared/access-mode";
 import { configPath } from "../config/load";
 import { isReasoningEffort } from "../core/types";
 import { projectedMessages } from "../lines/delivery";
+import { MOVE_COMMANDS, type MoveCommandType, moveHandlers } from "../move/handlers";
+import { assertStays } from "../move/mark";
 import { DiagnosticsRuntime } from "../observability/runtime";
 import type { TelemetryRuntime } from "../observability/telemetry";
 import { invalidateProviderAuthorization } from "../providers/registry";
 import { isObject } from "../util/json";
 import { ATLAS_COMMANDS, type AtlasCommandType, atlasHandlers } from "./atlas-handlers";
+import { CHATGPT_COMMANDS, type ChatGptCommandType, chatGptHandlers } from "./chatgpt-handlers";
+import { LED_COMMANDS, type LedCommandType, ledHandlers } from "./chats/handlers";
+import { DAEMON_COMMANDS } from "./daemon-commands";
 import {
   DICTIONARY_COMMANDS,
   type DictionaryCommandType,
@@ -19,6 +24,7 @@ import {
 } from "./extension-handlers";
 import { saveProjectFile } from "./file-edit";
 import { previewFile } from "./file-preview";
+import { GIT_COMMANDS, type GitCommandType, gitHandlers } from "./git-handlers";
 import { historyPages } from "./history-pages";
 import { taskOrigins } from "./line-origin";
 import { LINES_COMMANDS, type LinesCommandType, linesHandlers } from "./lines-handlers";
@@ -26,9 +32,11 @@ import { MessageEditOptionsSchema, type MessageHistory } from "./message-branche
 import { MODULE_COMMANDS, type ModuleCommandType, moduleHandlers } from "./module-handlers";
 import { projectList } from "./project-list";
 import { parseProviderTestCommand } from "./provider-state";
+import { PULL_COMMANDS, type PullCommandType, pullHandlers } from "./pull-handlers";
 import { pullRequestContext } from "./pull-request-context";
 import { REVIEW_COMMANDS, type ReviewCommandType, reviewHandlers } from "./review-handlers";
 import { SANDBOX_COMMANDS, type SandboxCommandType, sandboxHandlers } from "./sandbox-handlers";
+import { SCHEDULE_COMMANDS, type ScheduleCommandType, scheduleHandlers } from "./schedule/handlers";
 import { SERVER_COMMANDS, type ServerCommandType, serverHandlers } from "./server-commands";
 import { count, flag, headers, optionalId, page, required, strings, text } from "./server-input";
 import {
@@ -56,6 +64,7 @@ export type { Reply } from "./server-session-handlers";
 const PROTOCOLS = ["openai-chat", "openai-responses", "anthropic-messages", "gemini"] as const;
 
 const APP_COMMANDS = [
+  "agent.ui.result",
   "access.set",
   "context.pull-request",
   "hooks.test",
@@ -113,8 +122,11 @@ const APP_COMMANDS = [
 
 const runtimeCommands = [
   ...APP_COMMANDS,
+  ...CHATGPT_COMMANDS,
   ...LINES_COMMANDS,
   ...ATLAS_COMMANDS,
+  ...GIT_COMMANDS,
+  ...PULL_COMMANDS,
   ...SESSION_COMMANDS,
   ...EXTENSION_COMMANDS,
   ...MODULE_COMMANDS,
@@ -123,27 +135,31 @@ const runtimeCommands = [
   ...REVIEW_COMMANDS,
   ...SANDBOX_COMMANDS,
   ...SERVER_COMMANDS,
+  ...SCHEDULE_COMMANDS,
   ...STORAGE_COMMANDS,
+  ...MOVE_COMMANDS,
+  ...LED_COMMANDS,
 ] as const;
 /** The shell protocol includes commands answered by the daemon before reaching the sidecar. */
-export const COMMAND_TYPES = [
-  ...runtimeCommands,
-  "flamewake.ask",
-  "flamewake.enable",
-  "flamewake.state",
-].sort();
+export const COMMAND_TYPES = [...runtimeCommands, ...DAEMON_COMMANDS].sort();
 export type CommandType =
   | (typeof APP_COMMANDS)[number]
   | (typeof SESSION_COMMANDS)[number]
+  | ChatGptCommandType
   | LinesCommandType
   | AtlasCommandType
+  | GitCommandType
+  | PullCommandType
   | ExtensionCommandType
   | ModuleCommandType
   | DictionaryCommandType
   | TwinCommandType
   | ReviewCommandType
   | SandboxCommandType
-  | ServerCommandType;
+  | ServerCommandType
+  | ScheduleCommandType
+  | MoveCommandType
+  | LedCommandType;
 export type ProtocolCommandType = CommandType | StorageCommandType;
 
 /** Commands that change what the status line shows; the server sends a fresh one after them. */
@@ -175,6 +191,9 @@ export function createHandlers(
   return {
     ...appHandlers(app, diagnostics, telemetry),
     ...atlasHandlers(app),
+    ...chatGptHandlers(app),
+    ...gitHandlers(app),
+    ...pullHandlers(app),
     ...linesHandlers(app),
     ...sessionHandlers(app, onRunError),
     ...extensionHandlers(app),
@@ -184,6 +203,9 @@ export function createHandlers(
     ...reviewHandlers(app),
     ...sandboxHandlers(app),
     ...serverHandlers(app),
+    ...scheduleHandlers(app),
+    ...moveHandlers(app),
+    ...ledHandlers(app),
   };
 }
 
@@ -194,6 +216,10 @@ function appHandlers(
 ): Record<(typeof APP_COMMANDS)[number], Handler> {
   const readPage = historyPages<MessageHistory>();
   return {
+    "agent.ui.result": (command) => {
+      app.agentHost.answer(command.result);
+      return {};
+    },
     "projects.list": async () => ({ projects: await projectList(app) }),
     "hooks.test": async (command) => ({ hookTest: await app.testHook(command) }),
     "diagnostics.export": async () => ({
@@ -221,7 +247,7 @@ function appHandlers(
     },
     hello: () => undefined,
     "context.pull-request": async (command) => ({
-      contextReference: await pullRequestContext(required(command, "url")),
+      contextReference: await pullRequestContext(required(command, "url"), app.info().cwd),
     }),
     status: async (command) => {
       const sessionId = optionalId(command, "sessionId");
@@ -260,6 +286,7 @@ function appHandlers(
       const reasoning = command.reasoning;
       if (reasoning !== undefined && !isReasoningEffort(reasoning))
         throw new Error("reasoning is invalid");
+      await assertStays(app.info().cwd, required(command, "id"));
       const acknowledgeOnly = flag(command, "acknowledgeOnly");
       const history = await app.editMessage(
         required(command, "id"),
@@ -271,6 +298,7 @@ function appHandlers(
       return acknowledgeOnly ? {} : { ...history };
     },
     "sessions.branch": async (command) => {
+      await assertStays(app.info().cwd, required(command, "id"));
       const acknowledgeOnly = flag(command, "acknowledgeOnly");
       const history = await app.selectMessageBranch(
         required(command, "id"),
@@ -289,7 +317,10 @@ function appHandlers(
       if (app.lines) throw new Error("Delete the line from Lines settings.");
       const id = required(command, "id");
       if (command.confirm !== true) throw new Error("confirm: true is required");
-      return { ...(await app.deleteSession(id, { confirm: true })) };
+      await assertStays(app.info().cwd, id, ["leaving"]);
+      const deleted = await app.deleteSession(id, { confirm: true });
+      await app.schedules?.forget(id);
+      return { ...deleted };
     },
     "sessions.fork": async (command) => {
       if (app.lines) throw new Error("Create a new line in Lines settings.");
@@ -297,9 +328,11 @@ function appHandlers(
       const sequence = count(command.sequence, "sequence");
       const turn = count(command.turn, "turn");
       if (turn === 0) throw new Error("turn must be a positive integer");
+      const message = count(command.message, "message");
       const options = {
         ...(sequence === undefined ? {} : { sequence }),
         ...(turn === undefined ? {} : { turn }),
+        ...(message === undefined ? {} : { message }),
       };
       return { session: await app.forkSession(id, options) };
     },

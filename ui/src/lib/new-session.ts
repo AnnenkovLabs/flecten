@@ -1,4 +1,5 @@
 import { i18n, t } from "./i18n.svelte";
+import { placeKey } from "./place";
 import type { RunStore } from "./run.svelte";
 import type { IconName, Project, TaskStatusKind } from "./types";
 
@@ -6,6 +7,8 @@ export interface NewSessionProject {
   id: string;
   name: string;
   path?: string;
+  /** Where the folder lives: absent for this computer, else `server` or a computer id. */
+  location?: string;
   lastOpenedAt?: string;
 }
 
@@ -135,9 +138,10 @@ export function recentSessionProjects(
     if (entry.projectRoot === null) continue;
     const lastOpenedAt = entry.lastOpenedAt ?? latestTaskUpdatedAt(entry.tasks);
     mapped.push({
-      id: entry.path ?? entry.id,
+      id: entry.path ? placeKey(entry.path, entry.location) : entry.id,
       name: entry.name,
       ...(entry.path ? { path: entry.path } : {}),
+      ...(entry.location ? { location: entry.location } : {}),
       ...(lastOpenedAt ? { lastOpenedAt } : {}),
     });
   }

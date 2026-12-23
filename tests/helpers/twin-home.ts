@@ -14,3 +14,5 @@ afterEach(() => {
   delete process.env.FLECTEN_TWIN_HOME;
   rmSync(home, { recursive: true, force: true });
 });
+// Secrets of temporary folders must not stay in the keychain of the person who runs the tests.
+process.env.FLECTEN_SECRET_BACKEND ??= "file";

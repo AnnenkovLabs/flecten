@@ -33,9 +33,24 @@ const CLIPBOARD_IMAGE_TYPES = [
 ];
 const MAX_READ_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_SAVE_IMAGE_BYTES = 10 * 1024 * 1024;
-const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".webm"]);
+const AUDIO_MIME = {
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".flac": "audio/flac",
+  ".ogg": "audio/ogg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".webm": "video/webm",
+};
+const AUDIO_EXTENSIONS = Object.keys(AUDIO_MIME);
 const SNIFF_BYTES = 8192;
 const tempDirs = new Set();
+
+export function attachmentMime(name) {
+  const extension = extname(name).toLowerCase();
+  if (extension === ".pdf") return "application/pdf";
+  return IMAGE_MIME[extension] ?? AUDIO_MIME[extension] ?? "application/octet-stream";
+}
 
 function makeTempDir() {
   const dir = mkdtempSync(join(tmpdir(), "flecten-images-"));
@@ -74,7 +89,7 @@ export function describePath(path) {
     if (info.isDirectory()) return { path, name, size: 0, kind: "folder" };
     const extension = extname(path).toLowerCase();
     if (IMAGE_EXTENSIONS.has(extension)) return { path, name, size: info.size, kind: "image" };
-    if (AUDIO_EXTENSIONS.has(extension)) return { path, name, size: info.size, kind: "audio" };
+    if (AUDIO_EXTENSIONS.includes(extension)) return { path, name, size: info.size, kind: "audio" };
     if (extension === ".pdf") return { path, name, size: info.size, kind: "pdf" };
     return { path, name, size: info.size, kind: looksBinary(path) ? "file" : "text" };
   } catch {
@@ -185,9 +200,26 @@ export async function pasteClipboardImage(clipboard) {
   return { path, name, size: statSync(path).size, kind: "image" };
 }
 
-export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMain, isTrusted }) {
+const NOTHING = { files: [], failed: [] };
+
+/** One file that cannot be sent never costs the others: both lists go back to the window. */
+async function deliver(files, upload) {
+  const results = await Promise.allSettled(files.map((file) => upload(file)));
+  return {
+    files: results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])),
+    failed: results.flatMap((result, index) =>
+      result.status === "rejected"
+        ? // Anything without a reason of its own broke on the way there.
+          [{ name: files[index].name, reason: result.reason.reason ?? "unreachable", detail: result.reason.detail }]
+        : [],
+    ),
+  };
+}
+
+export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMain, isTrusted, files }) {
+  const uploadPaths = (paths) => deliver(describePaths(paths), files.upload);
   ipcMain.handle("flecten:pick-attachments", async (event) => {
-    if (!isTrusted(event)) return [];
+    if (!isTrusted(event)) return NOTHING;
     const win = BrowserWindow.fromWebContents(event.sender);
     const result = await dialog.showOpenDialog(win, {
       properties: ["openFile", "multiSelections"],
@@ -195,30 +227,32 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
         { name: "All files", extensions: ["*"] },
         { name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] },
         { name: "PDF", extensions: ["pdf"] },
-        { name: "Audio", extensions: [...AUDIO_EXTENSIONS].map((extension) => extension.slice(1)) },
+        { name: "Audio", extensions: AUDIO_EXTENSIONS.map((extension) => extension.slice(1)) },
       ],
     });
-    if (result.canceled) return [];
-    return describePaths(result.filePaths);
+    if (result.canceled) return NOTHING;
+    return uploadPaths(result.filePaths);
   });
 
   ipcMain.handle("flecten:describe-paths", (event, paths) => {
-    if (!isTrusted(event)) return [];
-    return describePaths(paths);
+    if (!isTrusted(event)) return NOTHING;
+    return uploadPaths(paths);
   });
 
   ipcMain.handle("flecten:read-image", (event, path) => {
     if (!isTrusted(event)) return null;
-    return readImageFile(path);
+    return readImageFile(files.local(path) ?? path);
   });
 
   ipcMain.handle("flecten:save-edited-image", (event, dataUrl, baseName) => {
-    if (!isTrusted(event)) return null;
-    return saveEditedImageFile(dataUrl, baseName);
+    if (!isTrusted(event)) return NOTHING;
+    const file = saveEditedImageFile(dataUrl, baseName);
+    return file ? deliver([file], files.upload) : NOTHING;
   });
 
   ipcMain.handle("flecten:paste-image", async (event) => {
-    if (!isTrusted(event)) return null;
-    return pasteClipboardImage(clipboard);
+    if (!isTrusted(event)) return NOTHING;
+    const file = await pasteClipboardImage(clipboard);
+    return file ? deliver([file], files.upload) : NOTHING;
   });
 }

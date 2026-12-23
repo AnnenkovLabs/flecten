@@ -1,0 +1,25 @@
+/* The pull request pane: one column, space between sections. */
+.pr { display: flex; flex-direction: column; min-width: 0; padding: 0 16px 24px; color: var(--text-2); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.pr-section { min-width: 0; padding-block: 12px; }
+.pr-section:first-child { padding-top: 0; }
+.pr h3 { margin: 0 0 8px; color: var(--text); font-size: 13px; font-weight: 600; }
+.pr-muted { color: var(--muted); font-size: 12px; }
+.pr-mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.pr .st-select.method { width: auto; min-width: 150px; flex: none; }
+.pr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.pr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.pr-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pr-grow { flex: 1; min-width: 0; }
+.pr-mark { display: inline-flex; flex: none; }
+.pr details > summary { width: fit-content; min-height: var(--control-sm-h); padding-block: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.pr-error { color: var(--error); overflow-wrap: anywhere; }
+.pr-field { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.pr-field .st-textarea { font-family: inherit; font-size: 13px; line-height: 1.5; }
+.pr-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pr-skeleton { height: 12px; margin-block: 10px; border-radius: 4px; background: var(--raised); }
+.pr .markdown { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.pr .markdown img { max-width: 100%; height: auto; }
+
+@media (pointer: coarse) {
+  .pr-field .st-textarea { font-size: 16px; }
+}

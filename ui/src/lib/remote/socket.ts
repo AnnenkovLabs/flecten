@@ -65,7 +65,7 @@ export function connect(
       const auth = await session();
       if (current !== generation || !remote.session) return;
       if (auth.daemon.epoch !== remote.session.daemon.epoch || failures > 1) {
-        await openWorkspace(workspace.cwd, workspace.projectless);
+        await openWorkspace(workspace.cwd, workspace.projectless, workspace.location);
       }
       if (current !== generation || !remote.session) return;
       remote.session = auth;

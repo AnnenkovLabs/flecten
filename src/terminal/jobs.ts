@@ -17,6 +17,8 @@ export interface TerminalJobOptions {
   sandbox?: TerminalSandboxPolicy;
   /** Runtime boundary for provider-specific output protection; never serialized. */
   protectOutput?: (text: string) => string;
+  /** Standard output as it arrives. */
+  onOutput?: (text: string) => void;
 }
 
 export interface TerminalJobSnapshot {
@@ -64,6 +66,7 @@ export class TerminalJob {
   private readonly sandbox: TerminalSandboxPolicy | undefined;
   private readonly timeoutMs: number | null;
   private readonly protectOutput: TerminalJobOptions["protectOutput"];
+  private readonly onOutput: TerminalJobOptions["onOutput"];
   private readonly protectedBuffer: ProtectedOutputBuffer | undefined;
   private protectedComplete = false;
   private readonly listeners = new Set<TerminalJobListener>();
@@ -103,6 +106,7 @@ export class TerminalJob {
     this.env = options.env;
     this.sandbox = options.sandbox;
     this.protectOutput = options.protectOutput;
+    this.onOutput = options.onOutput;
     this.protectedBuffer = options.protectOutput
       ? new ProtectedOutputBuffer(options.protectOutput)
       : undefined;
@@ -270,6 +274,7 @@ export class TerminalJob {
         const text = decoder.decode(chunk, { stream: true });
         this.protectedBuffer?.push(text, channel);
         this.append(text);
+        if (channel === "stdout") this.onOutput?.(text);
       }
       const tail = decoder.decode();
       this.protectedBuffer?.push(tail, channel);

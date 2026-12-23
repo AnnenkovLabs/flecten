@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createAppService } from "../../src/app/service";
 import type { Event, RunStopReason } from "../../src/core/types";
+import { writeMark } from "../../src/move/mark";
 import {
   deleteSession,
   forkSession,
@@ -91,6 +92,41 @@ describe("session management", () => {
       const repaired = await listSessions(cwd);
       expect(repaired.map((session) => session.id).sort()).toEqual(["s-legacy", "s-one"]);
       expect((await readIndex(cwd)).sessions).toHaveLength(2);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  test("the list learns of a move from the mark, also in an index written before", async () => {
+    const cwd = await tempProject();
+    try {
+      await seed(cwd, "s-one", [started("s-one", "Go"), finished("s-one")]);
+      await listSessions(cwd);
+      const peer = { location: null, name: "there", cwd: "" };
+      const mark = {
+        id: "mv_0000000000000001",
+        state: "leaving" as const,
+        peer,
+        at: new Date().toISOString(),
+        left: null,
+      };
+      await writeMark(cwd, "s-one", mark);
+      expect((await listSessions(cwd))[0]?.moved).toEqual({ state: "leaving", peer });
+      await writeMark(cwd, "s-one", null);
+      expect((await listSessions(cwd))[0]).not.toHaveProperty("moved");
+
+      // An older index holds neither the flag nor `moved`: the marks answer for it once.
+      await writeMark(cwd, "s-one", mark);
+      const {
+        marks: _marks,
+        sessions,
+        ...rest
+      } = JSON.parse(await readFile(sessionIndexPath(cwd), "utf8"));
+      const old = sessions.map(({ moved: _moved, ...session }: { moved?: unknown }) => session);
+      await writeFile(sessionIndexPath(cwd), JSON.stringify({ ...rest, sessions: old }));
+      expect((await listSessions(cwd))[0]?.moved).toEqual({ state: "leaving", peer });
+      await rm(sessionIndexPath(cwd));
+      expect((await listSessions(cwd))[0]?.moved).toEqual({ state: "leaving", peer });
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

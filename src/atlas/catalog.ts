@@ -12,10 +12,17 @@ import {
   type AtlasTree,
   type LocalAtlasSpace,
 } from "../../shared/atlas";
+import { LINES_ATLAS_FOLDER } from "../../shared/lines";
 import { boardMeta } from "./boards";
 import { checkedPath, children } from "./files";
 import { filePage } from "./frontmatter";
-import { pageLinks, pageNames } from "./links";
+import { pageExcerpt, pageLinks, pageNames } from "./links";
+
+/** Personal folders the products keep, by the name a person knows. */
+const PRODUCTS = new Map([
+  ["flamewake", "Flamewake"],
+  [LINES_ATLAS_FOLDER, "Lines"],
+]);
 
 export function canvas(text: string) {
   return AtlasCanvasSchema.parse(JSON.parse(text));
@@ -84,7 +91,7 @@ export class Catalog {
 interface Parsed {
   stamp: string;
   entry: AtlasEntry;
-  /** Searchable text: the page body, or the canvas JSON. */
+  /** Searchable text: the page body, or what the canvas shows, a line per card. */
   text: string;
   links?: ReturnType<typeof pageLinks>;
 }
@@ -92,14 +99,40 @@ interface Parsed {
 /** Parsed files of one space by path, so a rescan reads only what changed. */
 export type ParsedFiles = Map<string, Parsed>;
 
+function canvasText(text: string) {
+  try {
+    const { nodes, edges } = canvas(text);
+    const shown = nodes.map((node) =>
+      node.type === "text"
+        ? node.text
+        : node.type === "file"
+          ? node.file
+          : node.type === "link"
+            ? node.url
+            : node.label,
+    );
+    return [...shown, ...edges.map((edge) => edge.label)].filter(Boolean).join("\n");
+  } catch {
+    // A damaged canvas stays in the list and reports its error when opened.
+    return "";
+  }
+}
+
 async function parseFile(path: string, file: string, signal: AbortSignal) {
   const text = await readFile(file, { encoding: "utf8", signal });
   if (path.endsWith(".canvas")) {
     const entry: AtlasEntry = { path, kind: "canvas", title: basename(path, ".canvas") };
-    return { entry, text };
+    return { entry, text: canvasText(text) };
   }
   const { meta, body, valid } = await filePage(path, file, text);
-  const entry = AtlasEntrySchema.parse({ ...meta, path, kind: "page" });
+  const excerpt = pageExcerpt(body);
+  const entry = AtlasEntrySchema.parse({
+    ...meta,
+    path,
+    kind: "page",
+    // The page may carry a key of its own by this name.
+    excerpt: excerpt || undefined,
+  });
   // A page with an invalid header is listed, but a move must not try to rewrite its links.
   return { entry, text: body, ...(valid ? { links: pageLinks(path, body) } : {}) };
 }
@@ -126,9 +159,10 @@ export async function scan(
             kind: "board",
             title: board?.name ?? item.name,
             ...(board ? { updated: board.updatedAt } : {}),
+            ...(board?.icon === undefined ? {} : { icon: board.icon }),
           });
         } else {
-          const title = space === "personal" && path === "flamewake" ? "Flamewake" : item.name;
+          const title = (space === "personal" && PRODUCTS.get(path)) || item.name;
           catalog.entries.push({ path, kind: "folder", title });
           await visit(path);
         }

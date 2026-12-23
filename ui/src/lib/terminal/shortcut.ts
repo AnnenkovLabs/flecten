@@ -1,3 +1,5 @@
+import type { Workspace } from "../workspace.svelte";
+
 export type TerminalShortcutAction = "toggle" | "new";
 
 export const TERMINAL_DOCK_HEIGHT_KEY = "flecten.terminal.dock-height";
@@ -43,4 +45,30 @@ export function clampTerminalDockHeight(value: number, viewportHeight: number): 
   const max = maxTerminalDockHeight(viewportHeight);
   if (!Number.isFinite(value)) return Math.min(max, DEFAULT_TERMINAL_DOCK_HEIGHT);
   return Math.round(Math.max(MIN_TERMINAL_DOCK_HEIGHT, Math.min(max, value)));
+}
+
+/** Shows, hides or adds a terminal in whichever place the window has for it now. */
+export function runTerminalShortcut(
+  action: TerminalShortcutAction,
+  place: {
+    split: boolean;
+    visible: boolean;
+    drawerOpen: boolean;
+    setDrawer(open: boolean): void;
+    workspace: Pick<Workspace, "select" | "toggleDockSurface" | "openInDock">;
+    create(): void;
+  },
+): void {
+  const toggle = action === "toggle";
+  if (place.split) {
+    place.setDrawer(false);
+    if (toggle) place.workspace.toggleDockSurface("terminal");
+    else place.workspace.openInDock("terminal");
+  } else if (place.visible) {
+    if (toggle) {
+      place.workspace.select("thread");
+      place.setDrawer(false);
+    }
+  } else place.setDrawer(toggle ? !place.drawerOpen : true);
+  if (!toggle) place.create();
 }

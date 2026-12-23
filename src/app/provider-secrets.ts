@@ -1,6 +1,7 @@
 // Provider secrets: masking for the UI, merging masked values back on save, drafts, redaction.
 import type { HarnessConfig, ModelConfig, ProviderConfig } from "../config/schema";
 import { ProviderConfigSchema } from "../config/schema";
+import { chatGptPool } from "../providers/chatgpt/pool";
 import { isSecretHeader } from "../providers/transport";
 import { redact, redactKnown } from "../util/redact";
 import { trimTrailingSlashes } from "../util/text";
@@ -380,6 +381,7 @@ export function configSecrets(config: HarnessConfig): string[] {
   }
   collectWebSearchSecrets(config.webSearch, values, addSecretHeaders);
   collectImageSecrets(config.images, values, addSecretHeaders);
+  for (const token of chatGptPool.secrets()) values.add(token);
   return [...values].filter((value) => value.length >= 4);
 }
 

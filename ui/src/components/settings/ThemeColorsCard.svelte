@@ -195,7 +195,7 @@
     gap: 7px;
     min-height: var(--control-h);
     padding: 0 10px 0 8px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--surface);
     color: var(--text-2);
     font-size: 12px;

@@ -125,7 +125,6 @@ export default {
   Servers: "Серверы",
   Command: "Команда",
   Arguments: "Аргументы",
-  "Tool limit": "Лимит инструментов",
   Hooks: "Автоматические действия",
   Events: "События",
   "Block on failure": "Блокировать при сбое",

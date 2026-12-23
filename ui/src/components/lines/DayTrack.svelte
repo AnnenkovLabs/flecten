@@ -55,9 +55,9 @@
 <style>
   .day {display:grid;gap:4px;padding-top:20px}
   .track {position:relative;height:32px;display:flex;align-items:center;cursor:pointer;touch-action:none;user-select:none}
-  .rail {position:relative;width:100%;height:12px;border-radius:6px;background:var(--raised);overflow:hidden}
+  .rail {position:relative;width:100%;height:12px;border-radius:calc(6px * var(--round));background:var(--raised);overflow:hidden}
   .stretch {position:absolute;inset-block:0;background:var(--primary);opacity:.45}
-  .handle {position:absolute;top:4px;width:12px;height:24px;margin-left:-6px;border-radius:6px;background:var(--primary);box-shadow:0 0 0 3px var(--bg);cursor:grab}
+  .handle {position:absolute;top:4px;width:12px;height:24px;margin-left:-6px;border-radius:calc(6px * var(--round));background:var(--primary);box-shadow:0 0 0 3px var(--bg);cursor:grab}
   .track:active .handle {cursor:grabbing}
   .handle:focus-visible {outline:2px solid var(--text);outline-offset:2px}
   .handle::after {content:"";position:absolute;inset:-10px -16px}

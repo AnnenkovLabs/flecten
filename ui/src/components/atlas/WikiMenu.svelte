@@ -2,9 +2,10 @@
   import {onMount} from "svelte";
   import type {AtlasStore} from "../../lib/atlas/store.svelte";
   import {matches} from "../../lib/atlas/links";
+  import {titleOf} from "../../lib/atlas/labels";
   import {suggestionList} from "../../lib/composer/suggestion-list";
   import {t} from "../../lib/i18n.svelte";
-  import Icon from "../Icon.svelte";
+  import KindIcon from "./KindIcon.svelte";
   let {atlas,query,choose,close}: {atlas:AtlasStore;query:string;choose:(title:string)=>void;close:()=>void}=$props();
   let active=$state(0);
   const items=$derived(matches(atlas.pages,query));
@@ -16,8 +17,8 @@
   {#each items as item,i}
     <button class="lh-menu-row lh-mention-row" type="button" id={"wiki-"+i} role="option" aria-selected={index===i} class:is-active={index===i}
       tabindex="-1" onmousedown={e=>e.preventDefault()} onpointermove={()=>active=i} onclick={()=>choose(item.title)}>
-      <Icon name="book" size={15}/>
-      <span class="lh-mention-body"><span class="lh-mention-name">{item.title}</span><span class="lh-mention-path">{item.path}</span></span>
+      <KindIcon entry={item}/>
+      <span class="lh-mention-body"><span class="lh-mention-name">{titleOf(item.title)}</span><span class="lh-mention-path">{item.path}</span></span>
     </button>
   {:else}<div class="lh-menu-empty">{t("No results")}</div>{/each}
 </div>

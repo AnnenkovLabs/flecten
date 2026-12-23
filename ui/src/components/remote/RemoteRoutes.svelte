@@ -112,10 +112,10 @@
 
 <style>
   .routes { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:var(--space-2); }
-  .route { display:flex; flex-direction:column; align-items:flex-start; gap:8px; border-radius:12px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); transition:box-shadow var(--t-touch) var(--ease), background var(--t-touch) var(--ease); }
+  .route { display:flex; flex-direction:column; align-items:flex-start; gap:8px; border-radius:calc(12px * var(--round)); background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); transition:box-shadow var(--t-touch) var(--ease), background var(--t-touch) var(--ease); }
   .route.on { background:color-mix(in srgb, var(--primary) 7%, var(--surface)); box-shadow:inset 0 0 0 1.5px var(--primary); }
   .route > :not(.route-main) { margin:0 12px 12px; }
-  .route-main { display:flex; flex:1; flex-direction:column; align-items:stretch; gap:6px; width:100%; padding:12px; border-radius:12px; text-align:left; color:var(--text-2); }
+  .route-main { display:flex; flex:1; flex-direction:column; align-items:stretch; gap:6px; width:100%; padding:12px; border-radius:calc(12px * var(--round)); text-align:left; color:var(--text-2); }
   .route-main:disabled { opacity:0.55; }
   .route-main:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
   .route-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }

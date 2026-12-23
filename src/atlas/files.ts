@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep, win32 } from "node:path";
 import { AtlasPathSchema } from "../../shared/atlas";
 import { withFileLock } from "../config/secrets";
+import { renameWithRetry } from "../util/atomic";
 import { canonicalPath } from "../util/canonical-path";
 
 export class AtlasError extends Error {
@@ -69,6 +70,28 @@ export function documentKind(path: string) {
   if (path.endsWith(".md")) return "page";
   if (path.endsWith(".canvas")) return "canvas";
   throw new AtlasError("invalid_path");
+}
+
+export function pageCompanion(root: string, path: string) {
+  const companion = path.slice(0, -3);
+  if (lstatSync(checkedPath(root, companion), { throwIfNoEntry: false })?.isDirectory())
+    return companion;
+}
+
+export async function renameWithCompanion(
+  source: string,
+  target: string,
+  signal: AbortSignal,
+  companion?: { source: string; target: string },
+) {
+  await renameWithRetry(source, target, signal);
+  if (!companion) return;
+  try {
+    await renameWithRetry(companion.source, companion.target, signal);
+  } catch (error) {
+    await renameWithRetry(target, source);
+    throw error;
+  }
 }
 
 export async function optionalText(path: string, signal: AbortSignal) {

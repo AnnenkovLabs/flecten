@@ -82,6 +82,7 @@ function launchQueueItem(
     writtenAt: next.createdAt,
     ...(next.voiceShare === undefined ? {} : { voiceShare: next.voiceShare }),
     ...(next.actor ? { actor: next.actor } : {}),
+    ...(next.orchestrator ? { orchestrator: next.orchestrator } : {}),
     ...(next.attachmentSnapshot ? { attachmentSnapshot: next.attachmentSnapshot } : {}),
     ...(next.contexts ? { contexts: next.contexts } : {}),
   }).catch((error: unknown) => {

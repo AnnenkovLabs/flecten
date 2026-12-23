@@ -103,7 +103,7 @@
     flex-direction: column;
     gap: 8px;
     padding: 12px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: rgba(240, 239, 237, 0.03);
   }
 

@@ -18,6 +18,11 @@ export interface Task {
   updatedAt?: string;
   lastPrompt?: string;
   messageCount?: number;
+  startedBy?: import("../../../shared/chats").StartedBy;
+  /** The folder it is listed in. */
+  at?: { location?: string | undefined; cwd: string };
+  /** The computer it left for, when no other folder of the list holds it. */
+  moved?: string;
 }
 
 export interface Project {
@@ -28,7 +33,7 @@ export interface Project {
   tasks?: Task[];
   path?: string;
   projectRoot?: string | null;
-  location?: "server";
+  location?: string;
   trust?: "unknown" | "trusted" | "untrusted";
   lastOpenedAt?: string;
   error?: string;
@@ -210,7 +215,7 @@ export interface NoticeItem {
   at?: string;
 }
 
-export type TabId = "changes" | "history" | "terminal";
+export type TabId = "changes" | "pull" | "history" | "terminal";
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type ReasoningChoice = ReasoningEffort | "auto";
@@ -240,7 +245,7 @@ export interface ModelCompat {
   reasoningReplay?: "auto" | "always" | "never" | "alias";
   reasoningDetails?: "auto" | "always" | "never";
   thinking?: "auto" | "enabled" | "disabled";
-  thinkingParam?: "auto" | "thinking" | "enable_thinking" | "chat_template_kwargs" | "none";
+  thinkingParam?: import("../../../shared/reasoning-effort").ThinkingParam;
   thinkingKeep?: "auto" | "all" | "none";
   thinkingOff?: "disabled" | "between_tools" | "unavailable";
   clearThinking?: "auto" | "keep" | "clear";
@@ -249,6 +254,7 @@ export interface ModelCompat {
   streamUsage?: boolean;
   strictTools?: boolean;
   forcedToolChoice?: "always" | "thinking_off" | "never";
+  effortUpdates?: boolean;
 }
 
 export interface ModelVerification {
@@ -301,23 +307,13 @@ export interface ModelInfo {
   source?: string;
 }
 
-export interface ProviderInfo {
-  id: string;
-  name: string;
-  protocol: string;
-  baseUrl: string;
-  apiKeyEnv?: string;
-  apiKeySet: boolean;
-  keySource?: "command" | "stored" | "env" | "none";
-  models: Record<string, ModelInfo>;
-  active: boolean;
-}
-
 export interface ProviderSettings {
   protection?: import("../../../shared/provider-protection").ProviderProtection;
   protocol: ProviderProtocol;
   protocolBaseUrls?: Partial<Record<ProviderProtocol, string>>;
   baseUrl: string;
+  /** The provider authenticates with a signed-in account instead of a key. */
+  signIn?: "chatgpt";
   proxy?: string;
   transportTimeoutMs?: number;
   apiKeyEnv?: string;
@@ -330,7 +326,7 @@ export interface ProviderSettings {
   reasoningReplay: "auto" | "always" | "never" | "alias";
   reasoningDetails: "auto" | "always" | "never";
   thinking: "auto" | "enabled" | "disabled";
-  thinkingParam: "auto" | "thinking" | "enable_thinking" | "chat_template_kwargs" | "none";
+  thinkingParam: import("../../../shared/reasoning-effort").ThinkingParam;
   thinkingKeep: "auto" | "all" | "none";
   clearThinking: "auto" | "keep" | "clear";
   preserveThinking: "auto" | "on" | "off";
@@ -358,7 +354,6 @@ export interface McpStdioSettings {
   enabled: boolean;
   protocol: "auto" | "legacy" | "2026-07-28";
   timeoutMs: number;
-  maxTools: number;
   allowTools?: string[];
   readOnly?: boolean;
   contextTokens?: number;
@@ -369,7 +364,6 @@ export interface McpHttpSettings {
   oauth?: { clientId?: string; scopes: string[] };
   enabled: boolean;
   timeoutMs: number;
-  maxTools: number;
   protocolVersion?: string;
   allowTools?: string[];
   readOnly?: boolean;
@@ -495,5 +489,6 @@ export type {
   DiscoverResult,
   ProbeResult,
   ProviderActualizeResult,
+  ProviderInfo,
   ProviderTestResult,
 } from "./settings/provider-protocol";

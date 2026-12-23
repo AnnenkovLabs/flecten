@@ -22,7 +22,7 @@
   let { inLines, sidebarHidden, onToggleSidebar, onOpenSettings, mode, onModeChange }: Props = $props();
 
   const sidebarLabel = $derived(
-    mode === "atlas" ? t("Pages") : mode === "ide" ? (sidebarHidden ? t("Show files") : t("Hide files")) : (sidebarHidden ? t("Show projects panel") : t("Collapse projects panel")),
+    mode === "atlas" ? (sidebarHidden ? t("Show sidebar") : t("Hide sidebar")) : mode === "ide" ? (sidebarHidden ? t("Show files") : t("Hide files")) : (sidebarHidden ? t("Show projects panel") : t("Collapse projects panel")),
   );
 
   const updaterStatus = $derived(updater.status);
@@ -197,7 +197,7 @@
     flex: none;
     width: var(--control-h);
     height: var(--control-h);
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
   }
 
   .tb-btn:hover {
@@ -214,7 +214,7 @@
     max-width: 230px;
     margin-left: 4px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text-2);
     font-size: 12.5px;

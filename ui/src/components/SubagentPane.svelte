@@ -46,7 +46,7 @@
   .identity { flex: 1 1 120px; min-width: 0; }
   h2 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
   .identity p { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12px; }
-  .stop-child { display: flex; align-items: center; gap: 7px; flex: none; margin-left: auto; padding: 0 10px; min-height: var(--control-h); border-radius: 6px; color: var(--error); background: var(--surface); font-size: 12px; }
+  .stop-child { display: flex; align-items: center; gap: 7px; flex: none; margin-left: auto; padding: 0 10px; min-height: var(--control-h); border-radius: calc(6px * var(--round)); color: var(--error); background: var(--surface); font-size: 12px; }
   .stop-child { max-inline-size: 100%; overflow-wrap: anywhere; text-align: start; }
   .stop-child:hover:not(:disabled) { background: var(--raised); }
   .stop-child:disabled { opacity: .55; }

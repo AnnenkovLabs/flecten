@@ -1,4 +1,5 @@
 import { formatQuestionAnswers, formatQuestionDismissal } from "../../../shared/question";
+import { approvedPlan, isHeld, setApprovedPlan, setHold } from "../../security/holds";
 import { jobView } from "../../tools/jobs/view";
 import type { Command } from "../types";
 import { compactCommand } from "./compact-command";
@@ -49,6 +50,7 @@ export async function dispatch(
         snapshot,
         command.actor,
         command.voiceShare,
+        command.orchestrator,
       );
       if (item.mode === "steer" && item.state === "pending") steering.push(item);
       await runtime.saveQueue();
@@ -94,11 +96,12 @@ export async function dispatch(
           "Background question answered:",
         );
         if (runtime.busy()) {
-          const item = queue.add(text, runtime.active()?.summaryWake ? "queue" : "steer");
+          const mode = runtime.active()?.summaryWake ? "queue" : "steer";
+          const item = addAnswer(queue, text, mode, command);
           if (item.mode === "steer" && item.state === "pending") steering.push(item);
           await runtime.saveQueue();
         } else if (options.role !== "worker") {
-          queue.add(text, "queue");
+          addAnswer(queue, text, "queue", command);
           await runtime.saveQueue();
         }
       }
@@ -117,6 +120,22 @@ export async function dispatch(
     }
     case "tool.cancel":
       return { cancelled: runtime.calls.cancel(command.callId) };
+    case "plan.set": {
+      const sessionId = runtime.sessionId();
+      if (!sessionId) throw new Error("This chat has not started yet.");
+      const { active, approved } = command;
+      if (isHeld(sessionId, "plan") !== active || approvedPlan(sessionId) !== approved) {
+        setHold(sessionId, "plan", active);
+        setApprovedPlan(sessionId, approved);
+        runtime.emit({
+          type: "plan.changed",
+          sessionId,
+          active,
+          ...(approved ? { approved } : {}),
+        });
+      }
+      return { active: command.active };
+    }
     case "subagent.message":
       return runtime.subagents.post(command.message);
     case "subagent.stop":
@@ -148,6 +167,17 @@ export async function dispatch(
     case "status":
       return status(runtime);
   }
+}
+
+/** A background answer becomes a message, written by whoever answered. */
+function addAnswer(
+  queue: SessionRuntime["queue"],
+  text: string,
+  mode: "steer" | "queue",
+  by: Pick<Extract<Command, { type: "question.respond" }>, "actor" | "orchestrator">,
+) {
+  const none = undefined;
+  return queue.add(text, mode, none, none, none, none, by.actor, none, by.orchestrator);
 }
 
 /** The permission engine is shared by every task; a task reports only the calls it waits on. */
@@ -218,6 +248,8 @@ export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
     ...(command.continuation ? { continuation: true } : {}),
     ...(command.internal ? { internal: true } : {}),
     ...(command.actor ? { actor: command.actor } : {}),
+    ...(command.orchestrator ? { orchestrator: command.orchestrator } : {}),
+    ...(command.startedBy ? { startedBy: command.startedBy } : {}),
     ...(command.difficulty ? { difficulty: command.difficulty } : {}),
     ...(command.summaryWake ? { summaryWake: true as const } : {}),
     ...(command.voiceShare === undefined ? {} : { voiceShare: command.voiceShare }),

@@ -1,4 +1,5 @@
 // Provider thinking/reasoning wire mapping, aligned with OpenCode and oh-my-pi provider dialects.
+import type { ProviderProtection } from "../../shared/provider-protection";
 import type { ModelConfig } from "../config/schema";
 import { nearestReasoningEffort, type ReasoningEffort } from "../core/types";
 import type { ThinkingParam } from "../core/types/reasoning";
@@ -13,6 +14,7 @@ export interface ThinkingRuntime {
     thinkingKeep: "auto" | "all" | "none";
     clearThinking: "auto" | "keep" | "clear";
     preserveThinking: "auto" | "on" | "off";
+    protection?: ProviderProtection | undefined;
   };
 }
 
@@ -114,11 +116,10 @@ function isProvider(
   return runtime.providerId === id || runtime.baseUrl.toLowerCase().includes(host);
 }
 
-export function thinkingParam(runtime: {
-  providerId: string;
-  baseUrl: string;
-  config: { thinkingParam: ThinkingParam };
-}): Exclude<ThinkingParam, "auto"> {
+export function thinkingParam(
+  runtime: ThinkingRuntime,
+  modelId: string,
+): Exclude<ThinkingParam, "auto"> {
   if (runtime.config.thinkingParam !== "auto") return runtime.config.thinkingParam;
   const url = runtime.baseUrl.toLowerCase();
   if (
@@ -135,6 +136,10 @@ export function thinkingParam(runtime: {
   if (isProvider(runtime, "nvidia", "integrate.api.nvidia.com")) {
     return "chat_template_kwargs";
   }
+  // Older new-api releases turn reasoning_effort into thinking.type "enabled", which Claude 4.7+
+  // answers with 400. They skip reasoning.effort, and newer releases map it to adaptive thinking.
+  const gateway = runtime.config.protection?.inspection?.gateway ?? "unknown";
+  if (gateway !== "unknown" && claudeAtLeast(modelId, 4, 7)) return "reasoning";
   return "none";
 }
 
@@ -222,7 +227,7 @@ export function openAiChatThinking(
   const param =
     model?.compat?.thinkingParam && model.compat.thinkingParam !== "auto"
       ? model.compat.thinkingParam
-      : thinkingParam(runtime);
+      : thinkingParam(runtime, model?.canonicalId ?? apiModelId);
   const id = apiModelId.toLowerCase();
 
   if (param === "enable_thinking") {
@@ -319,16 +324,28 @@ export function openAiChatThinking(
     return { chat_template_kwargs: kwargs };
   }
 
+  const effortField = (value: ReasoningEffort) =>
+    param === "reasoning" ? { reasoning: { effort: value } } : { reasoning_effort: value };
   if (effectiveEffort === undefined) {
-    return model?.reasoningLevels?.includes("none") ? { reasoning_effort: "none" } : {};
+    return model?.reasoningLevels?.includes("none") ? effortField("none") : {};
   }
   if (reasoningMode(model) === "toggle") return {};
-  return { reasoning_effort: normalizeEffort(effectiveEffort, model) };
+  return effortField(normalizeEffort(effectiveEffort, model));
 }
 
-function isAdaptiveVersion(version: ModelVersion): boolean {
-  const minor = (version.minor ?? 0) > 99 ? 0 : (version.minor ?? 0);
-  return version.major > 4 || (version.major === 4 && minor >= 6);
+function claudeVersion(modelId: string): ModelVersion | undefined {
+  const familyFirst = familyFirstVersion(modelId);
+  if (familyFirst && familyFirst.major >= 3 && familyFirst.major <= 10) return familyFirst;
+  const versionFirst = versionFirstVersion(modelId);
+  return versionFirst && versionFirst.major >= 3 ? versionFirst : undefined;
+}
+
+function claudeAtLeast(modelId: string, major: number, minor: number): boolean {
+  const version = claudeVersion(modelId);
+  if (!version) return false;
+  // A longer number after the major version is a snapshot date.
+  const actual = (version.minor ?? 0) > 99 ? 0 : (version.minor ?? 0);
+  return version.major > major || (version.major === major && actual >= minor);
 }
 
 export function isMiniMaxAnthropic(modelId: string): boolean {
@@ -343,13 +360,7 @@ export function isAdaptiveAnthropic(modelId: string, model: ModelConfig | undefi
   if (model?.reasoningMode === "budget") return false;
   if (model?.reasoningMode === "effort") return true;
   if (isMiniMaxAnthropic(modelId)) return true;
-  const familyFirst = familyFirstVersion(modelId);
-  if (familyFirst && familyFirst.major >= 3 && familyFirst.major <= 10) {
-    return isAdaptiveVersion(familyFirst);
-  }
-  const versionFirst = versionFirstVersion(modelId);
-  if (versionFirst && versionFirst.major >= 3) return isAdaptiveVersion(versionFirst);
-  return false;
+  return claudeAtLeast(modelId, 4, 6);
 }
 
 export function mapAnthropicEffort(

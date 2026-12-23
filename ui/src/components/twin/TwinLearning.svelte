@@ -115,7 +115,7 @@
   .learning-backlight { position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 28%, color-mix(in srgb, var(--text) 4.5%, transparent), transparent 70%); }
   .learning-floor { position: absolute; left: 143px; top: 724px; width: 1634px; height: 361px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--primary) 16%, transparent), color-mix(in srgb, var(--primary) 5.5%, transparent) 45%, transparent); }
   h2 { position: absolute; top: 110px; left: 160px; width: 1600px; margin: 0; text-align: center; font-size: 80px; font-weight: 640; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
-  .learning-card { position: absolute; inset: 0 auto auto 0; width: 540px; height: 138px; padding: 20px 26px 0; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent), 0 24px 70px rgb(0 0 0 / 55%); }
+  .learning-card { position: absolute; inset: 0 auto auto 0; width: 540px; height: 138px; padding: 20px 26px 0; border-radius: calc(18px * var(--round)); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent), 0 24px 70px rgb(0 0 0 / 55%); }
   .learning-card header { display: flex; align-items: center; gap: 11px; height: 30px; white-space: nowrap; }
   .learning-source-mark { width: 30px; height: 30px; display: grid; place-items: center; flex: none; }
   .learning-source-mark img { width: 30px; height: 30px; object-fit: contain; }
@@ -136,12 +136,12 @@
   .learning-status { margin: 0; font-size: 12px; color: var(--text-2); align-self: center; }
   .learning-agent-trace { position: relative; max-width: min(440px, 54vw); font-size: 11px; color: var(--muted); opacity: 0.68; transition: opacity 150ms; }
   .learning-agent-trace:hover, .learning-agent-trace[open] { opacity: 1; }
-  .learning-agent-trace summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; cursor: pointer; list-style: none; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .learning-agent-trace summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: calc(6px * var(--round)); cursor: pointer; list-style: none; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .learning-agent-trace summary::-webkit-details-marker { display: none; }
   .learning-agent-trace[open] summary { background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-2); }
   .trace-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); flex: none; opacity: 0.85; }
   .trace-detail { color: var(--muted); font-family: var(--mono); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .trace-list { position: absolute; top: 100%; left: 0; width: min(440px, 75vw); max-height: 210px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; list-style: none; display: grid; gap: 5px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: inset 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / 45%); backdrop-filter: blur(8px); }
+  .trace-list { position: absolute; top: 100%; left: 0; width: min(440px, 75vw); max-height: 210px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; list-style: none; display: grid; gap: 5px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: inset 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / 45%); backdrop-filter: blur(8px); }
   .trace-list li { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; color: var(--text-2); }
   .trace-list li[data-status="error"] { color: var(--error); }
   .trace-kind { flex: none; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; color: var(--muted); font-family: var(--mono); }

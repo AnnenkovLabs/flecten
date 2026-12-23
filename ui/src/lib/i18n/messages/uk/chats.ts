@@ -1,0 +1,15 @@
+export default {
+  "Message from {0}": ["Повідомлення від ", 0],
+  "Message from another chat": "Повідомлення від іншого чату",
+  "From another chat": "З іншого чату",
+  "Compared models": "Порівняв моделі",
+  "Started a chat": "Запустив чат",
+  "Looked at the chats": "Переглянув чати",
+  "Read a chat": "Прочитав чат",
+  "Wrote to a chat": "Написав у чат",
+  "Answered a chat": "Відповів чату",
+  "Stopped a chat": "Зупинив чат",
+  "Brought in a chat's work": "Переніс роботу чату",
+  "Show {0} chats": ["Показати чати: ", 0],
+  "Hide {0} chats": ["Сховати чати: ", 0],
+} as const;

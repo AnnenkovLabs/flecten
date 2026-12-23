@@ -1,0 +1,31 @@
+// Sign-in with ChatGPT and its limits.
+export default {
+  "ChatGPT limits": "Ліміти ChatGPT",
+  "ChatGPT limits are not known yet": "Ліміти ChatGPT поки невідомі",
+  "{0}: {1}% left": [0, ": залишилося ", 1, "%"],
+  Week: "Тиждень",
+  "resets at {0}": ["скидання о ", 0],
+  "resets on {0}": ["скидання: ", 0],
+  "Limit reached, back at {0}": ["Ліміт вичерпано, повернеться: ", 0],
+  "In use": "Використовується",
+  "Signed out": "Вхід не виконано",
+  "Sign in again": "Увійти знову",
+  "Add account": "Додати акаунт",
+  "Remove “{0}”?": ["Прибрати «", 0, "»?"],
+  "When one runs out, the next one takes over.": "Коли один закінчиться, його замінить наступний.",
+  "Sign in": "Увійти",
+  "Open again": "Відкрити знову",
+  "Finish signing in in your browser": "Завершіть вхід у браузері",
+  "Your Plus, Pro or Team plan. Models and voice input, no API key.":
+    "Тариф Plus, Pro або Team. Моделі та голосове введення без API-ключа.",
+  "Signed in as {0}": ["Ви увійшли як ", 0],
+  "ChatGPT sign-in is not available.": "Вхід через ChatGPT недоступний.",
+  "Models and sign-ins will be removed after saving.":
+    "Моделі та входи видаляться після збереження.",
+  "Burn first": "Витрачати першим",
+  "Neutral priority": "Нейтральний",
+  Preserve: "Наостанок",
+  "Priority of {0}": ["Пріоритет: ", 0],
+  "Show the total for all accounts": "Показувати спільний залишок усіх акаунтів",
+  "All accounts": "Усі акаунти",
+};

@@ -130,8 +130,11 @@ export function errorReason(item: ErrorItem, now: number = Date.now()): string {
       ? base
       : t("{0} Resets {1}.", [base, formatReset(item.resetAt, now)]);
   }
+  // The provider answered with an error of its own, so the text in the details is the reason.
+  const answered = item.reason === "provider_server" || item.reason === "stream_provider_error";
   return (
-    ERROR_REASONS[item.code ?? ""] ?? t("The run stopped with an error. See the reason below.")
+    (answered ? undefined : ERROR_REASONS[item.code ?? ""]) ??
+    t("The run stopped with an error. See the reason below.")
   );
 }
 
@@ -292,7 +295,7 @@ const RETRY_LABELS: Record<string, string> = {
     return t("No connection to provider");
   },
   get server() {
-    return t("Provider overloaded");
+    return t("Provider error");
   },
   get context() {
     return t("Compacting context and retrying");
@@ -311,7 +314,7 @@ const FALLBACK_REASONS: Record<string, string> = {
     return t("the primary model ran out of quota");
   },
   get server() {
-    return t("the primary model's provider is overloaded");
+    return t("the primary model's provider returned an error");
   },
   get network() {
     return t("no connection to the primary model");

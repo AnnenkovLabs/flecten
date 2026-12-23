@@ -112,8 +112,15 @@ export interface ModelChoiceInput {
 }
 
 export interface AppService {
+  /** Lets the tools of an agent run app commands and act in the open window. */
+  agentHost: import("./agent/host").AgentHost;
+  /** Schedules and wake-ups; the sidecar of an open app adds them. */
+  schedules?: import("./schedule/service").ScheduleService | undefined;
   lines?: import("../lines/runtime").LinesRuntime | undefined;
   atlas: import("../atlas/atlas").Atlas;
+  git?: ReturnType<typeof import("./git-service").gitService> | undefined;
+  pulls?: ReturnType<typeof import("./pull-service").pullService> | undefined;
+  chats?: import("./chats/service").ChatService | undefined;
   memory: import("../core/memory/types").MemoryPort;
   twin: Awaited<ReturnType<typeof import("./twin").projectTwin>>;
   dictionary: Awaited<ReturnType<typeof import("./dictionary").projectDictionary>>;
@@ -127,6 +134,7 @@ export interface AppService {
   skillCards: import("./skill-cards").SkillCards;
   reloadSkills(): ReturnType<import("./extension-runtime").ExtensionRuntime["skills"]>;
   voice: ReturnType<typeof import("./voice").voiceService>;
+  chatgpt: ReturnType<typeof import("./chatgpt-service").chatGptService>;
   /** Every task has its own handle; commands name their session or go to the focused one. */
   session: SessionPool;
   info(sessionId?: string): AppInfo;

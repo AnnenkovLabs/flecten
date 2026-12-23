@@ -7,7 +7,7 @@
   height: min(800px, calc(100dvh - 20px));
   max-width: none;
   max-height: none;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--round));
   overflow: hidden;
   box-shadow:
     0 0 0 1px rgba(240, 239, 237, 0.08),
@@ -73,7 +73,7 @@
 .section-row {
   display: flex;
   flex: none;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   color: var(--text-2);
   font-size: 13px;
   transition:
@@ -128,7 +128,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   color: var(--muted);
   font-size: 12.5px;
   text-align: left;
@@ -171,7 +171,7 @@
   flex: none;
   min-height: max(44px, var(--control-h));
   padding: 5px 8px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   text-align: start;
   transition: background-color var(--t-touch) var(--ease);
 }

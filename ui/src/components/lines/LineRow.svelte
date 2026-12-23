@@ -56,6 +56,6 @@
   {/if}
 {/if}
 <style>
-  .chip {min-width:0 !important;min-height:0 !important;display:inline-flex;align-items:center;gap:4px;margin:1px 2px;padding:1px 8px 1px 6px;border-radius:10px;background:color-mix(in srgb,var(--on-lines) 14%,transparent);font-size:.9em}
+  .chip {min-width:0 !important;min-height:0 !important;display:inline-flex;align-items:center;gap:4px;margin:1px 2px;padding:1px 8px 1px 6px;border-radius:calc(10px * var(--round));background:color-mix(in srgb,var(--on-lines) 14%,transparent);font-size:.9em}
   .chip:focus-visible {outline:2px solid var(--on-lines);outline-offset:1px}
 </style>

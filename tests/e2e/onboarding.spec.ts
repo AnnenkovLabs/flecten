@@ -51,6 +51,8 @@ test.describe("onboarding flows", () => {
       await expect(provider).toBeChecked();
       await expect(provider).toBeFocused();
       await page.keyboard.press("Tab");
+      await expect(dialog.getByRole("button", { name: "Войти", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(dialog.locator('input[type="password"]').first()).toBeFocused();
       const continueBtn = dialog.getByRole("button", { name: "Продолжить" });
       await expect(continueBtn).toBeDisabled();

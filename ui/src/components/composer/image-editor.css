@@ -4,7 +4,7 @@
   height: min(820px, calc(100vh - 40px));
   padding: 0;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--round));
   background: var(--bg);
   color: var(--text);
   box-shadow:
@@ -90,7 +90,7 @@
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--round));
   background: rgba(240, 239, 237, 0.04);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -99,7 +99,7 @@
   min-width: 48px;
   height: 30px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   color: var(--text-2);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -117,7 +117,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   color: var(--text-2);
   transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }
@@ -138,7 +138,7 @@
   gap: 6px;
   height: 34px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   color: var(--text);
@@ -214,7 +214,7 @@
   max-height: calc(min(820px, 100vh - 40px) - 210px);
   width: auto;
   height: auto;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
   touch-action: none;
 }
@@ -237,7 +237,7 @@
   max-width: 70%;
   padding: 5px 9px;
   border: 1.5px dashed rgba(255, 255, 255, 0.72);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background: rgba(16, 16, 18, 0.65);
   color: var(--ie-text-color, #ffffff);
   font-family: var(--font);
@@ -302,7 +302,7 @@
 
 .ie-badge-meta {
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background: rgba(240, 239, 237, 0.06);
   color: var(--text);
   font-size: 12px;
@@ -312,7 +312,7 @@
 .ie-segmented {
   display: inline-flex;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: rgba(240, 239, 237, 0.05);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -320,7 +320,7 @@
 .ie-seg-btn {
   height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 500;
@@ -419,7 +419,7 @@
   min-width: 58px;
   height: 46px;
   padding: 4px 8px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--round));
   color: var(--text-2);
   transition: background var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
 }

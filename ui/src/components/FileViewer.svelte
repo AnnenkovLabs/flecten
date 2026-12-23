@@ -110,7 +110,7 @@
     display: none;
     width: min(980px, calc(100vw - 64px));
     height: min(760px, calc(100vh - 64px));
-    border-radius: 16px;
+    border-radius: calc(16px * var(--round));
     box-shadow:
       inset 0 0 0 1px var(--line-strong),
       0 32px 80px rgba(0, 0, 0, 0.45);
@@ -190,7 +190,7 @@
     place-items: center;
     width: 40px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     color: var(--muted);
     transition: background 260ms var(--ease);
   }

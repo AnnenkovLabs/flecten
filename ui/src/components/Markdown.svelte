@@ -2,9 +2,9 @@
   import { untrack } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { copyText, COPY_FEEDBACK_MS } from "../lib/clipboard.svelte";
-  import { openExternal } from "../lib/desktop";
   import { parseFileReference } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
+  import { openLink } from "../lib/link-tags/open";
   import { renderMarkdownBlocks } from "../lib/markdown/render";
   import { renderMermaid } from "../lib/markdown/mermaid";
   import {
@@ -16,13 +16,15 @@
   interface Props {
     text: string;
     streaming?: boolean;
+    /** Where short references such as `#12` lead. */
+    repository?: { host: string; repo: string } | undefined;
     onNavigate?: ((destination: SummaryDestination) => void) | undefined;
   }
 
-  let { text, streaming = false, onNavigate }: Props = $props();
+  let { text, streaming = false, repository, onNavigate }: Props = $props();
 
   const uid = $props.id();
-  const blocks = $derived(renderMarkdownBlocks(text, streaming));
+  const blocks = $derived(renderMarkdownBlocks(text, streaming, repository));
   let animateFrom = $state(
     untrack(() => (streaming ? (blocks.length <= 1 ? 0 : blocks.length) : Number.POSITIVE_INFINITY)),
   );
@@ -74,6 +76,21 @@
     }
     if (await copyText(value)) feedback(button, t("Code copied"), t("Copied"));
     else feedback(button, t("Could not copy. Try again."), t("Error"));
+  }
+
+  /** Two different files of one name also say the folder they are in. */
+  function nameFolders(element: HTMLElement): void {
+    const folders = new Map<string, Set<string>>();
+    const chips = [...element.querySelectorAll<HTMLElement>("a.file-chip")].map((chip) => {
+      const [name = "", folder = ""] = (chip.dataset.tooltip ?? "").split(":", 1)[0]?.split("/").reverse() ?? [];
+      folders.set(name, (folders.get(name) ?? new Set()).add(folder));
+      return { chip, name, folder };
+    });
+    for (const { chip, name, folder } of chips) {
+      const several = (folders.get(name)?.size ?? 0) > 1 && folder && chip.textContent?.startsWith(name);
+      if (several) chip.setAttribute("aria-description", folder);
+      else chip.removeAttribute("aria-description");
+    }
   }
 
   function showFailure(node: HTMLElement): void {
@@ -144,7 +161,7 @@
         return;
       }
       if (lower.startsWith("http://") || lower.startsWith("https://")) {
-        void openExternal(href).catch(() => undefined);
+        openLink(href, event.ctrlKey || event.metaKey);
         return;
       }
       const ref = parseFileReference(href);
@@ -152,6 +169,11 @@
     };
     element.addEventListener("click", onClick);
     return () => element.removeEventListener("click", onClick);
+  });
+
+  $effect(() => {
+    void blocks;
+    if (root) nameFolders(root);
   });
 
   $effect(() => {

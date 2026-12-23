@@ -13,6 +13,7 @@ export async function startBackgroundBash(
   args: BashCommandArgs,
   context: ToolContext,
   cwd: string,
+  watch?: { onOutput(text: string): void; persistent: boolean },
 ): Promise<ToolResult> {
   const manager = context.terminals;
   if (!manager) return { ok: false, output: "", error: "Background jobs are not available" };
@@ -34,6 +35,7 @@ export async function startBackgroundBash(
       env: { ...context.env, ...scratchEnvironment(context.scratchDir) },
       ...(protection ? { protectOutput: (text: string) => protection.vault.protect(text) } : {}),
       ...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
+      ...watch,
       ...(context.osSandbox
         ? {
             sandbox: {

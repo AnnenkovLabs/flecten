@@ -27,6 +27,8 @@ export interface Checkpoint {
   files: CheckpointFile[];
   bytes: number;
   finalizedAt?: string;
+  /** When the shell command behind this began: what changed up to createdAt is in it. */
+  startedAt?: string;
   /** Shell command that produced the changes, for bash, terminal and background jobs. */
   command?: string;
   /** Set when some changes were left out: too many files, too many bytes or out of time. */
@@ -51,6 +53,7 @@ export interface CaptureOptions {
   afterImages?: PreImageMap;
   gap?: CheckpointGap;
   command?: string;
+  startedAt?: string;
   signal?: AbortSignal;
 }
 
@@ -201,6 +204,7 @@ export const checkpointSchema = z.object({
   files: z.array(checkpointFileSchema),
   bytes: z.number().int().nonnegative(),
   finalizedAt: dateSchema.optional(),
+  startedAt: dateSchema.optional(),
   command: z.string().optional(),
   gap: z
     .object({

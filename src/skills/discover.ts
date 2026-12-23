@@ -12,7 +12,8 @@ import {
   type SkillTrust,
 } from "./schema";
 
-const MAX_SKILLS = 200;
+/** Far above any real collection: it only stops a folder that is not one. */
+const MAX_SKILLS = 5000;
 
 export interface SkillScope {
   id: SkillSourceId;
@@ -23,6 +24,8 @@ export interface SkillScope {
 export interface SkillDiscovery {
   skills: Skill[];
   diagnostics: SkillDiagnostic[];
+  /** By skill name: when to open it, shown to the agent in place of the description. */
+  moments?: ReadonlyMap<string, string>;
 }
 
 export interface DiscoverSkillsOptions {

@@ -51,7 +51,7 @@
       <span class="kb-stage-cards" aria-hidden="true">
         {#if active}
           <span class="kb-stage-pin">
-            <span>{cardTitle.trim() || t("This task")}</span>
+            <span>{cardTitle.trim() || t("Task title")}</span>
           </span>
         {/if}
         {#each Array(ghosts) as _, gIdx (gIdx)}

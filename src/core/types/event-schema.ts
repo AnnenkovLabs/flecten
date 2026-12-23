@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ActorSchema } from "../../../shared/actor";
+import { StartedBySchema } from "../../../shared/chats";
 import { COMPACTION_REASONS } from "../../../shared/compaction";
 import { DifficultySchema } from "../../../shared/difficulty";
 import { HookRunSchema } from "../../../shared/hooks";
@@ -172,7 +174,9 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     resumed: z.boolean().optional(),
     continuation: z.boolean().optional(),
     internal: z.boolean().optional(),
-    actor: z.enum(["user", "twin"]).optional(),
+    actor: ActorSchema.optional(),
+    orchestrator: z.string().optional(),
+    startedBy: StartedBySchema.optional(),
     budget: z.unknown().optional(),
   }),
   z.object({ type: z.literal("turn.started"), sessionId: z.string(), turn: z.number() }),
@@ -227,7 +231,8 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     text: z.string(),
     input: z.string().optional(),
     time: MessageTimeSchema.optional(),
-    actor: z.enum(["user", "twin"]).optional(),
+    actor: ActorSchema.optional(),
+    orchestrator: z.string().optional(),
     attachments: AttachmentReferencesSchema.optional(),
     attachmentSnapshot: AttachmentSnapshotSchema.optional(),
     contexts: ContextReferencesSchema.optional(),
@@ -288,6 +293,12 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     type: z.literal("question.resolved"),
     sessionId: z.string(),
     resolution: QuestionResolutionSchema,
+  }),
+  z.object({
+    type: z.literal("plan.changed"),
+    sessionId: z.string(),
+    active: z.boolean(),
+    approved: z.string().optional(),
   }),
   z.object({
     type: z.literal("context.compaction"),

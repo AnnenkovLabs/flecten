@@ -1,0 +1,16 @@
+export default {
+  "Suggested modules": "推荐了模块",
+  "Installed a module from a folder": "从文件夹安装了模块",
+  "Sent files": "发送了文件",
+  "Suggested a chat": "建议了新对话",
+  "Reported findings": "报告了审查问题",
+  "Started a chapter": "开始了新章节",
+  Start: "开始",
+  "Starting…": "正在开始…",
+  "Review findings": "代码审查发现",
+  "Installed. Turn it on in Settings.": "已安装。请在设置中启用。",
+  "Not in a connected catalog": "不在已连接的目录中",
+  "The chat did not start.": "对话未能启动。",
+  "The file is no longer available": "文件已不可用",
+  "Open {0}": ["打开 ", 0],
+} as const;

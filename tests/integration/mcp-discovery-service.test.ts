@@ -131,8 +131,8 @@ test("the app discovers MCP tools per chat and preserves activation through refr
   const f = await fixture();
   try {
     f.replies.push(
-      { name: "tool_catalog", args: { operation: "list" } },
-      { name: "tool_catalog", args: { op: "activate", names: external } },
+      { name: "tool_search", args: { query: "qqzzxx" } },
+      { name: "tool_search", args: { names: external } },
       { name: external, args: { text: "observed ".repeat(500) } },
     );
     f.finish();
@@ -141,7 +141,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
       prompt: "Use external echo.",
     })) as RunResult;
     expect(first.stopReason).toBe("done");
-    expect(f.names(0)).toContain("tool_catalog");
+    expect(f.names(0)).toContain("tool_search");
     expect(f.names(0)).not.toContain(external);
     expect(f.names(1)).not.toContain(external);
     expect(f.names(2)).toContain(external);
@@ -150,9 +150,10 @@ test("the app discovers MCP tools per chat and preserves activation through refr
     expect(f.replies).toHaveLength(0);
     expect(
       f.events.find(
-        (event) => event.type === "tool.finished" && event.call.name === "tool_catalog",
+        (event) =>
+          event.type === "tool.finished" && event.call.name === "tool_search" && event.result.ok,
       ),
-    ).toMatchObject({ result: { ok: true, data: { total: 2 } } });
+    ).toMatchObject({ result: { data: { loaded: [external] } } });
 
     await f.service.extensions.reconnect("local");
     await f.service.setModel({ sessionId: first.sessionId, provider: "test", model: "second" });
@@ -173,21 +174,19 @@ test("the app discovers MCP tools per chat and preserves activation through refr
     expect(f.replies).toHaveLength(0);
 
     const newIndex = f.requests.length;
-    // Neither the initial attempt nor either correction may activate a hidden tool.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      f.replies.push({ name: external, args: { text: "must stay inactive" } });
-    }
+    // A call of a tool that still waits only loads it; the next call runs.
+    f.replies.push(
+      { name: external, args: { text: "not loaded" } },
+      { name: external, args: { text: "loaded" } },
+    );
+    f.finish();
     expect(await f.service.session.send({ type: "run", prompt: "A new chat." })).toMatchObject({
-      stopReason: "error",
+      stopReason: "done",
     });
-    expect(f.requests).toHaveLength(newIndex + 3);
-    for (let i = newIndex; i < f.requests.length; i++) expect(f.names(i)).not.toContain(external);
-    expect(
-      f.events.filter(
-        (event) => event.type === "provider.retry" && event.reason === "unknown_tool_call",
-      ),
-    ).toHaveLength(2);
-    expect(f.executed).toHaveLength(2);
+    expect(f.names(newIndex)).not.toContain(external);
+    expect(f.names(newIndex + 1)).toContain(external);
+    expect(f.executed.at(-1)).toBe("loaded");
+    expect(f.executed).toHaveLength(3);
     expect(f.replies).toHaveLength(0);
 
     await f.service.session.close(first.sessionId);
@@ -202,7 +201,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
       call: { name: external, args: { text: "after replay" } },
       result: { ok: true },
     });
-    expect(f.executed).toHaveLength(3);
+    expect(f.executed).toHaveLength(4);
 
     f.replies.push({
       text: JSON.stringify({
@@ -232,7 +231,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
     ).toMatchObject({ stopReason: "done" });
     expect(f.names(compactIndex)).toContain(external);
     expect(f.names(compactIndex)).not.toContain("mcp_local_other");
-    expect(f.executed).toHaveLength(4);
+    expect(f.executed).toHaveLength(5);
 
     const draft = f.service.settings().config;
     if (!draft.permissions) throw new Error("Missing fixture permissions");
@@ -245,7 +244,7 @@ test("the app discovers MCP tools per chat and preserves activation through refr
       sessionId: first.sessionId,
       prompt: "Use the selected tool.",
     });
-    expect(f.executed).toHaveLength(4);
+    expect(f.executed).toHaveLength(5);
     expect(f.events.filter((event) => event.type === "tool.finished").at(-1)).toMatchObject({
       result: { ok: false, data: { kind: "permission" } },
     });

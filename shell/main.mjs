@@ -4,13 +4,15 @@ import { existsSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, normalize, sep } from "node:path";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
 import { createAgentBridge } from "./agent-bridge.mjs";
+import { notifications } from "./notify.mjs";
 import { resolveAgentLaunch } from "./agent-process.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
+import { computerFiles } from "./computer-files.mjs";
 import { handleSummaryProtocol } from "./summary-protocol.mjs";
 import { remoteBridge } from "./remote-bridge.mjs";
 import { captureWhenLoaded } from "./screenshot.mjs";
@@ -20,7 +22,6 @@ import { installUpdateRuntime } from "./update-runtime.mjs";
 import { migrateRendererPreferences, preferenceMigrationDocument } from "./renderer-preferences.mjs";
 import { createShellTelemetry } from "./telemetry.mjs";
 import { registerQuitLifecycle, registerWindowRecovery } from "./window-recovery.mjs";
-import { handleWorkspaceMedia } from "./workspace-media.mjs";
 import {
   claimSingleInstance,
   DEFAULT_BOUNDS,
@@ -31,7 +32,7 @@ import {
   restoredBounds,
 } from "./window-state.mjs";
 
-const { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, Menu, nativeTheme, protocol, screen, shell } =
+const { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, Menu, Notification, nativeTheme, protocol, screen, shell } =
   electron;
 const require = createRequire(import.meta.url);
 const { sameProjectPath } = require("../shared/project-index.cjs");
@@ -117,45 +118,33 @@ let updateRuntime = null;
 let lastStatus = null;
 let smokeDone = false;
 let pendingSession = null;
-// A folder on the linked server is served by the local daemon through the link; it is not a local project.
 let agentLocation = null;
+let agentProjectless = false;
 const shellTelemetry = createShellTelemetry({ sendToAgent: (command) => sendToAgent(command), packaged: app.isPackaged });
 const trackedDialog = shellTelemetry.wrapDialog(dialog);
 const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
-  if (sameProjectPath(agentCwd, path)) return false;
+  if (agentLocation === null && sameProjectPath(agentCwd, path)) return false;
   switchProject(path);
   return true;
 } });
 function switchProject(path, sessionId) {
-  agentLocation = null;
-  agentCwd = selection.select(path);
+  const cwd = selection.select(path);
+  return switchRemoteProject(null, cwd, selection.projectless, sessionId);
+}
+
+function switchRemoteProject(location, path, projectless, sessionId) {
+  agentLocation = location;
+  agentProjectless = projectless;
+  agentCwd = path;
   pendingSession = sessionId ?? null;
   bridge.park();
   if (mainWindow) {
-    sendToRenderer({ type: "project.changed", cwd: agentCwd });
+    sendToRenderer({ type: "project.changed", cwd: agentCwd, location: agentLocation });
     // A live workspace has already emitted its boot status. Ask it for a fresh one.
     bridge.send({ type: "hello" });
   }
   return agentCwd;
 }
-
-function switchServerProject(path, sessionId) {
-  agentLocation = "server";
-  agentCwd = path;
-  pendingSession = sessionId ?? null;
-  bridge.park();
-  if (mainWindow) {
-    sendToRenderer({ type: "project.changed", cwd: agentCwd, location: "server" });
-    bridge.send({ type: "hello" });
-  }
-  return agentCwd;
-}
-ipcMain.handle("flecten:select-server-project", (event, path, sessionId) => {
-  if (!isTrustedIpcSender(event)) throw new Error("Untrusted window");
-  if (typeof path !== "string" || !isAbsolute(path)) throw new Error("Invalid project path");
-  if (sessionId !== undefined && (typeof sessionId !== "string" || sessionId.length > 128)) throw new Error("Invalid session id");
-  return switchServerProject(path, sessionId);
-});
 
 function finishSmoke(result) {
   if (!smoke || smokeDone) return;
@@ -195,7 +184,22 @@ const remote = remoteBridge({
   whenIdle: (retry) => bridge.whenIdle(retry),
   window: () => mainWindow,
 });
+// Set after the bridge: a click opens the chat in the workspace it belongs to.
+const notify = notifications({
+  Notification,
+  open: (sessionId, place) => {
+    focusWindow(mainWindow);
+    if (!place) sendToRenderer({ type: "session.open", id: sessionId });
+    else if (place.location) switchRemoteProject(place.location, place.cwd, false, sessionId);
+    else switchProject(place.cwd, sessionId);
+  },
+});
+ipcMain.handle("flecten:notify", (event, input) => {
+  if (!isTrustedIpcSender(event)) throw new Error("Untrusted window");
+  notify(input ?? {});
+});
 const bridge = createAgentBridge({
+  notify,
   onDaemon: remote.connect,
   profile: app.getPath("userData"),
   launch: (args) => {
@@ -211,9 +215,9 @@ const bridge = createAgentBridge({
   },
   env: () => ({ ...process.env, ...shellTelemetry.env(), FLECTEN_PROFILE: app.getPath("userData"), BUN_FEATURE_FLAG_NO_ORPHANS: "1" }),
   workspace: () => {
-    if (agentLocation === "server") return { cwd: agentCwd, projectless: false, location: "server" };
+    if (agentLocation !== null) return { cwd: agentCwd, projectless: agentProjectless, location: agentLocation };
     if (!existsSync(agentCwd)) agentCwd = selection.select(null);
-    return { cwd: agentCwd, projectless: selection.projectless };
+    return { cwd: agentCwd, projectless: selection.projectless, location: null };
   },
   message: (message) => {
     if (message.type === "error" && message.code === "protocol" && !message.sessionId && !message.clientId) {
@@ -351,12 +355,18 @@ function createWindow() {
   return win;
 }
 
+const files = computerFiles({
+  record: () => bridge.record(),
+  workspace: () => ({ cwd: agentCwd, location: agentLocation, id: bridge.workspaceId() }),
+});
+
 registerAttachmentIpc({
   BrowserWindow,
   clipboard,
   dialog: trackedDialog,
   ipcMain,
   isTrusted: isTrustedIpcSender,
+  files,
 });
 
 // /search in the composer: Chromium find-in-page highlights matches; an empty query clears them.
@@ -390,6 +400,7 @@ ipcMain.handle("flecten:find-in-page", (event, text) => {
 });
 
 registerProjectIpc({ ipcMain, dialog: trackedDialog, BrowserWindow, shell, isTrusted: isTrustedIpcSender, selection, switchProject,
+  switchRemoteProject, location: () => agentLocation,
   refresh: () => sendToRenderer({ type: "projects.changed" }) });
 
 registerLocaleIpc(ipcMain, isTrustedIpcSender, (locale) => { interfaceLocale = locale; });
@@ -435,7 +446,7 @@ app.whenReady().then(async () => {
   if (!primary) return;
   protocol.handle("flecten", handleProtocol);
   protocol.handle("flecten-summary", (request) => handleSummaryProtocol(request, shellDir));
-  protocol.handle("flecten-media", (request) => handleWorkspaceMedia(request, () => agentCwd));
+  protocol.handle("flecten-media", files.media);
   protocol.handle("liquid", preferenceMigrationDocument);
   await migrateRendererPreferences(WebContentsView, app.getPath("userData")).catch((error) => {
     console.error("[profile] Could not migrate renderer preferences:", error);

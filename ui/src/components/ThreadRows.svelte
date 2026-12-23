@@ -2,7 +2,7 @@
   import { type ComponentProps, flushSync, getAllContexts, mount, unmount } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { scrollRectIntoThreadView } from "../lib/thread-search-dom";
-  import { type CopyPoint, type CopyRows, copyRows } from "../lib/thread-copy";
+  import { type CopyPoint, type CopyRows, copyRows, copyTags } from "../lib/thread-copy";
   import { rowEntries } from "../lib/thread-selection";
   import { rowElement, ThreadSelection } from "../lib/thread-selection.svelte";
   import type { ThreadViewport } from "../lib/thread-viewport.svelte";
@@ -39,11 +39,19 @@
     ),
   );
 
+  const fromChat = (item: ThreadItem | undefined) => item?.kind === "message" && item.actor === "agent";
+  /** The space above a row: a new turn stands apart, lines from other chats stack like a list. */
+  function slotClass(list: readonly ThreadItem[], index: number): string {
+    const item = list[index];
+    if (index === 0 || item?.kind !== "message" || (fromChat(item) && fromChat(list[index - 1]))) return "thread-slot";
+    return fromChat(item) ? "thread-slot is-chat" : "thread-slot is-user";
+  }
+
   function renderer(list: readonly ThreadItem[]): CopyRows["render"] {
     return (index) => {
       const slot = document.createElement("div");
       const item = list[index] as ThreadItem;
-      slot.className = item.kind === "message" && index > 0 ? "thread-slot is-user" : "thread-slot";
+      slot.className = slotClass(list, index);
       const row = mount(ThreadItemView, {
         target: slot,
         context: contexts,
@@ -80,8 +88,15 @@
       const index = ids.indexOf(slot.dataset.row ?? "");
       return index >= from.index && index <= to.index;
     });
-    // Every row of the selection is on screen: the browser copies it itself.
-    if (between.length === to.index - from.index + 1) return;
+    // Every row of the selection is on screen: the browser copies it itself, except for tags.
+    if (between.length === to.index - from.index + 1) {
+      const copied = copyTags(range);
+      if (!copied || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", copied.text);
+      event.clipboardData.setData("text/html", copied.html);
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
     const list = [...items];
     const root = content;
@@ -123,7 +138,7 @@
     <div class="thread-spacer" aria-hidden="true" style:height={`${entry.height}px`}></div>
   {:else}
     {@const item = items[entry.index] as ThreadItem}
-    <div class="thread-slot" class:is-user={item.kind === "message" && entry.index > 0} data-row={item.id} data-thread-key={rowIds[entry.index]} use:viewport.row={rowIds[entry.index] ?? item.id}>
+    <div class={slotClass(items, entry.index)} data-row={item.id} data-thread-key={rowIds[entry.index]} use:viewport.row={rowIds[entry.index] ?? item.id}>
       {#if item.id === newAt}<NewLine />{/if}
       <ThreadItemView {...view} {onFindRect} {item} parentRun={items[entry.index - 1]} {activeId} hit={hitIds.has(item.id)} />
     </div>

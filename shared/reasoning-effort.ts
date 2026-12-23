@@ -35,3 +35,15 @@ export function nearestReasoningEffort(
   }
   return best;
 }
+
+/** Request field that carries the thinking setting on OpenAI-compatible chat endpoints. */
+export const THINKING_PARAMS = [
+  "auto",
+  "thinking",
+  "enable_thinking",
+  "chat_template_kwargs",
+  "reasoning",
+  "none",
+] as const;
+
+export type ThinkingParam = (typeof THINKING_PARAMS)[number];

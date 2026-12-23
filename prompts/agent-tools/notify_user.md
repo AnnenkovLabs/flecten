@@ -1,0 +1,1 @@
+Sends a system notification that brings the person back to this chat when clicked, and reaches their paired phone. Use it when long work ends or needs them and they are probably elsewhere. Write one line under 200 characters with the result or the decision needed. It is skipped when they are already looking at this chat, and the answer says so.

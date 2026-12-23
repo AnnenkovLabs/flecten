@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { ComputerErrorCodeSchema } from "../../shared/computers";
 import { DAEMON_NAME } from "../../shared/daemon-protocol.cjs";
-import { LinkErrorCodeSchema, ProjectLocationSchema } from "../../shared/server";
+import { ProjectLocationSchema } from "../../shared/server";
 import { PROBLEM_CODES } from "./problem";
 
 /** `clients`: a runtime lives while someone is attached. `always`: until it is closed. */
@@ -15,7 +16,7 @@ export const WorkspaceInfoSchema = z.object({
   cwd: z.string().min(1),
   projectless: z.boolean(),
   lines: z.literal(true).optional(),
-  /** `server` for a folder of the linked Flecten server, served through the link. */
+  /** The linked server or the id of the computer that owns the folder. */
   location: ProjectLocationSchema.optional(),
   state: WorkspaceStateSchema,
   /** Open event streams and sockets. */
@@ -68,5 +69,5 @@ export const ProblemSchema = z.object({
   status: z.number().int(),
   code: z.enum(PROBLEM_CODES),
   detail: z.string(),
-  reason: LinkErrorCodeSchema.optional(),
+  reason: ComputerErrorCodeSchema.optional(),
 });

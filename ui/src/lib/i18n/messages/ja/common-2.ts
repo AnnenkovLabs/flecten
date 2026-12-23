@@ -26,7 +26,6 @@ export default {
   History: "履歴",
   "Conversation and panel side by side": "会話とパネルを並べて表示",
   "Show only the selected panel": "選択したパネルのみ表示",
-  "Show the conversation and selected panel side by side": "会話と選択したパネルを並べて表示",
   "Side by side": "並べて表示",
   "Copy response": "回答をコピー",
   Retry: "再試行",

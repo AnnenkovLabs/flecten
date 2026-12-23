@@ -1,0 +1,1 @@
+Change the model of a chat, this one unless chatId names another, starting with its next turn. Give the model as provider/model; a chat that has the `chats` tool lists the connected ones with its operation models. When the new model costs more, the first call reports both prices and changes nothing, and the same call again asks the user to confirm.

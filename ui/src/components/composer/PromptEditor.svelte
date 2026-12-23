@@ -4,8 +4,8 @@
   import { closeHistory } from "@tiptap/pm/history";
   import { DOMSerializer } from "@tiptap/pm/model";
   import { EditorState, Selection, TextSelection } from "@tiptap/pm/state";
-  import { onMount } from "svelte";
-  import type { Attachment, MentionItem } from "../../lib/composer/types";
+  import { onMount, untrack } from "svelte";
+  import type { Attachment, MentionItem, SkillCommand } from "../../lib/composer/types";
   import type { HistoryDirection } from "../../lib/composer/prompt-history";
   import { PromptRoller } from "../../lib/composer/prompt-roll";
   import { SmoothCaretController } from "../../lib/composer/smooth-caret";
@@ -13,8 +13,11 @@
   import { promptMarkdown, voiceShare as shareOf } from "../../lib/composer/prompt-markdown";
   import { promptExtensions } from "../../lib/composer/prompt-schema";
   import { newline } from "../../lib/composer/prompt-keys";
-  import { copiedSelection, PROMPT_CLIPBOARD_TYPE } from "../../lib/composer/prompt-clipboard";
+  import { PROMPT_CLIPBOARD_TYPE } from "../../lib/composer/clipboard-type";
+  import { copiedSelection } from "../../lib/composer/prompt-clipboard";
   import { pastePrompt } from "../../lib/composer/prompt-paste";
+  import { decorateCommand } from "../../lib/composer/command-tag";
+  import { openTag } from "../../lib/link-tags/open";
   import { insertTranscript } from "../../lib/voice";
   import "./prompt-editor.css";
   import "./prompt-rich.css";
@@ -27,6 +30,7 @@
     /** The rich document behind `value`, set only when the text alone would lose something. */
     rich?: JSONContent | undefined;
     attachments?: readonly Attachment[];
+    commands?: readonly SkillCommand[];
     placeholder: string;
     menu?: "mention" | "slash" | undefined;
     oninput: () => void;
@@ -41,7 +45,7 @@
   }
   let {
     id = "prompt", label = t("Message the agent"),
-    value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], placeholder, menu,
+    value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], commands = [], placeholder, menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
     onImageClick,
   }: Props = $props();
@@ -107,6 +111,7 @@
     for (const chip of holder.querySelectorAll<HTMLElement>("[data-mention]")) {
       chip.textContent = `@${chip.dataset.path}`;
     }
+    for (const tag of holder.querySelectorAll("a.link-tag")) tag.textContent = tag.getAttribute("href");
     event.clipboardData.setData("text/plain", copied.text);
     event.clipboardData.setData("text/html", holder.innerHTML);
     event.clipboardData.setData(PROMPT_CLIPBOARD_TYPE, JSON.stringify({
@@ -126,6 +131,7 @@
       enableInputRules: false,
       enablePasteRules: false,
       editorProps: {
+        decorations: (state) => decorateCommand(state.doc, commands),
         attributes: {
           id, class: "prompt-editor prompt-rich", role: "textbox",
           "aria-label": label, "aria-multiline": "true",
@@ -137,8 +143,9 @@
           pointerdown: () => { oninteract?.(); return false; },
           click: (_view, event) => {
             if (!(event.target instanceof HTMLElement)) return false;
-            // A link in the prompt is text being written, not somewhere to go.
+            // A named link in the prompt is text being written. A tag is one thing, so it opens.
             if (event.target.closest("a[href]")) event.preventDefault();
+            if (openTag(event.target, event.ctrlKey || event.metaKey)) return true;
             if (!onImageClick) return false;
             const chip = event.target.closest<HTMLElement>('.prompt-mention[data-kind="image"]');
             const path = chip?.dataset.path;
@@ -181,7 +188,7 @@
           },
         },
         clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, "\n", (node) =>
-          node.type.name === "mention" ? `@${String(node.attrs.path)}` : ""),
+          node.type.name === "mention" ? `@${String(node.attrs.path)}` : String(node.attrs.href ?? "")),
       },
       onUpdate: ({ editor: current }) => {
         changed(current);
@@ -238,6 +245,12 @@
     }));
     markEmpty(editor);
   }
+
+  $effect(() => {
+    void commands;
+    // The list of commands arrives after the text: its tag is drawn again.
+    untrack(() => editor?.view.updateState(editor.state));
+  });
 
   $effect(() => {
     if (!editor) return;

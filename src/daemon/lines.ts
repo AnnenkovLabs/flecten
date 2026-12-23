@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { isHuman } from "../../shared/actor";
 import {
   LINES_HOME_DIR,
   LinesMessageOriginSchema,
@@ -215,7 +216,7 @@ export class LinesObserver {
         }
         const origin = Origin.parse(event.origin);
         if (origin === "lines") session.task = true;
-        else if (!event.internal && !event.resumed && !event.continuation && event.actor !== "twin")
+        else if (!event.internal && !event.resumed && !event.continuation && isHuman(event.actor))
           this.send({ kind: "activity", device: origin?.device ?? "desktop", written: true });
         session.running = true;
         session.final = "";
@@ -276,7 +277,10 @@ export class LinesObserver {
         if ((name === "bash" || name === "terminal") && typeof output === "string")
           session.output = output.split("\n").slice(-15).join("\n");
         if (event.result.ok && isObject(data)) {
-          if ((name === "write" || name === "edit") && typeof data.path === "string")
+          if (
+            (name === "write" || name === "edit" || name === "notebook_edit") &&
+            typeof data.path === "string"
+          )
             session.paths.add(data.path);
           if (name === "apply_patch" && Array.isArray(data.files))
             for (const file of data.files)

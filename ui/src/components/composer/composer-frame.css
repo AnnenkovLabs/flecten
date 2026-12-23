@@ -34,7 +34,7 @@
 }
 
 .composer {
-  --composer-radius: 18px;
+  --composer-radius: calc(18px * var(--round));
   isolation: isolate;
   position: relative;
   z-index: 2;
@@ -134,7 +134,7 @@
 .composer-edit-cancel {
   min-height: var(--control-sm-h);
   padding-inline: 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   color: var(--text-2);
 }
 
@@ -158,7 +158,7 @@
   right: 12px;
   top: -32px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: var(--raised);
   color: var(--text-2);
   font-size: 12px;
@@ -186,7 +186,7 @@
 }
 
 .composer-wrap.is-hero .composer {
-  --composer-radius: 20px;
+  --composer-radius: calc(20px * var(--round));
   max-width: none;
   padding: var(--space-3);
   border: 0;

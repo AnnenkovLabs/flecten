@@ -19,7 +19,7 @@
   width: 100%;
   min-height: max(32px, var(--control-h));
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   color: var(--text-body);
   font-size: 13px;
   font-weight: 500;

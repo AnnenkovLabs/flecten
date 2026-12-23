@@ -73,7 +73,7 @@
     width: 100%;
     min-height: 36px;
     padding: 0 12px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--round));
     background: var(--surface);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     color: var(--text-2);

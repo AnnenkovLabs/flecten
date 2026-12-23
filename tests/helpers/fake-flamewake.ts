@@ -11,6 +11,8 @@ function tell(message: FlamewakeTell) {
 }
 
 let projects: string[] = [];
+let text = "";
+const calls: { name: string; args: string }[] = [];
 for await (const line of createInterface({ input: process.stdin })) {
   const ask = FlamewakeAskSchema.or(FlamewakeDaemonAskSchema).parse(JSON.parse(line));
   switch (ask.type) {
@@ -23,6 +25,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         needs: [],
         settings: {
           key: !!process.env.FIREWORKS_API_KEY,
+          model: null,
           lang: "en",
           usd_per_hour: 1,
           private: [],
@@ -37,8 +40,59 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     case "say":
       tell({ type: "said", id: 1, text: ask.text, kind: "typed", at: Date.now() });
+      if (ask.text === "think") {
+        text = "";
+        calls.length = 0;
+        tell({
+          type: "think",
+          id: "t",
+          provider: "test",
+          model: "seer",
+          messages: [
+            { role: "system", content: "Rules" },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: "past" },
+                { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+                { type: "text", text: "now" },
+              ],
+            },
+          ],
+          tools: [
+            {
+              function: {
+                name: "hand",
+                description: "Use a hand.",
+                parameters: { type: "object", properties: {} },
+              },
+            },
+          ],
+          effort: "low",
+          max_tokens: 100,
+        });
+        break;
+      }
       tell({ type: "level", value: 0.5 });
       tell({ type: "answer", said: 1, text: "Received." });
+      break;
+    case "thought": {
+      text += ask.text ?? "";
+      if (ask.call) {
+        const { index, name, args } = ask.call;
+        const call = calls[index] ?? { name: "", args: "" };
+        calls[index] = call;
+        if (name !== undefined) call.name = name;
+        call.args += args;
+      }
+      break;
+    }
+    case "thought_end":
+      tell({
+        type: "answer",
+        said: 1,
+        text: JSON.stringify({ text, calls, error: ask.error, prompt_tokens: ask.prompt_tokens }),
+      });
       break;
     case "set":
       process.stderr.write(String(ask.value) + "\n");

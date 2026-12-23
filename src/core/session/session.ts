@@ -15,12 +15,7 @@ import { inheritByChildren } from "../subagents/inheritance";
 import { SubagentTasks } from "../subagents/tasks";
 import type { Command, Event, Message, ReasoningEffort, RunResult, SessionId } from "../types";
 import { ApprovalWaiters } from "./approvals";
-import {
-  resolveRunTools,
-  sessionApprovalGates,
-  sessionDiagnosticsAvailable,
-  stateScratchOverride,
-} from "./available-tools";
+import { sessionApprovalGates, stateScratchOverride } from "./available-tools";
 import { BUDGET_ABORT, RunBudget } from "./budget";
 import { runCommandExtras } from "./commands";
 import { compactAfterRun } from "./compact-command";
@@ -51,6 +46,7 @@ import { accountingChanged, runAccounting, taskBudgetEvent } from "./run-account
 import { RunClock } from "./run-clock";
 import { prepareSessionInput, promptWithHookContext } from "./run-input";
 import type { ActiveRun, RunExtras, SessionRuntime } from "./runtime";
+import { sessionRunTools } from "./stable-tools";
 import { SessionStatePublisher } from "./state";
 import { takeSessionSteering } from "./steering";
 import { sessionReadsTracker, sessionToolOptions } from "./tool-options";
@@ -271,14 +267,14 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
         ...(memory ? { memory } : {}),
         ...(dictionary ? { dictionary } : {}),
         ...authority.input,
-        ...(extras.continuation ? { syntheticPrompt: true } : {}),
+        ...(extras.continuation || extras.internal ? { syntheticPrompt: true } : {}),
         ...(difficulty ? { difficulty } : {}),
         provider: options.provider,
         loadMedia: toolMediaOptions(options, sessionId).loadMedia,
         ...(extras.summaryWake ? {} : sessionPorts(options)),
-        tools: resolveRunTools(options, Boolean(memory), Boolean(extras.summaryWake), {
-          hasQuestions: options.approvalTimeoutMs !== 0,
-          hasDiagnostics: sessionDiagnosticsAvailable(diagnostics),
+        tools: sessionRunTools(options, history, diagnostics, {
+          hasMemory: Boolean(memory),
+          summaryWake: Boolean(extras.summaryWake),
         }),
         system,
         ...(systemParts ? { systemParts } : {}),

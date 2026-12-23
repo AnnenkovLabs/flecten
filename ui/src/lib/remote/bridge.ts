@@ -99,11 +99,31 @@ async function projects() {
     .object({ projects: z.array(RemoteProjectSchema.extend({ lines: z.boolean().optional() })) })
     .parse(await (await request("/api/projects")).json()).projects;
 }
-async function selectProject(path: string | null, sessionId?: string, initial = false) {
+function selectProject(path: string | null, sessionId?: string, initial = false) {
+  return show(
+    async () => {
+      const list = await projects();
+      const target = list.find((p) => (path === null ? p.projectless : p.path === path));
+      if (!target && !path) throw new Error(t("Could not open project. Select the folder again."));
+      return openWorkspace(target?.path ?? String(path), target?.projectless ?? false);
+    },
+    sessionId,
+    initial,
+  );
+}
+/** A folder of an added computer: this one carries the commands there. */
+function selectComputerProject(
+  location: string,
+  path: string,
+  projectless?: boolean,
+  sessionId?: string,
+  initial = false,
+) {
+  return show(() => openWorkspace(path, projectless, location), sessionId, initial);
+}
+async function show(open: () => Promise<Workspace>, sessionId?: string, initial = false) {
   const current = ++generation;
-  const target = (await projects()).find((p) => (path === null ? p.projectless : p.path === path));
-  if (!target && !path) throw new Error(t("Could not open project. Select the folder again."));
-  const workspace = await openWorkspace(target?.path ?? String(path), target?.projectless ?? false);
+  const workspace = await open();
   if (current !== generation) return workspace.cwd;
   const previous = links.get(remote.workspace);
   if (remote.workspace !== workspace.id) previous?.park();
@@ -112,7 +132,7 @@ async function selectProject(path: string | null, sessionId?: string, initial = 
   const link = links.get(workspace.id) ?? attach(workspace);
   links.set(workspace.id, link);
   link.focus();
-  emit({ type: "project.changed", cwd: workspace.cwd });
+  emit({ type: "project.changed", cwd: workspace.cwd, location: workspace.location ?? null });
   if (!initial) link.send({ type: "hello" });
   return workspace.cwd;
 }
@@ -127,17 +147,26 @@ export async function startBrowser() {
     linesHome = workspace.id;
     links.set(workspace.id, attach(workspace));
   }
-  const path = url.searchParams.get("project") ?? entries.find((p) => !p.lines)?.path ?? null;
+  const first = entries.find((p) => !p.lines)?.path ?? null;
+  const path = url.searchParams.get("project");
+  const computer = url.searchParams.get("computer");
   const sessionId = url.searchParams.get("session") ?? undefined;
-  await selectProject(path, sessionId, true);
+  if (computer && path)
+    // That computer may have been removed since the link was made.
+    await selectComputerProject(computer, path, undefined, sessionId, true).catch(() =>
+      selectProject(first, undefined, true),
+    );
+  else await selectProject(path ?? first, sessionId, true);
   url.searchParams.delete("project");
   url.searchParams.delete("session");
+  url.searchParams.delete("computer");
   history.replaceState(history.state, "", url);
 }
 
 export const browserBridge: DesktopBridge = {
   ...attachments,
   selectProject,
+  selectComputerProject,
   agent: {
     send(command) {
       const link = links.get(

@@ -118,7 +118,6 @@ export default {
   Servers: "服务器",
   Command: "命令",
   Arguments: "参数",
-  "Tool limit": "工具数量上限",
   Hooks: "自动操作",
   Events: "事件",
   "Block on failure": "失败时阻止执行",

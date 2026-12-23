@@ -175,7 +175,7 @@
     max-width: 380px;
     height: var(--control-h);
     padding: 0 11px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--bg);
     color: var(--text);
     font-size: 13px;
@@ -218,7 +218,7 @@
 
   .ws-configure-btn {
     height: var(--control-h);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
@@ -246,7 +246,7 @@
     min-height: var(--control-h);
     padding: 6px 8px;
     transition: background-color var(--t-touch) var(--ease);
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--text);
     font-size: 13px;
     text-align: left;

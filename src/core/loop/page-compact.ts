@@ -238,7 +238,7 @@ async function generateInContextSummary(
         messages: streamMessages,
         // Keep identical tool schemas; on Anthropic omit toolChoice and responseFormat
         // so headers, tool_choice, and output_config match normal turns for full cache hits.
-        tools: options.tools.specs(),
+        ...options.tools.modelTools(),
         ...(!isAnthropic ? { toolChoice: "none" as const } : {}),
         maxTokens: outputTokens,
         ...(useStructured && !isAnthropic

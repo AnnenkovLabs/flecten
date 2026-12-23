@@ -55,7 +55,7 @@ const baseTools = [
     description: "Has an oversized input schema",
     inputSchema: {
       type: "object",
-      properties: { value: { type: "string", description: "x".repeat(25_000) } },
+      properties: { value: { type: "string", description: "x".repeat(110_000) } },
       additionalProperties: false,
     },
   },

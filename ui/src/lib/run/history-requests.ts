@@ -1,8 +1,9 @@
-import type { AgentEvent, AgentReplay } from "../agent-protocol";
+import type { AgentEvent } from "../agent-protocol";
 import type { ContextReference } from "../composer/context-types";
 import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import type { ReasoningEffort } from "../types";
+import type { AgentReplay } from "./attach";
 
 export type HistoryCommand =
   | {

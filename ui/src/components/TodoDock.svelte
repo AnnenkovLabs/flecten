@@ -136,7 +136,7 @@
   }
 
   .todo-shell {
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     background: var(--surface);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.045),
@@ -150,7 +150,7 @@
     width: 100%;
     min-height: 34px;
     padding: 5px 11px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     color: var(--text-2);
     font-size: 12.5px;
     text-align: left;

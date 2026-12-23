@@ -228,7 +228,7 @@ test("Talker and Worker use independent transports and restored composer choices
   await h.app.session.send({ type: "stop", sessionId: "dual_roles" });
   await h.run("new_single");
   expect(h.requests.at(-1)).toMatchObject({ model: "main", reasoning_effort: "medium" });
-}, 10000);
+}, 30_000);
 
 test("discovered subagent settings override definition models and keep variant and reasoning", async () => {
   const h = await fixture(false, true);

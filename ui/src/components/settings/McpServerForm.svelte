@@ -27,7 +27,6 @@
     <label class="st-field span-2"><span class="st-label">{t("Working directory")}</span><input class="st-input" bind:value={server.cwd} spellcheck="false" /></label>
     {#if Object.keys(server.env).length > 0}<p class="st-hint span-2">{t("Environment variables: {0}. Values are hidden.", [Object.keys(server.env).length])}</p>{/if}
   {/if}
-  <label class="st-field"><span class="st-label">{t("Tool limit")}</span><input class="st-input" type="number" min="1" max="128" bind:value={server.maxTools} /></label>
   <label class="st-field"><span class="st-label">{t("Context budget in tokens")}</span><input class="st-input" type="number" min="64" max="100000" bind:value={server.contextTokens} placeholder="8000" /></label>
   <label class="st-switch span-2"><span class="st-switch-copy"><strong>{t("Read-only")}</strong><span>{t("Tools that write data are not available to this server.")}</span></span><input type="checkbox" checked={server.readOnly ?? false} onchange={(event) => { if (event.currentTarget.checked) server.readOnly = true; else delete server.readOnly; }} /><span class="st-switch-track" aria-hidden="true"></span></label>
   <label class="st-field span-2"><span class="st-label">{t("Allowed tools, one per line")}</span><textarea class="st-textarea" rows="3" value={server.allowTools?.join("\n") ?? ""} oninput={(event) => { const names = linesToArray(event.currentTarget.value); if (names.length) server.allowTools = names; else delete server.allowTools; }} placeholder={t("Leave blank to allow all server tools")} spellcheck="false"></textarea></label>

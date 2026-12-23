@@ -36,8 +36,8 @@ function runtime(
   };
 }
 
-const anthropic = (request: ModelRequest) =>
-  buildAnthropicBody({ ...request, model: "claude-opus-5-6" }, runtime("anthropic-messages")) as {
+const anthropic = (request: ModelRequest, model = "claude-opus-5-6") =>
+  buildAnthropicBody({ ...request, model }, runtime("anthropic-messages")) as {
     messages: { role: string }[];
     output_config?: unknown;
     thinking?: unknown;
@@ -124,7 +124,9 @@ describe("a new effort level keeps the cached prefix", () => {
         [anthropic, (body: ReturnType<typeof anthropic>) => body.messages],
         [openai, (body: ReturnType<typeof openai>) => body.input],
       ] as const) {
-        const [a, b, c] = [steered, second, third].map(build as typeof anthropic) as never[];
+        const [a, b, c] = [steered, second, third].map((request) =>
+          (build as typeof anthropic)(request),
+        ) as never[];
         const list = items as (body: never) => unknown[];
         prefix(list(a as never), list(b as never));
         prefix(list(b as never), list(c as never));
@@ -193,8 +195,11 @@ describe("a new effort level keeps the cached prefix", () => {
     expect(levels(plain.input)).toEqual([]);
     expect(levels(openai(asked("auto", "high")).input)).toEqual(["high"]);
     // Thinking off cannot change the level, and the turn leaves no trace later.
-    expect(levels(anthropic(asked("high", "none")).messages)).toEqual([]);
-    expect(levels(anthropic(asked("high", "none", "low")).messages)).toEqual(["low"]);
+    const older = "claude-opus-5";
+    expect(levels(anthropic(asked("high", "none"), older).messages)).toEqual([]);
+    expect(levels(anthropic(asked("high", "none", "low"), older).messages)).toEqual(["low"]);
+    // Claude Opus 5.6 always thinks, so "none" is its lowest level.
+    expect(levels(anthropic(asked("high", "none")).messages)).toEqual(["low"]);
   });
 
   test("only the vendors' own endpoints and supported models", () => {

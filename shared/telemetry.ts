@@ -64,6 +64,7 @@ export const TELEMETRY_SURFACES = [
   "settings:permissions",
   "settings:tools",
   "settings:history",
+  "settings:schedule",
   "settings:dictionary",
   "settings:mcp",
   "settings:hooks",

@@ -78,12 +78,12 @@
 <style>
   .lines-list {
     display:flex;flex-direction:column;gap:2px;flex:1;min-height:0;padding:8px 6px;overflow-x:hidden;overflow-y:auto;
-    border-radius:var(--side-well-radius,12px);background:var(--side-well-deep,#090909);
+    border-radius:var(--side-well-radius,calc(12px * var(--round)));background:var(--side-well-deep,#090909);
     box-shadow:var(--side-well-deep-shadow,inset 0 3px 8px rgba(0,0,0,.52),inset 0 0 0 1px rgba(0,0,0,.48));
   }
   .row {
     display:flex;align-items:center;gap:10px;flex:none;width:100%;min-width:0;min-height:max(var(--side-row-h,30px),var(--control-sm-h));
-    padding:6px 8px;border-radius:6px;color:var(--text-2);font-size:13px;text-align:start;
+    padding:6px 8px;border-radius:calc(6px * var(--round));color:var(--text-2);font-size:13px;text-align:start;
     transition:background 140ms var(--ease),color 140ms var(--ease);
   }
   .row:hover {background:rgba(240,239,237,.04);color:var(--text)}
@@ -95,6 +95,6 @@
   .copy .name {color:var(--text);font-weight:500}
   .doing {color:var(--muted);font-size:12px}
   .dot {width:8px;height:8px;flex:none;border-radius:50%;background:var(--lines)}
-  .count {flex:none;min-width:16px;padding:1px 5px;border-radius:8px;background:var(--lines);color:var(--on-lines);font-size:11px;font-weight:600;line-height:14px;text-align:center}
+  .count {flex:none;min-width:16px;padding:1px 5px;border-radius:calc(8px * var(--round));background:var(--lines);color:var(--on-lines);font-size:11px;font-weight:600;line-height:14px;text-align:center}
   .new {margin-top:6px}
 </style>

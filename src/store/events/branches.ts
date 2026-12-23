@@ -1,3 +1,4 @@
+import { isHuman } from "../../../shared/actor";
 import {
   HistoryEditedSchema,
   HistorySelectedSchema,
@@ -24,9 +25,9 @@ export function isUserMessage(event: Event): boolean {
       !event.internal &&
       !event.resumed &&
       !event.continuation &&
-      event.actor !== "twin" &&
+      isHuman(event.actor) &&
       event.role !== "worker") ||
-    (event.type === "steer.applied" && event.actor !== "twin")
+    (event.type === "steer.applied" && isHuman(event.actor))
   );
 }
 

@@ -6,6 +6,7 @@
   import { phone } from "../lib/phone.svelte";
   import { t } from "../lib/i18n.svelte";
   import { themeState } from "../lib/theme.svelte";
+  import type { SettingsSectionId } from "../lib/settings/sections";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
   import SidebarProjects from "./SidebarProjects.svelte";
@@ -20,7 +21,7 @@
     activeTask: string;
     user: { name: string; initial: string };
     onRenameUser: (name: string) => void;
-    onOpenSettings: () => void;
+    onOpenSettings: (section?: SettingsSectionId) => void;
     onSelectTask: (id: string) => void;
     onNewTask: () => void;
     onRenameTask: (id: string, title: string) => void;
@@ -251,10 +252,10 @@
   {:else}
     <SidebarProjects {projects} {activeTask} {query} {hidden}
       {onSelectTask} {onRenameTask} {onDeleteTask}
-      {onSelectProject} {onRemoveProject} {onProjectTrust} />
+      {onSelectProject} {onRemoveProject} {onProjectTrust} {onOpenSettings} />
   {/if}
 
-  <SidebarUser {hidden} {user} onRename={onRenameUser} {onOpenSettings} />
+  <SidebarUser {hidden} {user} onRename={onRenameUser} onOpenSettings={() => onOpenSettings()} />
 </aside>
 
 <style>
@@ -262,8 +263,8 @@
     --side-row-h: 30px;
     --side-well: light-dark(var(--surface), color-mix(in srgb, var(--sidebar) 86%, black));
     --side-well-deep: light-dark(var(--bg), color-mix(in srgb, var(--sidebar) 64%, black));
-    --side-well-radius: 12px;
-    --side-inner-radius: 7px;
+    --side-well-radius: calc(12px * var(--round));
+    --side-inner-radius: calc(7px * var(--round));
     --side-well-shadow:
       inset 0 2px 5px light-dark(transparent, rgba(0, 0, 0, 0.42)),
       inset 0 0 0 1px light-dark(var(--line), rgba(0, 0, 0, 0.42)),
@@ -392,7 +393,7 @@
     min-width: 16px;
     margin-inline-start: auto;
     padding: 1px 5px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--lines);
     color: var(--on-lines);
     font-size: 11px;
@@ -425,7 +426,7 @@
     gap: 8px;
     height: max(var(--side-row-h), var(--control-sm-h));
     padding: 0 0 0 8px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: var(--side-well-deep);
     box-shadow: inset 0 0 0 1px var(--line);
     transition:
@@ -467,7 +468,7 @@
     height: 100%;
     transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
     flex: none;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
   }
 

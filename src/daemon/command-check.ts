@@ -1,4 +1,5 @@
 import commandTypes from "../../shell/agent-commands.json";
+import { SANDBOX_WAIT_MS } from "../sandbox/setup";
 import { isObject } from "../util/json";
 
 /** The largest command a client may send, as on the sidecar pipe. */
@@ -17,7 +18,23 @@ export interface WireCommand {
  * `sandboxes.apply` walks the whole repository: every hop has to wait that long for them.
  */
 export function commandTimeout(type: unknown, otherwise: number) {
-  return type === "sandboxes.create" || type === "sandboxes.apply" ? 35 * 60_000 : otherwise;
+  if (type === "computers.pair") return 60_000;
+  if (type === "computers.ssh" || type === "computers.update") return 600_000;
+  // Both ask a runtime, on a computer that may be far away, to look through a repository.
+  if (type === "computers.move" || type === "computers.move.look") return 3 * 60_000;
+  if (type === "chat.move.pack") return 11 * 60_000;
+  // The hooks of the project run inside a commit, and a push may take 5 min.
+  if (type === "git.run") return 19 * 60_000;
+  // A sandbox (33 min) and then `gh pr checkout` and the fetch of the base, up to 5 min each.
+  if (type === "pulls.checkout") return 44 * 60_000;
+  const long = [
+    "chat.move.land",
+    "chat.move.landed",
+    "sandboxes.apply",
+    "sandboxes.create",
+    "sandboxes.enter",
+  ];
+  return typeof type === "string" && long.includes(type) ? SANDBOX_WAIT_MS + 60_000 : otherwise;
 }
 
 export interface CommandIssue {

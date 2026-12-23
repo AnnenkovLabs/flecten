@@ -1,0 +1,16 @@
+export default {
+  "Suggested modules": "Sugirió módulos",
+  "Installed a module from a folder": "Instaló un módulo desde una carpeta",
+  "Sent files": "Envió archivos",
+  "Suggested a chat": "Sugirió un chat",
+  "Reported findings": "Mostró hallazgos",
+  "Started a chapter": "Empezó un capítulo",
+  Start: "Empezar",
+  "Starting…": "Iniciando…",
+  "Review findings": "Hallazgos de la revisión",
+  "Installed. Turn it on in Settings.": "Instalado. Actívalo en Ajustes.",
+  "Not in a connected catalog": "No está en ningún catálogo conectado",
+  "The chat did not start.": "El chat no se inició.",
+  "The file is no longer available": "El archivo ya no está disponible",
+  "Open {0}": ["Abrir ", 0],
+} as const;

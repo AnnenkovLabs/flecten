@@ -160,7 +160,12 @@ export class ShellCheckpointService implements ShellCheckpoints {
         if (!after.ok) {
           return { files: 0, bytes: 0, unavailable: after.reason, tookMs: spent + after.tookMs };
         }
-        const summary = await this.#record(before.snapshot, after.snapshot, request, deadline);
+        const summary = await this.#record(
+          before.snapshot,
+          after.snapshot,
+          { ...request, startedAt: new Date(started).toISOString() },
+          deadline,
+        );
         this.#snapshots.restoreCached(after.snapshot);
         return { ...summary, tookMs: spent + (Date.now() - finishStarted) };
       },
@@ -170,7 +175,7 @@ export class ShellCheckpointService implements ShellCheckpoints {
   async #record(
     before: Snapshot,
     after: Snapshot,
-    request: ShellCheckpointRequest,
+    request: ShellCheckpointRequest & { startedAt: string },
     deadline: number,
   ) {
     const gap = { files: 0, bytes: 0, reasons: new Set<string>() };
@@ -230,6 +235,7 @@ export class ShellCheckpointService implements ShellCheckpoints {
         tool: request.tool,
         sessionId: request.sessionId,
         command: request.command,
+        startedAt: request.startedAt,
         preImages,
         afterImages,
         signal,

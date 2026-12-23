@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { shellPaths } from "../../security/shell-paths";
 import type { PermissionAction, PermissionRequest } from "../../security/types";
 import { parseApplyPatch } from "../../tools/apply-patch/parse";
+import { GitHubToolSchema, SubagentGitHubToolSchema } from "../../tools/github/schema";
 import type { Tool, ToolContext } from "../../tools/types";
 import { isInside } from "../../tools/util/paths";
 import { isObject } from "../../util/json";
@@ -18,10 +19,22 @@ const FILE_ACTIONS: Record<string, PermissionAction> = {
   edit: "write",
   apply_patch: "write",
   generate_image: "write",
+  send_file: "read",
 };
 const INTERNAL = new Set(["ask", "ask_talker", "done", "task", "agent_chat", "todo"]);
 const TERMINAL_READ = new Set(["read", "list"]);
 const JOBS_READ = new Set(["list", "status", "output", "wait"]);
+const GITHUB_NETWORK = new Set(["view", "list", "diff", "logs", "watch", "unwatch"]);
+
+function projectGithub(tool: Tool) {
+  return (
+    tool.name === "github" &&
+    tool.source === "builtin" &&
+    (tool.schema === GitHubToolSchema || tool.schema === SubagentGitHubToolSchema)
+  );
+}
+
+const CHATS_READ = new Set(["models", "list", "read"]);
 const BASH_READ = new Set(["list", "read", "status", "output", "wait"]);
 
 function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction | undefined {
@@ -37,6 +50,8 @@ function actionFor(tool: Tool, args: Record<string, unknown>): PermissionAction 
     return ["save", "forget", "reconcile"].includes(String(args.operation)) ? "write" : "read";
   if (tool.name === "atlas")
     return ["write", "card"].includes(String(args.operation)) ? "write" : "read";
+  if (tool.name === "chats") return CHATS_READ.has(String(args.operation)) ? "read" : "write";
+  if (projectGithub(tool)) return GITHUB_NETWORK.has(String(args.operation)) ? "network" : "write";
   if (tool.name === "worker") return args.operation === "status" ? "read" : "write";
   if (tool.name === "terminal") return TERMINAL_READ.has(String(args.op)) ? "read" : "shell";
   if (tool.name === "jobs") {
@@ -83,6 +98,8 @@ function pathsFor(name: string, args: Record<string, unknown>): string[] {
     const inputs = [...(Array.isArray(args.images) ? args.images : []), args.mask];
     return [args.path ?? "generated-images", ...inputs].filter((path) => typeof path === "string");
   }
+  if (name === "send_file" && Array.isArray(args.paths))
+    return args.paths.filter((path) => typeof path === "string");
   if (typeof args.path === "string") return [args.path];
   if (name === "grep" || name === "glob") return ["."];
   return [];
@@ -105,10 +122,15 @@ export async function permissionRequest(
 ): Promise<PermissionRequest | undefined> {
   const args = isObject(call.args) ? call.args : {};
   const native = tool.source === undefined || tool.source === "builtin";
+  // A tool may state its own action and risk; a risk asks even where it needs no other prompt.
+  const declared = native ? tool.permission : undefined;
+  const risk = native ? tool.risk?.(args) : undefined;
   const action =
     context.providerProtection && ((native && tool.name === "task") || tool.source === "module")
       ? "skill"
-      : actionFor(tool, args);
+      : declared
+        ? (declared(args) ?? (risk ? "write" : undefined))
+        : actionFor(tool, args);
   if (!action) return undefined;
   const command = shellText({ action, tool: tool.name, cwd: context.cwd, args });
   const usesTerminalCwd =
@@ -148,8 +170,9 @@ export async function permissionRequest(
     resources.add(await canonical(absolute));
   }
   const known =
+    declared !== undefined ||
     FILE_ACTIONS[tool.name] !== undefined ||
-    ["atlas", "memory", "todo", "bash", "terminal", "jobs", "worker", "context"].includes(
+    ["atlas", "chats", "memory", "todo", "bash", "terminal", "jobs", "worker", "context"].includes(
       tool.name,
     );
   const bounded =
@@ -171,6 +194,7 @@ export async function permissionRequest(
     ...(context.permissionActor ? { actor: context.permissionActor } : {}),
     args,
     safety: bounded ? "bounded" : "unbounded",
+    ...(action === "mcp" && (tool.readOnlyHint || !tool.mutating) ? { saysReadOnly: true } : {}),
     ...(paths[0] ? { path: resolve(context.cwd, paths[0]) } : {}),
     ...(resources.size ? { paths: [...resources] } : {}),
     ...(typeof args.why === "string" && args.why ? { reason: args.why } : {}),
@@ -190,13 +214,31 @@ export async function permissionRequest(
           args.operation ??
           args.op);
   if (typeof target === "string") request.target = target;
+  if (risk) request.risks = [{ id: tool.name, ...risk }];
+  if (tool.name === "chats") {
+    const chat = args.title ?? args.id ?? args.operation;
+    if (typeof chat === "string") request.target = chat;
+  }
+  if (projectGithub(tool) && typeof args.operation === "string") {
+    request.target =
+      typeof args.number === "number" ? `${args.operation} #${args.number}` : args.operation;
+    if (args.operation === "merge")
+      request.risks = [
+        {
+          id: "github-merge",
+          label: "Merge pull request",
+          // Only what decides the merge: a title is the model's own text and merge ignores it.
+          detail: `#${args.number} at commit ${String(args.headSha).slice(0, 7)}, ${args.method}`,
+        },
+      ];
+  }
   if (action === "shell" && command !== undefined) {
     const risks = await shellRisks(
       command,
       typeof args.cwd === "string" ? args.cwd : undefined,
       context,
     );
-    if (risks.length) request.risks = risks;
+    if (risks.length) request.risks = [...(request.risks ?? []), ...risks];
   }
   // Native module trust covers the exact manifest declaration. An MCP server's hints do not.
   // Explicit MCP denies/checkpoints remain authoritative, including parent policies.

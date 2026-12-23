@@ -34,7 +34,7 @@ function counts({ main, worker }) {
 }
 
 /** The outer session id owns both roles, even when a Worker has a different id. */
-export function workspaceWaits(cwd) {
+export function workspaceWaits(cwd, location) {
   const sessions = new Map();
 
   function update(sessionId, name, event) {
@@ -105,7 +105,9 @@ export function workspaceWaits(cwd) {
       const pending = [];
       for (const [sessionId, session] of sessions) {
         const { approvals, questions } = counts(session);
-        if (approvals || questions) pending.push({ cwd, sessionId, approvals, questions });
+        if (approvals || questions) {
+          pending.push({ cwd, sessionId, approvals, questions, ...(location ? { location } : {}) });
+        }
       }
       return pending;
     },

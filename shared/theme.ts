@@ -22,11 +22,11 @@ export const THEME_DEFAULT_COLORS: Record<ThemeId, Record<ThemeColorSlot, string
     text: "#f0efed",
   },
   minimalism: {
-    primary: "#e6e6e6",
+    primary: "#f0f0f0",
     bg: "#181818",
-    surface: "#1e1e1e",
+    surface: "#1f1f1f",
     sidebar: "#141414",
-    text: "#ececec",
+    text: "#f0f0f0",
   },
   "obsidian-prism": {
     primary: "#669df6",

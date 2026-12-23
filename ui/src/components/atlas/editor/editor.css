@@ -1,0 +1,159 @@
+/* Everything CodeMirror draws inside the Atlas text editor. */
+.editor .cm-editor.cm-focused { outline: none; }
+.editor .cm-scroller { font: inherit; line-height: inherit; overflow: visible; }
+.editor { --at-fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.editor .cm-content { caret-color: var(--primary); padding: 0 0 24px; }
+.editor .cm-content ::selection { background: color-mix(in srgb, var(--atlas) 32%, transparent); }
+.editor .cm-line { position: relative; padding: 0; }
+.editor .cm-placeholder,
+.editor .at-hint::before { color: var(--muted); pointer-events: none; }
+.editor .at-hint::before { content: attr(data-hint); position: absolute; }
+
+.editor .at-h1,
+.editor .at-h2,
+.editor .at-h3 { color: var(--text); line-height: 1.3; letter-spacing: -0.015em; }
+.editor .at-h1 { font-size: 28px; font-weight: 700; padding: 24px 0 4px; }
+.editor .at-h2 { font-size: 22px; font-weight: 650; padding: 20px 0 4px; }
+.editor .at-h3 { font-size: 18px; font-weight: 600; padding: 14px 0 2px; }
+.editor .cm-line:first-child:is(.at-h1, .at-h2, .at-h3) { padding-top: 0; }
+/* The blank lines Markdown needs between blocks are spacing, not lines of text. */
+.editor .cm-line:has(> br:only-child):not(.at-hint, .at-fence) { line-height: 14px; }
+.editor :is(.at-h1, .at-h2, .at-h3) + .cm-line:has(> br:only-child):not(.at-hint) { line-height: 8px; }
+.editor .at-strong { font-weight: 700; color: var(--text); }
+.editor .at-italic { font-style: italic; }
+.editor .at-strike { text-decoration: line-through; }
+.editor .at-inline,
+.editor code { font: 14px/1.5 var(--mono); background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: calc(6px * var(--round)); padding: 2px 5px; color: var(--text); }
+.editor .at-quote { border-left: 3px solid var(--line-strong); padding-left: 16px; color: var(--text-2); }
+
+/* Lists: one step of 24px per level, the marker hangs in it. */
+.editor .at-depth-1 { --depth: 1; }
+.editor .at-depth-2 { --depth: 2; }
+.editor .at-depth-3 { --depth: 3; }
+.editor .at-depth-4 { --depth: 4; }
+.editor .at-depth-5 { --depth: 5; }
+.editor .at-depth-6 { --depth: 6; }
+.editor .at-depth-7 { --depth: 7; }
+.editor .at-depth-8 { --depth: 8; }
+.editor .at-li { padding-left: calc(var(--depth) * 24px); text-indent: -24px; }
+.editor .at-continuation { padding-left: calc(var(--depth) * 24px); }
+.editor .at-marker { display: inline-block; width: 24px; text-indent: 0; color: var(--text-2); user-select: none; }
+.editor .at-li { padding-block: 1px; }
+.editor .at-marker-number { font-variant-numeric: tabular-nums; }
+.editor .at-marker-todo { width: 28px; }
+.editor .at-li:has(.at-marker-todo) { padding-left: calc(var(--depth) * 28px); text-indent: -28px; }
+/* The app's checkbox, filled with the accent once done. */
+.editor .at-marker input { position: relative; margin-top: 2px; vertical-align: text-top; border-width: 1.5px; background: transparent; color: var(--on-primary); }
+.editor .at-marker input::after { content: ""; position: absolute; inset: -6px; }
+.editor .at-marker input:hover { border-color: var(--text); background: var(--at-fill); }
+.editor .at-marker input:checked { border-color: var(--primary); background: var(--primary); }
+.editor .at-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); }
+
+.editor .at-rule { display: inline-block; width: 100%; border-top: 1px solid var(--line-strong); vertical-align: middle; }
+
+.editor .at-link { color: var(--accent-text); cursor: pointer; }
+.editor a.at-link { text-decoration: none; }
+.editor a.at-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.editor .at-missing { color: var(--muted); text-decoration: underline dotted; cursor: pointer; }
+.editor .at-page { color: var(--text); cursor: pointer; border-radius: calc(8px * var(--round)); font-weight: 550; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.editor .at-page:hover { text-decoration: underline; }
+.editor .at-page.at-missing { color: var(--muted); text-decoration: underline dotted; }
+.editor .at-page:focus-visible { outline: 2px solid var(--primary); }
+.editor .at-page-icon { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--kind-page); }
+.editor .at-page-milestone { color: var(--kind-milestone); }
+.editor .at-missing .at-page-icon { color: var(--muted); }
+
+.editor .at-media { display: block; text-align: center; padding: 16px 0; }
+.editor .at-media img,
+.editor .at-media svg { max-width: 100%; height: auto; outline: 1px solid var(--line); }
+.editor .at-media svg { outline: 0; }
+.editor .at-diagram { position: relative; }
+.editor .at-diagram pre { text-align: start; white-space: pre-wrap; font: 14px/1.65 var(--mono); margin: 8px 0 0; }
+
+/* Code */
+.editor .at-fence { font: 14px/1.65 var(--mono); background: var(--at-fill); padding-inline: 14px; color: var(--text); }
+.editor .at-fence-first { border-radius: calc(8px * var(--round)) calc(8px * var(--round)) 0 0; padding-top: 8px; padding-right: 160px; min-height: 36px; }
+.editor .at-fence-last { border-radius: 0 0 calc(8px * var(--round)) calc(8px * var(--round)); }
+.editor .at-fence-start { padding-top: 0; min-height: 0; line-height: 12px; font-size: 10px; }
+.editor .at-fence-end { line-height: 12px; font-size: 10px; }
+.editor .at-code-tools { position: absolute; top: 6px; right: 8px; display: inline-flex; align-items: center; gap: 4px; font: 12px var(--font); opacity: 0; transition: opacity 120ms; }
+.editor .at-fence:hover .at-code-tools,
+.editor .at-code-tools:focus-within { opacity: 1; }
+.editor .at-code-language { width: 100px; border: 0; background: none; text-align: right; color: var(--muted); font: 12px var(--font); padding: 2px 4px; border-radius: 4px; }
+.editor .at-code-language:focus { background: var(--raised); color: var(--text); }
+
+/* Controls that appear on hover and on keyboard focus, always there on touch. */
+.editor .at-code-copy,
+.editor .at-diagram-edit,
+.editor .at-table-menu,
+.editor .at-table-add {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: calc(6px * var(--round));
+  color: var(--muted);
+}
+.editor .at-diagram-edit,
+.editor .at-table-menu,
+.editor .at-table-add { opacity: 0; }
+.editor .at-diagram-edit:focus-visible,
+.editor .at-table-menu:focus-visible,
+.editor .at-table-add:focus-visible,
+.editor .at-diagram:hover .at-diagram-edit,
+.editor th:hover .at-table-menu,
+.editor tr:hover td .at-table-menu,
+.editor .at-table:hover .at-table-add { opacity: 1; }
+.editor .at-code-copy:hover,
+.editor .at-diagram-edit:hover,
+.editor .at-table-menu:hover,
+.editor .at-table-add:hover { background: var(--raised-hover); color: var(--text); }
+.editor .at-diagram-edit { position: absolute; top: 8px; right: 0; background: var(--surface); }
+
+/* Tables */
+.editor .at-table { position: relative; padding: 4px 16px 18px 0; font: 15px/1.5 var(--font); cursor: auto; }
+.editor .at-table-scroll { overflow-x: auto; }
+.editor table { border-collapse: separate; border-spacing: 0; width: 100%; border: 1px solid var(--line-strong); border-radius: calc(8px * var(--round)); }
+.editor th,
+.editor td { position: relative; border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); text-align: start; vertical-align: top; min-width: 96px; padding: 0; }
+.editor tr > :last-child { border-right: 0; }
+.editor tr:last-child > * { border-bottom: 0; }
+.editor th { font-weight: 600; color: var(--text); background: var(--at-fill); }
+.editor th:first-child { border-top-left-radius: calc(7px * var(--round)); }
+.editor th:last-child { border-top-right-radius: calc(7px * var(--round)); }
+.editor tr:hover td { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.editor .at-cell { padding: 8px 10px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 39px; caret-color: var(--primary); }
+.editor th .at-cell { padding-right: 30px; }
+.editor .at-cell:focus { box-shadow: inset 0 0 0 1.5px var(--primary); border-radius: 4px; }
+.editor .at-cell img { max-width: 100%; }
+.editor .at-table-menu { position: absolute; top: 7px; right: 3px; background: var(--surface); }
+.editor .at-table-menu-row { right: auto; left: -10px; top: 8px; width: 20px; }
+.editor .at-table-add { position: absolute; background: var(--at-fill); }
+.editor .at-table-add-column { top: 4px; bottom: 18px; right: 0; width: 14px; height: auto; }
+.editor .at-table-add-row { left: 0; right: 16px; bottom: 2px; height: 14px; width: auto; }
+
+/* Completion menus: the slash menu and the page list. */
+.editor .cm-tooltip { border: 0; background: none; }
+.editor .cm-tooltip.at-menu {
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: calc(10px * var(--round)); overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); color: var(--text); font: 13px var(--font); padding: 4px;
+}
+.editor .cm-tooltip.at-menu > ul { font: inherit; min-width: min(260px, 80vw); max-width: min(360px, 88vw); max-height: min(340px, 45vh); }
+.editor .cm-tooltip.at-menu > ul > completion-section { display: list-item; list-style: none; padding: 8px 8px 4px; border: 0; color: var(--muted); font-size: 12px; opacity: 1; }
+.editor .cm-tooltip.at-menu > ul > li[role="option"] { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px 8px; border-radius: calc(6px * var(--round)); }
+.editor .cm-tooltip.at-menu > ul > li[aria-selected="true"] { background: var(--raised-hover); color: var(--text); }
+.editor .at-menu-icon { display: grid; place-items: center; width: 18px; color: var(--text-2); flex: none; }
+.editor .at-menu .cm-completionLabel { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.editor .at-menu .cm-completionDetail { font: 12px var(--mono); color: var(--muted); margin: 0; }
+.editor .at-menu .cm-completionMatchedText { text-decoration: none; }
+
+@media (pointer: coarse) {
+  .editor .at-code-tools,
+  .editor .at-diagram-edit,
+  .editor .at-table-menu,
+  .editor .at-table-add { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor .at-code-tools { transition: none; }
+}
+@media (height < 700px) and (width >= 720px) {
+  .editor .cm-scroller { line-height: 1.55; }
+  .editor .at-fence { line-height: 1.4; }
+  .editor .at-media { padding-block: 8px; }
+}

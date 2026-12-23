@@ -28,6 +28,8 @@ test("IDE supports everyday file, search, command, split and terminal workflows"
     await page.getByRole("button", { name: "IDE", exact: true }).click();
     const sourceFolder = page.locator('.explorer .entry[data-tooltip="src"]');
     await sourceFolder.click();
+    // A pressed row shows its tooltip only when the pointer comes back to it.
+    await page.locator("#prompt, .ide-status").first().hover();
     await sourceFolder.hover();
     // A visible folder tooltip must not cover the neighboring file row.
     await expect(page.getByRole("tooltip", { name: "src", exact: true })).toBeVisible();

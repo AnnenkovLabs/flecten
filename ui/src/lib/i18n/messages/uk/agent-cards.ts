@@ -1,0 +1,16 @@
+export default {
+  "Suggested modules": "Запропонував модулі",
+  "Installed a module from a folder": "Установив модуль із теки",
+  "Sent files": "Надіслав файли",
+  "Suggested a chat": "Запропонував чат",
+  "Reported findings": "Показав зауваження",
+  "Started a chapter": "Почав розділ",
+  Start: "Почати",
+  "Starting…": "Запуск…",
+  "Review findings": "Зауваження ревʼю",
+  "Installed. Turn it on in Settings.": "Встановлено. Увімкніть його в налаштуваннях.",
+  "Not in a connected catalog": "Немає в підключених каталогах",
+  "The chat did not start.": "Чат не запустився.",
+  "The file is no longer available": "Файл більше недоступний",
+  "Open {0}": ["Відкрити ", 0],
+} as const;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { DocumentBuffer } from "../../ui/src/lib/atlas/document.svelte";
 import { type PageLink, resolvePage } from "../../ui/src/lib/atlas/links";
+import { buildTree, safeName } from "../../ui/src/lib/atlas/tree";
 import { conversation } from "../../ui/src/lib/lines/chat";
 import type { AgentCommand, AgentEvent, ThreadItem } from "../../ui/src/lib/types";
 
@@ -30,6 +31,40 @@ describe("atlas in the UI", () => {
     expect(resolvePage(pages, "b.md")?.path).toBe("b.md");
     expect(resolvePage(pages, "missing")).toBeUndefined();
     expect(resolvePage([page("new.md", "Notes")], "notes")?.path).toBe("new.md");
+  });
+
+  test("the tree merges a page with its folder, keeps boards at the root and sorts by title", () => {
+    const entry = (path: string, title: string, kind: "page" | "folder" | "board" = "page") => ({
+      path,
+      title,
+      kind,
+    });
+    const tree = buildTree(
+      [
+        entry("Plan 10.md", "Plan 10"),
+        entry("Plan 2.md", "Plan 2"),
+        entry("Guide", "Guide", "folder"),
+        entry("Guide.md", "Guide"),
+        entry("Guide/Start.md", "Start"),
+        entry("Loose", "Loose", "folder"),
+        entry("Loose/Inner.md", "Inner"),
+        entry("boards", "boards", "folder"),
+        entry("boards/todo", "Todo", "board"),
+      ],
+      "en",
+    );
+    expect(tree.map((node) => node.title)).toEqual(["Guide", "Loose", "Plan 2", "Plan 10", "Todo"]);
+    expect(tree[0]).toMatchObject({ kind: "page", path: "Guide.md" });
+    expect(tree[0]?.children.map((node) => node.title)).toEqual(["Start"]);
+    expect(tree[1]).toMatchObject({ kind: "folder" });
+    expect(tree[1]?.children.map((node) => node.title)).toEqual(["Inner"]);
+  });
+
+  test("a title becomes a file name by dropping what a file cannot hold", () => {
+    expect(safeName("  Q3: plan / draft?  ")).toBe("Q3 plan draft");
+    expect(safeName(".hidden.")).toBe("hidden");
+    expect(safeName("con")).toBe("con page");
+    expect(safeName("///")).toBe("Untitled");
   });
 
   test("another page's change refreshes backlinks and keeps the open text", async () => {

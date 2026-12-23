@@ -42,14 +42,14 @@
 </div>
 <style>
   .dock {position:relative;flex:none}
-  .offline {width:fit-content;max-width:calc(100% - 32px);margin:0 auto 8px;padding:4px 12px;border-radius:12px;background:var(--raised);color:var(--text-2);font-size:12px;text-align:center}
+  .offline {width:fit-content;max-width:calc(100% - 32px);margin:0 auto 8px;padding:4px 12px;border-radius:calc(12px * var(--round));background:var(--raised);color:var(--text-2);font-size:12px;text-align:center}
   /* Questions and approvals above the composer share the bubble look. */
   .dock :global(.q-dock),.dock :global(.approval-dock) {max-width:calc(var(--content-w) - 10px);padding:0 20px 8px}
-  .dock :global(.q-card),.dock :global(.approval) {border:0;border-radius:18px;background:var(--raised);box-shadow:none;padding:12px 14px}
-  .dock :global(.q-option),.dock :global(.q-custom) {border-radius:12px;box-shadow:none;background:color-mix(in srgb,var(--text) 5%,transparent)}
+  .dock :global(.q-card),.dock :global(.approval) {border:0;border-radius:calc(18px * var(--round));background:var(--raised);box-shadow:none;padding:12px 14px}
+  .dock :global(.q-option),.dock :global(.q-custom) {border-radius:calc(12px * var(--round));box-shadow:none;background:color-mix(in srgb,var(--text) 5%,transparent)}
   .dock :global(.q-option.is-selected) {background:color-mix(in srgb,var(--lines) 22%,transparent)}
   .dock :global(.q-custom:focus-within) {box-shadow:inset 0 0 0 1px var(--lines)}
   .dock :global(.q-hint) {display:none}
-  .dock :global(.approval-target) {border-radius:12px;box-shadow:none}
+  .dock :global(.approval-target) {border-radius:calc(12px * var(--round));box-shadow:none}
   @media(width < 720px) {.dock :global(.q-dock),.dock :global(.approval-dock) {padding-inline:12px}}
 </style>

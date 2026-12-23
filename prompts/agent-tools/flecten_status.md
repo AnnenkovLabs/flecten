@@ -1,0 +1,1 @@
+Reports how this Flecten is set up right now: version, project and trust, access mode and sandbox, models per role, connected providers, connectors, modules, limits, and what is misconfigured with the settings page that fixes it. Call it before answering questions about the user's own setup or when something does not work. It never includes keys.

@@ -1,7 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import type { AgentEvent, AgentReplay } from "../../ui/src/lib/agent-protocol";
+import type { AgentEvent } from "../../ui/src/lib/agent-protocol";
+import type { AgentReplay } from "../../ui/src/lib/run/attach";
 import { environmentProblem, launchApp, type Page } from "./fixtures";
 
 async function replay(page: Page, sessionId: string): Promise<AgentReplay> {

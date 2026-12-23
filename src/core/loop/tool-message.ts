@@ -1,4 +1,5 @@
 import { ModuleReferencesSchema } from "../../../shared/modules";
+import { ToolLoadSchema } from "../../tools/tool-search";
 import { markdownData } from "../../util/markdown";
 import { MemoryReferencesSchema } from "../memory/command";
 import type { Message, Provenance, ToolCall, ToolMessage, ToolResult } from "../types";
@@ -49,6 +50,7 @@ export function appendStamp(messages: readonly Message[], text: string): boolean
   const last = messages.at(-1);
   if (last?.role !== "tool") return false;
   last.content = joined([last.content, text]);
+  if (last.loadedTools) last.loadNote = joined([last.loadNote, text]);
   return true;
 }
 
@@ -73,11 +75,17 @@ export function toolMessage(call: ToolCall, result: ToolResult): ToolMessage {
           (result.data as { memoryReferences?: unknown } | undefined)?.memoryReferences,
         )
       : undefined;
+  const load = ToolLoadSchema.safeParse(result.data);
+  const loaded = load.success && load.data.loaded.length ? load.data : undefined;
+  // Where the protocol shows the loaded tools itself, only this text goes with them.
+  const note = loaded && joined([result.notice, loaded.note, result.trailer]);
   return {
     role: "tool",
     toolCallId: call.id,
     name: call.name,
     content: toolContent(result),
+    ...(loaded ? { loadedTools: loaded.loaded } : {}),
+    ...(note ? { loadNote: note } : {}),
     ...(references?.success ? { memoryReferences: references.data } : {}),
     ...(modules?.success ? { moduleReferences: modules.data } : {}),
     ...(result.ok ? {} : { isError: true }),

@@ -4,6 +4,7 @@ import continueLength from "../../../prompts/loop/continue-length.md" with { typ
 import continueProtocol from "../../../prompts/loop/continue-protocol.md" with { type: "text" };
 import repetitionLoopNotice from "../../../prompts/loop/repetition-loop.md" with { type: "text" };
 import truncatedCall from "../../../prompts/loop/truncated-call.md" with { type: "text" };
+import { isHuman } from "../../../shared/actor";
 import { isObject } from "../../util/json";
 import { parseCompletionSignal } from "../goal/completion";
 import type { GoalState } from "../goal/state";
@@ -293,7 +294,7 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       role: "user",
       content: withTime(input, time),
       ...(time ? { sentAt: time.sentAt, effort } : {}),
-      ...(steer.kind !== "notice" && steer.actor !== "twin" && options.allowUserMemory
+      ...(steer.kind !== "notice" && isHuman(steer.actor) && options.allowUserMemory
         ? { memorySource: steer.display ?? steer.text }
         : {}),
       ...(options.language
@@ -316,10 +317,9 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       continue;
     }
     // A changed human instruction invalidates the reviewer's original intent context.
-    if (steer.actor !== "twin") {
-      options.dictionary?.observe(steer.display ?? steer.text);
-      delete options.userSource;
-    }
+    // Another agent redirects the run too, but its words are not the person's vocabulary.
+    if (isHuman(steer.actor)) options.dictionary?.observe(steer.display ?? steer.text);
+    if (steer.actor !== "twin") delete options.userSource;
     options.emit({
       type: "steer.applied",
       text: steer.display ?? steer.text,
@@ -329,6 +329,7 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       ...(voiceShare === undefined ? {} : { voiceShare }),
       ...(steer.queueId ? { queueId: steer.queueId } : {}),
       ...(steer.actor ? { actor: steer.actor } : {}),
+      ...(steer.orchestrator ? { orchestrator: steer.orchestrator } : {}),
       ...(steer.attachmentRefs?.length ? { attachments: steer.attachmentRefs } : {}),
       ...(steer.attachmentSnapshot ? { attachmentSnapshot: steer.attachmentSnapshot } : {}),
       ...(steer.contexts?.length ? { contexts: steer.contexts } : {}),

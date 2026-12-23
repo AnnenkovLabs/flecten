@@ -81,6 +81,8 @@ describe("built-in skills", () => {
       "playbooks/extensions-and-automation.md",
       "playbooks/features-and-guides.md",
       "playbooks/providers-and-models.md",
+      "playbooks/screens-and-shortcuts.md",
+      "playbooks/tool-map.md",
     ]);
 
     const cwd = await tempDir();

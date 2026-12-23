@@ -20,7 +20,9 @@ const HttpUrlSchema = z
 const ToolNameSchema = z.string().min(1).max(256);
 
 const McpAccessSchema = {
-  allowTools: z.array(ToolNameSchema).max(128).optional(),
+  allowTools: z.array(ToolNameSchema).max(2000).optional(),
+  /** Read from older files and module manifests, and ignored: `allowTools` chooses the tools. */
+  maxTools: z.unknown().optional(),
   readOnly: z.boolean().optional(),
   contextTokens: z.number().int().min(64).max(100_000).optional(),
 };
@@ -32,7 +34,6 @@ export const McpHttpServerConfigSchema = z
     oauth: McpOAuthConfigSchema.optional(),
     enabled: z.boolean().default(true),
     timeoutMs: z.number().int().min(1000).max(300_000).default(60_000),
-    maxTools: z.number().int().min(1).max(128).default(64),
     protocolVersion: z.string().min(1).max(64).optional(),
     ...McpAccessSchema,
   })
@@ -50,7 +51,6 @@ export const McpStdioServerConfigSchema = z
     enabled: z.boolean().default(true),
     protocol: z.enum(["auto", "legacy", "2026-07-28"]).default("auto"),
     timeoutMs: z.number().int().min(1000).max(300_000).default(60_000),
-    maxTools: z.number().int().min(1).max(128).default(64),
     ...McpAccessSchema,
   })
   .strict();

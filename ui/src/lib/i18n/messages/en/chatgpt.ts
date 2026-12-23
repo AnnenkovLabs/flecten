@@ -1,0 +1,31 @@
+// Sign-in with ChatGPT and its limits.
+export default {
+  "ChatGPT limits": "ChatGPT limits",
+  "ChatGPT limits are not known yet": "ChatGPT limits are not known yet",
+  "{0}: {1}% left": [0, ": ", 1, "% left"],
+  Week: "Week",
+  "resets at {0}": ["resets at ", 0],
+  "resets on {0}": ["resets on ", 0],
+  "Limit reached, back at {0}": ["Limit reached, back at ", 0],
+  "In use": "In use",
+  "Signed out": "Signed out",
+  "Sign in again": "Sign in again",
+  "Add account": "Add account",
+  "Remove “{0}”?": ["Remove “", 0, "”?"],
+  "When one runs out, the next one takes over.": "When one runs out, the next one takes over.",
+  "Sign in": "Sign in",
+  "Open again": "Open again",
+  "Finish signing in in your browser": "Finish signing in in your browser",
+  "Your Plus, Pro or Team plan. Models and voice input, no API key.":
+    "Your Plus, Pro or Team plan. Models and voice input, no API key.",
+  "Signed in as {0}": ["Signed in as ", 0],
+  "ChatGPT sign-in is not available.": "ChatGPT sign-in is not available.",
+  "Models and sign-ins will be removed after saving.":
+    "Models and sign-ins will be removed after saving.",
+  "Burn first": "Burn first",
+  "Neutral priority": "Neutral",
+  Preserve: "Preserve",
+  "Priority of {0}": ["Priority of ", 0],
+  "Show the total for all accounts": "Show the total for all accounts",
+  "All accounts": "All accounts",
+};

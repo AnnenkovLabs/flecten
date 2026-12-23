@@ -113,3 +113,15 @@ export async function testHook(
     runs: result.runs.map((run) => ({ ...run, index: input.index ?? 0 })),
   };
 }
+
+/** The test the interface asks for: hooks are shell commands, so only a trusted project runs them. */
+export function trustedHookTest(
+  cwd: string,
+  now: () => { trusted: boolean; config: HarnessConfig },
+) {
+  return (raw: unknown) => {
+    const { trusted, config } = now();
+    if (!trusted) throw new Error("Accept project trust before running hooks");
+    return testHook(cwd, config, raw);
+  };
+}

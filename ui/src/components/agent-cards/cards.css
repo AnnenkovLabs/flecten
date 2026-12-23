@@ -1,0 +1,86 @@
+/* One family for every card an agent puts into its answer. The surface is the shared
+   neutral feedback surface; only the inner layout is defined here. */
+.agent-card {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 560px;
+  margin-top: var(--space-3);
+  padding: var(--space-3) 14px;
+}
+
+.agent-card p,
+.agent-card ul {
+  margin: 0;
+  padding: 0;
+}
+
+.agent-card ul {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.agent-lead {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.agent-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  color: var(--muted);
+}
+
+.agent-text {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.agent-title {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.agent-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.agent-meta.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.agent-meta.is-error {
+  color: var(--error);
+}
+
+.agent-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}

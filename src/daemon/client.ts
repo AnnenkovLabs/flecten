@@ -97,6 +97,28 @@ export class DaemonClient {
     return RemoteStateSchema.parse(await this.#json(patch ? "PATCH" : "GET", path, patch, stop));
   }
 
+  async remoteComputer(noCode: boolean, signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(60_000);
+    const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const path = "/v1/remote";
+    let state = RemoteStateSchema.parse(await this.#json("GET", path, undefined, stop));
+    if (!state.enabled) {
+      state = RemoteStateSchema.parse(
+        await this.#json(
+          "PATCH",
+          path,
+          { enabled: true, lan: false, tailscale: false, cloudflare: { mode: "off" } },
+          stop,
+        ),
+      );
+    }
+    const code = noCode
+      ? null
+      : RemotePairingSchema.parse(await this.#json("POST", `${path}/pairings`, undefined, stop))
+          .code;
+    return { port: state.port, code };
+  }
+
   /** Any other authenticated request of the loopback API, for the paths `server` and `link`. */
   call(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
     return this.#json(method, path, body, signal);

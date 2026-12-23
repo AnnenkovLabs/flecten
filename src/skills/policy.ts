@@ -4,7 +4,7 @@ import type { SkillActivations } from "./tool";
 
 const HARNESS_CONTROL_TOOLS = new Set([
   "skill",
-  "tool_catalog",
+  "tool_search",
   "worker",
   "context",
   "criterion",

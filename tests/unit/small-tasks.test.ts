@@ -37,10 +37,10 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-function sseResponse(text: string): Response {
+function sseResponse(text: string, finish = "stop"): Response {
   const body = [
     `data: ${JSON.stringify({ id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })}\n\n`,
-    `data: ${JSON.stringify({ id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 4 } })}\n\n`,
+    `data: ${JSON.stringify({ id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: finish }], usage: { prompt_tokens: 12, completion_tokens: 4 } })}\n\n`,
     "data: [DONE]\n\n",
   ].join("");
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
@@ -398,5 +398,34 @@ describe("SmallTasksRuntime", () => {
     const scanned = await scanSessions(cwd);
     expect(scanned[0]?.title).toBe("My custom title");
     expect(scanned[0]?.customTitle).toBe(true);
+  });
+
+  test("refuses a text the model did not finish instead of returning half of it", async () => {
+    const cwd = await tempDir();
+    const replies = [
+      () => sseResponse("Title\n\nHalf a bo", "length"),
+      () => sseResponse("x".repeat(40_001)),
+      () => sseResponse(`Title\n\n${"x".repeat(20_000)}`),
+    ];
+    const server = Bun.serve({ port: 0, fetch: () => replies.shift()!() });
+    servers.push(server);
+    const config = configWithSmallTasks(`http://127.0.0.1:${server.port}/v1`);
+    const runtime = new SmallTasksRuntime({
+      config: () => config,
+      logs: {
+        persist: async () => {},
+        read: async () => [],
+        rename: (id, title, source) => renameSession(cwd, id, title, source),
+        list: () => listSessions(cwd),
+      },
+      publish: () => {},
+    });
+    try {
+      await expect(runtime.generate("Write", "diff")).rejects.toThrow("cut off");
+      await expect(runtime.generate("Write", "diff")).rejects.toThrow("cut off");
+      expect(await runtime.generate("Write", "diff")).toHaveLength(20_007);
+    } finally {
+      await runtime.dispose();
+    }
   });
 });

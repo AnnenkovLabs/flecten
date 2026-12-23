@@ -25,12 +25,13 @@ export default {
   "5-hour limit": "5時間の利用上限",
   "Weekly limit": "週間利用上限",
   "No connection to provider": "プロバイダーに接続できません",
-  "Provider overloaded": "プロバイダーが混雑しています",
+  "Provider error": "プロバイダーのエラー",
   "Compacting context and retrying": "コンテキストを圧縮して再試行中",
   "Retrying request": "リクエストを再試行中",
   "the primary model hit its rate limit": "メインモデルのリクエスト上限に達しました",
   "the primary model ran out of quota": "メインモデルの利用枠を使い切りました",
-  "the primary model's provider is overloaded": "メインモデルのプロバイダーが混雑しています",
+  "the primary model's provider returned an error":
+    "メインモデルのプロバイダーがエラーを返しました",
   "no connection to the primary model": "メインモデルに接続できません",
   "the primary model did not respond in time": "メインモデルの応答がタイムアウトしました",
   "the proxy blocked the request to the primary model":

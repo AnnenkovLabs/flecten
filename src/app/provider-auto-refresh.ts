@@ -4,7 +4,8 @@ import { DiagnosticsRuntime } from "../observability/runtime";
 import { actualizeModels } from "../providers/actualize";
 import { syncCatalog } from "../providers/catalog";
 import { isCacheStale } from "../providers/catalog-source";
-import { discoverProvider } from "../providers/discovery";
+import { fetchChatGptModels } from "../providers/chatgpt/models";
+import { type DiscoverResult, discoverProvider } from "../providers/discovery";
 import { resolveApiKey } from "../providers/registry";
 import { reconcileProviderModels } from "./provider-model-reconcile";
 import { configSecrets, providerSecrets, redactSecrets } from "./provider-secrets";
@@ -64,14 +65,16 @@ export function providerAutoRefresh(context: RefreshContext) {
 
   async function refreshProvider(id: string, started: ProviderConfig): Promise<void> {
     const apiKey = resolveApiKey(id, started);
-    const result = await discoverProvider(context.cwd, {
-      protocol: started.protocol,
-      baseUrl: started.baseUrl,
-      headers: started.headers,
-      ...(apiKey ? { apiKey } : {}),
-      ...(started.proxy ? { proxy: started.proxy } : {}),
-      ...(started.transportTimeoutMs ? { transportTimeoutMs: started.transportTimeoutMs } : {}),
-    });
+    const result: Pick<DiscoverResult, "models" | "protocolBaseUrls"> = started.signIn
+      ? { models: await fetchChatGptModels(new AbortController().signal) }
+      : await discoverProvider(context.cwd, {
+          protocol: started.protocol,
+          baseUrl: started.baseUrl,
+          headers: started.headers,
+          ...(apiKey ? { apiKey } : {}),
+          ...(started.proxy ? { proxy: started.proxy } : {}),
+          ...(started.transportTimeoutMs ? { transportTimeoutMs: started.transportTimeoutMs } : {}),
+        });
     if (Object.keys(result.models).length === 0) {
       throw new Error(`Provider ${id} returned no models; saved models were kept.`);
     }

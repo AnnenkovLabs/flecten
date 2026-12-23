@@ -9,7 +9,7 @@ import {
 } from "../../../shared/atlas";
 import { productEnv } from "../../../shared/environment.cjs";
 import { Atlas } from "../../atlas/atlas";
-import { AgentCardSchema } from "../../atlas/boards";
+import { AgentCardSchema, cardLocation } from "../../atlas/boards";
 import { checkedPath } from "../../atlas/files";
 import { defineTool } from "../types";
 
@@ -34,13 +34,6 @@ const schema = z.discriminatedUnion("operation", [
 ]);
 
 const CARD_TEXT_LIMIT = 500;
-
-function isCardPath(path: string) {
-  const parts = path.split("/");
-  return (
-    parts.length === 4 && parts[0] === "boards" && parts[2] === "cards" && path.endsWith(".md")
-  );
-}
 
 function boardMarkdown(board: AtlasBoard) {
   const lines = [`# ${board.name}`];
@@ -88,7 +81,7 @@ async function run(
     }
     case "read": {
       const target = atlas.space(args.space);
-      if (isCardPath(args.path))
+      if (cardLocation(args.path))
         return readFile(checkedPath(target.root, args.path), { encoding: "utf8", signal });
       const { entries } = await target.catalog(signal);
       if (entries.some((entry) => entry.path === args.path && entry.kind === "board"))
@@ -115,6 +108,8 @@ async function run(
 export function atlasTool(atlas?: Atlas) {
   return defineTool({
     name: "atlas",
+    group: "atlas",
+    loading: "large",
     description: description.trim(),
     schema,
     mutating: true,

@@ -1,0 +1,1 @@
+Returns current Flecten settings in words by section: general, models, history and tools, each with its allowed values, plus the configured models. Use it when the person asks how something is set, and before settings_change. Keys, addresses and other secrets are left out.

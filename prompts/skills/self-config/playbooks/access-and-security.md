@@ -1,6 +1,6 @@
 # Access Modes, Permissions, OS Sandbox, Trust, and Security
 
-Navigate users in UI via `flecten://settings/permissions` (**Settings > Access**).
+Only the user changes anything on this page: open it with `window_open_settings` (page `permissions`) and say what to choose. The JSON below explains what is configured; it is not for you to write.
 
 ## 1. Access Modes (`shared/access-mode.ts`)
 
@@ -60,7 +60,7 @@ Key invariants:
 - **Actions:** `"read" | "write" | "shell" | "network" | "mcp" | "skill" | "external_path"`.
 - **Rule precedence:** Explicit `deny` always wins, then `humanOnly` / `checkpoint: true`, then highest specificity (`requestKey` > `pathPrefix` > `tool`), then longest `pathPrefix`, then strictest policy (`deny` > `ask` > `allow` > `auto`).
 - **`approvalTimeoutMs`:** `10000..86400000` ms (default `300000` = 5 minutes). Expired prompts deny cleanly without hanging the session.
-- **Destructive shell detection:** Driven by a real shell lexer (`src/security/shell-lexer.ts`, `destructive.ts`), not fragile regexes. Detects force pushes, recursive deletes outside workspace, raw disk writes, etc.
+- **Destructive shell detection:** Driven by a real shell lexer (`src/security/shell-lexer.ts`, `destructive.ts`). Detects force pushes, recursive deletes outside workspace, raw disk writes, etc.
 
 ## 3. External Directory Access (`external_path`)
 
@@ -97,7 +97,7 @@ Accessing files outside the open workspace prompts on the canonical containing d
 
 ## 5. Workspace Trust and Projectless Mode
 
-- **Workspace Trust:** Stored per canonical folder path in profile `projects.json` (`unknown`, `trusted`, `untrusted`), editable anytime from the sidebar folder menu.
+- **Workspace Trust:** Stored per canonical folder path in profile `projects.json` (`unknown`, `trusted`, `untrusted`), editable anytime from the folder's Project options menu.
   - `untrusted` keeps built-in tools active (under permissions & sandbox) while disabling repo-local executable extensions: project MCP servers, project command/HTTP hooks, project subagents, and executable project modules.
   - Built-in skills (`convert-plugin`, `self-config`) come from Flecten itself and remain safe.
 - **Projectless Mode (`FLECTEN_PROJECTLESS=1`, `projectRoot: null`):** Fresh installs start without forcing a fake folder. Runs in an isolated profile directory, skips project `AGENTS.md`, project skills, project commands, and shadow Git, and requires external-path confirmation for workspace access.

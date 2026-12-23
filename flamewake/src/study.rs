@@ -41,7 +41,7 @@ pub async fn run(head: Rc<Head>, lang: &str, known: &str, news: impl Fn(News)) -
         head.study(&inside, &mut |out| match out {
             Out::Text(t) => text.push_str(&t),
             Out::Part(p) => parts.push(p),
-        }).await.map_err(|e| if e.refused_key { Ok(Word::BadKey) } else { Err(e.to_string()) })?;
+        }).await.map_err(|e| if let Some(word) = e.refused { Ok(word) } else { Err(e.to_string()) })?;
         if parts.is_empty() { return Ok(()) }
         let (mut calls, mut running) = (vec![], vec![]);
         for part in parts {

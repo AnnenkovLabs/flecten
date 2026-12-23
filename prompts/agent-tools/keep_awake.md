@@ -1,0 +1,1 @@
+Keep this computer from sleeping for a number of minutes while long work runs, and end it early with 0. It ends by itself when the time is over. The screen may still turn off, and closing a laptop lid can still suspend it.

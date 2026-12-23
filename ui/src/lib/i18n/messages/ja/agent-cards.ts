@@ -1,0 +1,16 @@
+export default {
+  "Suggested modules": "モジュールを提案しました",
+  "Installed a module from a folder": "フォルダーからモジュールをインストールしました",
+  "Sent files": "ファイルを送りました",
+  "Suggested a chat": "チャットを提案しました",
+  "Reported findings": "指摘を報告しました",
+  "Started a chapter": "章を始めました",
+  Start: "開始",
+  "Starting…": "開始中…",
+  "Review findings": "レビューの指摘",
+  "Installed. Turn it on in Settings.": "インストール済みです。設定でオンにしてください。",
+  "Not in a connected catalog": "接続中のカタログにありません",
+  "The chat did not start.": "チャットを開始できませんでした。",
+  "The file is no longer available": "ファイルは利用できなくなりました",
+  "Open {0}": [0, " を開く"],
+} as const;

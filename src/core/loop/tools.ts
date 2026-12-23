@@ -191,7 +191,7 @@ export async function executeCalls(
         hookInput,
         context: callContext,
         denied: normalized.error,
-        invalidInput: true,
+        invalidInput: !options.tools.unloaded(options.tools.canonicalName(call.name)),
       };
     const pre = await runHook("preToolUse", hookInput, callContext.signal);
     if (pre?.blocked) {
@@ -495,5 +495,6 @@ export async function executeCalls(
     }
   } finally {
     options.speculative?.cancelAll();
+    for (const { error } of inputs) if (error) options.tools.loadRefused(error); // after the batch
   }
 }

@@ -70,7 +70,7 @@
     margin-inline-start: auto;
     text-align: start;
     padding: 0 10px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: var(--raised);
     color: var(--text);
     font-size: 12.5px;

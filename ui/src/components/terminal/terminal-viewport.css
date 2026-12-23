@@ -63,7 +63,7 @@
   gap: 5px;
   height: 28px;
   padding-inline: 10px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: var(--raised);
   color: var(--text);
   font-size: 12px;
@@ -85,7 +85,7 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--raised);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
@@ -97,7 +97,7 @@
   height: 28px;
   padding-inline: 8px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
@@ -160,7 +160,7 @@
   width: 100%;
   min-height: 32px;
   padding: 5px 10px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   font-size: 13px;
   overflow-wrap: anywhere;
   text-align: start;

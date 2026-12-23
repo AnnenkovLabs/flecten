@@ -113,6 +113,9 @@
   --sidebar-w: clamp(270px, 18vw, 300px);
   --panel-w: clamp(500px, 35vw, 700px);
   --content-w: 780px;
+  --prose-size: 14.5px;
+  /* Every corner scales with this: a theme sets one number instead of restyling components. */
+  --round: 1;
   --text-scale: 1;
   --code-font-size: 13px;
 }
@@ -312,7 +315,7 @@ code,
 
 ::-webkit-scrollbar-thumb:active {
   border-width: 1px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background-color: rgba(240, 239, 237, 0.44);
 }
 

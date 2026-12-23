@@ -1,0 +1,1 @@
+Lists the saved schedules and waiting wake-ups of this project: id, when, target chat, state, next and last run, and the prompt. Use it to answer what is planned and to find the id before changing, running or deleting an entry.

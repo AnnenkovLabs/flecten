@@ -1,5 +1,6 @@
 import type { AtlasProposal } from "../../../../shared/atlas";
 import type { DiffFile, DiffLine } from "../types";
+import { splitPage } from "./frontmatter";
 
 export function proposalDiff(proposal: AtlasProposal): DiffFile {
   const before = proposal.base.split("\n"),
@@ -33,16 +34,18 @@ export function proposalDiff(proposal: AtlasProposal): DiffFile {
     end = lines.length;
   while (lines[start]?.kind === "ctx") start++;
   while (end > start && lines[end - 1]?.kind === "ctx") end--;
-  start = Math.max(0, start - 3);
+  // Properties are shown as context only when the suggestion changes them.
+  const header = splitPage(proposal.base).header.split("\n").length - 1;
+  start = Math.max(start >= header ? header : 0, start - 3);
   end = Math.min(lines.length, end + 3);
   const visible = lines.slice(start, end);
-  const header = `@@ -${start + 1},${visible.length - add} +${start + 1},${visible.length - del} @@`;
+  const range = `@@ -${start + 1},${visible.length - add} +${start + 1},${visible.length - del} @@`;
   return {
     path: proposal.path,
     kind: "md",
     state: "M",
     add,
     del,
-    hunks: [{ header, lines: visible }],
+    hunks: [{ header: range, lines: visible }],
   };
 }

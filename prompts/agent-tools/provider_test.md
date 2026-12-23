@@ -1,0 +1,1 @@
+Sends one tiny request to a model to see whether it answers, and says in words why if it does not. Use it when a model or provider seems broken or right after it was set up. It costs a few tokens of that account.

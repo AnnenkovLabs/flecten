@@ -4,23 +4,27 @@
  * `sh -c` strings, so policies reason about argv instead of matching text.
  */
 
+import {
+  BLANKS,
+  isDigit,
+  isNameChar,
+  isNameStart,
+  type LexState,
+  OPERATOR_CHARS,
+  REDIRECT_CHARS,
+  readDollar,
+  readSubstitution,
+  type ShellWord,
+} from "./shell-expansions";
+
+export type { ShellWord };
+
 export type RedirectOp = ">" | ">>" | "<" | "<<" | "<<<" | ">&" | "<&" | "&>" | "&>>" | "<>" | ">|";
 
 export interface ShellRedirect {
   op: RedirectOp;
   fd: number | null;
   target: string;
-}
-
-export interface ShellWord {
-  /** Value after quote removal. Expansions stay literal: `$HOME` remains `$HOME`. */
-  value: string;
-  /** True when part of the word came from `$`, a glob or `~`, so the value is not final. */
-  dynamic: boolean;
-  /** True when the word holds `$`, `~` or a substitution: its value is known only at run time. */
-  expands: boolean;
-  /** True when the word holds an unquoted `*`, `?` or `[`. */
-  glob: boolean;
 }
 
 export interface SimpleCommand {
@@ -35,9 +39,6 @@ export interface ShellParse {
   complete: boolean;
 }
 
-const OPERATOR_CHARS = new Set([";", "&", "|", "(", ")", "\n"]);
-const REDIRECT_CHARS = new Set([">", "<"]);
-const BLANKS = new Set([" ", "\t", "\r"]);
 const GLOB_CHARS = new Set(["*", "?", "["]);
 const RESERVED = new Set([
   "!",
@@ -55,8 +56,6 @@ const RESERVED = new Set([
   "esac",
   "time",
   "function",
-  "[[",
-  "]]",
 ]);
 /** Clauses whose words are data, not a command: `for x in a b`, `case $x in`. */
 const CLAUSE_STARTERS = new Set(["for", "select", "case"]);
@@ -71,26 +70,6 @@ interface Token {
   text?: string;
 }
 
-interface LexState {
-  source: string;
-  index: number;
-  depth: number;
-  nested: string[];
-  complete: boolean;
-}
-
-function isDigit(char: string | undefined): boolean {
-  return char !== undefined && char >= "0" && char <= "9";
-}
-
-function isNameStart(char: string): boolean {
-  return (char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "_";
-}
-
-function isNameChar(char: string): boolean {
-  return isNameStart(char) || isDigit(char);
-}
-
 /** `NAME=value` before the program is an assignment, not argv. */
 export function isAssignment(word: string): boolean {
   const equals = word.indexOf("=");
@@ -101,73 +80,30 @@ export function isAssignment(word: string): boolean {
   return true;
 }
 
-/** Reads `$( ... )` or `` ` ... ` `` content, honoring nested quotes and parentheses. */
-function readSubstitution(state: LexState, closer: ")" | "`"): string {
-  let depth = 1;
-  let text = "";
-  let quote: "'" | '"' | null = null;
-  while (state.index < state.source.length) {
-    const char = state.source[state.index] ?? "";
-    state.index += 1;
-    if (quote === "'") {
-      if (char === "'") quote = null;
-      text += char;
-      continue;
-    }
-    if (char === "\\") {
-      text += char + (state.source[state.index] ?? "");
-      state.index += 1;
-      continue;
-    }
-    if (quote === '"') {
-      if (char === '"') quote = null;
-      text += char;
-      continue;
-    }
-    if (char === "'" || char === '"') {
-      quote = char;
-      text += char;
-      continue;
-    }
-    if (closer === "`" && char === "`") return text;
-    if (closer === ")") {
-      if (char === "(") depth += 1;
-      if (char === ")") {
-        depth -= 1;
-        if (depth === 0) return text;
-      }
-    }
-    text += char;
-  }
-  state.complete = false;
-  return text;
-}
-
-function readDollar(state: LexState, word: ShellWord): void {
-  word.expands = true;
-  const next = state.source[state.index + 1];
-  if (next === "(" && state.source[state.index + 2] === "(") {
-    state.index += 3;
-    word.value += `$((${readSubstitution(state, ")")})`;
-    if (state.source[state.index] === ")") state.index += 1;
-    word.dynamic = true;
-    return;
-  }
-  if (next === "(") {
-    state.index += 2;
-    state.nested.push(readSubstitution(state, ")"));
-    word.value += "$(...)";
-    word.dynamic = true;
-    return;
-  }
+function readAnsiString(state: LexState, word: ShellWord): void {
   word.value += "$";
   word.dynamic = true;
+  word.expands = true;
+  state.index += 2;
+  while (state.index < state.source.length && state.source[state.index] !== "'") {
+    if (state.source[state.index] === "\\") {
+      word.value += "\\";
+      state.index += 1;
+    }
+    word.value += state.source[state.index] ?? "";
+    state.index += 1;
+  }
+  if (state.index >= state.source.length) state.complete = false;
   state.index += 1;
 }
 
 function readWord(state: LexState): ShellWord {
   const word: ShellWord = { value: "", dynamic: false, expands: false, glob: false };
   let quote: "'" | '"' | null = null;
+  // Open `${`: blanks, operators and `#` inside it belong to the word.
+  let parameters = 0;
+  let brace = false;
+  let list = false;
   const first = state.source[state.index];
   if (first === "~") {
     word.dynamic = true;
@@ -202,7 +138,18 @@ function readWord(state: LexState): ShellWord {
       }
       continue;
     }
-    if (BLANKS.has(char) || OPERATOR_CHARS.has(char) || REDIRECT_CHARS.has(char)) break;
+    // Bash also runs `<(cmd)` inside `${...}`, where it is no redirect of its own.
+    if (parameters > 0 && REDIRECT_CHARS.has(char) && state.source[state.index + 1] === "(") {
+      state.index += 2;
+      state.nested.push(readSubstitution(state, ")"));
+      state.complete = false;
+      word.value += `${char}(...)`;
+      word.dynamic = true;
+      word.expands = true;
+      continue;
+    }
+    const breaks = BLANKS.has(char) || OPERATOR_CHARS.has(char) || REDIRECT_CHARS.has(char);
+    if (breaks && parameters === 0) break;
     if (char === "'" || char === '"') {
       quote = char;
       state.index += 1;
@@ -214,10 +161,20 @@ function readWord(state: LexState): ShellWord {
       state.index += 2;
       continue;
     }
-    if (char === "$") {
-      readDollar(state, word);
+    // `$'...'` has backslash escapes, so `\'` does not close it.
+    if (char === "$" && state.source[state.index + 1] === "'") {
+      readAnsiString(state, word);
       continue;
     }
+    if (char === "$") {
+      const at = state.index;
+      readDollar(state, word);
+      if (state.index === at + 1 && state.source[state.index] === "{") parameters += 1;
+      continue;
+    }
+    if (char === "}" && parameters > 0) parameters -= 1;
+    if (char === "{") brace = true;
+    if (char === "," || (char === "." && state.source[state.index + 1] === ".")) list = true;
     if (char === "`") {
       state.index += 1;
       state.nested.push(readSubstitution(state, "`"));
@@ -233,7 +190,12 @@ function readWord(state: LexState): ShellWord {
     word.value += char;
     state.index += 1;
   }
-  if (quote !== null) state.complete = false;
+  if (quote !== null || parameters > 0) state.complete = false;
+  // Brace expansion, `{-o,x}`: the words bash passes on are not the ones written.
+  if (brace && list) {
+    word.dynamic = true;
+    word.expands = true;
+  }
   return word;
 }
 
@@ -286,6 +248,8 @@ function nextToken(state: LexState): Token | null {
   if (char === "&" && source[state.index + 1] === ">") return readRedirect(state, null);
   if (REDIRECT_CHARS.has(char)) return readRedirect(state, null);
   if (OPERATOR_CHARS.has(char)) {
+    // `((` is arithmetic or two subshells, and arithmetic can run what a variable holds.
+    if (char === "(" && source[state.index + 1] === "(") state.complete = false;
     const pair = source.slice(state.index, state.index + 2);
     const text = pair === "&&" || pair === "||" || pair === ";;" || pair === "|&" ? pair : char;
     state.index += text.length;
@@ -357,7 +321,8 @@ function finishCommand(current: SimpleCommand, out: SimpleCommand[], depth: numb
   if (first !== undefined && CLAUSE_STARTERS.has(first)) return;
   while (current.argv.length > 0 && RESERVED.has(current.argv[0]?.value ?? ""))
     current.argv.shift();
-  if (current.argv.length === 0 && current.redirects.length === 0) return;
+  const { argv, assignments, redirects } = current;
+  if (argv.length + assignments.length + redirects.length === 0) return;
   out.push(current);
   const program = current.argv[0]?.value ?? "";
   const name = program.slice(program.lastIndexOf("/") + 1);

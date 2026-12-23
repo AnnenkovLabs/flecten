@@ -12,6 +12,7 @@
   import {t} from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import Markdown from "../Markdown.svelte";
+  import KindIcon from "./KindIcon.svelte";
 
   let {atlas,doc}:{atlas:AtlasStore;doc:DocumentBuffer}=$props();
   let host: HTMLDivElement;
@@ -118,7 +119,8 @@
           style:border-color={color(node.color)}>
           {#if node.type==="group"}<strong>{node.label}</strong>
           {:else if node.type==="file"}
-            <strong>{resolvePage(atlas.pages,node.file)?.title??node.file}</strong>
+            {@const page=resolvePage(atlas.pages,node.file)}
+            <strong class="file">{#if page}<KindIcon entry={page}/>{/if}{page?.title??node.file}</strong>
             <div class="excerpt"><Markdown text={wikiToLinks(excerpts[node.file]??"")}/></div>
           {:else if node.type==="link"}<strong>{domain(node.url)}</strong>
           {:else if board.editing===node.id}
@@ -132,7 +134,8 @@
     </div>
     <div class="tools at-row">
       {#if !phone.current}<button class="st-btn" onclick={addNote}><Icon name="plus" size={15}/>{t("Add note")}</button>{/if}
-      <span>{Math.round(board.zoom*100)}%</span><button class="st-btn" onclick={()=>board.fit()}>{t("Fit")}</button>
+      <button class="st-btn zoom" aria-label={t("Zoom to 100%")} data-tooltip={t("Zoom to 100%")}
+        onclick={()=>board.scale(1/board.zoom,{x:host.clientWidth/2,y:host.clientHeight/2})}>{Math.round(board.zoom*100)}%</button><button class="st-btn" onclick={()=>board.fit()}>{t("Fit")}</button>
     </div>
   {/if}
 </div>
@@ -141,11 +144,12 @@
   .plane {position:absolute;transform-origin:0 0}
   svg {position:absolute;overflow:visible;width:1px;height:1px}
   [data-edge]{cursor:pointer}
-  .edge {position:absolute;white-space:nowrap;transform:translate(-50%,-50%);padding:3px 8px;border-radius:5px;background:var(--bg);font-size:12px}
-  .node {position:absolute;cursor:move;padding:14px;border:1.5px solid;border-radius:12px;background:var(--surface);overflow-wrap:anywhere}
+  .edge {position:absolute;white-space:nowrap;transform:translate(-50%,-50%);padding:3px 8px;border-radius:calc(5px * var(--round));background:var(--bg);font-size:12px}
+  .node {position:absolute;cursor:move;padding:14px;border:1.5px solid;border-radius:calc(12px * var(--round));background:var(--surface);overflow-wrap:anywhere}
   .node.group {z-index:-1;background:color-mix(in srgb,var(--raised) 35%,transparent)}
   .node.selected {outline:2px solid var(--primary);outline-offset:3px}
   strong {font-size:16px;font-weight:600;color:var(--text);display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .file {display:flex;align-items:center;gap:6px}
   .excerpt {color:var(--text-2);height:calc(100% - 32px);overflow:hidden;margin:8px 0}
   .node :global(.markdown a) {color:var(--primary);text-decoration:none;cursor:pointer}
   .excerpt :global(.markdown) {color:var(--text-2)}
@@ -155,5 +159,6 @@
   [data-connect]{top:50%;border-radius:50%;cursor:crosshair}
   [data-size]{bottom:-4px;border-radius:3px;cursor:nwse-resize}
   .node:is(:hover,.selected) span {opacity:1}
-  .tools {position:absolute;bottom:16px;right:16px;background:var(--raised);padding:4px 4px 4px 12px;border-radius:10px;font-size:13px}
+  .tools {position:absolute;bottom:16px;right:16px;background:var(--raised);padding:4px;border-radius:calc(10px * var(--round));font-size:13px}
+  .zoom {min-width:56px;font-variant-numeric:tabular-nums}
 </style>

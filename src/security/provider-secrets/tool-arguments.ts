@@ -11,7 +11,15 @@ const REFERENCE_TOOLS = new Set([
   "ask_talker",
   "done",
 ]);
-const DATA_TOOLS = new Set(["edit", "write", "apply_patch", "read", "glob", "grep"]);
+const DATA_TOOLS = new Set([
+  "edit",
+  "write",
+  "apply_patch",
+  "notebook_edit",
+  "read",
+  "glob",
+  "grep",
+]);
 const EXECUTION_CHARACTERS = "_-./:@%+=,";
 
 function executableSecret(secret: string): string {

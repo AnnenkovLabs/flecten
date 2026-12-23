@@ -6,6 +6,11 @@ import { shellCommand } from "../terminal/shell";
 import { SandboxError } from "./error";
 
 const OUTPUT_TAIL = 4000;
+/**
+ * The longest a new sandbox can take: 3 min of checkout, 30 min of setup and a minute to spare.
+ * Every hop that waits for one adds a minute to the hop inside it, so the inner side answers first.
+ */
+export const SANDBOX_WAIT_MS = 34 * 60_000;
 
 /** `.flecten/sandbox.json` of a project: how a fresh sandbox becomes runnable. */
 export const SandboxProjectConfigSchema = z

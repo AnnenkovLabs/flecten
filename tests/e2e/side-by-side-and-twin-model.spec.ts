@@ -85,7 +85,8 @@ test("Twin model setting, side-by-side dock, and perched Twin render cleanly at 
     expect(afterHover?.y).toBe(beforeHover?.y);
 
     // 4. Enable Side by side mode and verify no duplicate header controls
-    await page.getByRole("button", { name: "Conversation and panel side by side" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Conversation and panel side by side" }).click();
     const dockBar = page.getByTestId("right-dock-bar");
     await expect(dockBar).toBeVisible();
     const mainHeader = page.locator('[data-harness-region="header"]');

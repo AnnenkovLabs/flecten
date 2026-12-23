@@ -13,7 +13,7 @@ export const themeCss = `
   max-width: none;
   background: transparent;
   color: var(--text-body);
-  font: 400 calc(14.5px * var(--text-scale, 1))/1.62 var(--font, "Manrope", system-ui, sans-serif);
+  font: 400 calc(var(--prose-size, 14.5px) * var(--text-scale, 1))/1.62 var(--font, "Manrope", system-ui, sans-serif);
   overflow-wrap: anywhere;
   text-wrap: pretty;
   -webkit-font-smoothing: antialiased;
@@ -54,43 +54,22 @@ export const themeCss = `
   line-height: 1.2;
   text-wrap: balance;
 }
-.markdown h1 { font-size: calc(20px * var(--text-scale, 1)); letter-spacing: -0.02em; }
-.markdown h2 { font-size: calc(17.5px * var(--text-scale, 1)); letter-spacing: -0.01em; }
-.markdown h3 { font-size: calc(15.5px * var(--text-scale, 1)); }
-.markdown h4, .markdown h5, .markdown h6 { font-size: calc(14.5px * var(--text-scale, 1)); }
+.markdown h1 { font-size: calc((var(--prose-size, 14.5px) + 5.5px) * var(--text-scale, 1)); letter-spacing: -0.02em; }
+.markdown h2 { font-size: calc((var(--prose-size, 14.5px) + 3px) * var(--text-scale, 1)); letter-spacing: -0.01em; }
+.markdown h3 { font-size: calc((var(--prose-size, 14.5px) + 1px) * var(--text-scale, 1)); }
+.markdown h4, .markdown h5, .markdown h6 { font-size: calc(var(--prose-size, 14.5px) * var(--text-scale, 1)); }
 
 .markdown ul, .markdown ol { padding-left: 1.4em; }
 .markdown li + li { margin-top: var(--space-1); }
 .markdown li > ul, .markdown li > ol { margin: var(--space-1) 0 0; }
 
-.markdown a {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-decoration-thickness: 1px;
-  text-decoration-skip-ink: auto;
-  text-underline-offset: 2px;
-}
-.markdown a:hover { text-decoration-color: currentColor; }
-.markdown a.flecten-nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.9em;
-  font-weight: 500;
-  line-height: 1.45;
+/* A tag has the colour of its kind, see tags.css. */
+.markdown a:not(.context-chip) {
+  color: var(--link, var(--flame-need, #8fbfff));
   text-decoration: none;
-  vertical-align: baseline;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease);
 }
-.markdown a.flecten-nav-link:hover {
-  background: var(--raised);
-  border-color: var(--line-strong);
+.markdown a:not(.context-chip):is(:hover, :focus-visible) {
+  background: radial-gradient(circle, currentColor 0.75px, transparent 1px) left bottom / 4px 2px repeat-x;
 }
 .markdown a:focus-visible,
 .markdown button:focus-visible,
@@ -348,19 +327,19 @@ export const themeCss = `
 .markdown.summary {
   max-width: none;
   background: transparent;
-  font-size: calc(14.5px * var(--text-scale, 1));
+  font-size: calc(var(--prose-size, 14.5px) * var(--text-scale, 1));
   line-height: 1.62;
 }
 .markdown.summary > :first-child { margin-top: 0; }
 .markdown.summary p { margin-bottom: 10px; }
-.markdown.summary h1 { font-size: 20px; }
-.markdown.summary h2 { margin-top: 20px; font-size: 17px; letter-spacing: -0.01em; }
-.markdown.summary h3 { margin-top: 16px; font-size: 15px; }
+.markdown.summary h1 { font-size: calc(var(--prose-size, 14.5px) + 5.5px); }
+.markdown.summary h2 { margin-top: 20px; font-size: calc(var(--prose-size, 14.5px) + 2.5px); letter-spacing: -0.01em; }
+.markdown.summary h3 { margin-top: 16px; font-size: calc(var(--prose-size, 14.5px) + 0.5px); }
 .markdown.summary h2 + p, .markdown.summary h3 + p { margin-top: 0; }
 .markdown.summary .lead {
   margin-bottom: 16px;
   color: var(--text);
-  font-size: 17px;
+  font-size: calc(var(--prose-size, 14.5px) + 2.5px);
   line-height: 1.55;
   text-wrap: pretty;
 }
@@ -448,7 +427,7 @@ export const themeCss = `
   width: 100%;
   margin: 12px 0 16px;
   overflow: visible;
-  font-size: 14.5px;
+  font-size: var(--prose-size, 14.5px);
 }
 .markdown.summary th, .markdown.summary td { overflow-wrap: anywhere; }
 .markdown.summary [role="tabpanel"] { padding: 10px 2px 0; }
@@ -462,7 +441,7 @@ export const themeCss = `
 .markdown.summary.is-status p { margin-bottom: 6px; }
 .markdown.summary.is-status .lead {
   margin-bottom: 6px;
-  font-size: calc(14.5px * var(--text-scale, 1));
+  font-size: calc(var(--prose-size, 14.5px) * var(--text-scale, 1));
   font-weight: 500;
   line-height: 1.5;
 }

@@ -58,7 +58,7 @@
     width: 28px;
     height: 28px;
     margin-inline: -6px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--text);
     transition: background-color var(--t-touch) var(--ease);
   }

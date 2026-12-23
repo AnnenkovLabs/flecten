@@ -89,7 +89,14 @@ export const RemoteProjectSchema = z.object({
   projectless: z.boolean(),
 });
 
-export const RemotePushKindSchema = z.enum(["approval", "question", "done", "failed", "message"]);
+export const RemotePushKindSchema = z.enum([
+  "approval",
+  "question",
+  "done",
+  "failed",
+  "message",
+  "notify",
+]);
 
 export const RemotePushPayloadSchema = z.object({
   kind: RemotePushKindSchema,
@@ -97,6 +104,18 @@ export const RemotePushPayloadSchema = z.object({
   chat: z.string().max(120),
   project: z.string().max(120),
   url: z.string(),
+  /** Set when the notification may answer this approval itself; absent when only the chat may. */
+  approval: z.string().max(128).optional(),
+});
+
+/** What the actions of an approval notification post to `/api/answer`. */
+export const RemoteAnswerSchema = z.strictObject({
+  /** The added computer the chat is on; absent for this one. */
+  computer: z.string().max(64).optional(),
+  project: z.string().min(1).max(4096),
+  sessionId: z.string().min(1).max(128),
+  approvalId: z.string().min(1).max(128),
+  allow: z.boolean(),
 });
 
 export const RemotePushSubscriptionSchema = z.object({
@@ -117,4 +136,5 @@ export type RemoteSession = z.infer<typeof RemoteSessionSchema>;
 export type RemoteProject = z.infer<typeof RemoteProjectSchema>;
 export type RemotePushKind = z.infer<typeof RemotePushKindSchema>;
 export type RemotePushPayload = z.infer<typeof RemotePushPayloadSchema>;
+export type RemoteAnswer = z.infer<typeof RemoteAnswerSchema>;
 export type RemotePushSubscription = z.infer<typeof RemotePushSubscriptionSchema>;

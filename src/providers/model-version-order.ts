@@ -4,7 +4,7 @@ import { dashSlug, isDigits } from "../util/text";
 // permutations and release channels must never acquire capabilities by fuzzy match.
 const TIERS = new Map<string, string[]>([
   ["gemini", ["flash", "pro"]],
-  ["claude", ["opus", "sonnet", "haiku", "fable"]],
+  ["claude", ["opus", "sonnet", "haiku", "fable", "mythos"]],
   ["gpt", ["mini", "nano", "pro", "codex", "astra", "sol", "luna", "terra"]],
   ["qwen", ["flash", "plus", "max", "coder"]],
   ["deepseek", ["flash", "pro"]],

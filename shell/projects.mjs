@@ -1,8 +1,13 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import { createRequire } from "node:module";
+import { z } from "zod";
+import { openInEditor } from "./editors.mjs";
 
 const { canonicalProjectPath, sameProjectPath, readProjectIndex, selectProject, removeProject } = createRequire(import.meta.url)("../shared/project-index.cjs");
+const ComputerLocation = z.string().regex(/^pc_[0-9a-f]{16}$/);
+const ComputerPath = z.string().min(1).max(4096).refine(win32.isAbsolute);
+const SessionId = z.string().max(128).optional();
 
 function isWithinRoot(root, target, platform = process.platform) {
   if (sameProjectPath(root, target, platform)) return true;
@@ -85,7 +90,7 @@ export function projectSelection(profile, initial, legacyCwd) {
   };
 }
 
-export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTrusted, selection, switchProject, refresh }) {
+export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTrusted, selection, switchProject, switchRemoteProject, location, refresh }) {
   ipcMain.handle("flecten:choose-project", async (event) => {
     if (!isTrusted(event)) return null;
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -103,16 +108,31 @@ export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTr
   ipcMain.handle("flecten:select-project", (event, path, sessionId) => {
     if (!isTrusted(event)) throw new Error("Untrusted window");
     if (path !== null && typeof path !== "string") throw new Error("Invalid project path");
-    if (sessionId !== undefined && (typeof sessionId !== "string" || sessionId.length > 128)) throw new Error("Invalid session id");
+    if (!SessionId.safeParse(sessionId).success) throw new Error("Invalid session id");
     return switchProject(path, sessionId);
+  });
+  ipcMain.handle("flecten:select-server-project", (event, path, sessionId) => {
+    if (!isTrusted(event)) throw new Error("Untrusted window");
+    if (typeof path !== "string" || !isAbsolute(path)) throw new Error("Invalid project path");
+    if (!SessionId.safeParse(sessionId).success) throw new Error("Invalid session id");
+    return switchRemoteProject("server", path, false, sessionId);
+  });
+  ipcMain.handle("flecten:select-computer-project", (event, computer, path, projectless, sessionId) => {
+    if (!isTrusted(event)) throw new Error("Untrusted window");
+    if (!ComputerLocation.safeParse(computer).success) throw new Error("Invalid computer id");
+    if (!ComputerPath.safeParse(path).success) throw new Error("Invalid project path");
+    if (typeof projectless !== "boolean") throw new Error("Invalid projectless flag");
+    if (!SessionId.safeParse(sessionId).success) throw new Error("Invalid session id");
+    return switchRemoteProject(computer, path, projectless, sessionId);
   });
   ipcMain.handle("flecten:remove-project", (event, path) => {
     if (!isTrusted(event) || typeof path !== "string") throw new Error("Invalid project path");
-    if (selection.remove(path)) switchProject(null);
+    if (selection.remove(path) && location() === null) switchProject(null);
     else refresh();
   });
   ipcMain.handle("flecten:reveal-path", async (event, path) => {
     if (!isTrusted(event)) throw new Error("Untrusted window");
+    if (location() !== null) throw new Error("This folder is on another computer.");
     const resolved = resolveRevealPath(path, selection.cwd, selection.roots());
     if (resolved.isDirectory) {
       const error = await shell.openPath(resolved.target);
@@ -120,5 +140,13 @@ export function registerProjectIpc({ ipcMain, dialog, BrowserWindow, shell, isTr
       return;
     }
     shell.showItemInFolder(resolved.target);
+  });
+  ipcMain.handle("flecten:open-in-editor", (event, path, line) => {
+    if (!isTrusted(event)) throw new Error("Untrusted window");
+    if (location() !== null) throw new Error("This folder is on another computer.");
+    if (line !== undefined && !(Number.isInteger(line) && line > 0)) throw new Error("Invalid line");
+    // The open project and, for a worktree kept elsewhere, the other saved ones.
+    const resolved = resolveRevealPath(path, selection.cwd, selection.roots());
+    return openInEditor(resolved.target, line);
   });
 }

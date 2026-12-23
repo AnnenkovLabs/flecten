@@ -9,13 +9,17 @@
     setCodeFontSize,
     setShowTaskProgress,
     setSummaryScale,
+    setTagIcons,
     setTerminalFontSize,
     setTextScale,
     SUMMARY_SCALE,
+    TAG_ICONS,
     TERMINAL_FONT_SIZE,
     TEXT_SCALE,
   } from "../../lib/appearance.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { linkMarkClass } from "../../lib/link-tags/marks";
+  import { radioKeydown } from "../../lib/settings/navigation";
   import {
     INTERFACE_SCALE,
     interfaceScale,
@@ -114,6 +118,20 @@
         />
         <span class="st-switch-track" aria-hidden="true"></span>
       </label>
+      <SettingsRow
+        title={t("Tag icons")}
+        description={t("How files, links, and commands look in messages and replies.")}
+      >
+        <span class="tag-samples" aria-hidden="true">
+          {#each ["typescript", "markdown", "github", "web"] as const as mark (mark)}<i class={linkMarkClass(mark)}></i>{/each}
+        </span>
+        <div class="style-switch" role="radiogroup" aria-label={t("Tag icons")}>
+          {#each TAG_ICONS.values as value (value)}
+            {@const checked = appearance.tagIcons === value}
+            <button type="button" role="radio" aria-checked={checked} tabindex={checked ? 0 : -1} onclick={() => setTagIcons(value)} onkeydown={radioKeydown}>{value === "filled" ? t("Filled, in color") : t("Outline only")}</button>
+          {/each}
+        </div>
+      </SettingsRow>
       <ScaleSlider
         title={t("Text scale")}
         description={t("Scale messages, Markdown replies, reasoning, and the composer input.")}
@@ -180,6 +198,8 @@
 </section>
 
 <style>
+  .tag-samples { display: inline-flex; gap: 6px; font-size: 17px; color: var(--subagent-1-light); }
+  .tag-samples i::before { margin: 0; }
   .appearance-head {
     display: flex;
     flex-wrap: wrap;

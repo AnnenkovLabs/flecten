@@ -176,6 +176,8 @@ export function buildSessionStartedEvent(
     ...(extras.continuation ? { continuation: true } : {}),
     ...(extras.internal ? { internal: true } : {}),
     ...(extras.actor ? { actor: extras.actor } : {}),
+    ...(extras.orchestrator ? { orchestrator: extras.orchestrator } : {}),
+    ...(extras.startedBy ? { startedBy: extras.startedBy } : {}),
     ...(budget.hasLimits() ? { budget: budget.view() } : {}),
   };
 }

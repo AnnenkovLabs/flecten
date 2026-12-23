@@ -4,9 +4,17 @@ import { z } from "zod";
 // `Tell` goes from the engine to the page, `Ask` the other way. The engine speaks both as JSON lines
 // on its pipes (flamewake/docs/ROOM.md); the daemon passes them on over the workspace streams.
 
+/** A model of a provider that is set up in Flecten. */
+export const FlamewakeModelSchema = z.object({
+  provider: z.string().min(1),
+  model: z.string().min(1),
+});
+
 export const FlamewakeSettingsSchema = z.object({
   /** True when a Fireworks key is set. The key itself never leaves the daemon. */
   key: z.boolean(),
+  /** What Flamewake thinks with. Null: its own model at Fireworks, with the key above. */
+  model: FlamewakeModelSchema.nullable(),
   lang: z.enum(["ru", "uk", "en"]),
   usd_per_hour: z.number().positive(),
   /** Programs whose windows the model never sees. */
@@ -29,6 +37,43 @@ export const FlamewakeNeedSchema = z.enum([
   "screen",
   "microphone",
 ]);
+
+const TextPartSchema = z.object({ type: z.literal("text"), text: z.string() });
+const ImagePartSchema = z.object({
+  type: z.literal("image_url"),
+  /** A data URL. */
+  image_url: z.object({ url: z.string() }),
+});
+
+export const FlamewakeMessageSchema = z.discriminatedUnion("role", [
+  z.object({ role: z.literal("system"), content: z.string() }),
+  z.object({
+    role: z.literal("user"),
+    content: z.union([
+      z.string(),
+      z.array(z.discriminatedUnion("type", [TextPartSchema, ImagePartSchema])),
+    ]),
+  }),
+  z.object({
+    role: z.literal("assistant"),
+    content: z.string(),
+    tool_calls: z.array(
+      z.object({
+        id: z.string(),
+        function: z.object({ name: z.string(), arguments: z.string() }),
+      }),
+    ),
+  }),
+  z.object({ role: z.literal("tool"), tool_call_id: z.string(), content: z.string() }),
+]);
+
+export const FlamewakeToolSchema = z.object({
+  function: z.object({
+    name: z.string(),
+    description: z.string(),
+    parameters: z.record(z.string(), z.unknown()),
+  }),
+});
 
 export const FlamewakeTellSchema = z.discriminatedUnion("type", [
   z.object({
@@ -79,10 +124,36 @@ export const FlamewakeTellSchema = z.discriminatedUnion("type", [
     progress: z.number(),
   }),
   z.object({ type: z.literal("study"), text: z.string() }),
+  /** From the daemon, not the engine: the models of Flecten that can see pictures and use tools. */
+  z.object({
+    type: z.literal("models"),
+    items: z.array(
+      FlamewakeModelSchema.extend({
+        /** Names for the person. */
+        providerName: z.string(),
+        name: z.string(),
+        /** False: the price is unknown or a subscription pays, so the hourly limit cannot count it. */
+        priced: z.boolean(),
+      }),
+    ),
+  }),
   /** The person asked for the page, or it has to be seen. */
   z.object({ type: z.literal("show") }),
   /** For the daemon only: Flamewake hands work to another part of Flecten. */
   z.object({ type: z.literal("pass"), id: z.string(), to: z.string(), text: z.string() }),
+  /** For the daemon only: ask the chosen model of Flecten. `messages` and `tools` are in the chat completions format. */
+  z.object({
+    type: z.literal("think"),
+    id: z.string(),
+    provider: z.string(),
+    model: z.string(),
+    messages: z.array(FlamewakeMessageSchema),
+    tools: z.array(FlamewakeToolSchema),
+    effort: z.enum(["none", "low", "high"]),
+    max_tokens: z.number().int().positive(),
+  }),
+  /** For the daemon only: the answer to `think` is not needed any more. */
+  z.object({ type: z.literal("unthink"), id: z.string() }),
   /** For the daemon only: a task from a line is over. */
   z.object({
     type: z.literal("finished"),
@@ -128,6 +199,29 @@ export const FlamewakeDaemonAskSchema = z.discriminatedUnion("type", [
   /** A line asks for work on the desktop. It waits until the person's own work is over. */
   z.object({ type: z.literal("task"), id: z.string(), from: z.string(), text: z.string() }),
   z.object({ type: z.literal("drop"), id: z.string() }),
+  /** A piece of the answer to `think`: visible text, or a piece of a tool call. Calls count from 0 without gaps. */
+  z.object({
+    type: z.literal("thought"),
+    id: z.string(),
+    text: z.string().optional(),
+    call: z
+      .object({
+        index: z.number().int().nonnegative(),
+        name: z.string().optional(),
+        args: z.string(),
+      })
+      .optional(),
+  }),
+  /** The end of the answer. `error` is null when it is complete, `refused` when the provider did not accept the sign-in. */
+  z.object({
+    type: z.literal("thought_end"),
+    id: z.string(),
+    error: z.string().nullable(),
+    refused: z.boolean(),
+    prompt_tokens: z.number(),
+    /** 0 when the price is unknown. */
+    usd: z.number(),
+  }),
   z.object({ type: z.literal("quit") }),
 ]);
 
@@ -140,6 +234,8 @@ export const FlamewakeStatusSchema = z.object({
 });
 
 export type FlamewakeSettings = z.infer<typeof FlamewakeSettingsSchema>;
+export type FlamewakeModel = z.infer<typeof FlamewakeModelSchema>;
+export type FlamewakeMessage = z.infer<typeof FlamewakeMessageSchema>;
 export type FlamewakeNeed = z.infer<typeof FlamewakeNeedSchema>;
 export type FlamewakeTell = z.infer<typeof FlamewakeTellSchema>;
 export type FlamewakeAsk = z.infer<typeof FlamewakeAskSchema>;

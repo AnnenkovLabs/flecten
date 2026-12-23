@@ -46,7 +46,7 @@
     max-width: min(400px, calc(100vw - 48px));
     padding: 12px 16px;
     border: 1px solid var(--line-strong);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--round));
     background: var(--raised);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     color: var(--text);

@@ -17,7 +17,7 @@ export default {
     "Модуль може замінити весь інтерфейс застосунку. Ctrl+Shift+F12 повертає стандартний інтерфейс.",
 
   Modules: "Модулі",
-  "Module folder": "Папка модуля",
+  "Module folder": "Тека модуля",
   "On demand": "За запитом",
   "Could not load modules": "Не вдалося завантажити модулі",
   "Could not update module": "Не вдалося оновити модуль",
@@ -29,21 +29,21 @@ export default {
     "Додайте пакет із .flecten-module/module.json, потім перевірте вміст і підтвердьте довіру до версії.",
   "Reload local changes automatically": "Автоматично завантажувати локальні зміни",
   "Development reload trusts future edits in this folder. Active chats apply them between agent turns.":
-    "У режимі розробки довіра поширюється на майбутні зміни в цій папці. Активні чати застосовують їх між ходами агента.",
+    "У режимі розробки довіра поширюється на майбутні зміни в цій теці. Активні чати застосовують їх між ходами агента.",
   "No modules installed. Add a module folder to get started.":
-    "Модулі ще не встановлено. Додайте папку модуля.",
+    "Модулі ще не встановлено. Додайте теку модуля.",
   "Module installed. Turn it on to activate.": "Модуль встановлено. Увімкніть його для активації.",
   "Drop a local module folder from your computer.":
-    "Перетягніть локальну папку модуля з комп'ютера.",
+    "Перетягніть локальну теку модуля з комп'ютера.",
   "Install a custom module": "Встановити власний модуль",
-  "Drop module folder to install": "Відпустіть папку модуля для встановлення",
+  "Drop module folder to install": "Відпустіть теку модуля для встановлення",
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
-    "Виберіть папку з .flecten-module/module.json або перетягніть її сюди. Нові модулі встановлюються вимкненими.",
-  "Choose folder": "Вибрати папку",
+    "Виберіть теку з .flecten-module/module.json або перетягніть її сюди. Нові модулі встановлюються вимкненими.",
+  "Choose folder": "Вибрати теку",
   "Or enter a folder path": "Або ввести шлях вручну",
   Install: "Встановити",
   "Enable module {0}": ["Увімкнути модуль ", 0],
-  "Open folder": "Відкрити папку",
+  "Open folder": "Відкрити теку",
   "Installing copies the package into this project in the off state. Turn it on whenever you are ready.":
     "Встановлення скопіює пакет у проєкт у вимкненому стані. Увімкніть його, коли будете готові.",
   "Missing dependencies from this catalog are installed together.":

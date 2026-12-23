@@ -88,6 +88,7 @@
     {#each pairing.links.filter(item => item.route === link?.route) as item (item.url)}
       <div class="link"><span>{item.url}</span><CopyButton text={item.url} label={t("Copy")} /></div>
     {/each}
+    <p class="st-hint">{t("The same link also adds this computer to Flecten on another computer.")}</p>
     <p class="st-hint">{t("Expires in {0}", [Math.floor(seconds/60) + ":" + String(seconds%60).padStart(2, "0")])}</p>
   {:else if pairing}
     <p role="status">{t("Expired")}</p>

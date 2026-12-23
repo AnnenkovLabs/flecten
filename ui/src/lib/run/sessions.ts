@@ -25,6 +25,7 @@ export function projectTasks(
     updatedAt: session.updatedAt,
     ...(session.lastPrompt === undefined ? {} : { lastPrompt: session.lastPrompt }),
     ...(session.messageCount === undefined ? {} : { messageCount: session.messageCount }),
+    ...(session.startedBy ? { startedBy: session.startedBy } : {}),
   }));
   return [{ id: "current", name, age: "", current: true, tasks }];
 }
@@ -75,12 +76,16 @@ function startedEventSessions(
   event: Extract<AgentEvent, { type: "session.started" }>,
 ): AgentSessionSummary[] {
   const userStart = !event.resumed && !event.continuation;
-  return startedSessions(
+  const next = startedSessions(
     list,
     event.sessionId,
     userStart ? (event.prompt ?? "") : "",
     userStart ? eventMessageImages(event) : undefined,
   );
+  const { startedBy } = event;
+  return startedBy
+    ? next.map((session) => (session.id === event.sessionId ? { ...session, startedBy } : session))
+    : next;
 }
 
 export function finishedSessions(
@@ -106,7 +111,11 @@ export function mergedSessions(
   fetched: readonly AgentSessionSummary[],
 ): AgentSessionSummary[] {
   const merged = new Map(current.map((session) => [session.id, session]));
-  for (const session of fetched) merged.set(session.id, { ...merged.get(session.id), ...session });
+  // A chat without a move mark no longer has one.
+  for (const session of fetched) {
+    const { moved: _old, ...before } = merged.get(session.id) ?? session;
+    merged.set(session.id, { ...before, ...session });
+  }
   return byRecent([...merged.values()]);
 }
 

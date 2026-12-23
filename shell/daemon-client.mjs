@@ -72,9 +72,11 @@ export async function observeRestart(profile, record, deps) {
   return "restarted";
 }
 
-/** Agent arguments that start a daemon owned by this app with one workspace already open. */
+/** A remote workspace is opened through the API once the daemon starts. */
 export function daemonArguments(profile, workspace) {
-  const args = ["host", "start", "--owned", "--profile", profile, "--open", workspace.cwd];
+  const args = ["host", "start", "--owned", "--profile", profile];
+  if (workspace.location) return args;
+  args.push("--open", workspace.cwd);
   if (workspace.projectless) args.push("--projectless");
   return args;
 }

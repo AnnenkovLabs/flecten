@@ -35,6 +35,12 @@ import featuresGuidesPlaybook from "../../prompts/skills/self-config/playbooks/f
 import providersModelsPlaybook from "../../prompts/skills/self-config/playbooks/providers-and-models.md" with {
   type: "text",
 };
+import screensShortcutsPlaybook from "../../prompts/skills/self-config/playbooks/screens-and-shortcuts.md" with {
+  type: "text",
+};
+import toolMapPlaybook from "../../prompts/skills/self-config/playbooks/tool-map.md" with {
+  type: "text",
+};
 import selfConfigSkill from "../../prompts/skills/self-config/SKILL.md" with { type: "text" };
 import { productEnv } from "../../shared/environment.cjs";
 import { parseSkillFile, type Skill, type SkillTrust } from "./schema";
@@ -68,6 +74,8 @@ const BUNDLES: readonly BuiltinSkillBundle[] = [
       "playbooks/extensions-and-automation.md": extensionsAutomationPlaybook,
       "playbooks/features-and-guides.md": featuresGuidesPlaybook,
       "playbooks/providers-and-models.md": providersModelsPlaybook,
+      "playbooks/screens-and-shortcuts.md": screensShortcutsPlaybook,
+      "playbooks/tool-map.md": toolMapPlaybook,
     },
   },
 ];

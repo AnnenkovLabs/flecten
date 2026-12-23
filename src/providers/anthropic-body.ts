@@ -2,6 +2,8 @@ import { userContentParts } from "../core/inline-images";
 import type { Message } from "../core/types";
 import type { SentEffort } from "../core/types/reasoning";
 import { isObject } from "../util/json";
+import { anthropicTools } from "./anthropic-deferred";
+import { thinkingRefused } from "./anthropic-thinking";
 import { claudeStrictSchema } from "./claude-strict-schema";
 import {
   anthropicBudgetFor,
@@ -53,6 +55,7 @@ export function convertAnthropicMessages(
   caching = false,
   ttl: "5m" | "1h" = "5m",
   updates?: EffortPlan["updates"],
+  references?: ReadonlySet<string>,
 ): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = [];
   const ephemeralFlags: boolean[] = [];
@@ -88,7 +91,7 @@ export function convertAnthropicMessages(
                 isObject(entry) &&
                 entry.type === "thinking" &&
                 (typeof entry.signature !== "string" || entry.signature.length === 0)
-              ),
+              ) && !thinkingRefused(entry),
           )
           .map((entry) => (isObject(entry) ? { ...entry } : entry));
         if (filtered.length > 0) {
@@ -119,18 +122,26 @@ export function convertAnthropicMessages(
     }
 
     const results: Record<string, unknown>[] = [];
+    // Text cannot sit beside references inside a result, so it follows all the results.
+    const notes: Record<string, unknown>[] = [];
     while (index < messages.length && messages[index]?.role === "tool") {
       const toolMessage = messages[index];
       if (toolMessage?.role !== "tool") break;
+      const loaded = toolMessage.loadedTools?.filter((name) => references?.has(name)) ?? [];
       results.push({
         type: "tool_result",
         tool_use_id: toolMessage.toolCallId,
-        content: toolMessage.content,
-        ...(toolMessage.isError ? { is_error: true } : {}),
+        content: loaded.length
+          ? loaded.map((name) => ({ type: "tool_reference", tool_name: name }))
+          : toolMessage.content,
+        // An error result may hold text only; the note says what went wrong.
+        ...(toolMessage.isError && !loaded.length ? { is_error: true } : {}),
       });
+      if (loaded.length && toolMessage.loadNote)
+        notes.push({ type: "text", text: toolMessage.loadNote });
       index += 1;
     }
-    if (results.length > 0) pushUserBlocks(output, ephemeralFlags, results, false);
+    if (results.length > 0) pushUserBlocks(output, ephemeralFlags, [...results, ...notes], false);
   }
 
   if (caching) {
@@ -241,14 +252,18 @@ export function buildAnthropicBody(
   // Without a forced call, strict input is the remaining schema guarantee.
   const strictFallback =
     model?.compat?.strictTools ?? (runtime.config.strictTools || documented?.strictTools);
-  const hasTools = request.tools.length > 0;
-  const { orderedTools, cacheToolIndex } = orderToolsForCache(request.tools);
+  const sent = anthropicTools(request, runtime.baseUrl, model);
+  const hasTools = sent.tools.length > 0;
+  const { orderedTools, cacheToolIndex } = orderToolsForCache(sent.tools);
   const tools = hasTools
     ? orderedTools.map((tool, index) => {
-        const strict = strictTools && !unforced ? strictSchema(tool.parameters) : undefined;
+        // Waiting tools stay out of the strict grammar, which caps how many tools it covers.
+        const strictly = !tool.deferLoading;
+        const strict =
+          strictly && strictTools && !unforced ? strictSchema(tool.parameters) : undefined;
         const schema = strict?.strict
           ? strict.schema
-          : unforced && strictFallback
+          : strictly && unforced && strictFallback
             ? claudeStrictSchema(tool.parameters)
             : undefined;
         return {
@@ -257,7 +272,10 @@ export function buildAnthropicBody(
           input_schema: schema ?? anthropicSchema(tool.parameters),
           ...(schema ? { strict: true } : {}),
           ...(tool.deferLoading ? { defer_loading: true } : {}),
-          ...(caching && index === cacheToolIndex ? { cache_control: cacheControl(ttl) } : {}),
+          // The API rejects a breakpoint on a deferred tool.
+          ...(caching && index === cacheToolIndex && !tool.deferLoading
+            ? { cache_control: cacheControl(ttl) }
+            : {}),
         };
       })
     : undefined;
@@ -296,7 +314,7 @@ export function buildAnthropicBody(
     model: apiModel(request),
     max_tokens: choice.maxTokens,
     ...(systemBlocks !== undefined ? { system: systemBlocks } : {}),
-    messages: convertAnthropicMessages(request.messages, caching, ttl, updates),
+    messages: convertAnthropicMessages(request.messages, caching, ttl, updates, sent.references),
     tools,
     stream: true,
     ...(request.temperature === undefined || thinkingActive || model?.temperature === false

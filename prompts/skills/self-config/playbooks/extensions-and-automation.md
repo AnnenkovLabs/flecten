@@ -1,5 +1,7 @@
 # Configuring Extensions and Automation (Skills, Commands, Subagents, MCP, Hooks, Modules)
 
+Hooks, MCP servers and module trust are changed only by the user: open the page with `window_open_settings` and say what to enter. Check connectors with `connector_status`, find modules with `module_search` and `module_suggest`.
+
 ## 1. Skills (`skills`, `flecten://settings/skills`)
 
 ```json
@@ -32,8 +34,8 @@
   6. `project-agents` (`.agents/skills`)
   7. `project-flecten` (`.flecten/skills`)
 - **Format (`<skill-name>/SKILL.md`, max 256 KiB):** YAML frontmatter with required `name`, `description`, optional `version`, `argument-hint`, `compatibility`, `license`, `metadata`, `allowed-tools` (space/comma list narrowing session tools immediately on activation; never expands permissions).
-- **Background selection (`scout`, on by default):** After each user message a separate request picks matching skills and appends them to the agent's context. Optional `scout.model` (`provider`, `model`, `reasoning?`, `variant?`) overrides the default, which is the Talker's model. Skill metadata in **Settings > Skills** makes the choice more accurate.
-- **Lazy loading:** Names and descriptions of all installed skills enter the system prompt (at most 200 skills; the longest descriptions are shortened only when all of them exceed 24,000 chars). Full `SKILL.md` loads on `skill({ name })` or `/skill-name` slash invocation; companion files load on demand via `skill({ name, resource })` or previewed in **Settings > Skills**.
+- **Background selection (`scout`, on by default):** After each user message a separate request picks matching skills and appends them to the agent's context. Optional `scout.model` (`provider`, `model`, `reasoning?`, `variant?`) overrides the default, which is the Talker's model. Skill metadata in **Settings > Skills** makes the choice more accurate and gives agents the line about when to use each skill.
+- **Lazy loading:** Names of all installed skills enter the system prompt, each with one line about when to use it from its metadata, or with its description until metadata is written. Descriptions are shortened when space runs out; no installed skill is left out. Full `SKILL.md` loads on `skill({ name })` or `/skill-name` slash invocation; companion files load on demand via `skill({ name, resource })` or previewed in **Settings > Skills**.
 - **Reloading:** Skills refresh automatically before each new run, when opening the `/` menu, or via **Reload skills** in Settings.
 
 ## 2. Custom Slash Commands (`commands`)
@@ -90,7 +92,6 @@ Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot
         "env": { "DOCS_ROOT": "./docs" },
         "protocol": "auto",
         "timeoutMs": 60000,
-        "maxTools": 64,
         "readOnly": false,
         "allowTools": ["search_docs", "read_doc"]
       }
@@ -108,7 +109,6 @@ Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot
         "url": "https://mcp.example.com/mcp",
         "protocol": "auto",
         "timeoutMs": 60000,
-        "maxTools": 64,
         "oauth": {
           "clientId": "optional-client-id",
           "scopes": ["read", "write"]
@@ -118,7 +118,7 @@ Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot
   }
 }
 ```
-- **Lazy schema activation (`tool_catalog`):** External MCP tool schemas stay out of prompts until the model runs `tool_catalog({ operation: "list" })` and `tool_catalog({ operation: "activate", names: [...] })` (up to 128 tools per chat; persists across compaction and reopen).
+- **Lazy loading (`tool_search`):** External MCP tool schemas stay out of the prompt until the model loads them with `tool_search` by name or by words (up to 80 at once, then the oldest goes back to waiting; they stay loaded across compaction and reopen).
 - **Security:** `readOnlyHint` from upstream servers NEVER bypasses permissions. Setting `readOnly: true` blocks all server tools while keeping resources and prompts usable. Never put plaintext auth tokens into `headers` in `flecten.config.json`; configure OAuth or enter secret headers in **Settings > MCP**.
 - **Resources & Prompts:** Attach MCP resources via `@` or `read_resource`; invoke MCP prompts via `/` or `use_prompt`. UI elicitation forms work over both `stdio` and HTTP.
 
@@ -126,9 +126,9 @@ Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot
 
 Up to 64 hooks per event; run sequentially in list order (first `deny` short-circuits).
 
-- **11 events:**
+- **13 events:**
   - *Interceptable (can block):* `sessionStart`, `userPromptSubmit`, `preToolUse`, `toolBatch`, `permission` (deny-only), `compact`, `subagent` (blocks only `phase === "start"`).
-  - *Observer-only (supports `async: true`):* `postToolUse`, `notification`, `stop` (natural completion), `sessionEnd` (all run endings).
+  - *Observer-only (supports `async: true`):* `postToolUse`, `postToolUseFailure`, `postCompact`, `notification`, `stop` (natural completion), `sessionEnd` (all run endings).
 - **Exact literal matcher fields (combined with AND; NO regex, NO glob):** `tool`, `path`, `pathPrefix`, `command`, `commandPrefix`. Use separate hook entries for OR.
 - **Command vs HTTP:**
   ```json

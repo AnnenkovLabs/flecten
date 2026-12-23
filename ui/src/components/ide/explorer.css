@@ -49,7 +49,7 @@
   opacity: 1;
   background: var(--raised-hover);
   color: var(--text);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
 }
 .explorer .tree-row:has(.entry:focus-visible) { background: var(--raised); }
 .explorer .tree-row .entry:focus-visible { outline-offset: -2px; }

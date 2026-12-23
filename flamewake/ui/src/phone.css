@@ -16,7 +16,7 @@ html[data-phone="1"] .steps button { min-height: 44px; padding: 0 8px; gap: 6px;
 html[data-phone="1"] .btn, html[data-phone="1"] .btn.small, html[data-phone="1"] .keycap, html[data-phone="1"] .textlink { min-height: 44px; }
 html[data-phone="1"] .btn { padding: 0 16px; }
 html[data-phone="1"] .iconbtn { width: 44px; height: 44px; }
-html[data-phone="1"] .seg button, html[data-phone="1"] .mics button, html[data-phone="1"] .examples button, html[data-phone="1"] .earlier { min-height: 44px; }
+html[data-phone="1"] .seg button, html[data-phone="1"] .mics button, html[data-phone="1"] .models button, html[data-phone="1"] .examples button, html[data-phone="1"] .earlier { min-height: 44px; }
 html[data-phone="1"] .fold button, html[data-phone="1"] .forget, html[data-phone="1"] .grave button { min-height: 44px; }
 html[data-phone="1"] .switch::after { content: ""; position: absolute; inset: -8px -4px; }
 html[data-phone="1"] .words li button { position: relative; }
@@ -56,6 +56,9 @@ html[data-phone="1"] .room { padding: 112px 16px 96px; scrollbar-gutter: auto; -
 html[data-phone="1"] .room-head h1, html[data-phone="1"] .evening h1 { font-size: 28px; }
 html[data-phone="1"] .row { flex-direction: column; align-items: stretch; gap: 12px; }
 html[data-phone="1"] .row-control { flex-wrap: wrap; }
+html[data-phone="1"] .model-now { max-width: 100%; }
+/* a wrapping column is as wide as its widest model name */
+html[data-phone="1"] .row.wide .row-control { flex-wrap: nowrap; }
 html[data-phone="1"] .keyfield-input { min-width: 0; flex-basis: 100%; }
 html[data-phone="1"] .keyfield-input input { height: 48px; }
 html[data-phone="1"] .keyfield .btn { flex: 1; }

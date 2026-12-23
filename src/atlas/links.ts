@@ -41,3 +41,42 @@ export function pageLinks(path: string, body: string) {
   }
   return { paths, wiki: new Set(wikiLinks(body)) };
 }
+
+const EXCERPT = 180;
+
+/** The first words a page says, without markup: headings, code and tables are left out. */
+export function pageExcerpt(body: string) {
+  const words: string[] = [];
+  let length = 0;
+  // List items follow each other on one line, so a dot keeps them apart.
+  let item = false;
+  let listed = false;
+  const nodes = [...fromMarkdown(body).children].reverse();
+  while (nodes.length && length < EXCERPT) {
+    const node = nodes.pop();
+    if (!node || node.type === "heading") continue;
+    if ("children" in node) nodes.push(...node.children.toReversed());
+    // Without the table extension a table is a paragraph that starts with a bar.
+    if (node.type === "listItem") item = true;
+    if (node.type === "paragraph") {
+      if (words.length) words.push(item && listed ? " · " : " ");
+      listed = item;
+      item = false;
+    }
+    if (node.type !== "text" && node.type !== "inlineCode") continue;
+    if (node.value.startsWith("|")) continue;
+    const text = node.value
+      .replace("[ ] ", "")
+      .replace("[x] ", "")
+      .split("[[")
+      .join("")
+      .split("]]")
+      .join("")
+      .split("\n")
+      .join(" ");
+    words.push(text);
+    length += text.length;
+  }
+  const text = words.join("").trim();
+  return text.length > EXCERPT ? `${text.slice(0, EXCERPT).trimEnd()}…` : text;
+}

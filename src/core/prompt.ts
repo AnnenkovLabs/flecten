@@ -46,6 +46,10 @@ export interface PromptSection {
   readonly id?: string;
   readonly text: string;
   readonly required?: boolean;
+  /** Set on a section that is shortened when space runs out, and never left out. */
+  readonly fit?: (chars: number) => string;
+  /** An open chat keeps the text it started with. */
+  readonly sessionFrozen?: boolean;
 }
 
 export type PromptSectionInput = string | PromptSection;
@@ -234,6 +238,8 @@ function sectionPart(section: PromptSectionInput, index: number): PromptBudgetPa
     id: section.id ?? `section-${index + 1}`,
     text: section.text,
     ...(section.required === undefined ? {} : { required: section.required }),
+    ...(section.fit ? { fit: section.fit } : {}),
+    ...(section.sessionFrozen ? { sessionFrozen: true } : {}),
   };
 }
 

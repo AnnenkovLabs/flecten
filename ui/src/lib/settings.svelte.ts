@@ -63,6 +63,8 @@ export class SettingsStore {
   selected = $state<string | null>(null);
   search = $state("");
   requestedSection = $state<import("./settings/sections").SettingsSectionId | null>(null);
+  /** The page on screen, for the agent's view of the window. */
+  activeSection = $state<import("./settings/sections").SettingsSectionId>("general");
   providerTab = $state<"models" | "search">("models");
   selectedSearchProvider = $state<WebSearchProviderId>("tavily");
   searchProviderQuery = $state("");

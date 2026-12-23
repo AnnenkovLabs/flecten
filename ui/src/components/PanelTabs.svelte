@@ -70,7 +70,8 @@
     if (!tab) return;
     onSelectTab(tab.id);
     void tick().then(() => {
-      tabList.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+      // By name: leaving a tab that exists only while it is open shifts the others.
+      tabList.querySelector<HTMLButtonElement>(`[data-tab="${tab.id}"]`)?.focus();
     });
   }
 </script>

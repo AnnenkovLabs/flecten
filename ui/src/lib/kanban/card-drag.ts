@@ -10,8 +10,7 @@ import {
   stepCardPhysics,
 } from "./card-physics";
 
-const NO_DRAG_SELECTOR =
-  ".kb-icon-btn, .kb-chat-pill, input, textarea, select, a, [contenteditable='true']";
+const NO_DRAG_SELECTOR = ".kb-icon-btn, input, textarea, select, a, [contenteditable='true']";
 const DRAG_THRESHOLD_PX = 5;
 const COLUMN_GAP_SNAP_PX = 20;
 const VERTICAL_SCROLL_EDGE_PX = 56;

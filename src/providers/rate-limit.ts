@@ -55,6 +55,8 @@ const BILLING_MARKERS = new Set([
   "billing_not_active",
   "payment_required",
   "insufficient_credits",
+  "usage_not_included",
+  "credit_balance_exhausted",
 ]);
 
 const DAY_MS = 86_400_000;

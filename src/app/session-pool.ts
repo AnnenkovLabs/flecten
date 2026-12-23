@@ -4,6 +4,7 @@ import type { SummaryInteraction } from "../../shared/summary-interaction";
 import { createEventBus } from "../core/session/event-bus";
 import type { SessionHandle, SessionOptions } from "../core/session/session";
 import type { Command, Event, Message, RoutedCommand, SessionId } from "../core/types";
+import { isWaiterCommand, type WaiterCommand } from "./conversation-helpers";
 import { EventJournal, type JournalReplay, type StampedEvent } from "./event-journal";
 import { SummaryInteractions } from "./summary-interactions";
 
@@ -34,27 +35,8 @@ export interface SessionActivity {
 
 const MAX_IDLE_HANDLES = 8;
 
-type WaiterCommand = Extract<
-  Command,
-  {
-    type:
-      | "approval.respond"
-      | "approval.allowAll"
-      | "approval.denyAll"
-      | "question.respond"
-      | "question.dismiss";
-  }
->;
-
-function isWaiterCommand(command: Command): command is WaiterCommand {
-  return (
-    command.type === "approval.respond" ||
-    command.type === "approval.allowAll" ||
-    command.type === "approval.denyAll" ||
-    command.type === "question.respond" ||
-    command.type === "question.dismiss"
-  );
-}
+/** Thrown when sessions.maxConcurrent leaves no room for one more run. */
+export class TaskLimitError extends Error {}
 
 /**
  * One handle per session: each task has its own run, queue, approvals and terminals, so a
@@ -227,6 +209,16 @@ export class SessionPool implements SessionHandle {
     return this.#handles.get(sessionId)?.isBusy() ?? false;
   }
 
+  /** Whether an internal run would be refused: a run is in progress or messages are queued. */
+  running(sessionId: SessionId): boolean {
+    const handle = this.#handles.get(sessionId);
+    return handle ? this.#refusesInternal(handle) : false;
+  }
+
+  #refusesInternal(handle: SessionHandle): boolean {
+    return (handle.isRunning?.() ?? handle.isBusy()) || handle.peek().queue > 0;
+  }
+
   waitsFor(approvalId: string): boolean {
     return this.#owner(approvalId) !== undefined;
   }
@@ -337,7 +329,10 @@ export class SessionPool implements SessionHandle {
     this.#liveRuns += 1;
     try {
       const handle = await this.#prepare(command.sessionId, editing);
-      this.#focus(handle);
+      // A run another agent wrote never takes the focus of the window.
+      if (!command.internal) {
+        if (command.actor !== "agent") this.#focus(handle);
+      } else if (this.#refusesInternal(handle)) throw new Error("The chat is busy.");
       return await handle.send(command);
     } finally {
       this.#liveRuns -= 1;
@@ -352,7 +347,7 @@ export class SessionPool implements SessionHandle {
     if (!existing?.isBusy()) {
       const running = [...this.#handles.values()].filter((handle) => handle.isBusy()).length;
       if (running >= this.#options.maxActive()) {
-        throw new Error(
+        throw new TaskLimitError(
           `${running} tasks are already running (sessions.maxConcurrent limit). Wait for one to finish or stop it.`,
         );
       }

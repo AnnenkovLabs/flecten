@@ -1,0 +1,1 @@
+Show every MCP server of this project: whether it is connected, why not, how many tools it gives and what the user has to do, such as signing in. Use it when a connector or its tool is missing or failing. It does not change anything.

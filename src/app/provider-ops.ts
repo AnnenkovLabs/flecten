@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
 import type { HarnessConfig, ProviderConfig } from "../config/schema";
 import { actualizeModels } from "../providers/actualize";
-import { catalogProviders, formatModelName, syncCatalog } from "../providers/catalog";
-import { discoverProvider, testProvider } from "../providers/discovery";
+import {
+  catalogProviders,
+  catalogStatus,
+  formatModelName,
+  syncCatalog,
+} from "../providers/catalog";
+import { fetchChatGptModels } from "../providers/chatgpt/models";
+import { type DiscoverResult, discoverProvider, testProvider } from "../providers/discovery";
+import { inspectProviderGateway } from "../providers/gateway-detection";
 import { modelMetadata } from "../providers/model-metadata";
 import { type ProbeResult, probeModel } from "../providers/probe";
 import { resolveApiKey } from "../providers/registry";
+import { imageModels } from "./image-ops";
 import { pickFallbackModel, reconcileProviderModels } from "./provider-model-reconcile";
 import { draftProviderConfig, redactProviderError } from "./provider-secrets";
 import type { AppInfo, AppService, CatalogSummary } from "./service-types";
+import { runWebSearchTest } from "./web-search-ops";
 
 const DRAFT_TTL_MS = 5 * 60_000;
 
@@ -29,6 +38,12 @@ type ProviderOps = Pick<
   | "catalogProvider"
   | "probeModel"
   | "actualizeProvider"
+  | "inspectProvider"
+  | "discover"
+  | "catalogStatus"
+  | "catalogSync"
+  | "testWebSearch"
+  | "imageModels"
 > & { clearDrafts(): void };
 
 function verifiedEntry(probe: ProbeResult) {
@@ -65,6 +80,12 @@ export function providerOps(context: ProviderOpsContext): ProviderOps {
 
   return {
     clearDrafts: () => drafts.clear(),
+    inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
+    discover: (input) => discoverProvider(context.cwd, input),
+    catalogStatus: () => catalogStatus(context.cwd),
+    catalogSync: () => syncCatalog(context.cwd),
+    testWebSearch: (input) => runWebSearchTest(input, context.config(), context.cwd),
+    imageModels: (command) => imageModels(command, context.config(), context.cwd),
     async modelMetadata(input) {
       const definition = target(input);
       let apiKey: string | undefined;
@@ -160,14 +181,19 @@ export function providerOps(context: ProviderOpsContext): ProviderOps {
         Object.values(current.models).some(
           (entry) => entry.protocol && entry.protocol !== current.protocol,
         );
-      const result = await discoverProvider(context.cwd, {
-        protocol: isMultiProtocol ? "auto" : current.protocol,
-        baseUrl: current.baseUrl,
-        ...(apiKey ? { apiKey } : {}),
-        headers: current.headers,
-        ...(current.proxy ? { proxy: current.proxy } : {}),
-        ...(current.transportTimeoutMs ? { transportTimeoutMs: current.transportTimeoutMs } : {}),
-      });
+      const result: Pick<DiscoverResult, "models" | "warnings" | "protocolBaseUrls"> =
+        current.signIn
+          ? { models: await fetchChatGptModels(new AbortController().signal), warnings: [] }
+          : await discoverProvider(context.cwd, {
+              protocol: isMultiProtocol ? "auto" : current.protocol,
+              baseUrl: current.baseUrl,
+              ...(apiKey ? { apiKey } : {}),
+              headers: current.headers,
+              ...(current.proxy ? { proxy: current.proxy } : {}),
+              ...(current.transportTimeoutMs
+                ? { transportTimeoutMs: current.transportTimeoutMs }
+                : {}),
+            });
       const discovered = result.models;
       const modelIds = Object.keys(discovered);
       if (modelIds.length === 0) {

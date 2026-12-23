@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { CHATGPT_PROVIDER_ID } from "../../../../shared/chatgpt";
+  import { chatgpt } from "../../lib/chatgpt.svelte";
   import { radioKeydown } from "../../lib/settings/navigation";
   import { t } from "../../lib/i18n.svelte";
   import { FEATURED_PROVIDERS } from "../../lib/onboarding-providers";
   import type { OnboardingStore } from "../../lib/onboarding.svelte";
   import { apiKeyPrivacy } from "../../lib/twin/privacy.svelte";
+  import ChatGptSignIn from "../ChatGptSignIn.svelte";
   import Select from "../controls/Select.svelte";
   import Icon from "../Icon.svelte";
   import ProviderGlyph from "../ProviderGlyph.svelte";
@@ -19,6 +23,19 @@
   let showKey = $state(false);
   const activeMeta = $derived(store.activeProviderMeta);
   const existingKeySource = $derived(store.providerKeySource(activeMeta.id));
+  const account = $derived(chatgpt.active);
+  // ChatGPT joins the choices once an account is signed in.
+  const signedInPill = $derived(account ? store.config?.providers[CHATGPT_PROVIDER_ID] : undefined);
+  const pills = $derived(signedInPill
+    ? [{ id: CHATGPT_PROVIDER_ID, name: "ChatGPT", baseUrl: signedInPill.baseUrl }, ...FEATURED_PROVIDERS]
+    : FEATURED_PROVIDERS);
+
+  // A sign-in from before this step is already part of the loaded settings.
+  const before = untrack(() => chatgpt.signedIn);
+  $effect(() => {
+    const fresh = chatgpt.signedIn;
+    if (fresh && fresh !== before) untrack(() => void store.adoptSignIn(fresh));
+  });
 
   function proceed(skip: boolean): void {
     if (isLast && onFinish) {
@@ -37,7 +54,7 @@
   </div>
 
   <div class="providers" role="radiogroup" aria-label={t("Choose a provider")}>
-    {#each FEATURED_PROVIDERS as provider (provider.id)}
+    {#each pills as provider (provider.id)}
       {@const selected = store.mode === "catalog" && store.selectedProvider === provider.id}
       <button
         class="provider-pill"
@@ -70,7 +87,12 @@
 
   {#if store.mode === "catalog"}
     <div class="fields">
-      {#if !activeMeta.local}
+      {#if !signedInPill}
+        <ChatGptSignIn variant="row" compact />
+      {/if}
+      {#if activeMeta.signIn}
+        {#if account}<p class="quiet-ok">{t("Signed in as {0}", [account.email])}</p>{/if}
+      {:else if !activeMeta.local}
         <div class="key-wrap" use:apiKeyPrivacy={showKey}>
           <span class="key-label">{t("API key")}</span>
           <input
@@ -120,14 +142,16 @@
           />
         {/if}
 
-        <button
-          class="quiet-action"
-          type="button"
-          disabled={!store.canTestProvider}
-          onclick={() => void store.testConnection()}
-        >
-          {store.testing ? t("Checking…") : t("Check connection")}
-        </button>
+        {#if !activeMeta.signIn}
+          <button
+            class="quiet-action"
+            type="button"
+            disabled={!store.canTestProvider}
+            onclick={() => void store.testConnection()}
+          >
+            {store.testing ? t("Checking…") : t("Check connection")}
+          </button>
+        {/if}
       </div>
 
       {#if store.testResult}
@@ -248,7 +272,7 @@
     height: 48px;
     padding: 0 44px 0 16px;
     border: 0;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--round));
     outline: 0;
     background: rgba(255, 255, 255, 0.032);
     color: var(--text);

@@ -2,7 +2,7 @@ use crate::settings::data;
 use sha2::{Digest, Sha256};
 use std::{fs, io, path::Path, process::Command, thread, time::Duration};
 
-const MODELS: [(&str, u64, &str, &str); 2] = [
+const MODELS: [(&str, u64, &str, &str); 3] = [
     (
         "nemotron-unified-Q8_0.gguf", 740361088,
         "https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf/resolve/main/nemotron-labs-unified-asr-0.6b-Q8_0.gguf",
@@ -13,16 +13,26 @@ const MODELS: [(&str, u64, &str, &str); 2] = [
         "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf",
         "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
     ),
+    (
+        "smart-turn-v3.2-Q8_0.gguf", 10658336,
+        "https://huggingface.co/handy-computer/smart-turn-v3.2-gguf/resolve/main/smart-turn-v3.2-Q8_0.gguf",
+        "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982",
+    ),
 ];
 
 fn size(path: &Path) -> u64 {
     fs::metadata(path).map_or(0, |m| m.len())
 }
 
-pub fn models_ready() -> bool {
+fn there(models: &[(&str, u64, &str, &str)]) -> bool {
     let dir = data().join("models");
-    MODELS.iter().all(|(name, bytes, _, _)| size(&dir.join(name)) == *bytes)
+    models.iter().all(|(name, bytes, _, _)| size(&dir.join(name)) == *bytes)
 }
+
+pub fn models_ready() -> bool { there(&MODELS) }
+
+/// The last model only makes listening better.
+pub fn can_listen() -> bool { there(&MODELS[..2]) }
 
 /// Blocking. Call on the download thread.
 pub fn fetch_models(progress: impl Fn(f32)) -> Result<(), String> {

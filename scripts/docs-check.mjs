@@ -82,15 +82,27 @@ function walkConfig(value, schema, field, where, issues) {
  */
 async function protocolSurface(ts) {
   const read = (path) => readFile(new URL(path, REPO), "utf8");
-  const [eventSource, errorSource, serverSource, wireSource, shellSource, childSource] =
-    await Promise.all([
-      read("src/core/types/event.ts"),
-      read("src/errors/index.ts"),
-      read("src/app/server.ts"),
-      read("src/daemon/wire.ts"),
-      read("shell/main.mjs"),
-      read("shared/subagents.ts"),
-    ]);
+  const [
+    eventSource,
+    errorSource,
+    serverSource,
+    wireSource,
+    shellSource,
+    childSource,
+    { GitEventSchema },
+    { SchedulesEventSchema },
+    { AgentUiEventSchema },
+  ] = await Promise.all([
+    read("src/core/types/event.ts"),
+    read("src/errors/index.ts"),
+    read("src/app/server.ts"),
+    read("src/daemon/wire.ts"),
+    read("shell/main.mjs"),
+    read("shared/subagents.ts"),
+    import(new URL("shared/git.ts", REPO).href),
+    import(new URL("shared/schedule.ts", REPO).href),
+    import(new URL("shared/agent-ui.ts", REPO).href),
+  ]);
   const events = [
     ...extractUnionMembers(ts, eventSource, "Event", "src/core/types/event.ts", [
       { source: childSource, fileName: "shared/subagents.ts" },
@@ -101,9 +113,12 @@ async function protocolSurface(ts) {
   const daemon = (key) => objectLiteralStrings(ts, wireSource, "src/daemon/wire.ts", key);
   const shell = (key) =>
     objectLiteralStrings(ts, shellSource, "shell/main.mjs", key, "sendToRenderer");
-  const messages = [...new Set([...server("type"), ...daemon("type"), ...shell("type")])].filter(
-    (type) => !isEvent.has(type),
+  const typed = [...GitEventSchema.options, SchedulesEventSchema, AgentUiEventSchema].map(
+    (schema) => schema.shape.type.value,
   );
+  const messages = [
+    ...new Set([...server("type"), ...daemon("type"), ...shell("type"), ...typed]),
+  ].filter((type) => !isEvent.has(type));
   const codes = [
     ...new Set([
       ...extractStringUnion(ts, errorSource, "ErrorCode", "src/errors/index.ts"),
@@ -112,7 +127,8 @@ async function protocolSurface(ts) {
       ...shell("code"),
     ]),
   ];
-  const wrappers = "src/app/server.ts, src/daemon/wire.ts or shell/main.mjs";
+  const wrappers =
+    "src/app/server.ts, src/daemon/wire.ts, shell/main.mjs, shared/git.ts, shared/schedule.ts or shared/agent-ui.ts";
   return [
     ["event", "Events", events, "the Event type"],
     ["service message", "Service messages", messages, wrappers],
@@ -136,7 +152,9 @@ async function run() {
     tsModule,
     { z },
     { builtinTools },
-    { catalogTool },
+    { agentTools },
+    { AgentHost },
+    { TOOL_SEARCH },
     configModule,
     mcpConfigModule,
     mcpToolsModule,
@@ -147,7 +165,9 @@ async function run() {
     import("typescript"),
     import("zod"),
     import(file("src/tools/builtin.ts")),
-    import(file("src/tools/catalog.ts")),
+    import(file("src/app/agent/index.ts")),
+    import(file("src/app/agent/host.ts")),
+    import(file("src/tools/tool-search.ts")),
     import(file("src/config/schema.ts")),
     import(file("src/mcp/config.ts")),
     import(file("src/mcp/tools.ts")),
@@ -245,12 +265,14 @@ async function run() {
   }
   protocolCounts.push(`problem codes ${documentedProblems.length}`);
 
-  const tools = builtinTools();
+  const tools = [...builtinTools(), ...agentTools(new AgentHost())];
   const toolNames = [
     ...tools.map((tool) => tool.name),
-    catalogTool([], new Set()).name,
+    TOOL_SEARCH,
     "skill",
     "module",
+    "github",
+    "chats",
     // Exists only with image models in the config, so builtinTools() does not list it.
     "generate_image",
   ];
@@ -261,7 +283,7 @@ async function run() {
       documentedTools,
       toolNames,
       TOOLS_DOC,
-      "builtinTools() or catalogTool()",
+      "builtinTools() or tool_search",
     ),
   );
 
@@ -372,13 +394,8 @@ async function run() {
   const mcpConfig = mcpConfigModule.McpStdioServerConfigSchema.parse({ command: "true" });
   expect(
     "mcp limits",
-    mcpConfig.timeoutMs === 60_000 &&
-      mcpConfig.maxTools === 64 &&
-      !mcpConfigModule.McpStdioServerConfigSchema.safeParse({
-        command: "true",
-        maxTools: 129,
-      }).success,
-    `${SECURITY_DOC}: MCP timeout and tool limits must match the documented caps`,
+    mcpConfig.timeoutMs === 60_000,
+    `${SECURITY_DOC}: the MCP timeout must match the documented default`,
   );
 
   const mcpTool = mcpToolsModule.createMcpTool(

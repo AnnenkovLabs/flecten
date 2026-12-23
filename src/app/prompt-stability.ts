@@ -1,6 +1,7 @@
 import type { HooksConfig } from "../core/hooks/types";
 import type { Event } from "../core/types";
 import type { ToolRegistry } from "../tools/registry";
+import { LIVE_TEXT_TOOLS } from "../tools/tool-search";
 import type { SystemPrompt } from "./session-config";
 
 /** Returns true when at least one hook rule is configured. */
@@ -37,7 +38,11 @@ export class PromptStability {
             .filter((text) => text.length > 0)
             .join("\n\n")
         : prompt.system;
-    return `${staticText}\0${JSON.stringify(tools.specs())}`;
+    // An open chat keeps the live descriptions it started with, so they change nothing for it.
+    const specs = tools
+      .staticSpecs()
+      .map((spec) => (LIVE_TEXT_TOOLS.has(spec.name) ? { ...spec, description: "" } : spec));
+    return `${staticText}\0${JSON.stringify(specs)}`;
   }
 
   note(event: Event, prompt: SystemPrompt): void {
@@ -68,10 +73,12 @@ export class PromptStability {
     nextPrompt: SystemPrompt,
     tools: ToolRegistry,
     forceUpdate = false,
+    /** The folder the role works in: a chat that moved must not keep a prompt naming the old one. */
+    folder = "",
   ): SystemPrompt {
     if (!sessionId) return nextPrompt;
     const key = `${sessionId}:${role}`;
-    const staticKey = this.#staticKey(nextPrompt, tools);
+    const staticKey = `${folder}\0${this.#staticKey(nextPrompt, tools)}`;
     const existing = this.#roleSessions.get(key);
     if (existing && !forceUpdate && existing.staticKey === staticKey) {
       return existing.prompt;

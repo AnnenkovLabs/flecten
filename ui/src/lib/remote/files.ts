@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { fileTypeFromPath } from "../../../../shared/file-preview";
 import { REMOTE_UPLOAD_MAX_BYTES } from "../../../../shared/remote";
-import type { DesktopBridge, PickedFile } from "../desktop";
-import { t } from "../i18n.svelte";
+import type { Delivery, DesktopBridge, PickedFile } from "../desktop";
 import { workspaceMediaUrl } from "../ide/media-url";
-import { request } from "./api";
+import { RemoteError, request } from "./api";
 import { remote } from "./state.svelte";
 
 const uploads = new Map<string, PickedFile>();
@@ -12,7 +11,6 @@ const uploads = new Map<string, PickedFile>();
 const blobs = new Map<string, Blob>();
 
 async function upload(file: Blob, name: string, id: string) {
-  if (file.size > REMOTE_UPLOAD_MAX_BYTES) throw new Error(t("file too large"));
   const response = await request(`/api/workspaces/${encodeURIComponent(id)}/uploads`, {
     method: "POST",
     headers: {
@@ -28,8 +26,34 @@ async function upload(file: Blob, name: string, id: string) {
   return picked;
 }
 
+/** One file that cannot be sent never costs the others. */
+async function deliver(
+  files: readonly { blob: Blob; name: string }[],
+  id: string,
+): Promise<Delivery> {
+  const delivery: Delivery = { files: [], failed: [] };
+  const results = await Promise.allSettled(
+    files.map(({ blob, name }) =>
+      blob.size > REMOTE_UPLOAD_MAX_BYTES ? Promise.resolve(null) : upload(blob, name, id),
+    ),
+  );
+  for (const [index, result] of results.entries()) {
+    const name = files[index]?.name ?? "";
+    if (result.status === "fulfilled") {
+      if (result.value) delivery.files.push(result.value);
+      else delivery.failed.push({ name, reason: "too-large" });
+    } else if (result.reason instanceof RemoteError)
+      delivery.failed.push({ name, reason: "refused", detail: `HTTP ${result.reason.status}` });
+    else delivery.failed.push({ name, reason: "unreachable" });
+  }
+  return delivery;
+}
+
 export function uploadFiles(files: readonly File[], id = remote.workspace) {
-  return Promise.all(files.map((file) => upload(file, file.name, id)));
+  return deliver(
+    files.map((file) => ({ blob: file, name: file.name })),
+    id,
+  );
 }
 
 export const attachments: DesktopBridge = {
@@ -52,9 +76,13 @@ export const attachments: DesktopBridge = {
     const id = remote.workspace;
     for (const item of await navigator.clipboard.read()) {
       const type = item.types.find((value) => value.split("/")[0] === "image");
-      if (type) return upload(await item.getType(type), `clipboard.${type.split("/")[1]}`, id);
+      if (type)
+        return deliver(
+          [{ blob: await item.getType(type), name: `clipboard.${type.split("/")[1]}` }],
+          id,
+        );
     }
-    return null;
+    return { files: [], failed: [] };
   },
   async saveEditedImage(dataUrl, baseName = "image") {
     const id = remote.workspace;
@@ -66,7 +94,7 @@ export const attachments: DesktopBridge = {
     canvas.height = image.naturalHeight;
     canvas.getContext("2d")?.drawImage(image, 0, 0);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    return blob ? upload(blob, `${baseName}.png`, id) : null;
+    return deliver(blob ? [{ blob, name: `${baseName}.png` }] : [], id);
   },
   async readImage(path) {
     const blob = blobs.get(path) ?? (await (await request(workspaceMediaUrl(path))).blob());
@@ -79,6 +107,6 @@ export const attachments: DesktopBridge = {
     return { dataUrl, mime: blob.type, size: blob.size };
   },
   async describePaths(paths) {
-    return paths.flatMap((path) => uploads.get(path) ?? []);
+    return { files: paths.flatMap((path) => uploads.get(path) ?? []), failed: [] };
   },
 };

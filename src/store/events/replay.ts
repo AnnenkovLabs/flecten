@@ -1,3 +1,4 @@
+import { isHuman } from "../../../shared/actor";
 import { lastEffort } from "../../core/loop/context-messages";
 import { applyContextRewind } from "../../core/loop/context-rewind";
 import { appendStamp, toolMessage } from "../../core/loop/tool-message";
@@ -108,12 +109,12 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
     switch (event.type) {
       case "session.started":
         workingLanguage = undefined;
-        eligibleUserSource = event.role !== "worker" && !event.internal && event.actor !== "twin";
+        eligibleUserSource = event.role !== "worker" && !event.internal && isHuman(event.actor);
         flushTools();
         messages.push({
           role: "user",
           content: withTime(event.input ?? event.prompt, event.time),
-          ...(event.continuation ? { synthetic: true } : {}),
+          ...(event.continuation || event.internal ? { synthetic: true } : {}),
           ...(event.time ? { sentAt: event.time.sentAt } : {}),
           ...(event.difficulty ? { difficulty: event.difficulty } : {}),
           ...(event.effort ? { effort: event.effort } : {}),
@@ -162,7 +163,7 @@ export function replayMessages(envelopes: readonly ReplayEvent[]): ReplayResult 
           content: withTime(event.input ?? event.text, event.time),
           ...(event.time ? { sentAt: event.time.sentAt } : {}),
           ...(event.effort ? { effort: event.effort } : {}),
-          ...(eligibleUserSource && event.actor !== "twin" ? { memorySource: event.text } : {}),
+          ...(eligibleUserSource && isHuman(event.actor) ? { memorySource: event.text } : {}),
           ...(event.attachments?.length ? { attachmentRefs: event.attachments } : {}),
         });
         break;

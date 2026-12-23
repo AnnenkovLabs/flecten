@@ -41,7 +41,7 @@
   gap: 6px;
   min-height: max(32px, var(--control-h));
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background: var(--raised);
   color: var(--text);
   font-size: 13px;
@@ -50,6 +50,41 @@
 }
 
 .ns-add-folder:hover { background: var(--raised-hover); }
+.ns-workplace {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-h);
+  padding: 0 8px;
+  border-radius: calc(7px * var(--round));
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-touch) var(--ease),
+    color var(--t-touch) var(--ease);
+}
+
+.ns-workplace:hover:not(:disabled),
+.ns-workplace[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.ns-workplace .icon { color: var(--muted); }
+
+.ns-workplace-name {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.ns-workplace-note { color: var(--muted); font-size: 12px; }
+
 .ns-recent-empty {
   margin: 16px 0 0;
   color: var(--muted);
@@ -88,7 +123,7 @@
   gap: 7px;
   min-height: 40px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   color: var(--muted);
   font-size: 12px;
   transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease);
@@ -97,7 +132,7 @@
 .ns-attention-filter span {
   min-width: 20px;
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   background: var(--raised);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -120,5 +155,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ns-add-folder, .ns-attention-filter { transition: none; }
+  .ns-add-folder, .ns-attention-filter, .ns-workplace { transition: none; }
 }

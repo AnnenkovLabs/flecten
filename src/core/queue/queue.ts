@@ -1,10 +1,10 @@
+import type { Actor } from "../../../shared/actor";
 import { HarnessError } from "../../errors";
 import { newId } from "../../util/ids";
 import type { AttachmentSnapshot } from "../attachment-reference";
 import type { ContextReference } from "../context-reference";
 import {
   type QueueItem,
-  type QueueItemActor,
   type QueueItemMode,
   QueueItemSchema,
   type SerializedQueue,
@@ -37,8 +37,9 @@ export class RunQueue {
     id?: string,
     contexts?: ContextReference[],
     attachmentSnapshot?: AttachmentSnapshot,
-    actor?: QueueItemActor,
+    actor?: Actor,
     voiceShare?: number,
+    orchestrator?: string,
   ): QueueItem {
     const existing = id === undefined ? undefined : this.items.find((entry) => entry.id === id);
     if (existing) return copy(existing);
@@ -47,6 +48,7 @@ export class RunQueue {
       text,
       mode,
       ...(actor ? { actor } : {}),
+      ...(orchestrator ? { orchestrator } : {}),
       createdAt: Date.now(),
       state: "pending",
       ...(attachments ? { attachments: [...attachments] } : {}),

@@ -17,22 +17,24 @@ export const SkillReferencesSchema = z.array(SkillReferenceSchema).max(200);
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 
-/** Selection metadata about a skill. It never replaces or paraphrases the skill's own text. */
+/** Metadata about a skill. It never replaces or paraphrases the skill's own text. */
 export const SkillCardSchema = z.object({
   situations: z.array(line(500)).min(1).max(16),
   changes: line(1000),
   notFor: z.array(line(500)).max(12),
   closest: z.array(z.object({ skill: line(256), difference: line(700) })).max(6),
+  /** One short line the agent sees in place of the description; older cards have none. */
+  when: line(160).optional(),
 });
 export type SkillCard = z.infer<typeof SkillCardSchema>;
 
 export const SkillCardsSnapshotSchema = z.object({
-  /** Whether background selection, the only reader of cards, is on. */
+  /** Whether background selection is on. */
   enabled: z.boolean(),
   state: z.enum(["idle", "writing", "cancelled", "error"]),
-  /** Skills whose current text has a card. */
+  /** Skills whose current text has a complete card. */
   ready: z.array(z.object({ name: z.string(), card: SkillCardSchema })),
-  /** Installed, trusted skills without a card for their current text. */
+  /** Installed, trusted skills without a complete card for their current text. */
   missing: z.array(z.string()),
   /** Progress of the current or last writing job. */
   progress: z.object({ total: z.number(), done: z.number() }),

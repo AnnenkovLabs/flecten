@@ -36,6 +36,10 @@
   padding-top: 24px;
 }
 
+.thread-stage .thread-slot.is-chat {
+  padding-top: 12px;
+}
+
 .thread-stage .thread-spacer {
   pointer-events: none;
   user-select: none;

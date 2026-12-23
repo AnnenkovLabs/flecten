@@ -21,13 +21,13 @@
   </div>
 </section>
 <style>
-  .stage {display:grid;justify-items:center;gap:12px;padding:24px 12px 12px;border-radius:14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);--picture-ring:var(--panel)}
+  .stage {display:grid;justify-items:center;gap:12px;padding:24px 12px 12px;border-radius:calc(14px * var(--round));background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);--picture-ring:var(--panel)}
   .name {field-sizing:content;min-width:120px;max-width:100%;padding:4px 12px;border:0;border-bottom:1px solid var(--line-strong);background:none;color:var(--text);font-size:20px;font-weight:600;line-height:1.4;text-align:center;outline:0;transition:border-color var(--t-touch) var(--ease)}
   .name:hover {border-color:var(--muted)}
   .name:focus {border-color:var(--primary)}
   .name::placeholder {color:var(--muted)}
   .rack {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;width:100%;margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}
-  .rack label {position:relative;display:grid;place-items:center;height:52px;border-radius:10px;cursor:pointer;transition:background-color var(--t-touch) var(--ease)}
+  .rack label {position:relative;display:grid;place-items:center;height:52px;border-radius:calc(10px * var(--round));cursor:pointer;transition:background-color var(--t-touch) var(--ease)}
   .rack label:hover {background:var(--raised)}
   .rack label.chosen {background:var(--raised);box-shadow:inset 0 0 0 1px var(--primary)}
   .rack label:has(:focus-visible) {outline:2px solid var(--primary);outline-offset:1px}

@@ -4,12 +4,14 @@ import BrowserRoot from "./components/remote/BrowserRoot.svelte";
 import "./app.css";
 import "./controls.css";
 import "./custom-controls.css";
+import "./tags.css";
 import "./themes/minimalism.css";
 import "./themes/minimalism-shell.css";
 import "./themes/minimalism-thread.css";
 import "./themes/minimalism-activity.css";
 import "./themes/minimalism-surfaces.css";
 import "./themes/obsidian-prism.css";
+import "./themes/simple.css";
 import "./themes/transition.css";
 import "./phone.css";
 import { initializeAppearance } from "./lib/appearance.svelte";
@@ -17,20 +19,25 @@ import { initializeDesktop } from "./lib/desktop";
 import { installFocusNavigation } from "./lib/focus-navigation";
 import { ensureLocale, i18n, initializeLocale, t } from "./lib/i18n.svelte";
 import { initializeInterfaceScale } from "./lib/interface-scale.svelte";
+import { installLinkMarks } from "./lib/link-tags/marks";
 import { browserBridge, installBrowser } from "./lib/remote/bridge";
 import { uploadFiles } from "./lib/remote/files";
 import { browser } from "./lib/remote/state.svelte";
 import { installErrorTelemetry } from "./lib/telemetry";
 import { initializeTheme } from "./lib/theme.svelte";
+import { toast } from "./lib/toast.svelte";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("app root missing");
 
 if (browser) installBrowser();
-initializeDesktop(t, browser ? { ...browserBridge, uploadFiles } : undefined);
+initializeDesktop(t, browser ? { ...browserBridge, uploadFiles } : undefined, (text) =>
+  toast.error(text),
+);
 const Root = browser ? BrowserRoot : App;
 const releaseLocale = initializeLocale();
 const releaseTheme = initializeTheme();
+installLinkMarks();
 const releaseInterfaceScale = initializeInterfaceScale();
 const releaseAppearance = initializeAppearance();
 const releaseFocusNavigation = installFocusNavigation(document);

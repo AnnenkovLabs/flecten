@@ -40,6 +40,13 @@ fn files(path: &Path, ext: &str) -> Vec<PathBuf> {
     paths
 }
 
+fn journal(path: &Path) -> Vec<Value> {
+    fs::read_to_string(path).unwrap().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+}
+
+/// The user said something here, or cleared what was said before.
+fn talked(journal: &[Value]) -> bool { journal.iter().any(|v| v["kind"] == "user" || v["kind"] == "clear") }
+
 fn told(out: &mut Lines, text: &str, calls: &[Call]) {
     if let ("answer", answer) = sorted(text) { out.push((format!("You answered: {answer}"), format!("You answered: {answer}"))) }
     for c in calls {
@@ -87,8 +94,7 @@ fn shrink(out: &mut Lines) {
 /// The user's words as the head reads them.
 pub fn said_line(source: &str, text: &str, from: Option<&str>) -> String {
     if let Some(from) = from { return format!("The line {} asks you for the user: {}", json!(from), json!(text)) }
-    let intro = match source { "partial" => "is still speaking. The last words may change", "typed" => "typed to you", _ => "said" };
-    format!("The user {intro}: {}", json!(text))
+    format!("The user {}: {}", if source == "typed" { "typed to you" } else { "said" }, json!(text))
 }
 
 /// Tapes written before calls carried their state tell it by the first words of the result.
@@ -162,15 +168,21 @@ impl Tape {
             }
         }
         tape.refresh();
-        if resume && let Some(path) = paths.last() {
-            let mut ended = false;
-            for line in fs::read_to_string(path).unwrap().lines() {
-                if let Ok(v) = serde_json::from_str::<Value>(line) {
-                    ended = v["kind"] == "end";
-                    tape.remember(&v);
-                }
+        if !resume { tape.append("clear", json!({})) }
+        // A run without a word leaves an empty journal: the talk is in an earlier one.
+        if resume && let Some((n, talk)) = paths.iter().rev().map(|p| journal(p)).enumerate().find(|(_, j)| talked(j)) {
+            for v in &talk {
+                tape.remember(v);
+                tape.relive(v);
             }
-            if !ended {
+            // Only the short form: the pictures are gone and most of it is over.
+            for (full, short) in &mut tape.lines { full.clone_from(short) }
+            tape.lines.retain(|(full, _)| !full.is_empty());
+            if !tape.lines.is_empty() {
+                let line = "Flamewake was started again. Everything above is from before. Continue it only when the user asks.".to_string();
+                tape.lines.push((line.clone(), line));
+            }
+            if n == 0 && talk.last().is_some_and(|v| v["kind"] != "end") {
                 let mut actions: Vec<_> = tape.history.iter().rev().filter_map(|t| match t {
                     Tell::Act { text, .. } => Some(text.as_str()), _ => None,
                 }).take(3).collect();
@@ -186,7 +198,7 @@ impl Tape {
         let text = v["text"].as_str().unwrap_or_default();
         if v["kind"] == "user" {
             let kind = match v["source"].as_str() { Some("line") => "line", Some("typed") => "typed", Some("dictation") => "dictation", _ => "task" };
-            self.history.push_back(Tell::Said { id: said, text: text.into(), kind, from: v["from"].as_str().map(String::from), at: v["at"].as_u64().unwrap() });
+            self.history.push_back(Tell::Said { id: said, text: text.into(), kind, from: v["from"].as_str().map(String::from), at: v["at"].as_u64().unwrap_or_default() });
         } else if v["kind"] == "answer" {
             self.history.push_back(Tell::Answer { said, text: text.into() });
         } else if let Some(calls) = v["calls"].as_array() {
@@ -207,6 +219,21 @@ impl Tape {
         while self.history.len() > 200 { self.history.pop_front(); }
     }
 
+    /// An entry of the last journal as the head read it then.
+    fn relive(&mut self, v: &Value) {
+        let text = v["text"].as_str().unwrap_or_default();
+        if v["kind"] == "event" { self.lines.push((text.into(), text.into())) }
+        else if v["kind"] == "user" {
+            let line = said_line(v["source"].as_str().unwrap_or_default(), text, v["from"].as_str());
+            self.lines.push((line.clone(), line));
+        } else if let Some(calls) = v["calls"].as_array() {
+            let calls: Vec<_> = calls.iter().map(|c| Call { call: 0, state: "",
+                name: ["hand", "dictate", "show", "wait", "note", "pass"].into_iter().find(|n| c["name"] == *n).unwrap_or("bad"),
+                args: c["args"].as_str().unwrap_or("{}").into(), result: c["result"].as_str().unwrap_or_default().into() }).collect();
+            told(&mut self.lines, text, &calls);
+        }
+    }
+
     pub fn replay(&self, room: &Room) {
         for item in &self.history { room.tell(item.clone()) }
     }
@@ -225,12 +252,10 @@ impl Tape {
     pub fn words(&mut self, said: u64, at: u64, source: &'static str, text: &str, from: Option<&str>, room: &Room) {
         let mut entry = json!({"said":said,"at":at,"source":source,"text":text});
         if let Some(name) = from { entry["from"] = name.into() }
-        self.append(if source == "partial" { "heard" } else { "user" }, entry);
-        if source != "partial" {
-            self.recent.push_back(text.into());
-            if self.recent.len() > 4 { self.recent.pop_front(); }
-        }
-        if source != "partial" { room.tell(Tell::Said { id: said, at, kind: source, text: text.into(), from: from.map(String::from) }) }
+        self.append("user", entry);
+        self.recent.push_back(text.into());
+        if self.recent.len() > 4 { self.recent.pop_front(); }
+        room.tell(Tell::Said { id: said, at, kind: source, text: text.into(), from: from.map(String::from) });
         let line = said_line(source, text, from);
         self.lines.push((line.clone(), line));
     }
@@ -343,6 +368,24 @@ fn atlas_metadata_and_headings_survive_an_edit() {
     assert!(edit(&mut content, "Old", "New", None));
     assert_eq!(content, "---\r\ntags:\r\n- Old\r\n---\r\n# Home\r\n\r\n- New\r\n  when: mail\r\n## More");
     assert_eq!(facts(&content).map(|(line, when, _)| (line, when)).collect::<Vec<_>>(), [("- New", Some("mail"))]);
+}
+
+#[test]
+fn an_empty_run_is_no_talk() {
+    assert!(!talked(&[json!({"kind":"event"}), json!({"kind":"end"})]));
+    assert!(talked(&[json!({"kind":"user"})]) && talked(&[json!({"kind":"clear"}), json!({"kind":"end"})]));
+}
+
+#[test]
+fn the_last_talk_comes_back() {
+    let mut tape = Tape { file: File::options().write(true).open("/dev/null").unwrap(), start: Instant::now(), lines: vec![],
+        history: VecDeque::new(), recent: VecDeque::new(), memory: vec![] };
+    let call = Call { call: 0, name: "hand", args: r#"{"seen":"empty page","doing":"write","steps":[{"text":"b"}]}"#.into(), result: "done".into(), state: "done" };
+    for v in [json!({"kind":"heard","source":"partial","text":"wri"}), json!({"kind":"user","source":"typed","text":"write b"}),
+        json!({"kind":"turn","text":"task: write","calls":[call]}), json!({"kind":"turn","text":"answer: ready","calls":[]}),
+        json!({"kind":"end"})] { tape.relive(&v) }
+    assert_eq!(tape.lines.iter().map(|(_, short)| short.as_str()).collect::<Vec<_>>(),
+        ["The user typed to you: \"write b\"", "You saw: empty page", "You did: write", "You answered: ready"]);
 }
 
 #[test]

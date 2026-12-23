@@ -7,7 +7,7 @@ import { ToolRegistry } from "../../src/tools/registry";
 import { defineTool } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 
-test("activation cannot exceed the durable checkpoint schema across several catalog calls", async () => {
+test("loading cannot exceed the durable checkpoint schema across several searches", async () => {
   const limits = {
     maxOutputBytes: 50_000,
     maxOutputLines: 2000,
@@ -25,7 +25,7 @@ test("activation cannot exceed the durable checkpoint schema across several cata
       },
     }),
   );
-  const registry = new ToolRegistry(tools, { limits, deferredMcp: true });
+  const registry = new ToolRegistry(tools, { limits, deferred: true });
   const cwd = await mkdtemp(join(tmpdir(), "flecten-discovery-limit-"));
   const context = {
     cwd,
@@ -36,27 +36,12 @@ test("activation cannot exceed the durable checkpoint schema across several cata
     reads: new ReadTracker(),
   };
   try {
-    expect(
-      await registry.run(
-        {
-          id: "selection",
-          name: "tool_catalog",
-          args: { operation: "activate", names: tools.slice(0, 128).map((tool) => tool.name) },
-        },
-        context,
-      ),
-    ).toMatchObject({ ok: true });
-    expect(
-      await registry.run(
-        {
-          id: "overflow",
-          name: "tool_catalog",
-          args: { operation: "activate", names: [tools[128]?.name] },
-        },
-        context,
-      ),
-    ).toMatchObject({ ok: false, error: "A session can activate at most 128 external tools." });
-    expect(registry.activeMcpTools()).toHaveLength(128);
+    const load = (names: string[]) =>
+      registry.run({ id: "selection", name: "tool_search", args: { names } }, context);
+    const names = tools.map((tool) => tool.name);
+    expect(await load(names.slice(0, 80))).toMatchObject({ ok: true });
+    expect(await load(names.slice(80, 82))).toMatchObject({ ok: true });
+    expect(registry.loadedTools()).toEqual(names.slice(2, 82));
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

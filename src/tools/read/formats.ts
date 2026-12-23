@@ -110,7 +110,8 @@ export function formatJupyterNotebook(rawJson: string): string | undefined {
     const cellType = typeof cell.cell_type === "string" ? cell.cell_type : "raw";
     const execCount = typeof cell.execution_count === "number" ? ` [${cell.execution_count}]` : "";
     const source = asTextLines(cell.source).trimEnd();
-    const parts = [`--- Cell ${i + 1} (${cellType}${execCount}) ---`, source];
+    const id = typeof cell.id === "string" ? `, id: ${cell.id}` : "";
+    const parts = [`--- Cell ${i + 1} (${cellType}${execCount}${id}) ---`, source];
     if (Array.isArray(cell.outputs) && cell.outputs.length > 0) {
       const rendered = cell.outputs
         .map(formatNotebookOutput)

@@ -8,7 +8,7 @@ Status as of `2026-11-10`: all extension paths run through standard sessions, th
 
 ## Skills
 
-A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown instructions. Names and descriptions enter the system prompt of Talker, Worker, and single-agent chats. The full body reaches a model in three ways: an explicit slash invocation, a `skill` tool call, or background selection.
+A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown instructions. The names of all of them enter the system prompt of Talker, Worker, and single-agent chats, each with one line about when to use it (see [Skill Metadata](#skill-metadata)) or, until that line is written, with its description. When space runs out these texts are shortened; no installed skill is left out. The full body reaches a model in three ways: an explicit slash invocation, a `skill` tool call, or background selection.
 
 | Scope | Discovery roots (highest priority last or per override rule below) |
 |---|---|
@@ -38,7 +38,9 @@ When the user sends a message, the Scout (`src/app/skill-scout.ts`) asks a model
 
 ### Skill Metadata
 
-A skill's description is often too short to separate it from its neighbours. Flecten can write a card for each user and project skill: the situations it fits, what it changes, when it is the wrong choice, and how it differs from the closest skills. Only the Scout reads cards; `SKILL.md` files are never edited.
+Authors usually write a description as a summary of the skill, which does not tell an agent when to open it. Flecten can write a card for each user and project skill: the situations it fits, what it changes, when it is the wrong choice, how it differs from the closest skills, and `when`, one line of at most 160 characters naming the moment to use it. Agents see the name and `when` instead of the description. The Scout, which picks skills in a separate request, reads the description and the whole card. `SKILL.md` files are never edited.
+
+A card without `when`, written by an older version, still serves the Scout and counts as missing until it is written again.
 
 While an agent is working, a window offers to write the missing cards with a model, variant, and reasoning level chosen there. Nothing is sent before the user presses **Write metadata**. Declining is remembered for those skills, and **Settings > Skills** keeps the same controls. Cards live in `~/.flecten/skill-cards.json` keyed by the SHA-256 of the skill file, so an edited skill needs a new card.
 
@@ -57,7 +59,7 @@ MCP settings display:
 
 `list_changed` notifications refresh catalogs live. Tool names are namespaced as `mcp_<server>_<tool>` and checked by SDK schemas, the permission engine, and the shared registry. Upstream `readOnlyHint` annotations grant no extra permissions; setting `readOnly: true` on a server blocks all its tools while keeping resource reads and prompts available.
 
-External MCP tool schemas load lazily on demand: `tool_catalog` with `operation: "list"` lists names and descriptions, and `operation: "activate"` with `names` enables up to 128 tool schemas in the current chat starting on the next model request. Activated names persist across reopen, compaction checkpoints, model switches, and catalog refreshes as long as those tool names remain available; each chat and role maintains its own selection. Schema activation grants no execution privilege: permissions, hooks, `readOnly`, and input validation still run on every invocation.
+External MCP tool schemas load on demand: the `tool_search` description lists by name every tool that waited when the chat began, a message names the ones that came or went since, and calling it with `names` or `query` enables their schemas in the current chat, 80 at a time (see [TOOLS.md](TOOLS.md#loading-tools-on-demand)). Loaded names persist across reopen, compaction checkpoints, model switches, and catalog refreshes as long as those tool names remain available; each chat and role maintains its own selection. Loading grants no execution privilege: permissions, hooks, `readOnly`, and input validation still run on every invocation.
 
 Users can attach MCP resources via `@` with provenance and bounded text, or invoke MCP prompts as slash commands; models also receive `read_resource` and `use_prompt`. Server instructions and outputs are treated as untrusted data under strict tool-count, schema-size, and context-budget limits. Binary blobs are never dumped into prompts as raw base64.
 
@@ -99,7 +101,7 @@ Settings forms persist these exact shapes, and `docs:check` validates every JSON
   "skills": { "sources": ["user-agents", "project-flecten"], "scout": { "enabled": true } },
   "mcp": {
     "servers": {
-      "docs": { "command": "bun", "args": ["mcp/docs-server.ts"], "env": { "DOCS_ROOT": "./docs" }, "protocol": "auto", "timeoutMs": 60000, "maxTools": 64 }
+      "docs": { "command": "bun", "args": ["mcp/docs-server.ts"], "env": { "DOCS_ROOT": "./docs" }, "protocol": "auto", "timeoutMs": 60000 }
     }
   }
 }

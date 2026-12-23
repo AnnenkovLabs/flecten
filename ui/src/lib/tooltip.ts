@@ -3,6 +3,8 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
   let anchor: HTMLElement | null = null;
   let hovered: HTMLElement | null = null;
   let focused: HTMLElement | null = null;
+  /** Pressed under a resting pointer: its tooltip would cover the menu it just opened. */
+  let pressed: HTMLElement | null = null;
   let opening: ReturnType<typeof setTimeout> | undefined;
   let closing: ReturnType<typeof setTimeout> | undefined;
 
@@ -114,7 +116,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
     clearTimeout(closing);
     closing = setTimeout(() => {
       if (focused) request(focused, 0);
-      else if (hovered) request(hovered, 500);
+      else if (hovered && hovered !== pressed) request(hovered, 500);
       else hide();
     }, 150);
   }
@@ -128,6 +130,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
     const element = target(event.target);
     if (element === hovered) return;
     hovered = element;
+    pressed = null;
     if (element) request(element, 500);
   }
 
@@ -137,6 +140,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
     if (next instanceof Node && (anchor?.contains(next) || layer.contains(next))) return;
     if (target(next) === hovered && hovered) return;
     hovered = null;
+    pressed = null;
     deferHide();
   }
 
@@ -174,6 +178,7 @@ export function tooltipLayer(layer: HTMLElement): { destroy: () => void } {
   }
 
   function pointerDown(event: PointerEvent): void {
+    pressed = target(event.target);
     if (!(event.target instanceof Node) || !layer.contains(event.target)) hide();
   }
 

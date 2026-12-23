@@ -171,6 +171,7 @@ export async function resumeInterruptedSessions(
   logs: Parameters<typeof markInterrupted>[2] & { persist: Parameters<typeof markInterrupted>[1] },
   pool: Pick<SessionPool, "beginRecovery" | "resume">,
   allowed: () => boolean,
+  chats?: { recover(allowed: boolean): Promise<void> },
 ): Promise<{ interrupted: string[]; resumed: string[] }> {
   const guard = pool.beginRecovery();
   try {
@@ -183,6 +184,8 @@ export async function resumeInterruptedSessions(
         .catch(() => false);
       if (started) resumed.push(sessionId);
     }
+    // Led chats that did not come back are reported to their leaders.
+    await chats?.recover(allowed());
     return { interrupted: runs.map((r) => r.sessionId), resumed };
   } finally {
     guard.dispose();

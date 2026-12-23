@@ -97,6 +97,16 @@ export function actualizeModels(
         if (index >= 0) fields.splice(index, 1);
       }
     }
+    // Only this one flag of `compat` comes from the provider; the rest is the user's.
+    const updates = incoming.compat?.effortUpdates;
+    const manual =
+      options &&
+      !options.overwriteManual &&
+      current.compat?.effortUpdates !== baseline?.compat?.effortUpdates;
+    if (updates !== undefined && updates !== current.compat?.effortUpdates && !manual) {
+      merged.compat = { ...current.compat, effortUpdates: updates };
+      fields.push("compat");
+    }
     models[id] = merged;
     if (fields.length > 0) updated.push({ id, fields });
   }

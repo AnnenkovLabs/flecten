@@ -1,0 +1,1 @@
+Changes the theme, interface language or interface scale of this window, immediately. Give only what should change; use values from appearance_read. The language of your replies is a separate matter. Returns the values now in effect.

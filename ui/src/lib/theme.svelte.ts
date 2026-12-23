@@ -15,6 +15,7 @@ import { changeTheme } from "./themes/transition";
 export const THEME_STORAGE_KEY = "flecten.theme";
 export const PRISM_OPTIONS_STORAGE_KEY = "flecten.theme.prism";
 export const THEME_COLORS_STORAGE_KEY = "flecten.theme.colors";
+export const SIMPLE_LOOK_STORAGE_KEY = "flecten.theme.simple";
 
 export interface PrismThemeOptions {
   companions: boolean;
@@ -92,10 +93,13 @@ function parseThemeColors(raw: string | null): ThemeColorsByTheme {
 
 export const themeState = $state<{
   current: ThemeId;
+  /** The simplified interface: the same theme without frames and dividers. */
+  simple: boolean;
   prism: PrismThemeOptions;
   colors: ThemeColorsByTheme;
 }>({
   current: parseTheme(readStorage(THEME_STORAGE_KEY)),
+  simple: readStorage(SIMPLE_LOOK_STORAGE_KEY) === "true",
   prism: parsePrismOptions(readStorage(PRISM_OPTIONS_STORAGE_KEY)),
   colors: parseThemeColors(readStorage(THEME_COLORS_STORAGE_KEY)),
 });
@@ -183,6 +187,15 @@ export function setPrismOption<K extends keyof PrismThemeOptions>(
   writeStorage(PRISM_OPTIONS_STORAGE_KEY, JSON.stringify(themeState.prism));
 }
 
+export function setSimpleLook(simple: boolean): void {
+  if (themeState.simple === simple) return;
+  writeStorage(SIMPLE_LOOK_STORAGE_KEY, String(simple));
+  changeTheme(() => {
+    themeState.simple = simple;
+    applyTheme();
+  }, {});
+}
+
 const listeners = new Set<(theme: ThemeId) => void>();
 
 function notifyListeners(theme: ThemeId): void {
@@ -200,6 +213,8 @@ export function applyTheme(root?: HTMLElement | null): void {
   const target = root ?? (typeof document === "undefined" ? null : document.documentElement);
   if (!target) return;
   target.dataset.theme = themeState.current;
+  if (themeState.simple) target.dataset.look = "simple";
+  else delete target.dataset.look;
   if (!target.style) return;
   const derived = deriveThemeVariables(themeState.current, themeColorOverrides(themeState.current));
   for (const prop of MANAGED_THEME_CSS_VARS) {
@@ -241,6 +256,7 @@ export function setTheme(
 
 export function initializeTheme(root?: HTMLElement | null): () => void {
   themeState.current = parseTheme(readStorage(THEME_STORAGE_KEY));
+  themeState.simple = readStorage(SIMPLE_LOOK_STORAGE_KEY) === "true";
   themeState.prism = parsePrismOptions(readStorage(PRISM_OPTIONS_STORAGE_KEY));
   themeState.colors = parseThemeColors(readStorage(THEME_COLORS_STORAGE_KEY));
   applyTheme(root);
@@ -248,6 +264,12 @@ export function initializeTheme(root?: HTMLElement | null): () => void {
   const sync = (event: StorageEvent): void => {
     if (event.key === null || event.key === PRISM_OPTIONS_STORAGE_KEY) {
       themeState.prism = parsePrismOptions(event.key === null ? null : event.newValue);
+    }
+    if (event.key === null || event.key === SIMPLE_LOOK_STORAGE_KEY) {
+      changeTheme(() => {
+        themeState.simple = event.key !== null && event.newValue === "true";
+        applyTheme(root);
+      });
     }
     if (event.key === null || event.key === THEME_COLORS_STORAGE_KEY) {
       const colors = parseThemeColors(event.key === null ? null : event.newValue);

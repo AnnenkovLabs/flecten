@@ -20,7 +20,14 @@ import {
   scanSessions,
   titleFromPrompt,
 } from "./session-scan";
-import { defer, readIndexFile, serialized, sortSessions, writeIndexFile } from "./summary-index";
+import {
+  defer,
+  readIndexFile,
+  serialized,
+  sortSessions,
+  withMoved,
+  writeIndexFile,
+} from "./summary-index";
 
 export type { SessionListOptions, SessionSummary } from "../../core/services/storage";
 export type { ForkSessionOptions } from "./fork";
@@ -93,7 +100,12 @@ export async function listSessions(
   options: SessionListOptions = {},
 ): Promise<SessionSummary[]> {
   const sessions = await serialized(cwd, () => indexedSessions(cwd));
-  return applyOptions(sessions, options);
+  // The index names the moved chats; only their marks are opened, so a stale name never shows.
+  return Promise.all(
+    applyOptions(sessions, options).map((session) =>
+      session.moved ? withMoved(cwd, session) : session,
+    ),
+  );
 }
 
 /** Reads, once, the journals of summaries written before `attention` existed. */
@@ -174,6 +186,7 @@ export async function recordSessionEvent(cwd: string, event: Event): Promise<voi
         messageCount: 0,
         tokens: 0,
         lastPrompt: redact(event.prompt),
+        ...(event.startedBy ? { startedBy: event.startedBy } : {}),
         attention: { waiting: false },
       };
     } else {

@@ -1,0 +1,1 @@
+At the start of a task, load every tool below that fits in one call. These are not loaded yet: load one before calling it, by exact `names` or by `query` words (best 5, or `limit`; a group name loads its group of up to 8). Loaded tools stay loaded. Every call still follows the usual approvals.

@@ -4,9 +4,9 @@ import { criterionTool, workerTool } from "../../src/app/worker-tool";
 import { PageRuntime } from "../../src/core/pages/runtime";
 import { strictSchema } from "../../src/providers/schema";
 import { builtinTools } from "../../src/tools/builtin";
-import { catalogTool } from "../../src/tools/catalog";
 import { contextTool } from "../../src/tools/context/run";
 import { ToolRegistry } from "../../src/tools/registry";
+import { toolSearchTool } from "../../src/tools/tool-search";
 
 const limits = {
   maxOutputBytes: 50_000,
@@ -16,16 +16,15 @@ const limits = {
 };
 const execute = async () => ({});
 const tools = new ToolRegistry(
-  [
-    ...builtinTools(),
-    workerTool(execute),
-    criterionTool(execute),
-    catalogTool([], new Set()),
-    contextTool,
-  ],
+  [...builtinTools(), workerTool(execute), criterionTool(execute), contextTool],
   { limits },
 );
-const prepare = (name: string, args: unknown) => tools.prepare({ name, id: "test", args });
+// A registry only makes its own tool_search when something waits, so it gets one to check here.
+const search = new ToolRegistry([{ ...toolSearchTool([], new Set(), new Set()), name: "search" }], {
+  limits,
+});
+const prepare = (name: string, args: unknown) =>
+  (name === "search" ? search : tools).prepare({ name, id: "test", args });
 
 test("registry preserves compatible inputs before removing unknown fields", () => {
   expect(
@@ -77,8 +76,7 @@ test("operation requirements are checked before execution", () => {
     ["context", { op: "read" }, "page"],
     ["context", { op: "complete", summary: "Ready" }, "evidence"],
     ["context", { op: "search", query: "test", limit: 201 }, "limit"],
-    ["tool_catalog", { operation: "activate" }, "names"],
-    ["tool_catalog", { operation: "search" }, "query"],
+    ["search", {}, "names"],
     ["worker", { operation: "start" }, "task"],
     ["criterion", { operation: "report", report: { criterionId: "x", status: "met" } }, "evidence"],
     [
@@ -118,10 +116,7 @@ test("page guard preserves useful details and valid compact shortcuts", () => {
     prepare("context", { op: "complete", summary: "ok", next: "done", evidence: "passed" }).call
       ?.args,
   ).toMatchObject({ evidence: ["passed"] });
-  expect(prepare("tool_catalog", { operation: "activate", names: "demo" }).call?.args).toEqual({
-    operation: "activate",
-    names: ["demo"],
-  });
+  expect(prepare("search", { names: "demo" }).call?.args).toEqual({ names: ["demo"] });
   expect(prepare("worker", { operation: "start", brief: "Deliver it" }).call?.args).toMatchObject({
     task: "Deliver it",
   });

@@ -140,7 +140,7 @@ export const FIELD_ALIASES: Record<string, Record<string, string[]>> = {
   todo: {
     items: ["todos", "tasks", "plan", "steps"],
   },
-  tool_catalog: { operation: ["op", "action"] },
+  tool_search: { names: ["tools", "name"], query: ["q", "search"] },
   agent_chat: { operation: ["op", "action"] },
   lsp: {
     column: ["character"],

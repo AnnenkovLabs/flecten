@@ -1,56 +1,55 @@
 /* Minimalism theme: window chrome, sidebar, task header, dock tabs, and scrollbars. */
 
 html:root[data-theme="minimalism"] {
-  /* Window chrome: one flat frame, a 40px titlebar, a small segmented view switch. */
   .app {
-    --titlebar-h: 40px;
+    --titlebar-h: 36px;
     --shell-frame: var(--custom-shell-frame, #141414);
   }
 
-  .workspace {
-    border-radius: 10px;
-    box-shadow: 0 0 0 1px var(--line);
-  }
-
-  .titlebar {
-    border-bottom: 0;
+  /* The workspace is a plain region of the window, not a card inside it. */
+  .workspace,
+  .sidebar-hidden .workspace {
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .titlebar .brand {
-    gap: 7px;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
   }
 
   .titlebar .tb-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
+    width: 24px;
+    height: 24px;
+    color: var(--muted);
   }
 
   .titlebar .tb-btn:hover {
     background: var(--fill-2);
+    color: var(--text);
   }
 
   .titlebar .tb-update {
-    height: 24px;
-    border-radius: 6px;
+    min-height: 22px;
+    padding: 0 8px;
     background: var(--fill-2);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 400;
   }
 
+  /* View switch: three quiet tabs, the current one on a soft fill. */
   .mode-switch {
-    --control-h: 24px;
-    padding: 2px;
-    border-radius: 8px;
-    background: var(--fill-2);
+    --control-h: 22px;
+    padding: 0;
+    background: none;
     box-shadow: none;
   }
 
   .mode-switch .selection {
-    inset: 2px;
+    inset: 0;
     filter: none;
   }
 
@@ -59,17 +58,16 @@ html:root[data-theme="minimalism"] {
   }
 
   .mode-switch .selection span {
-    border-radius: 6px;
-    background: rgba(var(--ink), 0.1);
-    box-shadow: inset 0 0 0 1px rgba(var(--ink), 0.05), 0 1px 2px rgba(0, 0, 0, 0.24);
-    transition: transform 220ms var(--ease);
+    border-radius: 4px;
+    background: var(--raised);
+    transition: transform 150ms var(--ease-drawer);
   }
 
   .mode-switch button {
-    border-radius: 6px;
+    width: 72px;
+    gap: 5px;
     font-size: 12px;
-    font-weight: 500;
-    transition: color 150ms var(--ease);
+    font-weight: 400;
   }
 
   @media (pointer: coarse) {
@@ -78,141 +76,170 @@ html:root[data-theme="minimalism"] {
     .mode-switch { --control-h: 44px; }
   }
 
-  /* Sidebar: flat rows on the frame, no recessed wells. */
+  /* Sidebar: 24px text rows on the frame. Rows answer at once, like a native list. */
   .sidebar {
-    --side-row-h: 28px;
+    --side-row-h: 24px;
     --side-well: transparent;
     --side-well-deep: transparent;
-    --side-well-radius: 8px;
-    --side-inner-radius: 6px;
     --side-well-shadow: none;
     --side-well-deep-shadow: none;
-    gap: 10px;
+    gap: 12px;
     padding: 2px 8px 8px;
   }
 
   .side-top,
   .side-services {
-    gap: 2px;
+    gap: 1px;
     padding: 0;
   }
 
-  .side-top {
-    gap: 6px;
+  .side-projects {
+    margin-inline: -4px;
+    padding: 0 4px;
+  }
+
+  .side-user {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .side-action,
+  .side-search,
+  .task-row,
+  .project-row,
+  .project-select,
+  .lines-list .row {
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+    transition: none;
   }
 
   .side-action,
   .side-search {
-    border-radius: 6px;
-    font-size: 13px;
+    gap: 6px;
+    padding-inline: 6px;
   }
 
-  .side-action {
+  .side-action:hover,
+  .task-row:hover,
+  .lines-list .row:hover {
+    background: var(--fill-2);
+  }
+
+  .side-services .side-action.is-current,
+  .project-row.is-current {
     font-weight: 400;
-    transition: background 120ms var(--ease), color 120ms var(--ease);
-  }
-
-  .side-action:hover {
-    background: var(--fill-2);
-  }
-
-  .side-top > .side-action:first-child {
-    background: var(--fill-2);
-    color: var(--text);
-    font-weight: 500;
-  }
-
-  .side-top > .side-action:first-child:hover {
-    background: var(--fill-3);
-  }
-
-  .side-top > .side-action:first-child .side-icon {
-    color: var(--text-2);
-  }
-
-  .side-services .side-action.is-current {
-    background: var(--fill-2);
   }
 
   .side-search {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--line);
-    transition: box-shadow 150ms var(--ease), background 150ms var(--ease);
+    padding-inline-end: 0;
+    background: var(--fill-1);
+    box-shadow: none;
   }
 
-  .side-search:hover {
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-  }
-
+  .side-search:hover,
   .side-search:focus-within {
-    background: var(--fill-1);
-    box-shadow: inset 0 0 0 1px rgba(var(--ink), 0.22);
+    background: var(--fill-2);
   }
 
-  .side-search input::placeholder {
-    color: var(--muted);
+  .side-search input {
+    font-size: 12px;
   }
 
-  .side-projects {
-    overflow-x: hidden;
+  .side-user :is(.user-profile, .chatgpt-meter, .user-settings) {
+    height: max(28px, var(--control-sm-h));
+    border-radius: 4px;
+    transition: none;
   }
 
-  .task-row,
-  .project-select {
-    border-radius: 6px;
-    font-size: 13px;
+  .side-user .user-profile {
+    gap: 8px;
+    padding-inline: 6px;
   }
 
-  .project-select {
-    transition: background 120ms var(--ease), color 120ms var(--ease);
+  .side-user .user-settings {
+    width: max(28px, var(--control-sm-h));
   }
 
-  .task-row:hover {
-    background: var(--fill-1);
+  .side-user .avatar {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+    font-weight: 500;
   }
 
-  .side-projects .task-goo,
-  .side-services .service-goo {
+  .task-goo,
+  .service-goo {
     filter: none;
   }
 
-  .side-projects .task-goo-trail,
-  .side-services .service-goo-trail {
+  .task-goo-trail,
+  .service-goo-trail {
     display: none;
   }
 
-  .side-projects .task-goo-pill,
-  .side-services .service-goo-pill {
-    border-radius: 6px;
-    background: rgba(var(--ink), 0.08);
+  .task-goo-pill,
+  .service-goo-pill {
+    border-radius: 4px;
+    background: var(--fill-3);
     box-shadow: none;
-    transition: translate 180ms var(--ease);
+    transition: none;
+  }
+
+  .project-group .project-tasks {
+    margin-inline-start: 6px;
+    padding-inline-start: 6px;
+    border-inline-start: 0;
+  }
+
+  .lines-list {
+    gap: 1px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .lines-list .row {
+    gap: 8px;
+    padding: 4px 6px;
+  }
+
+  .lines-list .copy .name {
+    font-weight: 400;
+  }
+
+  .lines-list .doing {
+    font-size: 11px;
+    line-height: 14px;
   }
 
   /* Task header and dock tabs. */
   .main-head {
-    min-height: max(40px, var(--control-h));
-    padding-inline: 16px 12px;
+    min-height: max(34px, var(--control-h));
+    padding-inline: 12px 8px;
   }
 
   .main-head .title-line h1 {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
-    letter-spacing: -0.006em;
+    letter-spacing: 0;
   }
 
-  .main-head .branch {
-    padding: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--muted);
+  .main-head .git-split {
     font-size: 12px;
+    font-weight: 400;
   }
 
   .main-head .split-button,
   .main-head .dock-toggle {
-    border-radius: 6px;
+    height: max(22px, var(--control-sm-h));
     box-shadow: none;
+  }
+
+  .main-head .dock-toggle {
+    width: max(22px, var(--control-sm-h));
   }
 
   .main-head .split-button:hover,
@@ -230,20 +257,17 @@ html:root[data-theme="minimalism"] {
   }
 
   .panel-tabs .tab-goo-pill {
-    border-radius: 6px;
-    background: rgba(var(--ink), 0.08);
-    transition: left 200ms var(--ease), width 200ms var(--ease);
+    border-radius: 4px;
+    background: var(--raised);
+    transition: left 150ms var(--ease-drawer), width 150ms var(--ease-drawer);
   }
 
   .panel-tabs .panel-tab {
-    padding: 0 9px;
-    border-radius: 6px;
+    padding: 0 8px;
+    border-radius: 4px;
     font-size: 12px;
-    transition: color 150ms var(--ease);
-  }
-
-  .panel-tabs .panel-tab.is-active .tab-count {
-    color: var(--text-2);
+    font-weight: 400;
+    transition: none;
   }
 
   /* Thin neutral scrollbars. */
@@ -252,20 +276,20 @@ html:root[data-theme="minimalism"] {
     height: 8px;
   }
 
-  ::-webkit-scrollbar-thumb {
-    border-width: 2px;
-    border-radius: 4px;
-    background-color: rgba(var(--ink), 0.14);
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    border-width: 2px;
-    background-color: rgba(var(--ink), 0.24);
-  }
-
+  ::-webkit-scrollbar-thumb,
+  ::-webkit-scrollbar-thumb:hover,
   ::-webkit-scrollbar-thumb:active {
     border-width: 2px;
     border-radius: 4px;
-    background-color: rgba(var(--ink), 0.3);
+    background-color: rgba(var(--ink), 0.14);
+    transition: none;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(var(--ink), 0.22);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: rgba(var(--ink), 0.26);
   }
 }

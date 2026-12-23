@@ -1,0 +1,1 @@
+Report what a chat has used: tokens and cost per model, how full its context is and when it will be compacted. Use it when the user asks about spending, limits or a long conversation. Costs are computed from the configured model prices, so a subscription or an unlisted model can differ from the provider's bill.

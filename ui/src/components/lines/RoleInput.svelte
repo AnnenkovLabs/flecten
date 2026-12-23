@@ -38,7 +38,7 @@
   {value.length>limit*0.8?`${value.length} / ${limit}`:t("Type @ to point at a project. You can also tell it in the chat.")}
 </span>
 <style>
-  .role {position:relative;padding:10px 12px 4px;border-radius:12px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-strong);transition:box-shadow var(--t-touch) var(--ease)}
+  .role {position:relative;padding:10px 12px 4px;border-radius:calc(12px * var(--round));background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-strong);transition:box-shadow var(--t-touch) var(--ease)}
   .role:focus-within {box-shadow:inset 0 0 0 1px var(--primary)}
   .role :global(.prompt-editor) {min-height:64px;padding:0 0 6px;font-size:13.5px}
   .over {color:var(--error)}

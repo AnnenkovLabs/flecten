@@ -125,7 +125,6 @@ export default {
   Servers: "サーバー",
   Command: "コマンド",
   Arguments: "引数",
-  "Tool limit": "ツール数の上限",
   Hooks: "自動処理",
   Events: "イベント",
   "Block on failure": "失敗時にブロック",

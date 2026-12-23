@@ -1,0 +1,1 @@
+Closes the one thing in front in the Flecten window: the file viewer, settings, a side panel, the current dock tab or the terminal drawer. Use it when the person asks to close what they see. It names what it closed, ends no process and drops no unsaved edit.

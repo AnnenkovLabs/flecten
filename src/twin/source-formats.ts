@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isHuman } from "../../shared/actor";
 import type { TwinSourceId } from "../../shared/twin";
 
 const block = z.object({ type: z.string(), text: z.string().optional() }).passthrough();
@@ -226,13 +227,13 @@ export function userWords(id: TwinSourceId, value: unknown): string[] {
       : flectenEvent.safeParse(value);
     if (!parsed.success) return [];
     if (parsed.data.type === "steer.applied") {
-      return parsed.data.actor !== "twin" ? [parsed.data.text] : [];
+      return isHuman(parsed.data.actor) ? [parsed.data.text] : [];
     }
     return !parsed.data.internal &&
       !parsed.data.resumed &&
       !parsed.data.continuation &&
       parsed.data.role !== "worker" &&
-      parsed.data.actor !== "twin"
+      isHuman(parsed.data.actor)
       ? [parsed.data.prompt]
       : [];
   }

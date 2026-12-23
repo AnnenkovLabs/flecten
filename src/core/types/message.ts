@@ -59,6 +59,10 @@ export interface ToolMessage {
   name: string;
   content: string;
   isError?: boolean;
+  /** Waiting tools this result loaded; `content` describes them for protocols without references. */
+  loadedTools?: string[];
+  /** What goes with the tool references where the protocol shows the loaded tools itself. */
+  loadNote?: string;
   memoryReferences?: MemoryReference[];
   moduleReferences?: ModuleReference[];
 }

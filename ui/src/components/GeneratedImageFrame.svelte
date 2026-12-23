@@ -181,7 +181,7 @@
     max-width: 100%;
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--surface);
   }
 
@@ -203,7 +203,7 @@
 
   button {
     padding: 0;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     cursor: zoom-in;
   }
 

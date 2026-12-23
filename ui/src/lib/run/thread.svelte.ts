@@ -1,5 +1,5 @@
 import { doneData, toolAction } from "../agent";
-import type { MessageImage } from "../message-types";
+import type { MessageActor, MessageImage } from "../message-types";
 import { nextId, nowIso } from "../run-helpers";
 import { applyToolExplanation } from "../tool-presentation";
 import type {
@@ -118,7 +118,7 @@ export class ThreadView {
     prompt: string | null,
     at?: string,
     timestamp = Date.now(),
-    actor?: "user" | "twin",
+    actor?: MessageActor,
     preserveWorkerSegment = false,
     images?: MessageImage[],
   ): void {

@@ -207,10 +207,7 @@ export async function loadConnectionTools(
       timeout: config.timeoutMs,
       ...(signal === undefined ? {} : { signal }),
     });
-    const sorted = listed.tools
-      .slice()
-      .sort((left, right) => left.name.localeCompare(right.name))
-      .slice(0, config.maxTools);
+    const sorted = listed.tools.slice().sort((left, right) => left.name.localeCompare(right.name));
     replace(
       connection.tools,
       sorted.map((tool) => ({ definition: tool, sdk: tool })),
@@ -223,7 +220,7 @@ export async function loadConnectionTools(
     const listed = await listHttpTools(connection.httpClient, config, timeout);
     replace(
       connection.tools,
-      listed.slice(0, config.maxTools).map((definition) => ({ definition })),
+      listed.map((definition) => ({ definition })),
     );
     connection.available = listed.length;
   }

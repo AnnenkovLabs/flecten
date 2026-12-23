@@ -226,6 +226,23 @@ export function compileModelProfile(
   };
 }
 
+/** A window this small cannot hold the `common` and `large` tool schemas next to the task. */
+export const SMALL_CONTEXT_WINDOW = 100_000;
+
+export function isFrontierModel(modelId?: string, providerId?: string): boolean {
+  return compileModelProfile(modelId, providerId).archetype === "frontier-minimal";
+}
+
+/** How much waits behind `tool_search`: each level includes the ones before it. */
+export function toolsWaitUpTo(
+  modelId: string | undefined,
+  providerId: string | undefined,
+  contextWindow: number | undefined,
+): "rare" | "common" | "large" {
+  if (contextWindow !== undefined && contextWindow <= SMALL_CONTEXT_WINDOW) return "large";
+  return isFrontierModel(modelId, providerId) ? "common" : "rare";
+}
+
 /** Backward-compatible check used by available-tools.ts callers. */
 export function usesPatchModel(modelId?: string): boolean {
   return compileModelProfile(modelId).editFormat === "apply_patch";

@@ -86,7 +86,7 @@ describe("config migrations", () => {
     expect(config.commands).toEqual({ dirs: [] });
     expect(config.modes).toEqual({ dirs: [] });
     expect(config.subagents).toEqual({ dirs: [] });
-    expect(config.context.promptBudget).toBe(24_000);
+    expect(config.context.promptBudget).toBe(32_000);
     expect(config.context.compactWarn).toEqual([70, 85, 95]);
     expect(config.context.outputBudgetRatio).toBe(0.1);
   });
@@ -95,7 +95,9 @@ describe("config migrations", () => {
     const cwd = await tempDir();
     const file = join(cwd, CONFIG_FILE);
     await writeFile(file, JSON.stringify({ schemaVersion: 1, context: { promptBudget: 8000 } }));
-    expect((await loadConfig(cwd)).context.promptBudget).toBe(24_000);
+    expect((await loadConfig(cwd)).context.promptBudget).toBe(32_000);
+    await writeFile(file, JSON.stringify({ schemaVersion: 4, context: { promptBudget: 24_000 } }));
+    expect((await loadConfig(cwd)).context.promptBudget).toBe(32_000);
     await writeFile(file, JSON.stringify({ schemaVersion: 1, context: { promptBudget: 12_000 } }));
     expect((await loadConfig(cwd)).context.promptBudget).toBe(12_000);
     await writeFile(file, JSON.stringify({ schemaVersion: 2, context: { promptBudget: 8000 } }));

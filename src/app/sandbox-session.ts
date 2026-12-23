@@ -47,7 +47,9 @@ export function sandboxSection(record: SandboxRecord): string {
     "",
     `You work in an isolated git worktree of the project: \`${record.path}\`, branch \`${record.branch}\`, cut from commit ${record.base.slice(0, 12)}. Uncommitted changes of the main checkout are not here. Use paths relative to the working directory.`,
     `Ports ${record.port}-${record.port + PORT_BLOCK - 1} are reserved for you: start a dev server on ${record.port}.`,
-    "Your changes stay on the branch. Do not merge, push or delete the branch yourself.",
+    record.owner.kind === "chat"
+      ? "The branch belongs to this chat. Commit your work here, and push it and open its pull request when the user wants it on GitHub. The main checkout and its branches are the user's."
+      : "Your work stays on this branch: the agent that started you brings it in.",
   ].join("\n");
 }
 

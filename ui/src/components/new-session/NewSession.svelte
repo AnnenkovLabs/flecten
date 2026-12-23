@@ -9,12 +9,14 @@
     type NewSessionTask,
     RECENT_STATUS,
   } from "../../lib/new-session";
+  import type { Place } from "../../lib/place";
   import { themeState } from "../../lib/theme.svelte";
   import PrismHomeCanvas from "../themes/PrismHomeCanvas.svelte";
   import PrismStudioCard from "../themes/PrismStudioCard.svelte";
   import Icon from "../Icon.svelte";
   import ProjectPicker from "./ProjectPicker.svelte";
   import RecentTasks from "./RecentTasks.svelte";
+  import WorkplacePicker from "./WorkplacePicker.svelte";
   import "./new-session.css";
 
   interface Props {
@@ -23,7 +25,9 @@
     tasks?: NewSessionTask[];
     busy?: boolean;
     composer: Snippet;
-    onSelectProject: (id: string) => void;
+    /** The picked model as `provider/model`. */
+    model: string;
+    onSelectProject: (place: Place) => void | Promise<void>;
     onChooseFolder: () => void;
     onChooseProjectless: () => void;
     onSelectTask: (id: string) => void;
@@ -35,6 +39,7 @@
     tasks = [],
     busy = false,
     composer,
+    model,
     onSelectProject,
     onChooseFolder,
     onChooseProjectless,
@@ -59,10 +64,11 @@
       <ProjectPicker
         current={project}
         recent={recentProjects}
-        onSelect={onSelectProject}
+        onSelect={({ path, location }) => path && void onSelectProject({ path, location })}
         {onChooseFolder}
         {onChooseProjectless}
       />
+      {#if project}<WorkplacePicker {project} {model} onSwitch={onSelectProject} {onSelectTask} />{/if}
       {#if !project && !browser}
         <button class="ns-add-folder" type="button" onclick={onChooseFolder}>
           <Icon name="folder-plus" size={15} />{t("Add folder")}

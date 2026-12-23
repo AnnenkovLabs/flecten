@@ -1,0 +1,1 @@
+Lists the isolated copies of this project and the user's other git worktrees, with their path, branch, who works in them and how much uncommitted or unmerged work they hold. Use it to find the id or path another worktree tool needs.

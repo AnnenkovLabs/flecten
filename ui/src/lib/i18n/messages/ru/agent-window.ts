@@ -1,0 +1,15 @@
+export default {
+  "Looked at the window": "Посмотрел на окно",
+  "Opened a pane": "Открыл панель",
+  "Closed a pane": "Закрыл панель",
+  "Toggled the sidebar": "Переключил боковую панель",
+  "Opened a chat": "Открыл чат",
+  "Opened settings": "Открыл настройки",
+  "Showed in the file manager": "Показал в файловом менеджере",
+  "Opened in the editor": "Открыл в редакторе",
+  "Sent a notification": "Отправил уведомление",
+  "Looked at the appearance": "Посмотрел оформление",
+  "Changed the appearance": "Изменил оформление",
+  "Read settings": "Прочитал настройки",
+  "Changed a setting": "Изменил настройку",
+} as const;

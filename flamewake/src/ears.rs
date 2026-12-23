@@ -22,6 +22,7 @@ enum Cmd {
     Audio(Vec<f32>),
     Listen(bool),
     Lang(String),
+    Terms(Vec<String>),
     Quit,
 }
 
@@ -108,6 +109,10 @@ impl Ears {
     pub fn set_lang(&self, lang: &str) {
         let _ = self.tx.send(Cmd::Lang(lang.to_string()));
     }
+    /// Names and words to expect, from the next phrase on. Only the exact text knows them, the draft does not.
+    pub fn set_terms(&self, terms: Vec<String>) {
+        let _ = self.tx.send(Cmd::Terms(terms));
+    }
 }
 
 #[cfg(feature = "ears")]
@@ -120,7 +125,7 @@ mod engine {
     use std::time::{Duration, Instant};
     use transcribe_cpp::{
         Backend, Error, Model, ModelOptions, ParakeetBufferedStreamOptions, RunOptions, Session, StreamExtension,
-        StreamOptions, VadSession, VadSessionOptions,
+        StreamOptions, TurnOptions, TurnSession, VadSession, VadSessionOptions,
     };
 
     /// Silero works on 512 samples, 32 ms.
@@ -128,9 +133,12 @@ mod engine {
     const MS: usize = 16;
     const START_BLOCKS: u32 = 3;
     const PRE_ROLL: usize = 400 * MS / BLOCK + START_BLOCKS as usize + 1;
+    /// After this much silence the turn model says whether the user has finished or only thinks.
+    const PAUSE_MS: usize = 400;
+    const UNFINISHED_MS: usize = 1500;
+    /// Without the turn model.
     const END_SILENCE_MS: usize = 700;
     const LONG_PHRASE: usize = 60_000 * MS;
-    const LONG_PAUSE_MS: usize = 250;
 
     pub fn spawn(models: PathBuf, lang: String, rx: Receiver<Cmd>, out: UnboundedSender<Heard>) -> Result<std::thread::JoinHandle<()>, String> {
         std::thread::Builder::new()
@@ -166,8 +174,19 @@ mod engine {
             Err(_) => (open(&path, &cpu).map_err(|e| format!("Could not load the speech model: {e}"))?, false),
         };
         let run = RunOptions { language: Some(lang.to_string()), ..Default::default() };
-        let src = Src { rx, vad, buf: Vec::new(), ready: VecDeque::new(), lang: lang.to_string() };
-        Ok((src, Asr { sess, path, run, on_gpu, level: 0 }))
+        // An installation from before this model listens without it.
+        let turn = Model::load_with(models.join("smart-turn-v3.2-Q8_0.gguf"), &cpu).and_then(|m| m.turn_session()).ok();
+        let src = Src { rx, vad, buf: Vec::new(), ready: VecDeque::new(), lang: lang.to_string(), terms: Vec::new() };
+        Ok((src, Asr { sess, turn, path, run, on_gpu, level: 0 }))
+    }
+
+    /// How much silence ends the phrase: little after a finished sentence, much after "to the, um".
+    fn patience(turn: &mut Option<TurnSession>, audio: &[f32]) -> usize {
+        match turn.as_mut().and_then(|t| t.run(audio, &TurnOptions::default()).ok()) {
+            Some(r) if r.ended => PAUSE_MS,
+            Some(_) => UNFINISHED_MS,
+            None => END_SILENCE_MS,
+        }
     }
 
     /// Loads the model and exercises every path once, so a lack of memory shows up now and not mid-sentence.
@@ -208,6 +227,7 @@ mod engine {
         buf: Vec<f32>,
         ready: VecDeque<(Vec<f32>, f32)>,
         lang: String,
+        terms: Vec<String>,
     }
 
     impl Src {
@@ -220,6 +240,7 @@ mod engine {
                     Err(_) | Ok(Cmd::Quit) => return Ok(Ev::Closed),
                     Ok(Cmd::Listen(true)) => {}
                     Ok(Cmd::Lang(lang)) => self.lang = lang,
+                    Ok(Cmd::Terms(terms)) => self.terms = terms,
                     Ok(Cmd::Listen(false)) => {
                         self.buf.clear();
                         self.vad.stream_reset();
@@ -256,11 +277,14 @@ mod engine {
     struct Phrase {
         audio: Vec<f32>,
         silence_ms: usize,
+        /// The silence that ends the phrase, decided once in every pause.
+        patience: Option<usize>,
         shown: Option<(String, String)>,
     }
 
     struct Asr {
         sess: Session,
+        turn: Option<TurnSession>,
         path: PathBuf,
         run: RunOptions,
         on_gpu: bool,
@@ -299,11 +323,12 @@ mod engine {
         /// One phrase from the first speech to the final text. False when the input is gone.
         fn phrase(&mut self, src: &mut Src, audio: Vec<f32>, out: &UnboundedSender<Heard>) -> Result<bool, String> {
             self.run.language = Some(src.lang.clone());
+            self.run.vocabulary = src.terms.clone();
             // The graphics card may have been busy with something else, so every phrase starts fast again.
             if self.on_gpu {
                 self.level = 0;
             }
-            let mut ph = Phrase { audio, silence_ms: 0, shown: None };
+            let mut ph = Phrase { audio, silence_ms: 0, patience: None, shown: None };
             let alive = loop {
                 match self.pass(src, &mut ph, out)? {
                     Pass::Ended => break true,
@@ -382,11 +407,13 @@ mod engine {
                         ph.audio.extend(b);
                         if p >= 0.5 {
                             ph.silence_ms = 0;
+                            ph.patience = None;
                         } else if p < 0.35 {
                             ph.silence_ms += BLOCK / MS;
                         }
-                        let long = ph.audio.len() > LONG_PHRASE && ph.silence_ms >= LONG_PAUSE_MS;
-                        if ph.silence_ms >= END_SILENCE_MS || long {
+                        if ph.silence_ms < PAUSE_MS { continue }
+                        let patience = *ph.patience.get_or_insert_with(|| patience(&mut self.turn, &ph.audio));
+                        if ph.silence_ms >= patience || ph.audio.len() > LONG_PHRASE {
                             return Ok(Pass::Ended);
                         }
                     }

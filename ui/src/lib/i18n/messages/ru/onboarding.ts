@@ -54,6 +54,10 @@ export default {
   "Reset to default": "Сбросить по умолчанию",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
     "Полное переосмысление интерфейса: компоновка, отступы, типографика и цвета. Применяется сразу.",
+  "Interface style": "Вид интерфейса",
+  Simplified: "Упрощённый",
+  "Simplified removes frames and dividers. Works with every theme.":
+    "Упрощённый убирает рамки и разделители. Работает с любой темой.",
   "Choose a theme": "Выберите тему",
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Темы меняют компоновку, отступы, типографику и поверхности. Переключиться можно в любой момент в настройках.",
@@ -73,7 +77,6 @@ export default {
   Airy: "Просторная",
   "Smoked glass": "Дымчатое стекло",
   Cobalt: "Кобальт",
-  "Add context": "Добавить контекст",
   "Obsidian Prism options": "Параметры Obsidian Prism",
   "Pixel companions": "Пиксельные маскоты",
   "Show interactive Clawd and Octo pixel mascots perched above the composer.":

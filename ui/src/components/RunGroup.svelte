@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatLiveDuration } from "../lib/agent";
+  import { actionCard } from "../lib/agent-cards/state";
   import { countLabel } from "../lib/format";
   import { i18n, t } from "../lib/i18n.svelte";
   import type { MessageImage } from "../lib/message-types";
@@ -8,9 +9,11 @@
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
+  import AgentCards from "./agent-cards/AgentCards.svelte";
   import FileChangeChip from "./FileChangeChip.svelte";
   import GeneratedImages from "./GeneratedImages.svelte";
   import Icon from "./Icon.svelte";
+  import PlanCard from "./PlanCard.svelte";
   import ReasoningBlock from "./ReasoningBlock.svelte";
   import RunActionGroup from "./RunActionGroup.svelte";
   import RunActionRow from "./RunActionRow.svelte";
@@ -68,10 +71,12 @@
   );
   // Pictures have their own card below, so they are not repeated as a preview row.
   const pictures = $derived(summary.list.filter((action) => action.tool === "generate_image"));
+  const plans = $derived(summary.list.filter((action) => action.tool === "plan_submit"));
   const preview = $derived(
     summary.list.filter(
       (action) =>
         action.tool !== "generate_image" &&
+        !actionCard(action) &&
         ((action.tool === "task" && action.running) || action.id === latest?.id),
     ),
   );
@@ -193,10 +198,13 @@
   </div>
 
   {#each pictures as action (action.id)}<GeneratedImages {action} {sessionId} {onOpenImage} />{/each}
+  {#each plans as action (action.id)}<PlanCard {action} />{/each}
 
   {#if summary.text}
     <p class="run-text">{summary.text}</p>
   {/if}
+
+  <AgentCards actions={summary.list} {sessionId} {onOpenImage} />
 
   {#if summary.files.length > 0 && !expanded}
     <div class="run-files-row">
@@ -236,7 +244,7 @@
     min-height: 28px;
     margin-left: -6px;
     padding: 2px 8px 2px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
@@ -405,7 +413,7 @@
     gap: 6px;
     min-height: 26px;
     padding: 0 9px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: rgba(240, 239, 237, 0.02);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),
@@ -434,7 +442,7 @@
     max-width: none;
     margin-top: 12px;
     color: var(--text-body);
-    font-size: calc(14.5px * var(--text-scale, 1));
+    font-size: calc(var(--prose-size) * var(--text-scale, 1));
     line-height: 1.62;
     text-wrap: pretty;
   }

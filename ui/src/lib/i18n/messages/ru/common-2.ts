@@ -26,8 +26,6 @@ export default {
   History: "История",
   "Conversation and panel side by side": "Диалог и панель рядом",
   "Show only the selected panel": "Показать только выбранную панель",
-  "Show the conversation and selected panel side by side":
-    "Показать диалог и выбранную панель рядом",
   "Side by side": "Рядом",
   "Copy response": "Скопировать ответ",
   Retry: "Повторить",

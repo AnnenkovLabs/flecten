@@ -28,12 +28,12 @@ export default {
   "Allowed for this chat": "Дозволено для цього чату",
   "Permission changed: call denied": "Права змінилися: виклик відхилено",
   "Rule could not be saved: call denied": "Правило не збережено: виклик відхилено",
-  "Working directory": "Робоча папка",
+  "Working directory": "Робоча тека",
   "Affected paths": "Зачеплені шляхи",
   "Applying decision…": "Застосовуємо рішення…",
   "Expired: waiting for confirmation": "Строк минув: очікуємо підтвердження",
   "Only identical arguments, paths and working directory will match. You can revoke this rule in Access settings.":
-    "Мають збігатися всі аргументи, шляхи та робоча папка. Відкликати правило можна в розділі «Доступ».",
+    "Мають збігатися всі аргументи, шляхи та робоча тека. Відкликати правило можна в розділі «Доступ».",
   "For this chat": "Для цього чату",
   "Save exact rule": "Зберегти точне правило",
   "Remember…": "Запам’ятати…",
@@ -57,7 +57,7 @@ export default {
   "Confirm changes": "Підтверджувати зміни",
   "Custom access": "Власний режим доступу",
   "Reads, edits and runs commands in the project. Asks before accessing another folder or destructive actions.":
-    "Читає, змінює файли та виконує команди в проєкті. Запитує перед доступом до іншої папки або незворотними діями.",
+    "Читає, змінює файли та виконує команди в проєкті. Запитує перед доступом до іншої теки або незворотними діями.",
   "Reads freely. Asks before changes, commands and connected tools.":
     "Читає без запитань. Запитує перед змінами, командами та викликами підключених інструментів.",
   "Works across your computer without routine approvals. Process isolation is off.":
@@ -70,14 +70,14 @@ export default {
   "Process isolation": "Ізоляція процесів",
   "Isolate processes": "Ізолювати процеси",
   "Limit commands to the project and approved folders.":
-    "Обмежувати команди проєктом і дозволеними папками.",
+    "Обмежувати команди проєктом і дозволеними теками.",
   "Allow network in isolated commands": "Дозволити мережу в ізольованих командах",
   "Allow shell commands inside the sandbox to reach websites and external services.":
     "Дозволити командам у пісочниці звертатися до сайтів і зовнішніх сервісів.",
-  "Allow folder access?": "Дозволити доступ до папки?",
+  "Allow folder access?": "Дозволити доступ до теки?",
   "Folder access covers the displayed paths and their subfolders.":
-    "Доступ поширюється на вказані папки й усі вкладені папки.",
+    "Доступ поширюється на вказані теки й усі вкладені теки.",
   "Access is shared with agents in this chat.": "Доступ спільний для агентів цього чату.",
   "Repeat this action in this chat": "Дозволити в цьому чаті",
-  "Remember folder access": "Запам’ятати доступ до папки",
+  "Remember folder access": "Запам’ятати доступ до теки",
 } as const;

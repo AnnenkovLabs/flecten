@@ -3,6 +3,8 @@ import { type FileHandle, mkdtemp, open, readdir, rm, stat } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionLogs } from "../../src/app/session-logs";
+import { SessionStorage } from "../../src/app/session-storage";
+import { Services } from "../../src/core/services/registry";
 import type { Event } from "../../src/core/types";
 import { listSessions } from "../../src/store/events";
 import { DurableEventLog, readTolerant } from "../../src/store/events/envelope";
@@ -41,6 +43,22 @@ function started(sessionId: string): Event {
 }
 
 describe("storage durability acknowledgements", () => {
+  test("a chat can be named while its first event is still being written", async () => {
+    const cwd = await workspace();
+    const storage = new SessionStorage(
+      cwd,
+      () => [],
+      () => new Services(() => []),
+      async () => {},
+    );
+    const written = storage.persist(started("s_named"));
+    const renamed = await storage.rename("s_named", "Fix the flaky test", "user");
+    await written;
+    expect(renamed.title).toBe("Fix the flaky test");
+    expect((await listSessions(cwd))[0]?.title).toBe("Fix the flaky test");
+    await storage.logs.closeAll();
+  });
+
   test("failed file sync keeps the previous settings whole and removes its temp file", async () => {
     const cwd = await workspace();
     const path = join(cwd, "settings.json");

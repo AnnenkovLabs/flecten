@@ -1,6 +1,6 @@
 # Remote control
 
-Remote control lets a paired browser use the same chats and workspaces as the desktop. The agent, files, terminal and model credentials stay on the computer. The browser can issue workspace commands, including commands that run tools. Pair only devices you trust with that access.
+Remote control lets a paired browser use the same chats and workspaces as the desktop. The agent, files, terminal and model credentials stay on the computer. The browser can issue workspace commands, including commands that run tools. Pair only devices you trust with that access. The same listener lets [another computer](COMPUTERS.md) show the folders and chats of this one.
 
 ## Start
 
@@ -35,11 +35,21 @@ Create a code in the desktop app or with `host remote pair`. Scan the QR code or
 
 Each browser gets a separate device entry. Signing out removes its entry. Revoke a lost device from desktop settings, another paired browser or the CLI. Revocation closes its sockets and event streams immediately. Disabling remote control stops access and keeps the list for the next time you enable it.
 
+## Your other computers
+
+A phone or a browser paired with one computer also works in the folders and chats of the [computers](COMPUTERS.md) that one has added. Pick the computer above the project list. Commands, uploads and pictures pass through the paired computer, so only it needs to be reachable from the phone. **Settings, Computers** works there too; on a phone it adds by link only, and adding over SSH or removing a computer is left to a larger screen.
+
+`POST /api/workspaces` with `location` (the id of an added computer) opens a folder that computer lists. `GET /api/projects` stays the local list. A device of kind `computer` gets 403 for such a folder: added computers do not chain. While the paired computer is reachable, the last known folders and chats of an offline computer stay listed. The browser keeps no copy of its own.
+
 ## Notifications and power
 
 Allow notifications in a paired browser on HTTPS. Approval requests and questions from the Worker or a subagent open the parent chat. Flecten reports success or failure when the parent finishes and its Worker is idle. This includes the Talker's final reply after delegation. Twin runs stay silent.
 
 Each encrypted payload includes the project name, chat title and a link containing the workspace path and session id. If the chat has no title, the first 60 characters of the first prompt can appear on the lock screen. The push service sees the endpoint and delivery metadata. Flecten skips automatic notifications while the desktop is active and skips devices showing a live workspace. A test notification goes to all subscribed devices.
+
+Chats on added computers notify from the paired computer, from what those report: a finished or failed run, and a new approval or question. A chat another chat started only asks for approvals, and a task of a line never does. A notice waits until the computer's folder list shows the chat. The first report after connecting notifies nothing, and after more than two minutes without the link only what still waits for you is sent. A notification is tagged by chat and kind, so a repeat replaces the earlier one. Browsers keep tags per address: a phone paired with both computers gets one notification from each.
+
+An approval notification offers **Allow once** and **Deny** where the browser supports notification actions. The tap posts `{computer?, project, sessionId, approvalId, allow}` to `POST /api/answer`. The daemon accepts only an approval it offered in a notification and that is still open, and sends `approval.respond` with `allow_once` or `deny`. Approvals that only a person may decide or that carry a destructive risk have no actions. When the answer is refused the chat opens.
 
 Keep awake defaults to on. Every 30 seconds Flecten checks whether a workspace is busy. It asks the OS to prevent sleep until 60 seconds after the last busy check. This requires `systemd-inhibit` on Linux, `caffeinate` on macOS or PowerShell on Windows.
 

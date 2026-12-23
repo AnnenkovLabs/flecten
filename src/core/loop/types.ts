@@ -1,3 +1,4 @@
+import type { Actor } from "../../../shared/actor";
 import type { Difficulty } from "../../../shared/difficulty";
 import type { CompactionState, ContextSummary } from "../../context";
 import type { ProviderResponse } from "../../providers/response";
@@ -88,7 +89,8 @@ export type LoopEvent =
       effort?: SentEffort;
       voiceShare?: number;
       queueId?: string;
-      actor?: "user" | "twin";
+      actor?: Actor;
+      orchestrator?: string;
       attachments?: AttachmentReference[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];
@@ -227,7 +229,8 @@ export interface SteeringMessage {
   text: string;
   /** A harness notice (finished job) instead of a message the user typed. */
   kind?: "notice";
-  actor?: "user" | "twin";
+  actor?: Actor;
+  orchestrator?: string;
   queueId?: string;
   /** When the user wrote it; a busy run takes it later. */
   writtenAt?: number;

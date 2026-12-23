@@ -29,6 +29,10 @@ export const SandboxRecordSchema = z.object({
   state: z.enum(["active", "finished"]),
   /** The changes were applied to the checkout, so the sandbox may go without a loss. */
   applied: z.boolean().optional(),
+  /** A worktree the user made; removing the sandbox forgets it and leaves its files and branch. */
+  external: z.boolean().optional(),
+  /** Its branch existed before it or holds work a move brought here: removal keeps it. */
+  keepBranch: z.boolean().optional(),
 });
 export type SandboxRecord = z.infer<typeof SandboxRecordSchema>;
 

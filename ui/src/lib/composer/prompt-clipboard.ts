@@ -5,8 +5,6 @@ import { z } from "zod";
 import { type MentionSpan, promptContent } from "./prompt-document";
 import { promptMarkdown } from "./prompt-markdown";
 
-export const PROMPT_CLIPBOARD_TYPE = "application/x-flecten-prompt";
-
 const mentionSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),

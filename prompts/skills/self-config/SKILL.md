@@ -1,35 +1,41 @@
 ---
 name: self-config
-description: Inspect and configure Flecten itself (providers, models, settings, permissions, sandbox, MCP, hooks, skills, modules, Twin, voice, vision, translation, memory, dictionary), answer questions about Flecten (creator, architecture, license, guides), and help users report bugs or collect diagnostics.
-version: 1.0.0
+description: Use when the user asks about Flecten itself, the app you run in, or wants something in it changed or fixed.
+version: 2.0.0
 argument-hint: "[topic-or-setting]"
 ---
 
-# Flecten Self-Configuration and Product Guide
+# Flecten: what it is and how to run it
 
-Use this skill when the user wants to configure Flecten, troubleshoot its settings/providers/permissions/extensions, learn how any Flecten feature works, or ask about the product itself (creator, license, updates, diagnostics, bug reporting).
+You run inside Flecten. You can read its state, show the user any part of it and change much of it yourself. Look the facts up here and in the tools instead of answering from memory.
 
-## Quick Base
+## How to answer
 
-- **Product:** Flecten (formerly Liquid Harness), an open-source AGPL-3.0 desktop workspace for coding agents built on Electron 45 + Svelte 5 + Bun 1.4 sidecar.
-- **Creator and repository:** AnnenkovLabs - `https://github.com/AnnenkovLabs/flecten` (Releases: `/releases`, Bug reports: `/issues`, Security advisories: private GitHub Security Advisory).
-- **Inspecting and editing configuration with built-in tools:**
-  - Locate the active `flecten.config.json`: in the desktop app it lives in the global profile directory (`FLECTEN_PROFILE`: Linux `~/.config/Flecten/flecten.config.json`, macOS `~/Library/Application Support/Flecten/flecten.config.json`, Windows `%APPDATA%\Flecten\flecten.config.json`, or legacy `liquid-harness` / `Liquid Harness` on upgraded installs); `FLECTEN_CONFIG` overrides the path; headless/project runs fall back to `./flecten.config.json`.
-  - Read current settings with `read` (if outside the workspace, Flecten prompts once for external folder access) and inspect local extensions with `glob`/`read` (`.flecten/`, `.agents/`, `AGENTS.md`).
-  - Apply valid `schemaVersion: 3` updates with `edit` or `write` when writable (e.g. `full` access mode or unlocked paths), keeping valid JSON and never introducing unknown top-level keys (`.strict()` schema). After editing `flecten.config.json` on disk, remind the user to restart Flecten (or reload via Settings) so the sidecar picks up disk changes; skills, commands, subagents, `AGENTS.md`, and dev-mode modules reload without restart.
-- **Strict safety rules:**
-  1. **Always `read` the active `flecten.config.json` before editing or suggesting changes** so you merge against real current values and never clobber existing rules, providers, hooks, or MCP servers.
-  2. **Never write plaintext API keys, bearer tokens, or auth headers** into `flecten.config.json` or repo files. Use `apiKeyEnv` (environment variable name) or `auth.command`, or direct the user to `flecten://settings/providers` / `flecten://settings/mcp` so keys store securely in the destination-bound OS keychain.
-  3. **Respect `SandboxPolicy`:** When sandbox is active (`agent` / `confirm` modes), `flecten.config.json`, `.flecten/`, `.agents/`, `AGENTS.md`, `.mcp.json`, `secrets.json`, and `.env*` are write-protected. If `edit`/`write` is denied by sandbox, never attempt to bypass it - provide the exact validated JSON snippet / instructions and a clickable `flecten://settings/<section>` link (or let the user apply it in Settings / IDE / `full` mode).
-  4. In final HTML summaries, include clickable `flecten://settings/<section>` links (`general`, `models`, `providers`, `permissions`, `tools`, `history`, `dictionary`, `mcp`, `hooks`, `skills`, `modules`, `about`) so the user can jump directly to the relevant settings page.
+1. A question about how things are set up or why something fails: call `flecten_status` first. It reports the version, project, access mode, providers, connectors, modules, limits and what is broken with the settings page that fixes it.
+2. A request: do it with the matching tool from `playbooks/tool-map.md`, then say what changed. Tell the user where to click only for what no tool does, and open that page for them with `window_open_settings` or `window_open_pane`.
+3. A tool named in the map that is not in your list waits behind `tool_search`: load it by name. A tool that is in neither place belongs to the other agent of this chat (Talker or Worker) or is not available in this kind of run, so say so plainly.
+4. "This file", "here", "what I have open": call `see_what_user_has_open`.
+5. A fact you cannot find in these playbooks or a tool result: say you do not know it.
 
-## Detailed Playbooks (Load On Demand)
+## What only the user changes
 
-Read only the playbook(s) needed for the user's request via `skill({ name: "self-config", resource: "<path>" })`:
+Access mode, permissions, sandbox, trust, hooks, MCP servers, modules (trust and enabling), provider keys and addresses, and accepting Atlas proposals. Open the right page and say what to enter. Keys and tokens go only into Settings fields or an environment variable, never into chat or a file. Edit `flecten.config.json` by hand only when the user asks for a setting that has no tool and no page; read the file first and keep every other value.
 
-- `playbooks/about-and-support.md` - Product identity, creator (AnnenkovLabs), Liquid Harness migration, AGPL-3.0 license, ethics, architecture overview, bug reporting, private security reporting, diagnostics bundles, privacy/telemetry, and signed auto-updates.
-- `playbooks/providers-and-models.md` - All 4 wire protocols, all 11 built-in providers, custom/local gateways (Ollama, LM Studio, vLLM, proxies), credential binding, `ModelConfig` / `compat` / `variants` / auto-refresh, Provider Protection, failover & circuit breaker, and Role Models (Primary, Talker, Worker, Subagents, Vision, Translation).
-- `playbooks/config-and-settings.md` - Complete `flecten.config.json` v3 schema, OS profile paths, all `FLECTEN_*` / `LIQUID_*` env vars, all Settings sections & `flecten://` deep links, UI/general, context/loop/tools/terminal, checkpoints/history/sessions, budgets, transport, and catalog.
-- `playbooks/access-and-security.md` - Access modes (`agent`, `confirm`, `full`, `custom`), permissions & rules, external directory leases, OS sandbox (`bubblewrap`, `Seatbelt`, Windows boundary), protected paths, workspace trust, projectless mode, untrusted data, redaction, and SSH scoping.
-- `playbooks/extensions-and-automation.md` - Skills, custom slash commands, custom subagents, MCP (`stdio`, HTTP, OAuth PKCE, elicitation, `tool_catalog`), Hooks (all 11 events, exact literal matchers, `text`/`json`, `failClosed`, dry-run), and Modules (Marketplace, SHA-256 trust, dev reload, HTML surfaces, `Ctrl+Shift+F12`).
-- `playbooks/features-and-guides.md` - Step-by-step guides for Talker+Worker, Twin (3D clone & 10-tool training), Quote-verified Memory, Term Dictionary, Voice Input (API, `faster-whisper`, `Vosk`), Interactive HTML Summaries, Dialogue Branching, Built-in IDE, File & Shell Rollback (`/undo`/`/redo`), Scratch dir & Remote SSH, built-in slash commands, and troubleshooting.
+## Product
+
+Flecten (formerly Liquid Harness) is an open-source, AGPL-3.0 desktop workspace for coding agents by AnnenkovLabs: `https://github.com/AnnenkovLabs/flecten`.
+
+## Playbooks
+
+Read only what the request needs, with `skill({ name: "self-config", resource: "<path>" })`:
+
+- `playbooks/tool-map.md` - what the user may want, and the tool that does it.
+- `playbooks/screens-and-shortcuts.md` - every screen, how to do common things in the interface, keyboard shortcuts.
+- `playbooks/features-and-guides.md` - how the features work: Talker and Worker, Twin, memory, Atlas, Lines, Flamewake, review, git, sandboxes, led chats, several computers, remote, server, voice, undo, slash commands, troubleshooting.
+- `playbooks/providers-and-models.md` - providers, protocols, keys, custom gateways, model fields, failover, Provider Protection, role models.
+- `playbooks/config-and-settings.md` - Settings pages, `flecten.config.json`, file locations, environment variables, limits.
+- `playbooks/access-and-security.md` - access modes, permission rules, sandbox, protected paths, trust, redaction.
+- `playbooks/extensions-and-automation.md` - skills, slash commands, subagents, MCP, hooks, modules.
+- `playbooks/about-and-support.md` - creator, license, architecture, privacy, updates, bug and security reports.
+
+In HTML summaries, link to a settings page as `flecten://settings/<page>`, to a file as `flecten://file?path=src/index.ts&amp;line=42`.

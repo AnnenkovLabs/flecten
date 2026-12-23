@@ -5,16 +5,14 @@ import { readProjectIndex } from "../../shared/project-index.cjs";
 import { REMOTE_COOKIE } from "../../shared/remote";
 import {
   LINK_CALLS,
-  type LinkErrorCode,
   type LinkFrame,
   LinkFrameSchema,
   type ServerLinkState,
 } from "../../shared/server";
+import { exchangeCode, refusal } from "../computers/pairing";
 import { commandTimeout } from "../daemon/command-check";
 import type { ObservedWorkspace } from "../daemon/lines";
-import { DaemonError } from "../daemon/problem";
 import type { RuntimeHandlers, RuntimeProcess } from "../daemon/runtime-process";
-import { ProblemSchema } from "../daemon/schema";
 import { failedResponse } from "../daemon/wire";
 import type { WorkspaceRegistry } from "../daemon/workspaces";
 import { redact } from "../util/redact";
@@ -45,21 +43,6 @@ function atServerSpace(message: Record<string, unknown>) {
 }
 
 type Frame<T extends LinkFrame["type"]> = Extract<LinkFrame, { type: T }>;
-
-/** Codes of a failed certificate check, as fetch reports them. */
-const TLS_FAILURES: ReadonlySet<string> = new Set([
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "CERT_HAS_EXPIRED",
-  "CERT_NOT_YET_VALID",
-  "CERT_REVOKED",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-  "HOSTNAME_MISMATCH",
-]);
-
-const failure = (reason: LinkErrorCode, message: string) =>
-  new DaemonError(409, "command_refused", message, reason);
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const Projects = z.array(z.object({ path: z.string(), lines: z.boolean().optional() }).loose());
@@ -120,57 +103,28 @@ export class LinkClient {
       !url ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && loopback.has(url.hostname)))
     )
-      throw failure("bad_address", "Use the https address of the server.");
+      throw refusal("bad_address", "Use the https address of the server.");
     const origin = url.origin;
-    const response = await fetch(`${origin}/api/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({
-        code,
-        label: hostname().slice(0, 80) || "Computer",
-        kind: "computer",
-      }),
-      signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS),
-    }).catch((error: unknown) => {
-      const code = (error as { code?: unknown }).code;
-      const tls =
-        typeof code === "string" && (TLS_FAILURES.has(code) || code.startsWith("ERR_TLS"));
-      throw failure(tls ? "tls" : "unreachable", "The server cannot be reached.");
-    });
-    if (!response.ok) {
-      const problem = ProblemSchema.safeParse(await response.json().catch(() => undefined));
-      // Anything that is not a Flecten problem answer comes from another or an older server.
-      if (!problem.success) throw failure("version", "This is not a compatible Flecten server.");
-      if (problem.data.code === "invalid_pairing")
-        throw failure("bad_code", "The server did not accept the pairing code.");
-      throw failure("refused", redact(problem.data.detail));
-    }
-    const value = response.headers
-      .getSetCookie()
-      .map((cookie) => cookie.split(";")[0] ?? "")
-      .find((cookie) => cookie.startsWith(`${REMOTE_COOKIE}=`))
-      ?.slice(REMOTE_COOKIE.length + 1);
-    const dot = value?.indexOf(".") ?? -1;
-    if (!value || dot < 1) throw failure("version", "The server sent no device secret.");
+    const { deviceId, secret } = await exchangeCode(origin, code);
     await this.#store.save(
       {
         url: origin,
-        deviceId: value.slice(0, dot),
+        deviceId,
         serverName: null,
         serverVersion: null,
         serverHome: null,
         shared: [],
       },
-      value.slice(dot + 1),
+      secret.slice(deviceId.length + 1),
     );
     this.#run();
     await this.#until((state) => state.status === "online" || state.status === "refused").catch(
       () => {
-        throw failure("unreachable", "The server did not answer in time.");
+        throw refusal("unreachable", "The server did not answer in time.");
       },
     );
     if (this.#status !== "online")
-      throw failure("refused", this.#error ?? "The server refused the link.");
+      throw refusal("refused", this.#error ?? "The server refused the link.");
   }
 
   /** Closes the link when the daemon stops; the secret stays for the next start. */

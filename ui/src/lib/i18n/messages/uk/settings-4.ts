@@ -21,7 +21,7 @@ export default {
   "Run saved hook": "Запустити збережену автоматичну дію",
   "Save changes before running.": "Збережіть зміни перед запуском.",
   "Delete hook": "Видалити автоматичну дію",
-  "Install from folder": "Встановити з папки",
+  "Install from folder": "Встановити з теки",
   "Version reviewed": "Версію перевірено",
   "Content review required": "Потрібна перевірка вмісту",
   "Contents and location": "Склад і розташування",

@@ -180,7 +180,6 @@ describe("config", () => {
       protocol: "auto",
       enabled: true,
       timeoutMs: 60_000,
-      maxTools: 64,
     });
     expect(config.hooks.preToolUse[0]).toEqual({
       type: "command",

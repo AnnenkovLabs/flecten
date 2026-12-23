@@ -29,11 +29,12 @@ export default {
   "Skill selection model": "Modelo de seleção de habilidades",
   "Use the fast chat model": "Usar o modelo rápido do chat",
   "Skill metadata": "Metadados das habilidades",
-  "Ready: {0}. Without metadata: {1}. Only skill selection reads it; skill files do not change.": [
-    "Prontas: ",
-    0,
-    ". Sem metadados: ",
-    1,
-    ". Só a seleção de habilidades os lê; os arquivos não mudam.",
-  ],
+  "Ready: {0}. Without metadata: {1}. Agents see when to use a skill instead of its description; skill files do not change.":
+    [
+      "Prontas: ",
+      0,
+      ". Sem metadados: ",
+      1,
+      ". Em vez da descrição, o agente vê quando usar cada habilidade; os arquivos não mudam.",
+    ],
 } as const;

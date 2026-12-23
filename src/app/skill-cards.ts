@@ -22,6 +22,30 @@ function rateWaitMs(error: unknown): number | undefined {
   return wait <= MAX_RATE_WAIT_MS ? wait : undefined;
 }
 
+/** Cards for the current text of these skills. */
+async function cardsFor(
+  skills: readonly Skill[],
+  store: SkillCardStore,
+): Promise<Map<string, SkillCard>> {
+  // A damaged file costs accuracy, not the selection itself.
+  const { cards } = await store.read().catch(() => ({ cards: {} as never }));
+  const found = new Map<string, SkillCard>();
+  await Promise.all(
+    skills.map(async (skill) => {
+      const revision = await skillTextRevision(skill);
+      const card = revision ? (cards as Record<string, SkillCard>)[revision] : undefined;
+      if (card) found.set(skill.name, card);
+    }),
+  );
+  return found;
+}
+
+/** The line that tells the agent when to open each skill, for the skills that have one. */
+export async function skillMoments(skills: readonly Skill[]): Promise<Map<string, string>> {
+  const cards = await cardsFor(skills, new SkillCardStore());
+  return new Map([...cards].flatMap(([name, { when }]) => (when ? [[name, when]] : [])));
+}
+
 export interface SkillCardsDeps {
   enabled(): boolean;
   skills(): readonly Skill[];
@@ -34,7 +58,7 @@ interface Job {
   settled: Promise<void>;
 }
 
-/** Writes selection metadata on request only: the user picks the model and starts the job. */
+/** Writes skill metadata on request only: the user picks the model and starts the job. */
 export class SkillCards {
   readonly #deps: SkillCardsDeps;
   readonly #store: SkillCardStore;
@@ -49,19 +73,8 @@ export class SkillCards {
     this.#store = deps.store ?? new SkillCardStore();
   }
 
-  /** Cards for the current text of these skills. */
-  async lookup(skills: readonly Skill[]): Promise<Map<string, SkillCard>> {
-    // A damaged file costs accuracy, not the selection itself.
-    const { cards } = await this.#store.read().catch(() => ({ cards: {} as never }));
-    const found = new Map<string, SkillCard>();
-    await Promise.all(
-      skills.map(async (skill) => {
-        const revision = await skillTextRevision(skill);
-        const card = revision ? (cards as Record<string, SkillCard>)[revision] : undefined;
-        if (card) found.set(skill.name, card);
-      }),
-    );
-    return found;
+  lookup(skills: readonly Skill[]): Promise<Map<string, SkillCard>> {
+    return cardsFor(skills, this.#store);
   }
 
   async snapshot(): Promise<SkillCardsSnapshot> {
@@ -72,9 +85,9 @@ export class SkillCards {
       state: this.#state,
       ready: skills.flatMap(({ name }) => {
         const card = cards.get(name);
-        return card ? [{ name, card }] : [];
+        return card?.when ? [{ name, card }] : [];
       }),
-      missing: skills.filter(({ name }) => !cards.has(name)).map(({ name }) => name),
+      missing: skills.filter(({ name }) => !cards.get(name)?.when).map(({ name }) => name),
       progress: { ...this.#progress },
       failed: [...this.#failed],
       ...(store.model ? { model: store.model } : {}),
@@ -92,8 +105,8 @@ export class SkillCards {
     try {
       await this.#store.saveModel(choice);
       const installed = this.#described();
-      const known = all ? new Map() : await this.lookup(installed);
-      const pending = installed.filter((skill) => !known.has(skill.name));
+      const known = all ? undefined : await this.lookup(installed);
+      const pending = installed.filter((skill) => !known?.get(skill.name)?.when);
       this.#state = "writing";
       this.#progress = { total: pending.length, done: 0 };
       this.#failed = [];
@@ -120,7 +133,7 @@ export class SkillCards {
     await this.#job?.settled;
   }
 
-  /** The bundled skills ship with descriptions written for this choice. */
+  /** The bundled skills ship with descriptions that already say when to use them. */
   #described(): Skill[] {
     return this.#deps
       .skills()

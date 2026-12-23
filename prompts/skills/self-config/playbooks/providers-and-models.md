@@ -1,6 +1,6 @@
 # Providers, Models, Failover, Protection, and Role Routing
 
-Navigate users in UI via `flecten://settings/providers` (Providers) and `flecten://settings/models` (Models) or `flecten://models` (composer model picker).
+Start with `models_list` (what is connected), `provider_test` (does a model answer) and `settings_change` (role models). Keys and addresses are entered only by the user: Settings, Providers (`flecten://settings/providers`). The model picker is `flecten://models`.
 
 ## 1. Supported Wire Protocols (`protocol`)
 

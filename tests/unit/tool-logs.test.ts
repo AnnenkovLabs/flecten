@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import type { ToolCall, ToolResult } from "../../src/core/types";
+import { ToolRegistry } from "../../src/tools/registry";
 import {
   TOOL_RETRY_ATTEMPTS,
   TOOL_RETRY_BASE_MS,
   TOOL_RETRY_MAX_MS,
   TOOL_RETRY_MUTATING_ATTEMPTS,
-  ToolRegistry,
   toolRetryDelay,
-} from "../../src/tools/registry";
+} from "../../src/tools/retry";
 import { defineTool, type Tool, type ToolContext, ToolFailure } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 

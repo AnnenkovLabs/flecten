@@ -69,6 +69,11 @@ export function sessionModels(storage: SessionStorage) {
       return choice ? withModelChoice(config, choice) : config;
     },
     choice: (id?: string) => (id ? choices.get(id) : undefined),
+    /** A chat another agent briefs runs one agent: the brief is already compiled. */
+    direct(id: string) {
+      touch(id);
+      modes.set(id, false);
+    },
     conversation: (config: HarnessConfig, id?: string) =>
       (id ? modes.get(id) : undefined) ?? Boolean(config.conversation?.enabled),
     note(event: Event) {

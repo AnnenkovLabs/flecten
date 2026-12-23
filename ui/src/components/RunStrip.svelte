@@ -1,23 +1,44 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { t } from "../lib/i18n.svelte";
+  import { timeText } from "../lib/schedule-when";
+  import { schedules } from "../lib/schedules.svelte";
   import { formatLiveDuration } from "../lib/agent";
+  import { planReview } from "../lib/plan-review.svelte";
+  import { requestAgent } from "../lib/desktop";
   import { budgetMeters, budgetTone, spentSoFar } from "../lib/run/budget";
   import { stopJob } from "../lib/run/intents";
+  import { toast } from "../lib/toast.svelte";
   import type { AgentBudget, AgentJob } from "../lib/types";
   import Icon from "./Icon.svelte";
 
-  let { jobs, budget, persistentSince }: {
+  let { jobs, budget, persistentSince, planning, chat }: {
     jobs: AgentJob[];
     budget: AgentBudget | null;
     /** Start of a working Persistent run. Nobody waits for it, so its price stays in sight. */
     persistentSince: number | undefined;
+    /** Id of the chat that is in plan mode. */
+    planning?: string | undefined;
+    /** Id of the shown chat. */
+    chat: string | undefined;
   } = $props();
 
+  const wake = $derived(chat ? schedules.wakeOf(chat) : undefined);
+  onMount(() => schedules.follow());
+
+  // While a plan waits, its own row speaks for it.
+  const planMark = $derived(planReview.waitingIn(chat) ? undefined : planning);
   const running = $derived(jobs.filter((job) => job.status === "running"));
   const meters = $derived(budget ? budgetMeters(budget) : []);
   const tone = $derived(budget ? budgetTone(budget, meters) : "ok");
   const warningMeters = $derived(meters.filter((meter) => meter.ratio >= 0.8 || meter.kind === budget?.exceeded));
   let now = $state(Date.now());
+
+  function endPlan(sessionId: string): void {
+    requestAgent({ type: "plan.set", sessionId, active: false }, 10_000).catch((error: unknown) =>
+      toast.error(error instanceof Error ? error.message : String(error)),
+    );
+  }
 
   $effect(() => {
     if (running.length === 0 && persistentSince === undefined) return;
@@ -27,8 +48,26 @@
   });
 </script>
 
-{#if running.length > 0 || tone !== "ok" || persistentSince !== undefined}
+{#if running.length > 0 || tone !== "ok" || persistentSince !== undefined || planMark || wake}
   <div class="strip" role="group" aria-label={t("Background commands and run budget")}>
+    {#if planMark}
+      <div class="plan" data-tooltip={t("Nothing is changed until you approve a plan")}>
+        <Icon name="tasks" size={13} />
+        {t("Planning")}
+        <button type="button" onclick={() => endPlan(planMark)}>{t("End")}</button>
+      </div>
+    {/if}
+    {#if wake}
+      <div class="wake" data-tooltip={wake.prompt}>
+        <Icon name="clock" size={13} />
+        <span class="job-time">{t("Continues at {0}", [timeText(wake.nextRun as string)])}</span>
+        <span class="wake-reason">{wake.title}</span>
+        <button class="job-stop" type="button" aria-label={t("Cancel wake-up")} data-tooltip={t("Cancel")}
+          onclick={() => void schedules.remove(wake.id)}>
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+    {/if}
     {#if persistentSince !== undefined}
       <div class="spent" data-tooltip={t("Time and spend so far")}>
         <Icon name="hourglass" size={13} />
@@ -87,6 +126,8 @@
   }
 
   .job,
+  .plan,
+  .wake,
   .spent,
   .budget {
     display: inline-flex;
@@ -108,8 +149,36 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .job {
+  .job,
+  .wake {
     max-width: 100%;
+  }
+
+  .wake-reason {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plan button {
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    color: var(--muted);
+    transition:
+      background-color var(--t-touch) var(--ease),
+      color var(--t-touch) var(--ease),
+      scale var(--t-touch) var(--ease);
+  }
+
+  .plan button:hover {
+    background: var(--raised-hover);
+    color: var(--text);
+  }
+
+  .plan button:active {
+    scale: 0.96;
   }
 
   .job-dot {
@@ -161,7 +230,7 @@
     color: var(--muted);
   }
 
-  .budget[open] { border-radius: 12px; }
+  .budget[open] { border-radius: calc(12px * var(--round)); }
   .budget summary { min-height: 38px; align-content: center; cursor: pointer; }
   .budget-details { display: flex; flex-wrap: wrap; gap: 8px 14px; padding-block: 2px 10px; }
 

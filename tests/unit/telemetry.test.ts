@@ -355,7 +355,7 @@ describe("telemetry zero-PII sanitization", () => {
           },
         },
       ],
-      { limits, deferredMcp: true },
+      { limits, deferred: true },
     );
 
     const unknown = registry.prepare({ id: "u1", name: "missing_tool", args: {} });
@@ -363,8 +363,8 @@ describe("telemetry zero-PII sanitization", () => {
     expect(classifyToolFailureDetail(unknown.error)).toEqual({ error_kind: "unknown_tool" });
 
     const inactive = registry.prepare({ id: "u2", name: "mcp_demo_tool", args: {} });
-    if (!inactive.error) throw new Error("expected inactive mcp error");
-    expect(classifyToolFailureDetail(inactive.error)).toEqual({ error_kind: "mcp_inactive" });
+    if (!inactive.error) throw new Error("expected not-loaded error");
+    expect(classifyToolFailureDetail(inactive.error)).toEqual({ error_kind: "tool_not_loaded" });
 
     const invalidArgs = registry.prepare({ id: "u3", name: "read", args: {} });
     if (!invalidArgs.error) throw new Error("expected invalid args error");

@@ -1,5 +1,6 @@
 import type { PendingQuestion } from "../../../../shared/question";
 import type { SessionState } from "../../../../shared/session-state";
+import { isPlanQuestion, planReview } from "../plan-review.svelte";
 
 export interface PendingQuestionItem {
   id: string;
@@ -49,6 +50,14 @@ export class QuestionsView {
 
   clearOwner(owner?: "worker"): void {
     this.items = this.items.filter((entry) => entry.owner !== owner);
+  }
+
+  /** While a plan waits, a message in the composer is the user's word on it. */
+  takeFeedback(text: string, attachments: number): boolean {
+    const plan = this.items.find(isPlanQuestion);
+    if (!plan || attachments > 0 || text.startsWith("/")) return false;
+    planReview.answer(plan, { note: text.trim() });
+    return true;
   }
 
   applyEvent(

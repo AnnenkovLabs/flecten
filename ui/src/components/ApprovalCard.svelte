@@ -179,7 +179,7 @@
     margin-top: 8px;
     padding: 8px 10px;
     overflow: auto;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: rgba(0, 0, 0, 0.22);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     color: var(--text);

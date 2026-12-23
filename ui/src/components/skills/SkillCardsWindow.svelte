@@ -68,7 +68,7 @@
     max-height: calc(100dvh - 124px);
     overflow-y: auto;
     padding: 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--round));
     background: var(--raised);
     box-shadow: 0 0 0 1px var(--line-strong), 0 12px 32px rgba(0, 0, 0, 0.35);
     color: var(--text-2);
@@ -85,7 +85,7 @@
     place-items: center;
     width: 28px;
     height: 28px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--muted);
   }
   .close:hover { background: var(--raised-hover); color: var(--text); }

@@ -1,3 +1,4 @@
+import { chapterTitle } from "./agent-cards/state";
 import type { ThreadItem } from "./types";
 
 export interface ThreadAnchor {
@@ -47,11 +48,12 @@ export function threadRevision(items: readonly ThreadItem[]): string {
 }
 
 export function threadMinimapTurns(items: readonly ThreadItem[]) {
-  return items.flatMap((item, row) =>
-    item.kind === "message"
-      ? [{ row, id: item.id, label: item.text.trim().split("\n")[0]?.slice(0, 72) || "…" }]
-      : [],
-  );
+  return items.flatMap((item, row) => {
+    if (item.kind === "message")
+      return [{ row, id: item.id, label: item.text.trim().split("\n")[0]?.slice(0, 72) || "…" }];
+    const chapter = item.kind === "run" ? chapterTitle(item.summary.list) : undefined;
+    return chapter ? [{ row, id: item.id, label: chapter }] : [];
+  });
 }
 
 /** A Fenwick index keeps measured, variable-height rows searchable without mounting them. */

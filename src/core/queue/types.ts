@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ActorSchema } from "../../../shared/actor";
 import { AttachmentSnapshotSchema } from "../attachment-reference";
 import { ContextReferencesSchema } from "../context-reference";
 import { VoiceShareSchema } from "../message-time";
@@ -7,13 +8,13 @@ export const AttachmentsSchema = z.array(z.string().min(1)).min(1);
 
 export const QueueItemModeSchema = z.enum(["queue", "steer"]);
 export const QueueItemStateSchema = z.enum(["pending", "sending", "sent", "cancelled"]);
-export const QueueItemActorSchema = z.enum(["user", "twin"]);
 
 export const QueueItemSchema = z.object({
   id: z.string().min(1),
   text: z.string().min(1),
   mode: QueueItemModeSchema,
-  actor: QueueItemActorSchema.optional(),
+  actor: ActorSchema.optional(),
+  orchestrator: z.string().optional(),
   createdAt: z.number().int().nonnegative(),
   dispatchedAt: z.number().int().nonnegative().optional(),
   attachments: AttachmentsSchema.optional(),
@@ -25,7 +26,6 @@ export const QueueItemSchema = z.object({
 
 export type QueueItemMode = z.infer<typeof QueueItemModeSchema>;
 export type QueueItemState = z.infer<typeof QueueItemStateSchema>;
-export type QueueItemActor = z.infer<typeof QueueItemActorSchema>;
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
 export const SerializedQueueSchema = z

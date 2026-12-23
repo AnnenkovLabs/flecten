@@ -179,6 +179,7 @@ export const ProviderConfigSchema = z
       .optional(),
     protection: ProviderProtectionSchema.optional(),
     baseUrl: z.string().min(1),
+    signIn: z.literal("chatgpt").optional(),
     proxy: z.string().min(1).optional(),
     transportTimeoutMs: z.number().int().positive().max(600_000).optional(),
     transport: ProviderTransportConfigSchema.optional(),
@@ -292,7 +293,7 @@ const ContextConfigSchema = z
     window: z.number().int().positive().default(200_000),
     workingSetTokens: z.number().int().positive().optional(),
     reserve: z.number().int().nonnegative().default(16_000),
-    promptBudget: z.number().int().positive().default(24_000).optional(),
+    promptBudget: z.number().int().positive().default(32_000).optional(),
     compactWarn: z
       .tuple([z.number().min(0).max(100), z.number().min(0).max(100), z.number().min(0).max(100)])
       .default([70, 85, 95])
@@ -302,7 +303,7 @@ const ContextConfigSchema = z
   .default({
     window: 200_000,
     reserve: 16_000,
-    promptBudget: 24_000,
+    promptBudget: 32_000,
     compactWarn: [70, 85, 95],
     outputBudgetRatio: 0.1,
   });

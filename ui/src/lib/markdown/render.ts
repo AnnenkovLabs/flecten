@@ -1,5 +1,17 @@
 import { Marked } from "marked";
 import { i18n, t } from "../i18n.svelte";
+import {
+  type FileTag,
+  fileHref,
+  fileMark,
+  fileTag,
+  leadingFile,
+  linkedFile,
+  nextRoot,
+} from "../link-tags/file-path";
+import { type LinkMark, linkMarkClass } from "../link-tags/marks";
+import { linkReferences } from "../link-tags/references";
+import { linkMark, linkTag } from "../link-tags/tag";
 import { isSafeUrl, sanitizeHtml } from "./sanitize";
 import {
   formatSummaryDestinationLabel,
@@ -11,6 +23,8 @@ const LANGUAGE = /^[a-z0-9_+#.-]{1,24}$/i;
 const MAX_BLOCK_CACHE = 512;
 const MAX_CACHED_BLOCK_CHARS = 32_768;
 const FLECTEN_SCHEME = "flecten://";
+/** What Markdown leaves out of an address it turns into a link by itself. */
+const WRITTEN_AS = ["", "mailto:", "http://"];
 const blockCache = new Map<string, string>();
 
 export function clearMarkdownBlockCache(): void {
@@ -50,7 +64,23 @@ function renderFlectenLink(
 ): string {
   const label = labelHtml ?? escapeHtml(formatSummaryDestinationLabel(destination));
   const tip = tooltip ?? href;
-  return `<a href="${escapeHtml(href)}" class="flecten-nav-link" data-tooltip="${escapeHtml(tip)}">${label}</a>`;
+  const look =
+    destination.kind === "file"
+      ? linkMarkClass(fileMark(destination.path))
+      : `is-app ${linkMarkClass(APP_MARKS[destination.kind])}`;
+  return `<a href="${escapeHtml(href)}" class="flecten-nav-link context-chip ${look}" data-tooltip="${escapeHtml(tip)}">${label}</a>`;
+}
+
+const APP_MARKS: Readonly<Record<Exclude<SummaryDestination["kind"], "file">, LinkMark>> = {
+  settings: "settings",
+  models: "settings",
+  panel: "panel",
+};
+
+/** A file as its icon and name; the whole path is in the tooltip and in what gets copied. */
+function renderFile(file: FileTag, label = escapeHtml(file.label)): string {
+  const place = escapeHtml(file.lines ? `${file.path}:${file.lines}` : file.path);
+  return `<a href="${escapeHtml(fileHref(file))}" class="file-chip context-chip ${linkMarkClass(fileMark(file.path))}" data-tooltip="${place}">${label}</a>`;
 }
 
 function readBareFlectenUrl(src: string): string | null {
@@ -114,9 +144,10 @@ const parser = new Marked({
         ? parseSummaryDestination(candidate)
         : null;
       if (destination) return renderFlectenLink(candidate, destination);
-      return `<code>${text}</code>`;
+      const file = fileTag(text);
+      return file ? renderFile(file) : `<code>${escapeHtml(text)}</code>`;
     },
-    link({ href, title, tokens }) {
+    link({ href, title, text, tokens, ...token }) {
       const label = this.parser.parseInline(tokens);
       const url = isSafeUrl(href ?? "", "link");
       if (!url) return label;
@@ -124,8 +155,28 @@ const parser = new Marked({
         ? parseSummaryDestination(url)
         : null;
       if (destination) return renderFlectenLink(url, destination, label, title ?? url);
-      const titleAttribute = title ? ` data-tooltip="${escapeHtml(title)}"` : "";
-      return `<a href="${escapeHtml(url)}"${titleAttribute} rel="noreferrer noopener" target="_blank">${label}</a>`;
+      const picture = tokens.some((token) => token.type === "image");
+      const file = picture ? null : linkedFile(url);
+      if (file) {
+        // Words that only repeat the path make a tag; other words stay as they are.
+        const written = fileTag(text)?.path ?? text;
+        const repeats = file.path === written || file.path.endsWith(`/${written}`);
+        return renderFile(file, repeats ? undefined : label);
+      }
+      // An address without words of its own becomes a tag; a named link keeps its words.
+      const bare = WRITTEN_AS.some((prefix) => prefix + text === url);
+      const tag = bare ? linkTag(url) : null;
+      // `#12` in a pull request already says what it is.
+      const plain = picture || "reference" in token;
+      const mark = tag?.mark ?? (plain ? null : linkMark(url));
+      const hint = title || (mark ? url : "");
+      const attributes = [
+        `href="${escapeHtml(url)}"`,
+        ...(mark ? [`class="${tag ? "link-tag " : ""}${linkMarkClass(mark)}"`] : []),
+        ...(hint ? [`data-tooltip="${escapeHtml(hint)}"`] : []),
+        'rel="noreferrer noopener" target="_blank"',
+      ];
+      return `<a ${attributes.join(" ")}>${tag ? escapeHtml(tag.label) : label}</a>`;
     },
     image({ href, title, text }) {
       const url = isSafeUrl(href ?? "", "image");
@@ -141,6 +192,22 @@ const parser = new Marked({
 
 parser.use({
   extensions: [
+    {
+      name: "filePath",
+      level: "inline",
+      start: nextRoot,
+      tokenizer(src: string, before) {
+        // In the middle of a word it is a part of another path.
+        const glued = before.at(-1)?.raw.at(-1)?.trim();
+        const inside = this.lexer.state.inLink || (glued && glued !== "(");
+        const path = inside ? null : leadingFile(src);
+        return path ? { type: "filePath", raw: path } : undefined;
+      },
+      renderer: ({ raw }) => {
+        const file = fileTag(raw);
+        return file ? renderFile(file) : escapeHtml(raw);
+      },
+    },
     {
       name: "flectenLink",
       level: "inline",
@@ -169,13 +236,24 @@ export function renderMarkdown(text: string): string {
   return sanitizeHtml(html);
 }
 
-export function renderMarkdownBlocks(text: string, streaming = false): string[] {
+/** `repository` turns GitHub's short references, such as `#12`, into links to it. */
+export function renderMarkdownBlocks(
+  text: string,
+  streaming = false,
+  repository?: { host: string; repo: string },
+): string[] {
   if (!text) return [];
-  const tokens = parser.lexer(text);
+  const parsed = parser.lexer(text);
+  const tokens = repository
+    ? Object.assign(linkReferences(parsed, repository.host, repository.repo), {
+        links: parsed.links,
+      })
+    : parsed;
   const renderable = tokens.filter((token) => token.type !== "space" && token.type !== "def");
   if (renderable.length === 0) return [];
   const linksKey = Object.keys(tokens.links).length > 0 ? JSON.stringify(tokens.links) : "";
-  const prefix = `${i18n.locale}\0${linksKey}\0`;
+  const place = repository ? `${repository.host}/${repository.repo}` : "";
+  const prefix = `${i18n.locale}\0${linksKey}\0${place}\0`;
   const lastIndex = renderable.length - 1;
   const blocks: string[] = [];
   for (let index = 0; index < renderable.length; index += 1) {

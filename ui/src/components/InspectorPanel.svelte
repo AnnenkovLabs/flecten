@@ -1,30 +1,16 @@
-<script module lang="ts">
-  export const PANEL_MIN_WIDTH = 340;
-  export const PANEL_MAX_WIDTH = 860;
-  export const PANEL_WIDTH_KEY = "flecten.inspector-width";
-
-  export function panelMaxWidth(viewport: number): number {
-    const available = Math.floor(viewport) - 270 - 380;
-    return Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, available));
-  }
-
-  export function clampPanelWidth(value: number, viewport: number): number {
-    const max = panelMaxWidth(viewport);
-    if (!Number.isFinite(value)) return Math.round((PANEL_MIN_WIDTH + max) / 2);
-    return Math.min(max, Math.max(PANEL_MIN_WIDTH, Math.round(value)));
-  }
-
-  export function defaultPanelWidth(viewport: number): number {
-    return clampPanelWidth(Math.min(720, Math.max(460, viewport * 0.4)), viewport);
-  }
-</script>
-
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import type { ModuleSurface as ModuleSurfaceData } from "../../../shared/modules";
   import { t } from "../lib/i18n.svelte";
   import type { ModuleHarness } from "../lib/modules/harness";
   import { revealSurface } from "../lib/motion";
+  import {
+    clampPanelWidth,
+    defaultPanelWidth,
+    PANEL_MIN_WIDTH,
+    PANEL_WIDTH_KEY,
+    panelMaxWidth,
+  } from "../lib/panel-width";
   import { readPreference } from "../lib/preference-storage";
   import type { Checkpoints } from "../lib/run/checkpoints.svelte";
   import type { SubagentView } from "../lib/run/subagents.svelte";
@@ -36,6 +22,7 @@
   import HistoryPane from "./HistoryPane.svelte";
   import ModuleApprovals from "./ModuleApprovals.svelte";
   import ModuleSurface from "./ModuleSurface.svelte";
+  import PullPane from "./git/PullPane.svelte";
   import RightDockBar from "./RightDockBar.svelte";
   import RightDockLauncher from "./RightDockLauncher.svelte";
   import SubagentPane from "./SubagentPane.svelte";
@@ -113,6 +100,7 @@
 
   let panelEl = $state<HTMLElement | null>(null);
   let changesPane: HTMLElement;
+  let pullPane: HTMLElement;
   let historyPane: HTMLElement;
   let terminalPane: HTMLElement;
   let viewportWidth = $state(1480);
@@ -120,7 +108,7 @@
   let dragging = $state(false);
   let drag: { startX: number; startWidth: number } | null = null;
   let wasHidden = $state(true);
-  const panePositions: Record<TabId, number> = { changes: 0, history: 0, terminal: 0 };
+  const panePositions: Record<TabId, number> = { changes: 0, pull: 0, history: 0, terminal: 0 };
 
   const maxWidth = $derived(panelMaxWidth(viewportWidth));
   const currentWidth = $derived(width ?? defaultPanelWidth(viewportWidth));
@@ -212,6 +200,7 @@
   function paneFor(tab: DockSurfaceId | null): HTMLElement | undefined {
     if (tab === "changes") return changesPane;
     if (tab === "history") return historyPane;
+    if (tab === "pull") return pullPane;
     if (tab === "terminal") return terminalPane;
     return undefined;
   }
@@ -232,7 +221,7 @@
       return;
     }
     wasHidden = false;
-    if (tab !== "changes" && tab !== "history") return;
+    if (tab !== "changes" && tab !== "history" && tab !== "pull") return;
     void tick().then(() => {
       const node = paneFor(tab);
       const top = panePositions[tab];
@@ -355,6 +344,10 @@
       onscroll={(event) => onPaneScroll("changes", event)}
     >
       <ChangesPane {files} focusPath={focusChangePath} />
+    </div>
+
+    <div class="panel-pane" id="pane-pull" role="tabpanel" aria-labelledby={split ? "dock-tab-pull" : "tab-pull"} hidden={activeTab !== "pull"} bind:this={pullPane} onscroll={(event) => onPaneScroll("pull", event)}>
+      {#if activeTab === "pull" || (split && mountedTabs.includes("pull"))}<PullPane {sessionId} {onOpenFile} />{/if}
     </div>
 
     <div

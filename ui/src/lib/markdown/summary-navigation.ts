@@ -12,6 +12,7 @@ export type SummaryDestination =
 const panels = {
   thread: true,
   changes: true,
+  pull: true,
   history: true,
   terminal: true,
 } satisfies Record<"thread" | TabId, true>;
@@ -35,6 +36,7 @@ export function formatSummaryDestinationLabel(destination: SummaryDestination): 
   if (destination.kind === "models") return t("Models");
   if (destination.kind === "panel") {
     if (destination.panel === "changes") return t("Changes");
+    if (destination.panel === "pull") return t("Pull request");
     if (destination.panel === "history") return t("History");
     if (destination.panel === "terminal") return t("Terminal");
     return t("Thread");

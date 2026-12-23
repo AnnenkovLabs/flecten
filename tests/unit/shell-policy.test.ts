@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { classifyTargets, findDestructive } from "../../src/security/destructive";
+import { isReadOnlyCommand } from "../../src/security/read-only-command";
 import { isAssignment, parseShell, programName } from "../../src/security/shell-lexer";
 
 const argv = (line: string) =>
@@ -72,6 +73,8 @@ describe("destructive commands", () => {
     expect(ids("git push --force origin main")).toEqual(["git-push-force"]);
     expect(ids("git push origin main")).toEqual([]);
     expect(ids("git stash drop")).toEqual(["git-stash-drop"]);
+    expect(ids("gh pr merge 42 --squash")).toEqual(["gh-pr-merge"]);
+    expect(ids("gh pr view 42")).toEqual([]);
     expect(ids("terraform destroy -auto-approve")).toContain("terraform-destroy");
     expect(ids("npm publish")).toContain("npm-publish");
   });
@@ -104,5 +107,69 @@ describe("destructive commands", () => {
     expect(match && classifyTargets(match, "/work/repo", "/work/repo")).toEqual([
       { kind: "inside", path: "sub", glob: false },
     ]);
+  });
+});
+
+describe("reading commands", () => {
+  // Every line here makes bash 5.3 run a command or write a file.
+  const writes = [
+    "echo $(( $(touch x) ))",
+    'echo "$(( `touch x` ))"',
+    "echo $((touch x) )",
+    "echo $((touch x); echo 1)",
+    "echo $(( '$(touch x)' ))",
+    "echo $((1 + $((2 + $(touch x)))))",
+    "echo $(($(echo 'a[$(touch x)]')))",
+    "true 'a[$(touch x)]'; echo $((_))",
+    "z='a[$(touch x)]'; echo $((z))",
+    "PATH=.; ls",
+    "echo ${ touch x; }",
+    'echo "${| touch x; }"',
+    "echo ${x:- #}; touch x",
+    'echo "$(echo ${x:-)}; touch x)"',
+    "echo ${a['$(touch x)']}",
+    "echo ${HOME:'a[$(touch x)]'}",
+    "echo ${!_}",
+    "echo ${z:='$(touch x)'} ${z@P}",
+    "echo $['$(touch x)']",
+    "echo $'\\''; touch x #'",
+    'echo "$(echo # )\ntouch x\n)"',
+    'echo "$(case a in a) touch x;; esac)"',
+    'echo "$\\\n(touch x)"',
+    "echo a\r#; touch x",
+    "echo `echo \\`touch x\\``",
+    "test -v 'a[$(touch x)]'",
+    "printf -v 'a[$(touch x)]' y",
+    "o=-v; test $o 'a[$(touch x)]'",
+    "[[ echo -eq 'a[$(touch x)]' ]]",
+    "sort {-o,x} /dev/null",
+    "echo ${x:-<(touch x)}",
+    "true 'a[$(touch x)]'; ((ls - _))",
+    "find . {-exec,touch} x \\;",
+  ];
+
+  test("a command hidden in any expansion is a change", () => {
+    expect(writes.filter(isReadOnlyCommand)).toEqual([]);
+  });
+
+  test("plain arithmetic, parameters and continuations still read", () => {
+    const reads = [
+      "echo $((1+2))",
+      "echo $(( (1+2) * 3 ))",
+      'echo "${HOME:-/tmp}/a" ${#PATH} ${PATH%%:*}',
+      "printf '%s\\n' \"$HOME\"",
+      'test -f "$HOME/a" && cat a',
+      "ls \\\n  -la",
+      "git log --format='{%h,%s}'",
+      'echo "$(ls # list\n)"',
+      "echo $'a\\'b'",
+    ];
+    expect(reads.filter((line) => !isReadOnlyCommand(line))).toEqual([]);
+  });
+
+  test("destructive commands inside arithmetic are seen", () => {
+    for (const line of ["echo $(( $(rm -rf build) ))", "echo $(( '`rm -rf build`' ))"])
+      expect(findDestructive(line).map((match) => match.rule.id)).toContain("rm-recursive");
+    expect(findDestructive("echo ${x:-<(rm -rf build)}")).not.toEqual([]);
   });
 });

@@ -6,6 +6,7 @@ import {
   type TerminalStreamEvent,
   type TerminalTabInfo,
 } from "../../shared/terminal";
+import { programRunning } from "../terminal/foreground";
 import { TerminalManager } from "../terminal/manager";
 import { detectDefaultUserShell, listShellProfiles } from "../terminal/profiles";
 import type { TerminalSession } from "../terminal/session";
@@ -17,6 +18,7 @@ import {
   clearTabTimer,
   detachTabSession,
   flushTabOutput,
+  leavesDraft,
   type ManagedTab,
   tabInfo,
   tabReply,
@@ -165,11 +167,15 @@ export class IdeTerminal {
           epoch: 0,
           reset: false,
           running: this.#tabs.size > 0,
-          tabs: this.tabs(),
+          tabs: this.tabs().map((tab) => {
+            const busy = programRunning(this.#tabs.get(tab.id)?.session?.pid);
+            return busy === undefined ? tab : { ...tab, busy };
+          }),
           profiles: this.profiles(),
         };
       case "create": {
         const tab = this.#createUserTab(command);
+        if (command.agent) tab.openedByAgent = true;
         this.#emitTabs();
         return this.#reply(tab, 0, true);
       }
@@ -222,10 +228,13 @@ export class IdeTerminal {
         const tab = this.#resolveTab(command, command.id === undefined);
         if (tab && command.data) {
           tab.lastActivityAt = Date.now();
+          tab.draft = leavesDraft(command.data, tab.draft === true);
           tab.session?.write(command.data);
         }
         return tab ? this.#reply(tab, command.cursor, false) : this.#emptyReply();
       }
+      case "run":
+        return this.#reply(this.#runLine(command), command.cursor, false);
       case "resize": {
         const tab = this.#resolveTab(command, false);
         if (tab) {
@@ -242,6 +251,23 @@ export class IdeTerminal {
         return this.#reply(tab, command.cursor, true);
       }
     }
+  }
+
+  /** Types one line for an agent, only where nothing of the user's can be disturbed. */
+  #runLine(command: IdeTerminalInput): ManagedTab {
+    const tab = this.#resolveTab(command, false);
+    const refuse = (why: string) => {
+      throw new Error(`${why} Leave out tab to run in a new one.`);
+    };
+    if (!tab) return refuse("That terminal tab does not exist.");
+    if (!tab.openedByAgent) return refuse("That tab was not opened by user_terminal_run.");
+    if (!tab.session?.snapshot().running) return refuse("The shell of that tab has ended.");
+    if (tab.draft) return refuse("Someone has typed text in that tab and not sent it.");
+    if (programRunning(tab.session.pid) !== false)
+      return refuse("A program is running in that tab, or that cannot be ruled out.");
+    tab.lastActivityAt = Date.now();
+    tab.session.write(`${command.data ?? ""}\r`);
+    return tab;
   }
 
   async dispose(): Promise<void> {

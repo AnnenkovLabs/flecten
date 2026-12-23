@@ -73,8 +73,12 @@ if (isRenderer) {
     pickModule: () => ipcRenderer.invoke("flecten:pick-module"),
     selectProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-project", path, sessionId),
     selectServerProject: (path, sessionId) => ipcRenderer.invoke("flecten:select-server-project", path, sessionId),
+    selectComputerProject: (location, path, projectless, sessionId) =>
+      ipcRenderer.invoke("flecten:select-computer-project", location, path, projectless, sessionId),
     removeProject: (path) => ipcRenderer.invoke("flecten:remove-project", path),
     revealPath: (path) => ipcRenderer.invoke("flecten:reveal-path", path),
+    openInEditor: (path, line) => ipcRenderer.invoke("flecten:open-in-editor", path, line),
+    notify: (input) => ipcRenderer.invoke("flecten:notify", input),
     pickAttachments: () => ipcRenderer.invoke("flecten:pick-attachments"),
     pasteImage: () => ipcRenderer.invoke("flecten:paste-image"),
     describePaths: (paths) => ipcRenderer.invoke("flecten:describe-paths", paths),

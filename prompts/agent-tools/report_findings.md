@@ -1,0 +1,1 @@
+Shows the user code review findings as cards with file, line, severity, summary and what goes wrong. Use it to deliver the result of a review, most serious first, with only defects you can point to in the code. The file and line open from the card, so keep your text from repeating the findings. It does not run a review or change code.

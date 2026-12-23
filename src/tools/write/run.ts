@@ -9,6 +9,7 @@ import {
   type FileDiagnostics,
   formatDiagnosticDelta,
 } from "../diagnostics/types";
+import { changedBy } from "../util/changed-by";
 import { diffText } from "../util/diff";
 import { decodeFileBytes, type Encoding, encodeFileText } from "../util/encoding";
 import { mutationPath } from "../util/mutation-path";
@@ -84,7 +85,7 @@ export async function runWrite(
       return {
         ok: false,
         output: "",
-        error: `${args.path} changed since it was read. Read it again before overwriting.`,
+        error: `${args.path} changed since it was read. Read it again before overwriting.${await changedBy(context, path, displayPath(context.cwd, path))}`,
       };
     }
   }

@@ -1,0 +1,15 @@
+export default {
+  "Looked at the window": "Miró la ventana",
+  "Opened a pane": "Abrió un panel",
+  "Closed a pane": "Cerró un panel",
+  "Toggled the sidebar": "Cambió la barra lateral",
+  "Opened a chat": "Abrió un chat",
+  "Opened settings": "Abrió los ajustes",
+  "Showed in the file manager": "Mostró en el gestor de archivos",
+  "Opened in the editor": "Abrió en el editor",
+  "Sent a notification": "Envió una notificación",
+  "Looked at the appearance": "Miró la apariencia",
+  "Changed the appearance": "Cambió la apariencia",
+  "Read settings": "Leyó los ajustes",
+  "Changed a setting": "Cambió un ajuste",
+} as const;

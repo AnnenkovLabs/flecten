@@ -83,7 +83,7 @@ When Worker has the `context` tool enabled, `context-pages.md` enforces single-s
 
 ## Prompt Budget and Versioning
 
-System prompt budget defaults to 24,000 estimated tokens (`context.promptBudget`, or `FLECTEN_PROMPT_BUDGET_TOKENS` at build/startup). Required rules, project instructions, role definitions, result schemas, and tool schemas are never truncated; optional catalogs shrink or drop first, and exceeding budget with required sections alone sets `overBudget: true`.
+System prompt budget defaults to 32,000 estimated tokens (`context.promptBudget`, or `FLECTEN_PROMPT_BUDGET_TOKENS` at build/startup). Required rules, project instructions, role definitions, result schemas, and tool schemas are never truncated; optional sections shrink or drop first, and exceeding budget with required sections alone sets `overBudget: true`. The skill catalog and MCP server guidance only shrink: every installed skill and connected server stays named. The budget never exceeds half of the model's context window.
 
 Every `session.started` event records a prompt stamp: semantic `version`, `base` hash, full `hash` (including tool schemas), token estimate, budget, and per-section status plus instruction file paths and tiers (never raw instruction text; whitespace-only edits preserve `version` and `base` while updating `hash`).
 

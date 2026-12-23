@@ -292,7 +292,7 @@ describe("A3: KV-cache stability, Anthropic MCP tool prefix, and x-session-id", 
           { name: "mcp_z_echo", description: "z", parameters: { type: "object", properties: {} } },
           { name: "read", description: "read", parameters: { type: "object", properties: {} } },
           {
-            name: "tool_catalog",
+            name: "tool_search",
             description: "cat",
             parameters: { type: "object", properties: {} },
           },
@@ -302,7 +302,7 @@ describe("A3: KV-cache stability, Anthropic MCP tool prefix, and x-session-id", 
       rt,
     );
     const tools = body.tools as Array<{ name: string; cache_control?: unknown }>;
-    expect(tools.map((t) => t.name)).toEqual(["read", "tool_catalog", "mcp_a_ping", "mcp_z_echo"]);
+    expect(tools.map((t) => t.name)).toEqual(["read", "tool_search", "mcp_a_ping", "mcp_z_echo"]);
     expect(tools[1]?.cache_control).toEqual({ type: "ephemeral" });
     expect(tools[3]?.cache_control).toBeUndefined();
   });

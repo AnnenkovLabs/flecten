@@ -146,7 +146,7 @@
     gap: 6px;
     min-height: 28px;
     padding: 0 8px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     font-size: 12.5px;
     transition: background-color 150ms var(--ease), color 150ms var(--ease), scale var(--t-release) var(--ease);
   }

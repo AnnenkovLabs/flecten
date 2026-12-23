@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PlanAnswerSchema, PlanDocumentSchema } from "./plan";
 
 export const QuestionOptionSchema = z
   .object({
@@ -16,6 +17,9 @@ export const QuestionItemSchema = z
     options: z.array(QuestionOptionSchema).max(10),
     multiple: z.boolean().optional(),
     allowCustom: z.boolean().optional(),
+    /** A plan waiting for approval: the interface shows its own two choices. */
+    kind: z.literal("plan").optional(),
+    plan: PlanDocumentSchema.optional(),
   })
   .strict();
 export type QuestionItem = z.infer<typeof QuestionItemSchema>;
@@ -37,6 +41,7 @@ export const QuestionAnswerSchema = z
     id: z.string().trim().min(1).max(64),
     values: z.array(z.string().max(4000)).max(20),
     customText: z.string().max(4000).optional(),
+    plan: PlanAnswerSchema.optional(),
   })
   .strict();
 export type QuestionAnswer = z.infer<typeof QuestionAnswerSchema>;

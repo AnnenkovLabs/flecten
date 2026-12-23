@@ -6,7 +6,7 @@ import { redact } from "../../util/redact";
 import { projectPaths, sessionPaths } from "../paths";
 import { projectBranches } from "./branches";
 import { readTolerant } from "./envelope";
-import { sortSessions } from "./summary-index";
+import { movedSummary, sortSessions } from "./summary-index";
 
 export function isValidSessionId(id: string): boolean {
   return /^[\w-]+$/.test(id);
@@ -112,9 +112,11 @@ export async function scanSession(cwd: string, id: string): Promise<SessionSumma
       started.schemaVersion > 0
         ? started.ts
         : (meta.birthtimeMs > 0 ? meta.birthtime : meta.mtime).toISOString();
+    const moved = await movedSummary(cwd, id);
     return {
       id,
       title,
+      ...(moved ? { moved } : {}),
       ...(customTitle ? { customTitle: true } : {}),
       project: basename(cwd),
       createdAt,
@@ -123,6 +125,7 @@ export async function scanSession(cwd: string, id: string): Promise<SessionSumma
       messageCount,
       tokens,
       lastPrompt,
+      ...(started.event.startedBy ? { startedBy: started.event.startedBy } : {}),
       attention,
     };
   } catch {

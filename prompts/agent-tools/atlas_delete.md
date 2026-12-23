@@ -1,0 +1,1 @@
+Moves a page, canvas, board or folder of Atlas to the Atlas trash, with its subpages. The user confirms it. atlas_restore brings it back with the returned id. To remove one card of a board, use atlas_card_delete.

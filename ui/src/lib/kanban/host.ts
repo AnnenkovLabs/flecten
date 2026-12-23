@@ -12,7 +12,8 @@ async function switchWorkspace(projectPath: string | null): Promise<void> {
       reject(new Error(t("Could not open project. Select the folder again.")));
     }, 20_000);
     const stop = desktop.agent?.onEvent((event) => {
-      if (event.type !== "status") return;
+      // Kanban offers folders of this computer only.
+      if (event.type !== "status" || event.location) return;
       const matched = projectPath === null ? event.projectRoot === null : event.cwd === projectPath;
       if (!matched) return;
       clearTimeout(timer);
@@ -28,16 +29,18 @@ export function createKanbanRuntime(
   run: RunStore,
   onShowChat: (sessionId?: string) => void,
 ): KanbanStore {
+  /** The folder in front, when it is on this computer. */
+  const here = () => (run.info?.location ? null : run.info);
   return new KanbanStore({
-    currentCwd: () => run.info?.cwd ?? null,
-    isProjectless: () => run.info?.projectRoot === null,
-    projects: () => run.projects,
+    currentCwd: () => here()?.cwd ?? null,
+    isProjectless: () => here()?.projectRoot === null,
+    projects: () => run.projects.filter((project) => !project.location),
     isIdeDirty: () => run.ide.dirty,
     startChat: async (payload) => {
       const needsSwitch =
         payload.projectPath === null
-          ? run.info?.projectRoot !== null
-          : run.info?.cwd !== payload.projectPath;
+          ? here()?.projectRoot !== null
+          : here()?.cwd !== payload.projectPath;
       if (needsSwitch && getDesktop()?.selectProject) {
         await switchWorkspace(payload.projectPath);
       }
@@ -61,7 +64,7 @@ export function createKanbanRuntime(
     },
     openSession: async (projectPath, sessionId) => {
       const needsSwitch =
-        projectPath === null ? run.info?.projectRoot !== null : run.info?.cwd !== projectPath;
+        projectPath === null ? here()?.projectRoot !== null : here()?.cwd !== projectPath;
       if (needsSwitch && getDesktop()?.selectProject) {
         if (run.ide.dirty) return;
         await switchWorkspace(projectPath);

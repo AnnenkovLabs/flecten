@@ -1,0 +1,1 @@
+Brings the work of one copy into the project folder as uncommitted changes, all of it or nothing. Use it when the user wants that work in their folder. A conflict changes nothing and is reported. A worktree the user made is merged with git instead.

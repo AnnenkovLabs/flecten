@@ -53,6 +53,10 @@ export default {
   "Reset to default": "デフォルトに戻す",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
     "レイアウト、余白、タイポグラフィ、配色をまとめて刷新します。変更はすぐに反映されます。",
+  "Interface style": "インターフェースのスタイル",
+  Simplified: "シンプル",
+  "Simplified removes frames and dividers. Works with every theme.":
+    "シンプルでは枠線と区切り線を省きます。すべてのテーマで使えます。",
   "Choose a theme": "テーマを選択",
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "テーマはレイアウト、余白、タイポグラフィ、サーフェス全体を切り替えます。設定からいつでも変更できます。",
@@ -72,7 +76,6 @@ export default {
   Airy: "ゆとり",
   "Smoked glass": "スモークガラス",
   Cobalt: "コバルト",
-  "Add context": "コンテキストを追加",
   "Obsidian Prism options": "Obsidian Prism オプション",
   "Pixel companions": "ピクセルマスコット",
   "Show interactive Clawd and Octo pixel mascots perched above the composer.":

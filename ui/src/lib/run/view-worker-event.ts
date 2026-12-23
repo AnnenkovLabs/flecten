@@ -11,6 +11,7 @@ import {
   patchMessageImages,
   promptTitle,
 } from "../message-images";
+import { isOwnWords } from "../message-types";
 import { nowIso } from "../run-helpers";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentRunResult, AgentToolCall } from "../types";
 import { applyContextUsage } from "./context-view";
@@ -41,11 +42,16 @@ export interface WorkerEventHost {
   checkpointSaved(): void;
 }
 
-/** The harness starts the fresh look itself, so no tool event announces its card. */
-function freshLookCall(event: SubagentEvent): AgentToolCall | undefined {
-  if (event.type !== "subagent.started" || event.subagent.agent !== FRESH_LOOK_AGENT) return;
+/** A subagent the harness or a script started has no tool event that announces its card. */
+function unannouncedCall(thread: ThreadView, event: SubagentEvent): AgentToolCall | undefined {
+  if (event.type !== "subagent.started") return;
   const { callId, agent, prompt } = event.subagent;
-  return { id: callId, name: "task", args: { agent, prompt } };
+  const announced = thread.items.some((row) =>
+    (row.kind === "run" ? row.summary.list : row.kind === "worker" ? row.actions : []).some(
+      (action) => action.id === callId,
+    ),
+  );
+  return announced ? undefined : { id: callId, name: "task", args: { agent, prompt } };
 }
 
 export function applySubagentEvent(
@@ -57,7 +63,7 @@ export function applySubagentEvent(
   timing: Pick<AgentEvent, "timestamp" | "reasoningStartedAt">,
 ): void {
   host.subagents.apply(event, timing);
-  const call = freshLookCall(event);
+  const call = unannouncedCall(host.thread, event);
   if (call) host.startCall(call);
   if (event.type === "subagent.started") host.syncSubagents([event.subagent.id]);
   else if (event.type === "subagent.finished" || event.event.type === "subagent.update")
@@ -218,9 +224,12 @@ export function applySessionStarted(
     const at = new Date(event.timestamp ?? Date.now()).toISOString();
     host.thread.beginRun(prompt, at, event.timestamp, event.actor, host.worker.running, images);
     const sent = host.thread.items.at(-1);
-    if (sent?.kind === "message" && event.messageId) sent.messageId = event.messageId;
+    if (sent?.kind === "message") {
+      if (event.messageId) sent.messageId = event.messageId;
+      if (event.orchestrator) sent.orchestrator = event.orchestrator;
+    }
     host.lastPrompt = prompt;
-    if (event.actor !== "twin") {
+    if (isOwnWords(event.actor)) {
       const label = messageDisplayText(prompt, images);
       host.title ||= label.split("\n")[0]?.slice(0, 72) ?? "";
     }
@@ -251,6 +260,7 @@ export function applySteerApplied(
   const message = notices.steerMessageItem(event.text, event.actor, images);
   if (event.timestamp) message.at = new Date(event.timestamp).toISOString();
   if (event.messageId) message.messageId = event.messageId;
+  if (event.orchestrator) message.orchestrator = event.orchestrator;
   thread.push(message);
 }
 

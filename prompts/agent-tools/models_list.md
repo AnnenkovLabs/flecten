@@ -1,0 +1,1 @@
+Lists the models connected in Flecten with context size, price per million tokens, picture support and effort levels. Use it to answer which models are available or to find the exact name of one. Advice on which model suits which work is in the chats tool.

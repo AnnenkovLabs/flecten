@@ -37,7 +37,7 @@ const KNOWN_TOOL_FAILURE_KINDS = new Set([
   "transient",
   "client",
   "validation",
-  "mcp_inactive",
+  "tool_not_loaded",
   "unknown_tool",
   "invalid_args",
 ]);

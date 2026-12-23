@@ -30,6 +30,13 @@ export function cardPath(board: string, id: string) {
   return `${boardPath(board)}/cards/${segment(id)}.md`;
 }
 
+export function cardLocation(path: string) {
+  const parts = path.split("/");
+  const [area, board, folder, file] = parts;
+  if (parts.length === 4 && area === "boards" && folder === "cards" && file?.endsWith(".md"))
+    return { board: `${area}/${board}`, id: file.slice(0, -3) };
+}
+
 export async function boardMeta(root: string, path: string, signal: AbortSignal) {
   const file = checkedPath(root, `${boardPath(path)}/board.json`);
   return AtlasBoardMetaSchema.parse(JSON.parse(await readFile(file, { encoding: "utf8", signal })));
@@ -37,7 +44,11 @@ export async function boardMeta(root: string, path: string, signal: AbortSignal)
 
 function parseCard(text: string) {
   const { fields, body } = splitPage(text);
-  return AtlasCardSchema.parse({ ...fields, description: body, revision: revision(text) });
+  return AtlasCardSchema.parse({
+    ...fields,
+    description: body.trim() ? body : "",
+    revision: revision(text),
+  });
 }
 
 export async function readBoard(

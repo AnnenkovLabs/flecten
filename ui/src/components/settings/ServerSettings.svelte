@@ -128,9 +128,9 @@
   .hooks-group { margin-top: 8px; }
   .hooks-group-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
   .hook-item { min-width: 0; border-top: 1px solid var(--line); }
-  .hook-item--open { background: var(--surface); border-radius: 10px; border: 1px solid var(--line-strong); }
+  .hook-item--open { background: var(--surface); border-radius: calc(10px * var(--round)); border: 1px solid var(--line-strong); }
   .hook-item-heading { min-height: 64px; padding-right: 12px; gap: 8px; }
-  .hook-select { display: flex; align-items: center; text-align: left; gap: 8px; flex: 1; min-width: 0; padding: 12px; align-self: stretch; border-radius: 8px; }
+  .hook-select { display: flex; align-items: center; text-align: left; gap: 8px; flex: 1; min-width: 0; padding: 12px; align-self: stretch; border-radius: calc(8px * var(--round)); }
   .hook-select :global(svg) { flex: none; color: var(--muted); }
   .hook-identity { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
   .hook-identity strong { font-weight: 500; font-size: 13px; color: var(--text); }

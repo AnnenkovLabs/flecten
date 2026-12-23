@@ -8,6 +8,7 @@ import type { ReadTracker } from "../../tools/util/read-tracker";
 import { markdownData } from "../../util/markdown";
 import { redactKnown } from "../../util/redact";
 import type { Message } from "../types";
+import { carriedPlan } from "./carried-plan";
 
 const MAX_RESTORE_FILES = 5;
 const MAX_LINES_PER_FILE = 120;
@@ -37,6 +38,7 @@ function scrub(
 /**
  * Builds a bounded post-compaction working-set addendum containing the active todo list and
  * excerpts of up to 5 most recently read/edited workspace files so the model does not wake up blind.
+ * An approved plan comes first and whatever the budget.
  */
 export async function buildWorkingSetRecovery(options: {
   cwd?: string;
@@ -47,9 +49,13 @@ export async function buildWorkingSetRecovery(options: {
   providerProtection?: ToolContext["providerProtection"];
   priorMessages: readonly Message[];
   budgetTokens: number;
+  sessionId?: string;
+  approvalSessionId?: string;
+  contextLimit?: number;
 }): Promise<string> {
+  const plan = await carriedPlan(options);
   const cap = Math.min(MAX_RESTORE_TOKENS, Math.max(0, Math.floor(options.budgetTokens)));
-  if (cap < 256) return "";
+  if (cap < 256) return plan;
 
   const secrets = options.secrets ?? [];
   const sections: string[] = [];
@@ -119,6 +125,6 @@ export async function buildWorkingSetRecovery(options: {
       `### Recently Active Files (Restored After Compaction)\n\n${fileBlocks.join("\n\n")}`,
     );
   }
-  if (sections.length === 0) return "";
-  return `\n\n## Restored Working Set\n\n${sections.join("\n\n")}`;
+  if (sections.length === 0) return plan;
+  return `${plan}\n\n## Restored Working Set\n\n${sections.join("\n\n")}`;
 }

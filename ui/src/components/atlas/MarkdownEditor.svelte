@@ -1,58 +1,123 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { editor } from "../../lib/atlas/editor";
+  import { EditorTools } from "../../lib/atlas/editor-chrome.svelte";
   import type { AtlasStore } from "../../lib/atlas/store.svelte";
+  import { t } from "../../lib/i18n.svelte";
+  import { phone } from "../../lib/phone.svelte";
+  import BlockHandle from "./editor/BlockHandle.svelte";
+  import EditorMenu, { type MenuItem } from "./editor/EditorMenu.svelte";
+  import "./editor/editor.css";
 
-  let {atlas,text,change,select}:{
-    atlas:AtlasStore; text:string; change:(text:string)=>void; select:(value:string)=>void;
+  let { atlas, text, change, file, placeholder, ask, share, subpage, main = false }: {
+    atlas: AtlasStore;
+    text: string;
+    change: (text: string) => void;
+    file: string;
+    placeholder?: string | undefined;
+    ask?: ((selection: string) => void) | undefined;
+    share?: ((selection: string, anchor: HTMLElement) => void) | undefined;
+    subpage?: ((title: string) => Promise<string | undefined>) | undefined;
+    /** The page's own text: the toolbar acts on it. */
+    main?: boolean;
   } = $props();
+
+  let root = $state() as HTMLDivElement;
   let host: HTMLDivElement;
-  let instance: ReturnType<typeof editor> | undefined;
-  onMount(()=>{
-    const file = (atlas.space==="project"?".atlas/":atlas.tree?.root+"/") + atlas.selected?.path;
-    instance = editor(host,{file,text,pages:()=>atlas.pages,open:target=>atlas.link(target),change,select});
-    return ()=>instance?.destroy();
+  let spot: HTMLSpanElement;
+  let instance = $state.raw<ReturnType<typeof editor>>();
+  let handle = $state<BlockHandle>();
+  let menu = $state.raw<{ anchor: HTMLElement; label: string; items: MenuItem[] }>();
+  let seen: unknown;
+  let tools: EditorTools | undefined;
+
+  export function focus() {
+    instance?.view.dispatch({ selection: { anchor: 0 } });
+    instance?.view.focus();
+  }
+  /** Writes a ready structure into the page, as one step that undo takes back. */
+  export function fill(body: string, caret: number) {
+    const view = instance?.view;
+    if (!view) return;
+    const changes = { from: 0, to: view.state.doc.length, insert: body };
+    view.focus();
+    view.dispatch({ changes, selection: { anchor: caret }, userEvent: "input" });
+  }
+  function cellFocus(target: EventTarget | null) {
+    if (tools) tools.cell = target instanceof Element && !!target.closest(".at-table");
+  }
+  const openMenu = (anchor: HTMLElement, label: string, items: MenuItem[]) => {
+    menu = { anchor, label, items };
+  };
+  function closeMenu() {
+    menu = undefined;
+    // Back to the text, unless the person clicked somewhere else.
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active === document.body || root?.contains(active)) instance?.view.focus();
+    });
+  }
+  // The handle moves with the pointer, so what opens from it needs an anchor that stays.
+  function send(selection: string, button: HTMLElement) {
+    const box = root.getBoundingClientRect();
+    const from = button.getBoundingClientRect();
+    Object.assign(spot.style, {
+      left: `${from.left - box.left}px`, top: `${from.top - box.top}px`,
+      width: `${from.width}px`, height: `${from.height}px`,
+    });
+    share?.(selection, spot);
+  }
+
+  onMount(() => {
+    const created = editor(host, {
+      root,
+      file,
+      text,
+      placeholder,
+      pages: () => atlas.pages,
+      open: (target) => atlas.link(target),
+      change: (value) => change(value),
+      subpage,
+      menu: (anchor, items) => openMenu(anchor, anchor.getAttribute("aria-label") ?? "", items),
+      blockMenu: () => void handle?.open(),
+      link: () => { if (tools) tools.linking = true; },
+      updated: () => {
+        tools?.touch();
+        if (!created || seen === created.view.state.doc) return;
+        seen = created.view.state.doc;
+        handle?.hide();
+      },
+    });
+    seen = created.view.state.doc;
+    instance = created;
+    if (main) {
+      tools = new EditorTools(created.view, { pages: () => atlas.pages, subpage });
+      atlas.chrome.tools = tools;
+    }
+    return () => {
+      if (atlas.chrome.tools === tools) atlas.chrome.tools = undefined;
+      created.destroy();
+    };
   });
-  $effect(()=>{const value=text; instance?.sync(value);});
+  $effect(() => { const value = text; instance?.sync(value); });
+  $effect(() => { atlas.pages; untrack(() => instance?.repaint()); });
 </script>
-<div class="editor" bind:this={host}></div>
+
+<div class="editor" bind:this={root} aria-label={t("Page text")} role="group"
+  onfocusin={e => cellFocus(e.target)} onfocusout={e => cellFocus(e.relatedTarget)}>
+  <div bind:this={host}></div>
+  <span class="spot" bind:this={spot} aria-hidden="true"></span>
+  {#if instance && !phone.current}
+    <BlockHandle bind:this={handle} view={instance.view} {root} held={!!menu} menu={openMenu} {ask}
+      share={share ? send : undefined} />
+  {/if}
+  {#if menu}
+    <!-- The menu outlives `menu` while it fades out. -->
+    <EditorMenu anchor={menu?.anchor ?? null} label={menu?.label ?? ""} items={menu?.items ?? []} close={closeMenu} />
+  {/if}
+</div>
 
 <style>
-  .editor {font:400 16px/1.65 var(--font);color:var(--text-body);min-height:260px}
-  .editor :global(.cm-editor.cm-focused){outline:none}
-  .editor :global(.cm-scroller){font:inherit;line-height:inherit;overflow:visible}
-  .editor :global(.cm-content){caret-color:var(--primary);padding:0 0 96px;min-height:240px}
-  .editor :global(.cm-line){padding:0}
-  .editor :global(.at-h1),.editor :global(.at-h2),.editor :global(.at-h3){color:var(--text);font-weight:600;line-height:1.4;padding:4px 0 8px}
-  .editor :global(.at-h1){font-size:25px}
-  .editor :global(.at-h2){font-size:21px}
-  .editor :global(.at-h3){font-size:18px}
-  .editor :global(.at-strong){font-weight:700;color:var(--text)}
-  .editor :global(.at-italic){font-style:italic}
-  .editor :global(.at-strike){text-decoration:line-through}
-  .editor :global(.at-quote){border-left:3px solid var(--line-strong);padding-left:16px;color:var(--text-2)}
-  .editor :global(.at-list){padding-left:24px;text-indent:-24px}
-  .editor :global(.at-rule){border-bottom:1px solid var(--line-strong)}
-  .editor :global(input[type=checkbox]){accent-color:var(--primary);width:15px;height:15px;margin:0 9px 0 0;vertical-align:-1px;cursor:pointer}
-  .editor :global(.at-inline),.editor :global(.at-fence),.editor :global(.at-table){font:14px/1.65 var(--mono);background:var(--surface)}
-  .editor :global(.at-inline){border-radius:5px;padding:2px 4px;color:var(--text)}
-  .editor :global(.at-fence){padding-inline:14px}
-  .editor :global(.at-table){white-space:pre;background:none}
-  .editor :global(.at-language){color:var(--muted);font-size:12px}
-  .editor :global(.at-link),.editor :global(.at-missing){color:var(--primary);cursor:pointer}
-  .editor :global(.at-missing){color:var(--muted);text-decoration:underline dotted}
-  .editor :global(.at-media){text-align:center;padding:16px 0}
-  .editor :global(.at-diagram){cursor:pointer}
-  .editor :global(.at-diagram pre){text-align:start;white-space:pre-wrap;font:14px/1.65 var(--mono);margin:8px 0 0}
-  .editor :global(.at-media img),.editor :global(.at-media svg){max-width:100%;height:auto}
-  @media(height < 700px) and (width >= 720px) {
-    .editor :global(.cm-scroller){line-height:1.55}
-    .editor :global(.at-fence){line-height:1.4}
-    .editor :global(.at-media){padding-block:8px}
-  }
-  .editor :global(.cm-tooltip.cm-tooltip-autocomplete){background:var(--raised);border:1px solid var(--line-strong);border-radius:9px;overflow:hidden;max-width:min(440px,88vw);color:var(--text);font:14px var(--font);padding:4px}
-  .editor :global(.cm-tooltip-autocomplete ul){font:inherit}
-  .editor :global(.cm-tooltip-autocomplete li[role=option]){padding:8px;border-radius:6px}
-  .editor :global(.cm-tooltip-autocomplete li[aria-selected=true]){background:var(--raised-hover);color:var(--primary)}
-  .editor :global(.cm-completionDetail){font:12px var(--font);color:var(--muted)}
+  .editor { position: relative; font: 400 16px/1.7 var(--font); color: color-mix(in srgb, var(--text) 90%, transparent); }
+  .spot { position: absolute; pointer-events: none; }
 </style>

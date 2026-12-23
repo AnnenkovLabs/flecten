@@ -31,7 +31,7 @@
   let menu: HTMLDivElement;
 
   function enabledItems(): HTMLButtonElement[] {
-    return [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:enabled')];
+    return [...menu.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:enabled')];
   }
 
   function handleKeydown(event: KeyboardEvent): void {
@@ -175,7 +175,7 @@
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--line-strong);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round));
     background: var(--surface);
     color: var(--text);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(240, 239, 237, 0.06);

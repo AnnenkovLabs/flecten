@@ -1,7 +1,18 @@
 import part0 from "./activity";
 import part1 from "./activity-2";
+import agentCards from "./agent-cards";
+import agentManage from "./agent-manage";
+import agentPeers from "./agent-peers";
+import agentPlan from "./agent-plan";
+import agentProduct from "./agent-product";
+import agentSchedule from "./agent-schedule";
+import agentSearch from "./agent-search";
+import agentWindow from "./agent-window";
 import approvals from "./approvals";
 import atlas from "./atlas";
+import atlasEditor from "./atlas-editor";
+import chatgpt from "./chatgpt";
+import chats from "./chats";
 import part2 from "./common";
 import part3 from "./common-2";
 import part4 from "./common-3";
@@ -9,12 +20,16 @@ import part5 from "./common-4";
 import compaction from "./compaction";
 import part6 from "./composer";
 import part7 from "./composer-2";
+import computers from "./computers";
+import computersSettings from "./computers-settings";
 import context from "./context";
 import dictionary from "./dictionary";
 import part17 from "./editor";
 import part18 from "./editor-2";
 import part19 from "./editor-3";
 import flamewake from "./flamewake";
+import gitActions from "./git-actions";
+import gitPulls from "./git-pulls";
 import hooks from "./hooks";
 import imageEditor from "./image-editor";
 import imageGeneration from "./image-generation";
@@ -23,6 +38,7 @@ import kanban from "./kanban";
 import lines from "./lines";
 import linesAwareness from "./lines-awareness";
 import linesGithub from "./lines-github";
+import linkTags from "./link-tags";
 import marketplace from "./marketplace";
 import messageHistory from "./message-history";
 import modelDefaults from "./model-defaults";
@@ -57,7 +73,20 @@ import webSearch from "./web-search";
 import workerAcceptance from "./worker-acceptance";
 
 export default {
+  ...agentSchedule,
+  ...agentSearch,
+  ...agentManage,
+  ...agentPeers,
+  ...agentPlan,
+  ...agentProduct,
+  ...agentCards,
+  ...chats,
+  ...chatgpt,
+  ...gitPulls,
+  ...linkTags,
+  ...gitActions,
   ...atlas,
+  ...atlasEditor,
   ...lines,
   ...linesGithub,
   ...linesAwareness,
@@ -92,6 +121,8 @@ export default {
   ...messageHistory,
   ...toolDocks,
   ...tools,
+  ...computers,
+  ...computersSettings,
   ...context,
   ...compaction,
   ...part0,
@@ -114,4 +145,5 @@ export default {
   ...part17,
   ...part18,
   ...part19,
+  ...agentWindow,
 } as const;

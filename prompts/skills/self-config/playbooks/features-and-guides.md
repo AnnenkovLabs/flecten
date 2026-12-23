@@ -1,90 +1,82 @@
-# Flecten Features, Daily Workflows, Slash Commands, and Troubleshooting
+# How the features work
 
-## 1. Talker and Worker (Default Dual-Role Mode)
+## Talker and Worker
 
-- **How it works:** Talker stays responsive (`< 1 s`) in your language, compiles requests into tight English briefs, answers questions mid-run, and renders final interactive HTML `<summary>` reports. Worker runs file edits, searches, subagents, and commands in parallel in its own context window.
-- **Live steering:** Send a new message while Worker runs to steer Talker or Worker at the next safe turn boundary without restarting or breaking prompt cache.
-- **Two-stage Stop:** First click on **Stop** requests graceful stop (finishes in-flight stream/command, cancels queued calls). Clicking red **Force stop** aborts immediately via `AbortSignal`. **Stop Worker** halts only Worker while keeping Talker open.
-- **Worker Actions tab & Live Tool Cards:** Every Worker tool call streams live into the thread and the dedicated **Worker Actions** tab (split-pane on viewports >= 1000 CSS px after sidebar).
-- **Switching to Single-Agent Mode:** Toggle **Separate conversation from execution** off in **Settings > Models** (`conversation.enabled: false`; applies to new chats).
+With **Separate conversation from execution** on (Settings, Models), Talker answers the user and briefs a Worker that reads, edits and runs commands in its own context. A new message while the Worker runs steers it at the next safe step. Off (new chats only), one agent does both. Final answers can be interactive HTML with tables, buttons and `flecten://` links.
 
-## 2. Twin (3D Digital Taste Clone)
+## Led chats and neighbouring chats
 
-- **Purpose:** Objective project facts belong in Memory; **Twin** captures your subjective taste, tone, dealbreakers, and code-quality instincts.
-- **Training from 10 AI tools:** Open the **Twin** view from the header to import local history/memories from **Claude Code**, **Codex**, **Cursor**, **Oh My Pi (`omp` + `mnemopi.db`)**, **Kilo**, **DeepSeek (`~/.dsh`)**, **OpenCode (v1/v2 SQLite)**, **Hermes**, **Command Code**, and **Flecten** itself. Automatically filters out subagents, sidechains, and internal service prompts. Stores up to 200 quote-backed traits and 50,000 processed message hashes in `.flecten/twin.json` (never fine-tunes weights).
-- **Live operation:**
-  - Silently observes user reactions/frustrations during chats (`twin.observe`) and learns editable traits.
-  - Watches Worker progress in the background with read-only tools (`read`, `grep`, `glob`) and can barge straight into chat mid-run or on final review (`revise`) in your own first-person voice (inside a 3D furry bubble).
-  - Answers subjective Worker `ask` questions first; real security approvals always stay in `PermissionEngine`.
-  - Can also be taught directly from IDE code diffs (`twin.teach`) with zero model calls.
-  - Toggle off/on per project in the header anytime (disabling cancels active training while keeping saved traits).
+The `chats` tool starts, reads, steers and stops other chats of the project, each a full chat on its own model, listed under its leader in the sidebar; Flecten wakes the leader when one finishes, fails or asks. Subagents (`task`) are short pieces inside one step. Agents of chats working side by side, or active within the last hour, can write to each other (`chats_working_nearby`, `message_another_chat`). `who_changed_file` finds which chat changed a file or its lines, when and for what request. Words written by an agent never count as the user's: they grant nothing and teach neither memory nor Twin.
 
-## 3. Quote-Verified Project Memory (`memory`)
+## Twin
 
-- Stored per workspace in `.flecten/memory.json` (v2, up to 500 active entries, shared across all chats of the same project; no hidden global bank).
-- Built-in kinds: `preference`, `lesson`, `decision`, `commitment`, `context`, `procedure` (plus custom lowercase kinds).
-- **Zero hallucination rule:** `preference` and `lesson` require exact verbatim user quotes verified by SHA-256 against real user turns. Secrets are rejected before commit. Updates use compare-and-swap (`expectedRevision`) to supersede stale rules cleanly.
-- Auto-delivers a compact topic catalog and bounded delta (up to 1,200 estimated tokens) before each request without mutating the system prompt prefix.
+A background agent that follows the work and speaks in the chat as the user when the result misses their taste. It learns from what the user corrected: cases, patterns, rules and hints, each backed by an exact quote, kept in the profile and shared by all projects; switches stay per project. It can import histories of other coding tools, or be taught from an IDE diff. It never grants approvals. Open it with Twin in the sidebar.
 
-## 4. Term Dictionary (`Settings > Memory and dictionary`, `flecten://settings/dictionary`)
+## Memory and dictionary
 
-- **Public dictionary:** 114 bundled engineering/slang terms (EN/RU/UK) synced from `AnnenkovLabs/flecten` (`src/dictionary/data/`, auto-syncs at most once every 24 h; works offline from compiled seeds).
-- **Local dictionary:** Project-specific acronyms/jargon stored in `.flecten/memory.json` (`kind: "vocabulary"`) with highest precedence; never uploaded.
-- **Zero-latency matching (0 ms, zero extra model calls):** Handles mixed spacing/hyphens, single-edit typos on 8-64 char terms, and automatic wrong-keyboard-layout recovery across English, Russian, and Ukrainian (e.g., `ghbdtn`, `vibecoding` typed in RU layout). Injects bounded definitions beside the turn while preserving verbatim user text.
+Project memory (`.flecten/memory.json`, `memory` tool) keeps facts shared by the project's chats; preferences and lessons require the user's exact words. The dictionary explains the user's terms to the model: a public one that syncs from the Flecten repository and a project one (Settings, Memory and dictionary, or `dictionary_add`).
 
-## 5. Voice Input (`Settings > General > Voice Input`, `flecten://settings/general`)
+## Atlas and Kanban
 
-Click the mic button in the composer (up to 90 s; click again to stop and insert into draft without auto-sending; `Escape` cancels immediately). Three modes:
-1. **Provider API (`engine: "api"`):** Posts multipart audio to `/audio/transcriptions` on `voice.provider` (e.g. OpenAI `whisper-1` or Groq Whisper).
-2. **Local `faster-whisper` (`engine: "faster-whisper"`):** Offline multilingual dictation (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`, `large-v3`) on CPU (`int8`) or NVIDIA CUDA (`float16`, requires CUDA 12 + cuBLAS + cuDNN 9). Zero network calls during dictation.
-3. **Local `Vosk` (`engine: "vosk"`):** Lightweight offline single-language CPU models (`vosk-model-small-ru-0.22`, `vosk-model-small-en-us-0.15`, `vosk-model-small-uk-v3-nano`).
-- Setup requires Python `3.9+` with `venv` and `pip`. Click **Install engine and model**, then **Check installation**, then **Save**.
-- Cache paths: Linux `~/.cache/flecten/voice` (`$XDG_CACHE_HOME/flecten/voice`), macOS `~/Library/Caches/flecten/voice`, Windows `%LOCALAPPDATA%\flecten\voice` (override via `FLECTEN_VOICE_HOME`).
+Notes, plans, specs, milestones, boards and canvases as ordinary files: project space `<project>/.atlas/`, personal space `<profile>/atlas/`. Kanban shows the boards. `[[Page]]` in a prompt attaches a page. When an agent edits a page the user wrote, the change waits as a proposal until the user accepts it; on user cards an agent changes only the status.
 
-## 6. Interactive HTML Summaries, Dialogue Branching, Built-In IDE, and Rollback
+## Lines
 
-- **Interactive HTML Summaries:** Final task replies render in an offline `sandbox="allow-scripts"` iframe with sortable/filterable tables, tabs, diagrams, copy buttons, clickable `flecten://` links into IDE/Settings, and verified human-gesture callbacks (`window.flectenSummary`).
-- **Dialogue Branching:** Click edit on any previous user message to fork an alternate continuation in the same chat and switch versions with `< 1 / 2 >`. Unsent bottom-composer drafts stay isolated and restore on cancel.
-- **Built-In IDE:** Click **IDE** in the header (or any `flecten://file?...` chip) for file explorer, workspace search/replace, Source Control, **Agent Changes** inline split diffs, CodeMirror tabs, line comments, integrated terminal, and docked chat.
-- **File + Shell Rollback:** Every file tool mutation records pre/post checkpoints, and `bash`/`terminal` commands snapshot into `.flecten/shadow` (Git-independent; initial index capped at 5 s / 50,000 files / 256 MiB). Use `/undo`, `/redo`, and `/checkpoints` to rewind both file edits and command side effects without touching `.git`.
-- **Attachments & `@` Mentions:** Paste or attach up to 5 files (10 MB each: PNG, JPEG, WebP, GIF, AVIF, PDF; plus WAV/MP3 audio on OpenAI Chat and supported audio on Gemini). Type `@` to attach files, editor selections/symbols, task items, public GitHub PRs, or MCP resources.
-- **Scratch Directory (`FLECTEN_SCRATCH`):** Session-scoped scratch folder `.flecten-scratch/<sessionId>/` shared across `bash`, `jobs`, and `terminal` (excluded from `glob`, `grep`, and checkpoints).
+A teammate that keeps following up across projects while the app is closed. Each line has a name, role, projects, models, watches, initiative and a memory page in Atlas; templates are GitHub, Business and Personal. Type `@` in a project chat to send to a line. **Waiting for you** collects approvals and questions, **Why?** explains a proactive message, **Activity** can undo recent actions. A line can work on GitHub through the user's own GitHub App.
 
-## 7. Built-In Composer Slash Commands
+## Flamewake
 
-| Command | Purpose |
+A voice agent on the user's desktop with its own pointer and keyboard that works while the user does. Off by default, opened from the sidebar. It thinks with a provider and model of the profile chosen in its settings (one that accepts images and tools), or with its built-in model and a Fireworks key. It can pass tasks to lines.
+
+## Code review
+
+Choose a target (uncommitted, last commit, unpushed, branch, since last release, commit or range, paths, an agent session, a description, the whole project) and lenses (correctness, security, performance, maintainability, tests, intent, adversarial, accessibility, SEO, contracts, custom). Depth: single, panel or swarm with up to three models. Findings are verified before they are shown.
+
+## Git, pull requests and sandboxes
+
+The Git actions button commits, pushes, updates and opens pull requests; the Pull request tab shows checks, threads and merge (GitHub CLI login). A sandbox is a git worktree on branch `flecten/<id>` with its own ports and checkpoints, used by a chat with **Its own copy**, by led chats or by subagents with `isolation: worktree`. Uncommitted work of the checkout is not carried into it. `.worktreeinclude` lists ignored files to copy, `.flecten/sandbox.json` the setup commands.
+
+## Several computers, remote access, server
+
+- **Computers:** folders and chats of other computers in one window, added by pairing link or over SSH. The agent runs on the computer that has the folder, with its keys and settings.
+- **Remote access:** a paired phone or browser uses the same chats. Off by default; routes are the local network, Tailscale or Cloudflare; pairing codes work once for five minutes. Can keep running as a background service.
+- **Server:** a Linux server runs Lines and server projects while the computer is off. One person, systemd only.
+
+## Schedules and waiting
+
+A schedule runs a prompt once or by cron while Flecten is open. The user sees them in Settings, Schedule, and can pause, run or delete them. A wake-up (`wake_me_later`) and a monitor (`monitor_command_output`) bring the agent back to the same chat.
+
+## Voice input
+
+Microphone in the composer, up to 90 seconds; the text lands in the draft unsent, `Escape` cancels. Set up in Settings, General: a provider API, or local `faster-whisper` or `Vosk` (needs Python 3.9+; install, check, save).
+
+## Undo
+
+File tools record checkpoints and shell commands are snapshotted outside git, so `/undo`, `/redo` and `/rewind` restore both without touching `.git`. Each chat has a scratch folder (`FLECTEN_SCRATCH`) that is left out of search and checkpoints.
+
+## Slash commands
+
+| Command | Does |
 |---|---|
-| `/continue [clarification]` | Resume an interrupted or paused task from where it stopped |
-| `/undo` | Undo the last action and restore files (including shell snapshots) |
-| `/redo` | Reapply changes reverted by `/undo` |
-| `/checkpoints [number]` | View change history with files and sizes |
-| `/compact [topic]` | Manually compact conversation context to a page boundary |
-| `/clear` | Clear the conversation and start fresh |
-| `/model [model]` | Open model picker or switch provider/model for the chat |
-| `/permissions` | Jump straight to Access / Permissions settings |
-| `/terminal` | Open the project terminal |
-| `/new` | Start a new task in the current project |
-| `/search [query]` | Find text inside the current conversation (empty clears highlight) |
-| `/export [file]` | Export the conversation bundle |
+| `/new` | Start a new chat |
+| `/model [query]` | Pick the model |
+| `/compact [topic]` | Compact context |
+| `/continue [note]` | Continue an interrupted task |
+| `/find [query]` | Search the conversation |
+| `/terminal` | Open the terminal |
+| `/permissions` | Open Access settings |
+| `/undo`, `/redo`, `/rewind` | Undo, redo, browse checkpoints |
+| `/export` | Save the chat as Markdown |
 
-## 8. Key Keyboard Shortcuts
+## Troubleshooting
 
-- `Ctrl/Cmd+S` (in Settings): Save settings changes.
-- `Escape`: Cancel voice recording, dismiss tooltips/menus/modals.
-- `Ctrl+Shift+F12`: Emergency restore of the native interface (detaches all module CSS and UI placements immediately; press again to resume module interfaces).
-- Twin 3D character: drag to rotate, click/`Enter`/`Space` to greet, arrow keys to rotate/look, `Home` to reset framing.
-- Interface scale: 75-125% zoom under **Settings > General** (`flecten://settings/general`).
-
-## 9. Common Troubleshooting Playbook
-
-| Symptom | Likely cause & exact fix |
+| Symptom | Fix |
 |---|---|
-| `"project_locked"` error when opening folder | Another Flecten window holds `.flecten/sidecar.lock`. Focus/close the other window; stale locks from dead PIDs reclaim automatically. |
-| Provider returns auth error after editing `baseUrl` or `proxy` | Credentials are destination-bound to `{ protocol, baseUrl, proxy }`. Re-enter the API key in **Settings > Providers** (`flecten://settings/providers`) or configure `apiKeyEnv`. |
-| Gateway cannot list models automatically | Corporate/relay gateway blocks `/models`. Add models manually in **Settings > Providers** or under `providers.<id>.models` in `flecten.config.json`. |
-| "OS sandbox unavailable" warning on Linux | Install `bubblewrap` (`sudo apt install bubblewrap` / `pacman -S bubblewrap`), or switch Access mode if running in an unprivileged container without user namespaces. |
-| Project hooks / MCP / modules do not run | Check workspace trust in the sidebar folder menu (`trusted` required for repo-local executable extensions). For modules, also click **Trust this version** under **Settings > Modules > Installed**. |
-| `write`/`edit` denied on `flecten.config.json` or `.env` | Intentional `SandboxPolicy` protection while sandbox is enabled. Apply settings in **Settings** (`flecten://settings/general`), edit the file in the built-in IDE, or switch to `full` access mode before editing on disk (restart Flecten after disk edits to `flecten.config.json`). |
-| Local voice CUDA fails to load | Ensure CUDA 12, cuBLAS, and cuDNN 9 libraries are visible to the configured Python binary, or switch `voice.local.device` to `"cpu"`. |
-| Custom module UI broke the window layout | Press `Ctrl+Shift+F12` to restore the native interface immediately, then disable or fix the module in **Settings > Modules**. |
-| Need to report a crash or bug | Open **Settings > About** (`flecten://settings/about`) -> **Diagnostics** -> **Copy report** and open an issue at `https://github.com/AnnenkovLabs/flecten/issues`. |
+| `project_locked` when opening a folder | Another Flecten window has it; close that one |
+| Auth error after changing a provider address or proxy | Stored keys are bound to the address: enter the key again in Settings, Providers |
+| A gateway lists no models | Add them by hand in Settings, Providers |
+| Sandbox unavailable on Linux | Install `bubblewrap` |
+| Project hooks, MCP or modules do not run | Trust the folder; modules also need **Trust this version** in Settings, Modules |
+| Writing `flecten.config.json` or `.env` is denied | The sandbox protects them; the user changes these in Settings or the IDE |
+| Local voice fails on CUDA | Check CUDA 12, cuBLAS and cuDNN 9, or set the device to CPU |
+| A module broke the layout | `Ctrl+Shift+F12`, then turn the module off |

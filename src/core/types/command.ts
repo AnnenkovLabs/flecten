@@ -1,3 +1,5 @@
+import type { Actor } from "../../../shared/actor";
+import type { StartedBy } from "../../../shared/chats";
 import type { Difficulty } from "../../../shared/difficulty";
 import type { QuestionAnswer } from "../../../shared/question";
 import type { AttachmentSnapshot } from "../attachment-reference";
@@ -28,7 +30,11 @@ export type Command =
       /** The run continues the active work silently without adding a user message to the thread. */
       continuation?: boolean;
       internal?: boolean;
-      actor?: "user" | "twin";
+      actor?: Actor;
+      /** The chat that leads this one, when its agent wrote the message. */
+      orchestrator?: string;
+      /** Set on the first run of a chat another chat started. */
+      startedBy?: StartedBy;
       /** A summary event may wake the model to converse, without any tools. */
       summaryWake?: true;
     }
@@ -39,7 +45,8 @@ export type Command =
       type: "queue.add";
       text: string;
       mode?: QueueItemMode;
-      actor?: "user" | "twin";
+      actor?: Actor;
+      orchestrator?: string;
       /** Share of the characters that came from voice input, 0 to 100. */
       voiceShare?: number;
       attachments?: string[];
@@ -60,7 +67,14 @@ export type Command =
     }
   | { type: "approval.allowAll"; ids: string[] }
   | { type: "approval.denyAll"; ids: string[] }
-  | { type: "question.respond"; id: string; answers: QuestionAnswer[]; note?: string }
+  | {
+      type: "question.respond";
+      id: string;
+      answers: QuestionAnswer[];
+      note?: string;
+      actor?: Actor;
+      orchestrator?: string;
+    }
   | { type: "question.dismiss"; id: string; note?: string }
   | { type: "checkpoint.list" }
   | { type: "checkpoint.diff"; id: string }
@@ -76,6 +90,7 @@ export type Command =
       paths?: string[];
     }
   | { type: "tool.cancel"; callId: string }
+  | { type: "plan.set"; active: boolean; approved?: string }
   | { type: "subagent.message"; message: import("../../../shared/subagents").ChatPost }
   | { type: "subagent.stop"; id: string }
   | { type: "jobs.list" }

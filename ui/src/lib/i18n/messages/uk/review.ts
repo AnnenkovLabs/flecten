@@ -31,7 +31,7 @@ export default {
   "No changes to review": "Немає змін для перевірки",
   "Files: {0}": ["Файлів: ", 0],
   "Commit or range": "Коміт або діапазон",
-  "Folders and files": "Папки та файли",
+  "Folders and files": "Теки та файли",
   "Separate paths with commas. Globs work.": "Розділяйте шляхи комами. Маски працюють.",
   "Agent sessions in this project": "Сесії агентів у цьому проєкті",
   "Agent session": "Сесія агента",
@@ -88,7 +88,7 @@ export default {
   "Different models catch different defects. A swarm runs every lens on each of them.":
     "Різні моделі знаходять різні дефекти. Рій запускає кожен аспект на кожній із них.",
   "Enter a commit or a range": "Введіть коміт або діапазон",
-  "Enter at least one folder or file": "Вкажіть хоча б одну папку або файл",
+  "Enter at least one folder or file": "Вкажіть хоча б одну теку або файл",
   "Choose an agent session": "Оберіть сесію агента",
   "This target is not available": "Цей варіант недоступний",
   "A review is already running": "Рев'ю вже виконується",

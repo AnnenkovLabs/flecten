@@ -26,12 +26,12 @@
 </div>
 
 <style>
-  .twin-power { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--twin-gutter) 12px; padding: 12px 16px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 1px 0 var(--line); }
+  .twin-power { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--twin-gutter) 12px; padding: 12px 16px; border-radius: calc(12px * var(--round)); background: var(--surface); box-shadow: inset 0 1px 0 var(--line); }
   .power-copy { min-width: 0; }
   strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; }
   p { margin: 2px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
-  .power-switch { display: flex; flex: none; align-items: center; gap: 10px; min-width: 104px; min-height: 44px; padding: 4px 8px; border: 0; background: transparent; border-radius: 8px; color: var(--text); }
-  .power-track { position: relative; display: block; flex: none; width: 48px; height: 28px; border-radius: 24px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 150ms; }
+  .power-switch { display: flex; flex: none; align-items: center; gap: 10px; min-width: 104px; min-height: 44px; padding: 4px 8px; border: 0; background: transparent; border-radius: calc(8px * var(--round)); color: var(--text); }
+  .power-track { position: relative; display: block; flex: none; width: 48px; height: 28px; border-radius: calc(24px * var(--round)); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 150ms; }
   .power-knob { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); box-shadow: 0 1px 2px color-mix(in srgb, var(--sidebar) 70%, transparent); transition: transform 180ms var(--ease), background-color 150ms; }
   .power-switch[aria-checked="true"] .power-track { background: var(--primary); }
   .power-switch[aria-checked="true"] .power-knob { transform: translateX(20px); background: var(--on-primary); }

@@ -25,11 +25,6 @@
   import ModuleInterfaceHost from "./components/ModuleInterfaceHost.svelte";
   import TerminalDrawer from "./components/terminal/TerminalDrawer.svelte";
   import WorkspacePanels from "./components/WorkspacePanels.svelte";
-  import type FileViewerComponent from "./components/FileViewer.svelte";
-  import type SettingsModalComponent from "./components/SettingsModal.svelte";
-  import type StorageMigrationComponent from "./components/StorageMigration.svelte";
-  import type OnboardingModalComponent from "./components/onboarding/OnboardingModal.svelte";
-  import type IdePaneComponent from "./components/ide/IdePane.svelte";
   import { AtlasStore, atlasKey } from "./lib/atlas/store.svelte";
   import Flamewake from "./components/flamewake/Flamewake.svelte";
   import { flamewake } from "./lib/flamewake/store.svelte";
@@ -39,11 +34,16 @@
   import LineSettings from "./components/lines/LineSettings.svelte"; import Activity from "./components/lines/Activity.svelte"; import Work from "./components/lines/Work.svelte";
   import Atlas from "./components/atlas/Atlas.svelte";
   import { createReviewRuntime } from "./lib/review/host";
+  import { provideChats } from "./lib/chats";
+  import { lazyComponent } from "./lib/lazy-component.svelte";
+  import { createGitRuntime, submitIsolated } from "./lib/git/host.svelte";
   import { moduleHarness } from "./lib/modules/harness";
   import { OPEN_SUBAGENT } from "./lib/run/intents";
-  import { pasteImage, pickAttachments } from "./lib/desktop";
+  import { getDesktop, pasteImage, pickAttachments } from "./lib/desktop";
   import { switchProject as switchProjectTo } from "./lib/switch-project";
   import { exportThreadMarkdown } from "./lib/export-thread";
+  import { connectAgentWindow } from "./lib/agent-ui/connect";
+  import type { AppShell } from "./lib/agent-ui/window";
   import { windowTitle } from "./lib/format";
   import { recentSessionProjects, recentTasks } from "./lib/new-session";
   import { isModifier } from "./lib/platform";
@@ -61,7 +61,7 @@
   import { revealWhenShown } from "./lib/motion";
   import { conversationLiveState } from "./lib/run/worker-mirrors";
   import { trackAppScreen, trackSlashCommand } from "./lib/telemetry";
-  import { hasBlockingOverlay, terminalShortcut, type TerminalShortcutAction } from "./lib/terminal/shortcut";
+  import { hasBlockingOverlay, runTerminalShortcut, terminalShortcut, type TerminalShortcutAction } from "./lib/terminal/shortcut";
   import { isTerminalFocused } from "./lib/terminal/xterm-config";
   const run = new RunStore();
   setContext(twinPowerContext, () => run.twin.power);
@@ -76,8 +76,8 @@
   });
   const startScreen = $derived(run.view.thread.items.length === 0 && !run.view.live);
   const tasks = $derived(recentTasks(run));
-  const recentProjects = $derived(recentSessionProjects(run.projects, run.project && run.info?.cwd ? run.info.cwd : null));
-  const switchProject = (target: string | null | "pick") => switchProjectTo(run, target);
+  const recentProjects = $derived(recentSessionProjects(run.projects, run.project && run.info?.cwd ? run.front.key : null));
+  const switchProject = (target: Parameters<typeof switchProjectTo>[1]) => switchProjectTo(run, target);
   let sidebarHidden = $state(false);
   let drawer = $state(false);
   const closeDrawer = () => drawer = false;
@@ -115,13 +115,15 @@
   watchActivity(lines, run, () => settings.open ? "Settings" : flamewake.open ? "Flamewake" : mode !== "agent" ? mode : inLines ? `Lines ${lines.current?.line.name ?? ""}`.trim() : sidePanel ?? (startScreen ? "new chat" : "chat"));
   const review = createReviewRuntime(run, showChat);
   const workspace = new Workspace();
+  const git = createGitRuntime(run, showChat, () => openPanel("pull"));
+  provideChats(run, showChat);
   const topModuleSurfaces = $derived(run.modules.state.surfaces.filter((s) => !s.placement));
   const dockSurfaces = $derived(
     buildDockSurfaces({
       changes: run.view.thread.changeFiles.length,
       checkpoints: run.checkpoints.list.length,
       subagents: run.view.subagents.items,
-      moduleSurfaces: topModuleSurfaces,
+      moduleSurfaces: topModuleSurfaces, pull: { number: git.pullNumber, open: workspace.dockTabs.includes("pull") },
     }),
   );
   let viewportWidth = $state(1480);
@@ -140,16 +142,11 @@
   let focusToken = $state(0);
   let onboardingDone = $state(false);
   const showOnboarding = $derived(settings.onboardingOpen || (!browser && Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
-  let IdePane = $state<typeof IdePaneComponent | null>(null);
-  let SettingsModal = $state<typeof SettingsModalComponent | null>(null);
-  let FileViewer = $state<typeof FileViewerComponent | null>(null);
-  let StorageMigration = $state<typeof StorageMigrationComponent | null>(null);
-  let OnboardingModal = $state<typeof OnboardingModalComponent | null>(null);
-  $effect(() => { if (ideEntered && !IdePane) void import("./components/ide/IdePane.svelte").then((m) => (IdePane = m.default)); });
-  $effect(() => { if (settings.open && !SettingsModal) void import("./components/SettingsModal.svelte").then((m) => (SettingsModal = m.default)); });
-  $effect(() => { if (fileViewer.current && !FileViewer) void import("./components/FileViewer.svelte").then((m) => (FileViewer = m.default)); });
-  $effect(() => { if (run.migration.snapshot && !StorageMigration) void import("./components/StorageMigration.svelte").then((m) => (StorageMigration = m.default)); });
-  $effect(() => { if (showOnboarding && !OnboardingModal) void import("./components/onboarding/OnboardingModal.svelte").then((m) => (OnboardingModal = m.default)); });
+  const idePaneView = lazyComponent(() => ideEntered, () => import("./components/ide/IdePane.svelte"));
+  const settingsModalView = lazyComponent(() => settings.open, () => import("./components/SettingsModal.svelte"));
+  const fileViewerView = lazyComponent(() => fileViewer.current, () => import("./components/FileViewer.svelte"));
+  const storageMigrationView = lazyComponent(() => run.migration.snapshot, () => import("./components/StorageMigration.svelte"));
+  const onboardingModalView = lazyComponent(() => showOnboarding, () => import("./components/onboarding/OnboardingModal.svelte"));
   $effect(() => {
     if (!phone.current) { closeDrawer(); return; }
     if (mode === "ide") setMode("agent");
@@ -171,21 +168,10 @@
   let focusChangePath = $state<string | undefined>(undefined);
   const openPanel = (tab: TabId): void => selectSurface(tab);
   const openChanges = (path?: string): void => { focusChangePath = path; openPanel("changes"); };
-  function handleTerminalShortcut(action: TerminalShortcutAction): void {
-    if (splitMode) {
-      terminalDockOpen = false;
-      if (action === "toggle") workspace.toggleDockSurface("terminal");
-      else { workspace.openInDock("terminal"); void run.terminals.create(); }
-      return;
-    }
-    if (agentTerminalVisible) {
-      if (action === "toggle") { workspace.select("thread"); terminalDockOpen = false; }
-      else void run.terminals.create();
-      return;
-    }
-    if (action === "toggle") terminalDockOpen = !terminalDockOpen;
-    else { terminalDockOpen = true; void run.terminals.create(); }
-  }
+  const handleTerminalShortcut = (action: TerminalShortcutAction): void => runTerminalShortcut(action, {
+    split: splitMode, visible: agentTerminalVisible, drawerOpen: terminalDockOpen, workspace,
+    setDrawer: (open) => (terminalDockOpen = open), create: () => void run.terminals.create(),
+  });
   function navigateSummary(destination: SummaryDestination): void {
     switch (destination.kind) {
       case "settings": void settings.openPanel(destination.section); break;
@@ -276,7 +262,23 @@
       new Set(topModuleSurfaces.map((item) => `${item.module}:${item.id}`)),
     );
   });
+  const agentShell: AppShell = {
+    view: () => (flamewake.open ? "flamewake" : inLines ? "lines" : mode),
+    show: async (next) => {
+      if (mode === "atlas" && next !== "atlas" && atlas.doc?.dirty && !(await atlas.doc.flush())) return false;
+      if (inLines) await lines.code();
+      setMode(next);
+      return true;
+    },
+    sidePanel: () => sidePanel, setSidePanel: (panel) => (sidePanel = panel),
+    sidebarOpen: () => !(mode === "atlas" ? atlas.collapsed : hidden), toggleSidebar,
+    split: () => splitMode, canSplit: () => canSplit, startScreen: () => startScreen,
+    terminalDrawer: () => showTerminalDrawer, setTerminalDrawer: (open) => (terminalDockOpen = open),
+    selectSurface, openPull: (number) => git.openPull(number), phone: () => phone.current,
+    blocked: () => (run.migration.snapshot || showOnboarding ? "Flecten is being set up on screen." : null),
+  };
   onMount(() => {
+    const detachAgent = connectAgentWindow({ run, workspace, atlas, shell: agentShell, settings, files: fileViewer, desktop: getDesktop, focused: () => document.hasFocus() });
     viewportWidth = window.innerWidth;
     workspace.restore(
       readPreference(WORKSPACE_LAYOUT_KEY, "liquid.workspace-layout"),
@@ -296,7 +298,7 @@
     const refreshIde = (): void => { if (mode === "ide") void run.ide.requestRefresh(); };
     window.addEventListener("focus", refreshIde);
     return () => {
-      detachLines(); detachAtlas(); detachFlamewake(); disconnect();
+      detachAgent(); detachLines(); detachAtlas(); detachFlamewake(); disconnect();
       window.removeEventListener(OPEN_SUBAGENT, openChild);
       detachLayout();
       window.removeEventListener("focus", refreshIde);
@@ -309,10 +311,10 @@
   });
 </script>
 {#snippet taskHeader()}
-  <MainHeader title={run.title || run.project} branch={run.branch} phase={run.view.phase}
+  <MainHeader title={run.title || run.project} phase={run.view.phase}
     busy={run.view.busy} stopping={run.view.stopping} coolingDown={run.controls.coolingDown} onStop={run.stop}
     surface={workspace.surface} changes={run.view.thread.changeFiles.length} checkpoints={run.checkpoints.list.length}
-    {splitMode} {canSplit} {dockOpen}
+    {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
     subagents={run.view.subagents.items} moduleSurfaces={topModuleSurfaces}
     onSelect={selectSurface} onToggleDockOpen={() => workspace.toggleDockOpen()} onToggleSplit={() => workspace.toggleSplit(canSplit)} />
 {/snippet}
@@ -320,7 +322,7 @@
 <GooFilters />
 <div class="app" class:bare={phone.current && (flamewake.open || inLines && !lines.inbox && !!lines.current)} data-harness-region="shell" use:phoneViewport>
   {#if phone.current && mode === "atlas"}
-    <header class="atlas-head"><button aria-label={t("Pages")} onclick={toggleSidebar}><Icon name="menu" /></button><Icon name="book" />{t("Atlas")}<button onclick={() => setMode("agent")}>{t("Agent")}</button></header>
+    <header class="atlas-head"><button aria-label={t("Show sidebar")} onclick={toggleSidebar}><Icon name="menu" /></button><Icon name="book" />{t("Atlas")}<button onclick={() => setMode("agent")}>{t("Agent")}</button></header>
   {:else if phone.current && (inLines || flamewake.open)}
     {#if !flamewake.open && (!lines.current || lines.inbox)}
       <header class="atlas-head" style:color="var(--lines)"><button aria-label={t("Show projects panel")} onclick={toggleSidebar}><Icon name="menu" /></button><Icon name="lines" size={20} />{t("Lines")}</header>
@@ -340,7 +342,7 @@
         twinActive={twinOpen}
         linesActive={inLines}
         onOpenTwin={() => leaving(() => { setMode("agent"); run.twin.dismissTransientErrors(); sidePanel = "twin"; })}
-        kanbanActive={mode === "atlas" && atlas.section === "boards"} onOpenKanban={() => leaving(() => { closeDrawer(); setMode("atlas"); void atlas.go("boards"); })}
+        kanbanActive={mode === "atlas" && atlas.view === "board"} onOpenKanban={() => leaving(() => { closeDrawer(); setMode("atlas"); void atlas.openBoards(); })}
         reviewActive={reviewOpen}
         onOpenReview={() => leaving(() => { closeDrawer(); setMode("agent"); sidePanel = "review"; })}
         onOpenSettings={() => { closeDrawer(); void settings.openPanel(); }}
@@ -377,7 +379,7 @@
                 {/if}
                 {#if mode === "agent"}
                   <MainPane
-                    taskId={run.activeTask} project={run.project} cwd={run.info?.cwd ?? ""} stopping={run.view.stopping} canContinue={run.controls.canContinue}
+                    taskId={run.activeTask} project={run.project} cwd={run.info?.cwd ?? ""} location={run.front.location} stopping={run.view.stopping} canContinue={run.controls.canContinue}
                     controlCooldown={run.controls.coolingDown} onContinue={() => run.controls.continue()}
                     items={lines.withSent(run.history.items)} historyDisabled={run.history.blocked} live={conversationLive.live} liveLabel={conversationLive.liveLabel}
                     retryUntil={conversationLive.retryUntil} pendingCalls={conversationLive.pendingCalls}
@@ -392,13 +394,13 @@
                     contexts={run.contextMentions} files={run.files} {tasks} {recentProjects}
                     onRequestFiles={() => void run.loadFiles()} onCommand={handleCommand}
                     onPickAttachments={pickAttachments} onPasteImage={pasteImage}
-                    onCompact={(focus) => void run.task.compact(focus)} onSend={(...args) => run.submit(...args)}
-                    onSelectTask={selectTask} onSelectProject={(path) => void switchProject(path)}
+                    onCompact={(focus) => void run.task.compact(focus)} onSend={(...args) => git.isolated && startScreen ? submitIsolated(git, run, args) : run.submit(...args)}
+                    onSelectTask={selectTask} onSelectProject={switchProject}
                     onChooseFolder={() => void switchProject("pick")} onChooseProjectless={() => void switchProject(null)}
                     onQueueSend={(id) => run.task.sendQueued(id)} onQueueEdit={(id, text) => run.task.editQueued(id, text)}
                     onQueueRemove={(id) => run.task.removeQueued(id)} onSendModeChange={(mode) => run.setSendMode(mode)}
                     onStop={() => run.stop()} jobs={run.view.jobs} progress={run.view.progress}
-                    budget={run.view.taskBudget ?? run.view.budget} questions={run.view.questions.items}
+                    budget={run.view.taskBudget ?? run.view.budget} questions={run.view.questions.items} planning={run.view.state?.planning ? run.view.state.sessionId : undefined}
                     twin={run.view.twin} twinEnabled={run.twin.enabled} onOpenTwin={() => { setMode("agent"); run.twin.dismissTransientErrors(); sidePanel = "twin"; }}
                     onOpenModels={() => void settings.openPanel("models")}
                   />
@@ -421,9 +423,9 @@
         <TerminalDrawer store={run.terminals} open={showTerminalDrawer} commandLines={run.view.thread.terminalLines} onClose={() => (terminalDockOpen = false)} onOpenFile={(path, line) => void fileViewer.open(path, line)} />
       </div>
       {/if}
-      {#if mode === "atlas"}<Atlas {atlas} onAgent={() => setMode("agent")} /><Toast workspace />{/if}
-      {#if ideEntered && IdePane}
-        <IdePane {run} active={mode === "ide"} explorerHidden={ideExplorerHidden}
+      {#if mode === "atlas"}<Atlas {atlas} /><Toast workspace />{/if}
+      {#if ideEntered && idePaneView.current}
+        <idePaneView.current {run} active={mode === "ide"} explorerHidden={ideExplorerHidden}
           onShowExplorer={() => (ideExplorerHidden = false)} onToggleExplorer={() => (ideExplorerHidden = !ideExplorerHidden)} onChooseProject={() => void switchProject("pick")}
           onShowAgent={() => { workspace.select("thread"); setMode("agent"); }} onCommand={handleCommand} />
       {/if}
@@ -441,17 +443,17 @@
     onDismiss={() => run.checkpoints.dismiss()}
   />
 {/if}
-{#if FileViewer}<FileViewer />{/if}
-{#if SettingsModal}<SettingsModal hookRuns={run.view.hookRuns} dictionary={run.dictionary} />{/if}
+{#if fileViewerView.current}<fileViewerView.current />{/if}
+{#if settingsModalView.current}<settingsModalView.current hookRuns={run.view.hookRuns} dictionary={run.dictionary} location={run.front.location} />{/if}
 <ExtensionRequests />
 <SkillCardsWindow {run} />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
 {#if !settings.open}<ServiceRecovery />{/if}
 <TooltipLayer />
-{#if run.migration.snapshot && StorageMigration}
-  <StorageMigration state={run.migration.snapshot} onStart={run.migration.start} onAccept={run.migration.accept} />
-{:else if showOnboarding && OnboardingModal}
-  <OnboardingModal dismissible={settings.onboardingOpen} onClose={() => { settings.onboardingOpen = false; }} onComplete={() => { settings.onboardingOpen = false; onboardingDone = true; focusToken += 1; }} />
+{#if run.migration.snapshot && storageMigrationView.current}
+  <storageMigrationView.current state={run.migration.snapshot} computer={run.front.computer?.name} onStart={run.migration.start} onAccept={run.migration.accept} />
+{:else if showOnboarding && onboardingModalView.current}
+  <onboardingModalView.current dismissible={settings.onboardingOpen} onClose={() => { settings.onboardingOpen = false; }} onComplete={() => { settings.onboardingOpen = false; onboardingDone = true; focusToken += 1; }} />
 {/if}
 <style>
   @property --project-sidebar-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
@@ -472,7 +474,7 @@
     grid-column: 2; grid-row: 1; position: relative;
     display: flex; flex-direction: column; min-width: 0; min-height: 0;
     margin: 0 8px 8px 0;
-    border-radius: 12px; overflow: hidden;
+    border-radius: calc(12px * var(--round)); overflow: hidden;
     background: var(--bg);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 0 0 1px var(--line);
   }
@@ -480,7 +482,7 @@
   .workspace-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .task-workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .workspace-content[inert] { opacity: 0.45; }
-  .task-loading:not(.sr-only) { position: absolute; z-index: 10; inset: 14px 16px auto auto; max-width: calc(100% - 32px); padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+  .task-loading:not(.sr-only) { position: absolute; z-index: 10; inset: 14px 16px auto auto; max-width: calc(100% - 32px); padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: calc(8px * var(--round)); background: var(--raised); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
   .work-area { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 0; min-height: 0; min-width: 0; }
   .work-area.is-split { grid-template-columns: minmax(0, 1fr) var(--panel-w); }
   .work-area.panel-only { grid-template-columns: 0 minmax(0, 1fr); }

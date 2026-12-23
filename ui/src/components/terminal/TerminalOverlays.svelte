@@ -27,6 +27,7 @@
     onStepFind: (delta: number) => void;
     onCloseFind: () => void;
     onSendSelection:(()=>void)|undefined;
+    onQuote: () => void;
     onCopy: () => void;
     onPaste: () => void;
     onSelectAll: () => void;
@@ -51,7 +52,7 @@
     onToggleCase,
     onStepFind,
     onCloseFind,
-    onSendSelection,onCopy,
+    onSendSelection,onQuote,onCopy,
     onPaste,
     onSelectAll,
     onOpenFind,
@@ -156,6 +157,7 @@
       <span>{t("Copy")}</span>
       <kbd>{macPlatform ? `${modLabel}+C` : "Ctrl+Shift+C"}</kbd>
     </button>
+    {#if hasSelection}<button class="term-menu-item" type="button" role="menuitem" tabindex="-1" onclick={onQuote}>{t("Quote in message")}</button>{/if}
     {#if hasSelection && onSendSelection}<button class="term-menu-item" type="button" role="menuitem" tabindex="-1" onclick={onSendSelection}>{t("Send to line")}</button>{/if}
     <button class="term-menu-item" type="button" role="menuitem" tabindex="-1" onclick={onPaste}>
       <span>{t("Paste")}</span>

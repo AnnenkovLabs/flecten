@@ -19,7 +19,7 @@ export function extractToolMutationPaths(
   args: unknown,
 ): string[] | undefined {
   if (!isObject(args)) return undefined;
-  if (canonicalName === "edit" || canonicalName === "write") {
+  if (["edit", "write", "notebook_edit"].includes(canonicalName)) {
     return typeof args.path === "string" && args.path.trim().length > 0 ? [args.path] : undefined;
   }
   // Files are created exclusively under a free name, so pictures can be made side by side.

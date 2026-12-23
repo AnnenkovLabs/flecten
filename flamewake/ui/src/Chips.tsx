@@ -60,6 +60,7 @@ function Notices() {
   const needs = useStore((s) => s.needs);
   const fuse = useStore((s) => s.fuse);
   const key = useStore((s) => s.settings.key);
+  const model = useStore((s) => s.settings.model);
   const mics = useStore((s) => s.mics.length);
   const view = useStore((s) => s.view);
   const checks = useStore((s) => s.checks);
@@ -68,8 +69,8 @@ function Notices() {
   if (fire === "needs") return <div className="chip needs" role="alert"><span className="chip-text">{needs}</span></div>;
   const head = checks.key;
   const ears = checks.ears;
-  if (!key) return <Notice text={w.noKeyNotice} action={w.addKey} on={() => goto("settings")} />;
-  if (head && !head.ok && head.progress >= 1) return <Notice bad text={head.text || w.headBad} action={w.checkKey} on={() => send({ type: "check", what: "key" })} />;
+  if (!key && !model) return <Notice text={w.noKeyNotice} action={w.toSettings} on={() => goto("settings")} />;
+  if (head && !head.ok && head.progress >= 1) return <Notice bad text={head.text || w.headBad} action={model ? w.settings.recheck : w.checkKey} on={() => send({ type: "check", what: "key" })} />;
   if (ears && !ears.ok) {
     const loading = ears.progress > 0 && ears.progress < 1;
     return <Notice text={loading ? w.earsLoading(Math.round(ears.progress * 100)) : ears.text || w.earsMissing} progress={loading ? ears.progress : undefined} action={loading ? undefined : w.earsDownload} on={() => send({ type: "fix", what: "ears" })} />;

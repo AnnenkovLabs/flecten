@@ -114,6 +114,9 @@ export const DEFAULT_DESTRUCTIVE_RULES: readonly DestructiveRule[] = [
     subcommand: ["push"],
     flags: ["-f", "--force", "--force-with-lease", "--mirror", "-d", "--delete"],
   }),
+  rule("gh-pr-merge", "gh", "Merge pull request", "outside", {
+    subcommand: ["pr", "merge"],
+  }),
   rule("git-branch-delete", "git", "Force-delete branch", "outside", {
     subcommand: ["branch"],
     flags: ["-D"],

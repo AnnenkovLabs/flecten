@@ -271,6 +271,20 @@ describe("runtime supervision", () => {
     await waitForState(client, id, "stopped");
   });
 
+  test("a dropped client does not cut off an agent at work", async () => {
+    const { daemon, client } = await testDaemon({ retain: "clients", graceMs: 100 });
+    const cwd = await tempDirectory("flecten-daemon-busy-");
+    await Bun.write(join(cwd, "busy.flag"), "");
+    const { id } = await client.open(cwd);
+    const socket = await openSocket(daemon.record, id);
+    await waitForState(client, id, "running");
+    await socket.close(4000);
+    await Bun.sleep(500);
+    expect((await client.workspaces())[0]?.state).toBe("running");
+    await rm(join(cwd, "busy.flag"));
+    await waitForState(client, id, "stopped");
+  });
+
   test("closing a workspace ends its streams, and shutdown leaves nothing behind", async () => {
     const { daemon, client, record, id, info, profile } = await workspace();
     const socket = await openSocket(record, id);

@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node, type Schema } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
+import { splitLinks } from "../link-tags/tag";
 import type { ContextReference } from "./context-types";
 import { recallFormatted } from "./formatted";
 import { promptMarkdown } from "./prompt-markdown";
@@ -39,7 +40,7 @@ export function promptSnapshot(doc: Node): PromptSnapshot {
 const CHUNK_LINES = 40;
 const CHUNK_CHARS = 4_000;
 
-/** Plain text as the document: every character literal, mentions as chips. */
+/** Plain text as the document: every character literal, mentions and web addresses as chips. */
 export function promptContent(text: string, mentions: readonly MentionSpan[] = []): JSONContent {
   const blocks: JSONContent[] = [];
   let content: JSONContent[] = [];
@@ -49,7 +50,13 @@ export function promptContent(text: string, mentions: readonly MentionSpan[] = [
   let next = 0;
   let at = 0;
   const flushText = () => {
-    if (pending) content.push({ type: "text", text: pending });
+    for (const part of splitLinks(pending)) {
+      content.push(
+        part.href === undefined
+          ? { type: "text", text: part.text }
+          : { type: "address", attrs: { href: part.href } },
+      );
+    }
     pending = "";
   };
   const flushBlock = () => {
@@ -103,10 +110,20 @@ function readDoc(json: unknown, text: string): Node | null {
   }
 }
 
-/** The formatted document of a sent message, when the composer formatted it. */
+/** The document of a sent message, when the composer formatted it or put tags into it. */
 export function formattedDoc(text: string): Node | null {
   const doc = readDoc(recallFormatted(text), text);
-  return doc && promptMarkdown(doc).formatted ? doc : null;
+  if (!doc) return null;
+  const { formatted, mentions } = promptMarkdown(doc);
+  return formatted || mentions.some(isTag) ? doc : null;
+}
+
+/** A picture is drawn by its message; every other mention is a tag in the text. */
+const isTag = (mention: MentionSpan) => mention.kind !== "image";
+
+/** What to remember of a message being sent, so that it shows its formatting and its tags. */
+export function sentDoc({ text, mentions, doc }: PromptSnapshot): JSONContent | undefined {
+  return doc ?? (mentions.some(isTag) ? promptContent(text, mentions) : undefined);
 }
 
 /** Past this a plain message is drawn in blocks the browser can skip while off screen. */

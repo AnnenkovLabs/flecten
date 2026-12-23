@@ -14,8 +14,8 @@ usual = '3 foot "~/project", 7 Telegram "Саша Коваленко"'
 
 
 def ask(case):
-    words = case.get("partial") or case.get("final")
-    first = (f'The user is still speaking. The last words may change: "{words}"\n' if "partial" in case else f'The user {"typed to you" if case.get("typed") else "said"}: "{words}"\n' if words else "")
+    words = case.get("final")
+    first = f'The user {"typed to you" if case.get("typed") else "said"}: "{words}"\n' if words else ""
     before = "".join(l + "\n" for l in case.get("before", []))
     now = first + "The picture shows the whole screen.\n" + f'Windows: {case.get("windows", usual)}.\n' + places[case.get("at", "terminal")] + "\n" + case.get("own", "Your keyboard is nowhere yet.") + "\nTime: 14:03."
     picture = base64.b64encode((here / case.get("screen", "screen.jpg")).read_bytes()).decode()
@@ -58,5 +58,5 @@ with ThreadPoolExecutor(6) as pool:
             wrong.append("does it without a countdown")
         right += not wrong
         if wrong or "-v" in sys.argv:
-            print("WRONG" if wrong else "ok", "|", case.get("partial") or case.get("final") or case.get("name"), "|", "; ".join(wrong), "|", text[:90], "|", flat[:420])
+            print("WRONG" if wrong else "ok", "|", case.get("final") or case.get("name"), "|", "; ".join(wrong), "|", text[:90], "|", flat[:420])
 print(f"{right} of {len(cases)} right, median answer {sorted(times)[len(times) // 2]:.2f} s")

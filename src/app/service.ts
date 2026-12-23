@@ -4,13 +4,14 @@ import { loadConfig, saveConfig } from "../config/load";
 import type { HarnessConfig } from "../config/schema";
 import type { SessionOptions } from "../core/session/session";
 import { LinesRuntime } from "../lines/runtime";
-import { catalogStatus, providerFromCatalog, syncCatalog } from "../providers/catalog";
-import { discoverProvider } from "../providers/discovery";
-import { inspectProviderGateway } from "../providers/gateway-detection";
+import { providerFromCatalog } from "../providers/catalog";
 import { PermissionEngine } from "../security/permissions";
-import type { PermissionRule } from "../security/types";
 import type { SkillActivations, SkillFinder } from "../skills/tool";
+import { AgentHost } from "./agent/host";
 import { appInfo } from "./app-info";
+import { chatGptService, forgetRemovedChatGpt, openChatGpt } from "./chatgpt-service";
+import { type ChatService, chatService, ledCaps } from "./chats/service";
+import { childRuntime } from "./child-runtime";
 import { projectDictionary } from "./dictionary";
 import { extensionRuntime } from "./extension-runtime";
 import {
@@ -22,27 +23,26 @@ import {
   registryFor,
   withSkills,
 } from "./extensions";
-import { testHook } from "./hook-test";
+import { gitRuntime, hasRemote } from "./git-runtime";
+import { trustedHookTest } from "./hook-test";
 import { IdeTerminal } from "./ide-terminal";
-import { imageModels } from "./image-ops";
 import { linesPolicyOf } from "./lines-policy";
 import { projectMemory } from "./memory";
 import { messageBranches } from "./message-branches";
 import { hydrateModels } from "./model-families";
 import { moduleService } from "./modules";
 import { permissionAuthority } from "./permission-authority";
-import { configWithRememberedRules } from "./permission-persistence";
+import { ruleMemory } from "./permission-persistence";
 import { projectTrust, saveProjectTrust } from "./project-trust";
 import { hasConfiguredHooks, PromptStability } from "./prompt-stability";
 import { providerAutoRefresh } from "./provider-auto-refresh";
 import { providerOps } from "./provider-ops";
 import { configSecrets } from "./provider-secrets";
-import { reviewService } from "./review/service";
 import { RunSpend } from "./run-spend";
 import { slashCommands } from "./service-commands";
+import { appDisposal } from "./service-dispose";
 import {
   createSerializer,
-  disposeAppService,
   kineticRunFlags,
   osSandboxFor,
   resumeInterruptedSessions,
@@ -53,6 +53,7 @@ import type { AppInfo, AppService } from "./service-types";
 import { approvalTimeout, runBudgets, systemPrompt, terminalSettings } from "./session-config";
 import { savedSessions, sessionRetention } from "./session-history";
 import {
+  chooseModel,
   configuredProvider,
   sessionModelOptions,
   sessionModelTools,
@@ -64,13 +65,10 @@ import { SessionStorage } from "./session-storage";
 import { CheckpointStore, pruneCheckpoints, ShellSnapshots } from "./shell-checkpoints";
 import { skillService } from "./skill-service";
 import { SmallTasksRuntime } from "./small-tasks";
-import { subagentChildRunner } from "./subagent-child";
 import { subagentModelFactory } from "./subagent-models";
-import { appSubagents, subagentToolCatalog } from "./subagents";
 import { translationOptions } from "./translation";
 import { createTwin } from "./twin-factory";
 import { voiceService } from "./voice";
-import { runWebSearchTest } from "./web-search-ops";
 
 export type * from "./service-types";
 export async function createAppService(
@@ -96,6 +94,7 @@ export async function createAppService(
     discoverAppSkills(cwd, config, projectRoot),
     permissionAuthority(cwd, config),
     checkpoints.init().catch(() => undefined),
+    openChatGpt(cwd),
   ]);
   const skillActivations: SkillActivations = new Map();
   const findSkills: SkillFinder = (...need) => skillRuntime.find(...need);
@@ -129,30 +128,43 @@ export async function createAppService(
     modules.runtime.project.prepare(new AbortController().signal),
   ]);
   extensions = loadedExtensions;
-  let tools = registryFor(() => extensions, config, modules.runtime.tool, atlas);
+  const projectPulls = projectRoot && (await hasRemote(projectRoot)) ? () => pulls : undefined;
+  // Chats lead chats only where a person can open them: not in Lines or a headless run.
+  const leads = process.env.FLECTEN_LINES !== "1" && process.env.FLECTEN_CLI_HEADLESS !== "1";
+  const agentHost = new AgentHost();
+  let chats: ChatService | undefined;
+  const projectChats = leads ? () => chats : undefined;
+  const buildTools = () =>
+    registryFor(
+      () => extensions,
+      config,
+      modules.runtime.tool,
+      atlas,
+      projectPulls,
+      projectChats,
+      leads ? agentHost : undefined,
+    );
+  let tools = buildTools();
   const writes = createSerializer();
   const serialized = writes.run;
-  function rememberRule(rules: readonly PermissionRule[], signal: AbortSignal): Promise<void> {
-    return serialized(async () => {
-      signal.throwIfAborted();
-      const next = configWithRememberedRules(config, rules);
-      if (!next) return;
-      await saveConfig(cwd, next, { signal });
-      config = next;
-    });
-  }
   const permissions = new PermissionEngine({
     ...authority,
     lines: linesPolicyOf(cwd, config),
-    onRemember: rememberRule,
+    onRemember: ruleMemory(cwd, serialized, {
+      config: () => config,
+      replace: (next) => {
+        config = next;
+      },
+    }),
   });
+  const caps = await ledCaps(cwd, permissions);
   let sandbox = sandboxFor(config, cwd);
   let osSandbox = osSandboxFor(config, cwd);
   const pruning = pruneCheckpoints(checkpoints, config).catch(() => undefined);
   const shell = new ShellSnapshots(cwd, checkpoints, projectRoot !== null);
   shell.configure(config);
   let { provider, configError } = configuredProvider(config);
-  const runChild = subagentChildRunner({
+  const { review, subagentsFor } = childRuntime(logs, {
     modules: modules.runtime,
     memory: memory.port,
     dictionary: { list: async () => (await dictionary.list()).entries },
@@ -167,22 +179,7 @@ export async function createAppService(
     sandbox: () => sandbox,
     osSandbox: () => osSandbox,
   });
-  const review = reviewService({
-    cwd,
-    config: () => config,
-    runChild,
-    sessions: { list: (options) => logs.list(options), read: (id) => logs.read(id) },
-  });
-  const subagentsFor = () =>
-    appSubagents(
-      cwd,
-      trusted && projectRoot !== null,
-      tools,
-      runChild,
-      config.subagents?.dirs ?? [],
-    );
   let subagents = subagentsFor();
-  subagentToolCatalog(tools, subagents);
   const [twin, initialPrompt] = await Promise.all([
     createTwin(cwd, { config: () => config, provider: () => provider }),
     systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot, {
@@ -210,9 +207,8 @@ export async function createAppService(
     }
     const discovery = await discoverAppSkills(cwd, config, projectRoot);
     extensions = withSkills(extensions, activeSkills(discovery, trusted));
-    tools = registryFor(() => extensions, config, modules.runtime.tool, atlas);
+    tools = buildTools();
     subagents = subagentsFor();
-    subagentToolCatalog(tools, subagents);
     const reuseGit = promptStability.frozen(target);
     const build = (git: boolean) =>
       systemPrompt(cwd, config, extensions.sections, tools, undefined, projectRoot, { git });
@@ -261,6 +257,7 @@ export async function createAppService(
       memory: memory.port,
       dictionary: { list: async () => (await dictionary.list()).entries },
       ...(config.webSearch ? { webSearch: config.webSearch } : {}),
+      ...caps.options(current, sessionId),
     } satisfies Partial<SessionOptions>;
   };
 
@@ -291,7 +288,7 @@ export async function createAppService(
         twin,
         projectRoot,
         promptStability,
-        config: () => config,
+        config: () => caps.config(config, id),
         sections: () => extensions.sections,
         repoMap: () => repoMapReady,
       }),
@@ -313,13 +310,14 @@ export async function createAppService(
     logs,
     publish: (event) => pool.publish(event),
   });
-  const retention = sessionRetention(
-    cwd,
-    () => (lines ? undefined : config.sessions),
-    pool,
-    logs,
-    (id) => spend.delete(id),
-  );
+  async function forgetChat(id: string): Promise<void> {
+    promptStability.forget(id);
+    models.forget(id);
+    spend.delete(id);
+    await Promise.all([pulls?.forget(id), chats?.forget(id)]);
+  }
+  const policy = () => (lines ? undefined : config.sessions);
+  const retention = sessionRetention(cwd, policy, pool, logs, forgetChat);
   pool.subscribe((event) => {
     spend.note(event);
     models.note(event);
@@ -364,8 +362,10 @@ export async function createAppService(
         next = next();
         if (next === config) return;
       }
+      const before = config;
       await saveConfig(cwd, next, { clearSecrets });
       config = await hydrateModels(await loadConfig(cwd, productEnv("CONFIG")), cwd);
+      await forgetRemovedChatGpt(before, config);
       await apply();
     });
   }
@@ -409,8 +409,28 @@ export async function createAppService(
           change: (settings) => commit(() => ({ ...config, lines: settings })),
         }).init()
       : undefined;
+  const { git, pulls } =
+    lines || projectRoot === null
+      ? {}
+      : gitRuntime({ cwd, pool, smallTasks, trusted: () => trusted, config: () => config });
+  if (leads)
+    chats = chatService({
+      cwd,
+      pool,
+      logs,
+      models,
+      config: () => config,
+      trusted: () => trusted,
+      smallTasks,
+      git,
+      caps,
+    });
   return {
+    agentHost,
     lines,
+    git,
+    pulls,
+    chats,
     atlas,
     memory: memory.port,
     twin,
@@ -418,11 +438,9 @@ export async function createAppService(
     review,
     modules,
     voice,
+    chatgpt: chatGptService({ config: () => config, commit, broken: () => configError, onRefresh }),
     ideTerminal,
-    testHook: (input) => {
-      if (!trusted) throw new Error("Accept project trust before running hooks");
-      return testHook(cwd, config, input);
-    },
+    testHook: trustedHookTest(cwd, () => ({ trusted, config })),
     extensions: extensionControl,
     skillCards: skillRuntime.cards,
     async reloadSkills() {
@@ -439,61 +457,43 @@ export async function createAppService(
       () => config,
       commit,
       info,
-      async (input) => {
-        const event = await models.select(input.sessionId, input);
-        pool.updateSession(input.sessionId, liveOptions(input.sessionId));
-        pool.publish(event);
-        return info(input.sessionId);
-      },
+      chooseModel({ models, pool, options: liveOptions, info }),
       () =>
         subagents.registry.list().map(({ id, name, description }) => ({ id, name, description })),
     ),
-    inspectProvider: (baseUrl) => inspectProviderGateway(baseUrl),
-    discover: (input) => discoverProvider(cwd, input),
     flushSessionIndex: () => pool.flush().then(() => logs.indexed()),
-    ...savedSessions(retention, pool, logs, (id) => {
-      promptStability.forget(id);
-      spend.delete(id);
-    }),
+    ...savedSessions(retention, pool, logs, forgetChat),
     ...messageBranches(pool, logs, sessionOptions, atlas),
     renameSession: (id, title) => smallTasks.renameSession(id, title),
-    test: providers.test,
-    modelMetadata: providers.modelMetadata,
-    registerDraft: providers.registerDraft,
+    ...providers,
     acceptTrust: () => setProjectTrust("trusted"),
     rejectTrust: () => setProjectTrust("untrusted"),
-    catalogList: providers.catalogList,
-    catalogProvider: providers.catalogProvider,
-    catalogStatus: () => catalogStatus(cwd),
-    catalogSync: () => syncCatalog(cwd),
-    probeModel: providers.probeModel,
-    actualizeProvider: providers.actualizeProvider,
-    testWebSearch: (input) => runWebSearchTest(input, config, cwd),
-    imageModels: (command) => imageModels(command, config, cwd),
-    resumeInterrupted: () => resumeInterruptedSessions(cwd, config, logs, pool, canResume),
-    dispose: () =>
-      disposeAppService([
-        () => lines?.stop(),
-        () =>
-          Promise.all([
-            review.dispose(),
-            smallTasks.dispose(),
-            skillRuntime.dispose(),
-            providerRefresh.dispose(),
-            retention.settled(),
-          ]),
-        () => {
-          atlas.close();
-          voice.dispose();
-          extensionControl.close();
-        },
-        () => Promise.all([twin.dispose(), ideTerminal.dispose(), pool.dispose()]),
-        () => Promise.all([models.settled(), writes.settled(), shell.settled(), pruning]),
-        () => logs.closeAll(),
-        () => modules.dispose(),
-        () => providers.clearDrafts(),
-        () => extensions.dispose(),
-      ]),
+    resumeInterrupted: () => resumeInterruptedSessions(cwd, config, logs, pool, canResume, chats),
+    dispose: appDisposal({
+      lines,
+      review,
+      smallTasks,
+      skillRuntime,
+      providerRefresh,
+      retention,
+      git,
+      pulls,
+      chats,
+      atlas,
+      voice,
+      extensionControl,
+      twin,
+      ideTerminal,
+      pool,
+      models,
+      writes,
+      shell,
+      pruning,
+      logs,
+      modules,
+      providers,
+      extensions: () => extensions,
+    }),
   };
 }
 

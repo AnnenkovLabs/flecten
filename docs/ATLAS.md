@@ -25,6 +25,8 @@ Use [[Sessions]] for sign-in. See [cookies](cookies.md).
 
 The runtime sets the author and creation time on creation and the update time on every save. Page types are `page`, `note`, `spec`, `plan` and `milestone`. A milestone is a page with `type: milestone`, for example with `status: active` and `due: "2026-11-30"`. Linking a session keeps the body and unrelated YAML fields intact.
 
+**Subpages.** A page named `Auth.md` owns the `Auth/` folder if it exists. Put subpages such as `Auth/Sessions.md` there. Moving, deleting or restoring a page also moves its folder. Set `icon` in page frontmatter or board metadata to one emoji.
+
 Use `[[Auth]]` or `[[specs/auth]]` to refer to the page. A matching link in a chat prompt attaches the file, checking the project before personal notes. Backlinks list pages in the same space that mention the title or path, including Markdown links to the file. Moving a page updates wiki links in the space.
 
 Each source names a file in the project. The runtime compares its most recent Git commit time with the page's update time. Newer sources appear in `outdated` on read. Uncommitted changes do not count. Outside Git this list is empty.
@@ -95,7 +97,9 @@ See the [protocol table](PROTOCOL.md#commands) for inputs and results. Use `atla
 flecten host send '{"type":"atlas.write","space":"project","path":"specs/auth.md","text":"---\ntitle: Auth\n---\nUse [[Sessions]].","expectedRevision":null}'
 ```
 
-Use `atlas.move` to rename, `atlas.link` to add a session and `atlas.delete` to move an item to `<state>/atlas-trash/<ISO time>/<path>`. Board commands are `atlas.board.get`, `atlas.board.save`, `atlas.card.save` and `atlas.card.delete`. Card deletion also uses the trash. Clients receive `atlas.changed` after changes from the runtime or another editor.
+Use `atlas.move` to rename and `atlas.link` to add a session. `atlas.delete` and `atlas.card.delete` return a trash item ID. The trash root is `<state>/atlas-trash` for the project space and `<profile>/atlas-trash` for the personal space. Each deletion stores metadata at `<trash root>/<id>/item.json` and the item at `<trash root>/<id>/files/<original path>`. A page's subpages keep their paths under `files/`.
+
+Use `atlas.trash.list` to list deleted items, newest first, and `atlas.trash.restore` to restore an item by ID. If the original name is taken, Atlas returns the next available path, such as `Auth 2.md`. Older trash directories without item metadata stay on disk. Board commands also include `atlas.board.get`, `atlas.board.save` and `atlas.card.save`. Clients receive `atlas.changed` after changes from the runtime or another editor.
 
 Use `atlas.proposals.list`, `atlas.proposals.accept` and `atlas.proposals.reject` for reviews. `atlas.unfinished` shows interrupted, running, waiting or stopped work and unapplied sandbox commits. `memory.list` and `memory.forget` use the existing [project memory](MEMORY.md) store.
 

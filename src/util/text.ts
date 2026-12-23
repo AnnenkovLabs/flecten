@@ -62,3 +62,18 @@ export function oneLine(value: string): string {
   }
   return line;
 }
+
+/**
+ * The longest text that fits when texts of these lengths share the space: short ones stay whole
+ * and only the longest give way, all to the same length.
+ */
+export function sharedLimit(lengths: readonly number[], space: number): number {
+  const sorted = [...lengths].sort((left, right) => left - right);
+  let remaining = space;
+  for (const [index, length] of sorted.entries()) {
+    const share = Math.floor(remaining / (sorted.length - index));
+    if (length > share) return share;
+    remaining -= length;
+  }
+  return Number.POSITIVE_INFINITY;
+}

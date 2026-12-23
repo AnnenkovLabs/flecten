@@ -27,7 +27,9 @@ export class ProviderProtection {
     source: AsyncIterable<ModelEvent>,
     request: ModelRequest,
   ): AsyncIterable<ModelEvent> {
-    const declared = new Set(request.tools.map((tool) => tool.name));
+    const declared = new Set(
+      [...request.tools, ...(request.deferredTools ?? [])].map((tool) => tool.name),
+    );
     const calls: Extract<ModelEvent, { type: "tool_call" }>[] = [];
     const ids = new Set<string>();
     let bytes = 0;

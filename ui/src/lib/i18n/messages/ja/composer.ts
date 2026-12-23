@@ -100,4 +100,14 @@ export default {
   "Model variant": "モデルのバリエーション",
   "Model reasoning level": "モデルの推論レベル",
   "Cancel voice input (Escape)": "音声入力をキャンセル（Escape）",
+  "Not attached: {0}": ["添付できませんでした: ", 0, ""],
+  "{0} (larger than 25 MiB)": ["", 0, "（25 MiB を超えています）"],
+  "{0} (folders cannot be sent to another computer)": [
+    "",
+    0,
+    "（フォルダーは別のコンピューターに送れません）",
+  ],
+  "{0} (connection lost)": ["", 0, "（接続が切れました）"],
+  "{0} (could not be read)": ["", 0, "（読み取れませんでした）"],
+  "{0} (could not be sent: {1})": ["", 0, "（送信できませんでした: ", 1, "）"],
 } as const;

@@ -1,0 +1,1 @@
+Copy a chat into a new one so the user can try another direction while the original stays as it is. With atMessage the copy ends after the reply to that user message; without it the whole conversation is copied. Returns the id of the new chat. Files in the project are not copied or rolled back.

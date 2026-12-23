@@ -23,7 +23,7 @@
   .slot.none {margin-top:-4px}
   .stamp {display:block;text-align:center;margin:18px 0 12px;font-size:11px}
   :global(.slot.enter) {animation:enter 220ms var(--ease) both}
-  :global(.slot.hit) {outline:2px solid var(--lines);outline-offset:4px;border-radius:18px;transition:outline-color 1s}
+  :global(.slot.hit) {outline:2px solid var(--lines);outline-offset:4px;border-radius:calc(18px * var(--round));transition:outline-color 1s}
   @keyframes enter {from {opacity:0;transform:translateY(6px)}}
   @media(prefers-reduced-motion:reduce) {:global(.slot.enter) {animation:none}}
 </style>

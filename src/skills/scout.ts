@@ -58,6 +58,7 @@ function candidate(skill: Skill, card: SkillCard | undefined): string {
     oneLine(skill.description),
     ...(card
       ? [
+          ...(card.when ? ["", oneLine(card.when)] : []),
           "",
           `What it changes: ${oneLine(card.changes)}`,
           "",

@@ -4,7 +4,7 @@ import type { ToolCall, ToolResult } from "../types";
 
 /** Bookkeeping about the work. Ticking a box again is not an answer to an objection. */
 const BOOKKEEPING = new Set(["todo", "done", "criterion", "context", "memory"]);
-const FILE_TOOLS = new Set(["edit", "write", "apply_patch", "batch_exec"]);
+const FILE_TOOLS = new Set(["edit", "write", "apply_patch", "notebook_edit", "batch_exec"]);
 const SHELL_TOOLS = new Set(["bash", "terminal"]);
 const RECENT_COMMANDS = 8;
 

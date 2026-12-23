@@ -1,0 +1,107 @@
+export default {
+  "All computers": "所有电脑",
+  "Computer settings": "电脑设置",
+  "Removed this computer": "已移除本机",
+  "Needs a Flecten update": "需要更新 Flecten",
+  "1 needs your decision": "1 个对话等你决定",
+  "{0} need your decision": ["", 0, " 个对话等你决定"],
+  "Online, {0} working": ["在线，", 0, " 个进行中"],
+  "Offline, seen {0}": ["离线，上次在线 ", 0, ""],
+  "{0} is offline, seen {1}": ["", 0, " 已离线，上次在线 ", 1, ""],
+  "This chat works on {0}": ["此对话在 ", 0, " 上运行"],
+  "This chat works on {0}, {1} ms": ["此对话在 ", 0, " 上运行，", 1, " ms"],
+  "{0} is out of reach. If it is still on, the agent keeps working there, and this chat catches up by itself.":
+    ["暂时连不上 ", 0, "。如果它仍开着，那边的智能体会继续工作，此对话会自动跟上。"],
+  "{0} is out of reach. This chat catches up by itself as soon as it is back.": [
+    "暂时连不上 ",
+    0,
+    "。恢复连接后，此对话会自动跟上。",
+  ],
+  "{0} removed this computer. Pair it again in settings.": [
+    "",
+    0,
+    " 已移除本机。请在设置中重新配对。",
+  ],
+  "Flecten on {0} is too old for this. Update it there.": [
+    "",
+    0,
+    " 上的 Flecten 版本过旧，请在那台电脑上更新。",
+  ],
+  "{0} is offline. This chat opens as soon as it is back.": [
+    "",
+    0,
+    " 已离线。它一恢复在线，此对话就会打开。",
+  ],
+  "Try now": "立即重试",
+  "Open settings": "打开设置",
+  "Flecten there is too old for this.": "那台电脑上的 Flecten 版本太旧，无法执行此操作。",
+  "A new folder will be made there.": "将在那里新建一个文件夹。",
+  "A new folder will be made here.": "将在这里新建一个文件夹。",
+  "The folder {0} here.": ["这里的 ", 0, " 文件夹。"],
+  "Continue on another computer": "在另一台电脑上继续",
+  "Checking what would move": "正在检查要移动的内容",
+  "Wake {0}": ["唤醒 ", 0, ""],
+  Waking: "正在唤醒",
+  Wake: "唤醒",
+  "Folder on {0}": ["", 0, " 上的文件夹"],
+  "Git ignores these files, so they stay here unless you take them along":
+    "Git 忽略了这些文件，除非选择带走，否则它们会留在这里",
+  "Show all": "全部显示",
+  "{0} is not connected on {1}. You can choose another model there.": [
+    "",
+    1,
+    " 上未连接 ",
+    0,
+    "。可以在那里选择其他模型。",
+  ],
+  "Moving to {0}": ["正在移动到 ", 0, ""],
+  "{0} is offline. The move goes on when it is back.": ["", 0, " 已离线。它恢复后会继续移动。"],
+  "{0} went away before it said whether the chat arrived.": [
+    "",
+    0,
+    " 在说明对话是否到达之前就断开了。",
+  ],
+  "This chat continues on {0}.": ["此对话在 ", 0, " 上继续。"],
+  "Open there": "在那里打开",
+  "Bring it back": "移回这里",
+  "Take the chat back": "收回对话",
+  "Let Flecten choose": "让 Flecten 选择",
+  "The computer with the most free power.": "使用空闲性能最多的电脑。",
+  "The chat is still busy. Stop it or answer what it asks, then try again.":
+    "对话仍在忙碌。请停止它或回答它的问题，然后重试。",
+  "Lines chats and chats that already moved stay where they are.":
+    "Lines 对话和已移走的对话保持原位。",
+  "Git is missing on one of the two computers. Install it there, then try again.":
+    "两台电脑中有一台没有 Git。请在那里安装后重试。",
+  "A merge or rebase is under way in the folder. Finish or cancel it, then try again.":
+    "该文件夹正在进行合并或变基。请完成或取消后重试。",
+  "A submodule has changes that exist only here. Commit and push them, then try again.":
+    "某个子模块有仅存在于本机的更改。请提交并推送后重试。",
+  "Some changed files are kept by Git LFS and exist only here. Push them, then try again.":
+    "部分已更改的文件由 Git LFS 管理且仅存在于本机。请推送后重试。",
+  "The folder has links, special files or too many files. Make it a Git repository, then try again.":
+    "文件夹中有链接、特殊文件或文件过多。请将其设为 Git 仓库后重试。",
+  "There is more than 2 GB to send. Commit and push the large files, then try again.":
+    "要发送的数据超过 2 GB。请提交并推送大文件后重试。",
+  "{0} does not have enough free space. Free some there, then try again.": [
+    "",
+    0,
+    " 的可用空间不足。请在那里清理后重试。",
+  ],
+  "Files changed while they were packed. Wait until they settle, then try again.":
+    "打包时文件发生了变化。请等文件稳定后重试。",
+  "{0} is offline. Try again when it is back.": ["", 0, " 已离线。请在它恢复后重试。"],
+  "{0} already refused this move. Start it again.": ["", 0, " 已拒绝此次移动。请重新开始。"],
+  "The move did not work. Try again.": "移动未成功。请重试。",
+  "Packing the chat and its files": "正在打包对话和文件",
+  "Unpacking there": "正在目标电脑上解包",
+  Finishing: "正在收尾",
+  "branch {0}": ["分支 ", 0, ""],
+  "1 changed file": "1 个已更改的文件",
+  "{0} changed files": ["", 0, " 个已更改的文件"],
+  "1 queued message": "1 条排队消息",
+  "{0} queued messages": ["", 0, " 条排队消息"],
+  "The chat moves with {0}.": ["对话将连同", 0, "一起移动。"],
+  "The chat and its history move there.": "对话及其历史记录将移到那里。",
+  "{0} continues on {1}": ["", 0, " 在 ", 1, " 上继续"],
+};

@@ -1,9 +1,11 @@
+import type { ComputerStep, ComputersState } from "../../shared/computers";
 import {
   DAEMON_NAME,
   DAEMON_PROTOCOL_VERSION,
   formatCursor,
 } from "../../shared/daemon-protocol.cjs";
 import type { FlamewakeStatus, FlamewakeTell } from "../../shared/flamewake";
+import type { Move } from "../../shared/moves";
 import type { ServerLinkState } from "../../shared/server";
 import { redact } from "../util/redact";
 
@@ -60,6 +62,23 @@ export function streamHello(
     resumed: outcome.resumed,
     ...(outcome.reason ? { reason: outcome.reason } : {}),
   };
+}
+
+/** The other computer does not open the folder; its runtime here ends. */
+export function computerFolder(message: string): Record<string, unknown> {
+  return { type: "error", code: "computer_folder", message: redact(message) };
+}
+
+export function computersChanged(state: ComputersState) {
+  return { type: "computers.changed", ...state };
+}
+
+export function computersStep(host: string, step: ComputerStep) {
+  return { type: "computers.step", host, step };
+}
+
+export function movesChanged(moves: Move[]) {
+  return { type: "computers.moves.changed", moves };
 }
 
 export function flamewakeChanged(state: FlamewakeStatus) {

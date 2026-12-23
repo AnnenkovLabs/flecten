@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { computers } from "../lib/computers/store.svelte";
   import { requestAgent } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
   import { toast } from "../lib/toast.svelte";
   import type { Task } from "../lib/types";
+  import MoveChat from "./computers/MoveChat.svelte";
   import Dialog from "./Dialog.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -19,6 +21,12 @@
   const menuId = `${id}-actions`;
   const label = $derived(t("Actions: {0}", [task.title]));
   const running = $derived(task.status === "working");
+  /** A chat that works or waits for an answer stays where it is. */
+  const held = $derived(running || task.status === "waiting");
+  const movable = $derived(
+    computers.any && !task.lineId && !task.moved && task.at !== undefined && task.at.location !== "server",
+  );
+  let moving = $state(false);
   let trigger = $state<HTMLButtonElement>();
   let confirming = $state(false);
   let opener = $state<HTMLElement>();
@@ -42,6 +50,12 @@
   function fork(): void {
     close();
     window.dispatchEvent(new CustomEvent("flecten:task-fork", { detail: { id: task.id } }));
+  }
+
+  function move(): void {
+    if (held) return;
+    close();
+    moving = true;
   }
 
   async function exportTask(): Promise<void> {
@@ -95,7 +109,7 @@
     anchor={trigger ?? null}
     {label}
     width={228}
-    maxHeight={256}
+    maxHeight={320}
     preferred="below"
     align="end"
     class="task-menu-pop"
@@ -110,6 +124,12 @@
       <button class="task-menu-row" type="button" role="menuitem" tabindex="-1" onclick={fork}>
         <Icon name="branch" size={16} />{t("Fork")}
       </button>
+      {#if movable}
+        <button class="task-menu-row" type="button" role="menuitem" tabindex="-1" aria-disabled={held} aria-haspopup="dialog"
+          aria-describedby={held ? `${id}-reason` : undefined} onclick={move}>
+          <Icon name="computer" size={16} />{t("Continue on another computer")}
+        </button>
+      {/if}
       <button class="task-menu-row" type="button" role="menuitem" tabindex="-1" onclick={exportTask}>
         <Icon name="download" size={16} />{t("Export history")}
       </button>
@@ -126,11 +146,15 @@
       >
         <Icon name="trash" size={16} />{t("Delete")}
       </button>
-      {#if running}
+      {#if running || (movable && held)}
         <p class="disabled-reason" id={`${id}-reason`}>{t("The task is still running. Stop it first")}</p>
       {/if}
     </div>
   </FloatingMenu>
+{/if}
+
+{#if moving && task.at}
+  <MoveChat sessionId={task.id} from={task.at} title={task.title} onClose={() => (moving = false)} />
 {/if}
 
 {#if confirming}
@@ -152,7 +176,7 @@
     place-items: center;
     width: max(var(--task-row-height, var(--control-h)), var(--control-sm-h));
     height: max(var(--task-row-height, var(--control-h)), var(--control-sm-h));
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
     transition: background-color var(--t-touch) var(--ease), color var(--t-touch) var(--ease),
       opacity var(--t-touch) var(--ease);
@@ -186,7 +210,7 @@
     width: 100%;
     min-height: max(32px, var(--control-h));
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-body);
     font-size: 13px;
     font-weight: 500;

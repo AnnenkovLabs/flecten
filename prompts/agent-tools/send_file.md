@@ -1,0 +1,1 @@
+Hands finished files to the user as cards in your answer: a report, picture, build or table, with Open and Reveal, and a thumbnail for pictures. Use it when the user should get the file itself, after it is written. Files come from the project, the scratch folder or approved external folders. It does not create files or paste their contents into the chat.

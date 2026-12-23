@@ -4,7 +4,7 @@ import type { SandboxPolicy } from "../../security/sandbox";
 import type { PermissionAction } from "../../security/types";
 import { ToolRegistry } from "../../tools/registry";
 import type { Tool, ToolLimits } from "../../tools/types";
-import { compileModelProfile } from "./model-profile";
+import { compileModelProfile, toolsWaitUpTo } from "./model-profile";
 import type { SessionOptions } from "./options";
 
 const UNWIRED_MEMORY = new Set(["memory"]);
@@ -75,14 +75,14 @@ export function usesPatchTool(modelId?: string): boolean {
 }
 
 function actionsOf(tool: Tool): readonly PermissionAction[] {
-  if (tool.source === "mcp" || tool.name === "tool_catalog") return [];
+  if (tool.source === "mcp") return [];
   if (tool.source === "skill") return ["skill"];
   if (tool.name === "generate_image") return ["write"];
   if (NETWORK_TOOLS.has(tool.name)) return ["network"];
   if (tool.name === "bash" || tool.name === "batch_exec") return ["shell"];
   // terminal(read/list) and jobs(list/status/output/wait) use "read" per permission-request.ts.
   if (tool.name === "terminal" || tool.name === "jobs") return ["shell", "read"];
-  if (tool.name === "write" || tool.name === "edit" || tool.name === "apply_patch") {
+  if (["write", "edit", "apply_patch", "notebook_edit"].includes(tool.name)) {
     return ["write"];
   }
   if (tool.name === "read" || tool.name === "grep" || tool.name === "glob" || tool.name === "lsp") {
@@ -186,6 +186,7 @@ export function sessionToolsForRun(
     hasMemory: boolean;
     model?: string | undefined;
     provider?: string | undefined;
+    contextWindow?: number | undefined;
     hasQuestions?: boolean | undefined;
     hasDiagnostics?: boolean | undefined;
     headless?: boolean | undefined;
@@ -202,13 +203,16 @@ export function sessionToolsForRun(
   let base = (options.hasMemory ? tools : tools.without(UNWIRED_MEMORY)).reshape((tool) =>
     tool.name === "edit" ? editForProfile(tool, hashline) : tool,
   );
+  // Which tools wait follows the model of this run, so a switch applies to the next one.
+  if (options.model !== undefined)
+    base = base.forModel(toolsWaitUpTo(options.model, options.provider, options.contextWindow));
   const hidden = hiddenToolSpecs(base, options);
   if (!options.hasMemory && base.get("done")) {
     const prevBase = base;
     const visible = new Set(prevBase.specs().map((spec) => spec.name));
     const mergedHidden = new Set(hidden);
     for (const tool of prevBase.list()) {
-      if (!visible.has(tool.name) && !(prevBase.deferredMcp && tool.source === "mcp")) {
+      if (!visible.has(tool.name) && !prevBase.waits(tool.name)) {
         mergedHidden.add(tool.name);
       }
     }
@@ -216,7 +220,8 @@ export function sessionToolsForRun(
       prevBase.list().map((tool) => (tool.name === "done" ? stripDoneMemory(tool) : tool)),
       {
         limits: options.limits ?? DEFAULT_LIMITS,
-        deferredMcp: prevBase.deferredMcp,
+        deferred: prevBase.deferred,
+        waitsUpTo: prevBase.waitsUpTo,
         ...(mergedHidden.size > 0 ? { hidden: mergedHidden } : {}),
         authorize: (tool, context) => prevBase.authorize(tool.name, context),
       },
@@ -230,7 +235,7 @@ export function resolveRunTools(
   options: Pick<
     SessionOptions,
     "tools" | "cwd" | "model" | "permissions" | "sandbox" | "limits" | "modules"
-  > & { providerId?: string | undefined },
+  > & { providerId?: string | undefined; context?: SessionOptions["context"] | undefined },
   hasMemory: boolean,
   summaryWake: boolean,
   extras?: {
@@ -258,6 +263,7 @@ export function resolveRunTools(
     cwd: options.cwd,
     model: options.model,
     provider: options.providerId,
+    contextWindow: options.context?.window,
     hasMemory,
     hasQuestions: extras?.hasQuestions,
     hasDiagnostics: extras?.hasDiagnostics,

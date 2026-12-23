@@ -418,7 +418,7 @@
   .summary-skeleton .line {
     display: block;
     height: 10px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
     background: linear-gradient(
       90deg,
       var(--raised) 0%,

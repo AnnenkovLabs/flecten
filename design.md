@@ -43,6 +43,7 @@ Task headers, activity traces, responses, and the composer share one left axis i
 - **Viewport thresholds.** Agent split requires at least `1000 CSS px` of workspace width after subtracting the sidebar. With the sidebar open, split fits at `1480x940` and collapses to a single full-width view at `1180x640`. Width checks account for collapsed sidebars and interface zoom. Editors, diffs, and terminals scroll long lines horizontally inside their own containers without widening the window layout.
 - **Scroll ownership.** Every pane has a single vertical scroll owner. Brief disclosures expand in flow; bounded command logs and code editors scroll inside clearly bounded regions. Returning to a chat restores both scroll position and expanded rows. Streaming auto-follow at the bottom of a thread is distinct from reading history upward - incoming chunks never yank scroll back down.
 - **Structural seams.** One hairline seam divides sidebar from workspace; a second appears only when split view is open. Input borders, table dividers, and focus rings solve distinct problems - use them only where boundaries or interactivity would otherwise be unclear, rather than boxing every group.
+- **Simplified look.** Settings > Themes offers `Standard` and `Simplified` for every theme. Simplified lives in [simple.css](ui/src/themes/simple.css), switched by `data-look="simple"` on the root: space and one step of tone separate groups, and lines stay only in tables, quotes, the prompt, the open run trace, the selected tab, and the seam between two panes of one tone. Without frames, settings section headings carry the structure, so they are clearly larger than row labels. Components are styled for Standard; Simplified only overrides.
 
 ### Flamewake
 
@@ -66,6 +67,8 @@ Desktop palette: graphite neutrals, warm light text, and iris `#b7a1e8` (exact v
 Light falls from above: a crisp top highlight defines raised edges, while deep drop shadows appear exclusively on genuinely overlapping popovers and modals. Modal backdrops may dim and softly blur underlying layers while keeping foreground content sharp. Permanent glassmorphism, ambient background gradients, cursor spotlights, confetti, tilted cards, and decorative grain are excluded from the desktop app.
 
 Nested border radii scale concentrically with padding. Primary controls use rounded rectangles; pills denote compact filter chips, badges, or segmented toggles. Align small icons by optical center and visual mass rather than raw bounding boxes, and proportion radii to container scale rather than applying one radius everywhere.
+
+Two tokens set the density of a theme: `--round` scales every component corner (`1` by default, `0.667` in Minimalism, so 6px becomes 4px and 12px becomes 8px), and `--prose-size` sets the size of answer text, including HTML summaries. Write component corners from 5px up as `calc(Npx * var(--round))`; circles and pills stay fixed. Minimalism works in 24px rows, 12px interface text, neutral ink instead of an accent, and 4px to 8px corners; a product color stays on its own mark.
 
 ### Typography and Spacing
 

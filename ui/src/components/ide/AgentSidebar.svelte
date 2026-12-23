@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { userPrompts } from "../../lib/composer/prompt-history";
+  import { planReview } from "../../lib/plan-review.svelte";
+  import ComputerAway from "../computers/ComputerAway.svelte";
   import type { RunStore } from "../../lib/run.svelte";
   import { latestTodosFromThread } from "../../lib/run/todos";
   import { conversationLiveState } from "../../lib/run/worker-mirrors";
@@ -36,11 +38,13 @@
   {/if}
   <div class="agent-composer">
     <TodoDock items={hasBlockingDock ? [] : todos} busy={run.busy} progress={run.view.progress} />
-    <RunStrip jobs={run.view.jobs} budget={run.view.taskBudget ?? run.view.budget}
+    <RunStrip jobs={run.view.jobs} budget={run.view.taskBudget ?? run.view.budget} chat={run.activeTask}
       persistentSince={run.busy && run.difficulty === "persistent" ? run.view.progress.current?.startedAt : undefined} />
-    <QuestionDock items={run.view.questions.items} />
+    <QuestionDock items={run.view.questions.items}
+      planStart={{ providers: run.info?.providers ?? [], provider: run.provider, model: run.model, project: Boolean(run.info?.projectRoot) }} />
     <ApprovalDock items={run.view.thread.items} />
-    <Composer running={run.busy} isTalker={run.view.isTalker} stopping={run.view.stopping} {focusToken} placeholder={t("Message the agent…")} context={run.contextView}
+    <ComputerAway computer={run.front.away} />
+    <Composer offline={run.front.away && t("{0} is offline", [run.front.away.name])} running={run.busy} isTalker={run.view.isTalker} stopping={run.view.stopping} {focusToken} placeholder={planReview.waitingIn(run.activeTask) ? t("Say what should change in the plan…") : t("Message the agent…")} context={run.contextView}
       editing={run.history.editing} editBlocked={run.history.blocked} onCancelEdit={() => run.history.cancel()}
       onSaveEdit={(...args) => run.history.save(...args)}
       canContinue={run.controls.canContinue} controlCooldown={run.controls.coolingDown} onContinue={() => run.controls.continue()}
@@ -58,7 +62,7 @@
   header { display: flex; align-items: center; flex: none; gap: 6px; padding: 0 6px 0 12px; min-height: 34px; border-bottom: 1px solid var(--line); background: var(--sidebar); color: var(--text-2); }
   h2 { font-size: 12.5px; font-weight: 600; color: var(--text); }
   .connection { flex: 1; font-size: 11.5px; color: var(--muted); text-align: right; padding-right: 4px; }
-  header button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 5px; color: var(--muted); transition: color 150ms var(--ease), background 150ms var(--ease); }
+  header button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: calc(5px * var(--round)); color: var(--muted); transition: color 150ms var(--ease), background 150ms var(--ease); }
   header button:hover { background: var(--raised); color: var(--text); }
   .agent-empty { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: start; justify-content: center; gap: 10px; padding: 24px; color: var(--muted); }
   h3 { font-size: 15px; color: var(--text-2); font-weight: 500; letter-spacing: -.015em; }
@@ -67,12 +71,13 @@
   .agent-sidebar :global(.approval-dock),
   .agent-sidebar :global(.q-dock),
   .agent-sidebar :global(.todo-dock) { padding-inline: 10px; }
+  .agent-sidebar :global(.away .line) { margin-inline: 10px; }
   .agent-sidebar :global(.thread-inner) { padding: 16px 14px 24px; }
   .agent-sidebar :global(.thread-item), .agent-sidebar :global(.thread-item *) { animation: none !important; }
   .agent-sidebar :global(.answer), .agent-sidebar :global(.user-message) { font-size: 13.5px; line-height: 1.6; }
   .agent-sidebar :global(.composer-wrap) { padding: 6px 10px 10px; }
   .agent-sidebar :global(.composer-wrap::before) { height: 18px; top: -18px; }
-  .agent-sidebar :global(.composer) { --composer-radius: 12px; padding: 8px 10px 7px; border-radius: var(--composer-radius); transition: box-shadow 150ms var(--ease); }
+  .agent-sidebar :global(.composer) { --composer-radius: calc(12px * var(--round)); padding: 8px 10px 7px; border-radius: var(--composer-radius); transition: box-shadow 150ms var(--ease); }
   .agent-sidebar :global(.composer:focus-within) { border-radius: var(--composer-radius); }
   .agent-sidebar :global(.prompt-editor) { min-height: 24px; padding: 2px 2px 6px; font-size: 13.5px; line-height: 1.45; }
   .agent-sidebar :global(.composer-bar) { --action-size: 28px; flex-wrap: nowrap; gap: 4px; }
@@ -81,11 +86,11 @@
   .agent-sidebar :global(.composer-bar .attach),
   .agent-sidebar :global(.composer-bar .voice),
   .agent-sidebar :global(.composer-bar .voice-cancel),
-  .agent-sidebar :global(.composer-action-set button) { width: 28px; height: 28px; border-radius: 6px; }
+  .agent-sidebar :global(.composer-action-set button) { width: 28px; height: 28px; border-radius: calc(6px * var(--round)); }
   .agent-sidebar :global(.model-picker) { flex: 0 1 auto; min-width: 0; }
-  .agent-sidebar :global(.model-picker .model-button) { height: 28px; max-width: 100%; padding: 0 5px; gap: 4px; font-size: 12px; border-radius: 6px; }
-  .agent-sidebar :global(.composer-select) { flex: 0 2 auto; min-width: 42px; height: 28px; padding: 0 5px; gap: 3px; font-size: 11.5px; border-radius: 6px; }
-  .agent-sidebar :global(.lh-context-button) { height: 28px; padding: 0 5px; gap: 4px; font-size: 11.5px; border-radius: 6px; }
+  .agent-sidebar :global(.model-picker .model-button) { height: 28px; max-width: 100%; padding: 0 5px; gap: 4px; font-size: 12px; border-radius: calc(6px * var(--round)); }
+  .agent-sidebar :global(.composer-select) { flex: 0 2 auto; min-width: 42px; height: 28px; padding: 0 5px; gap: 3px; font-size: 11.5px; border-radius: calc(6px * var(--round)); }
+  .agent-sidebar :global(.lh-context-button) { height: 28px; padding: 0 5px; gap: 4px; font-size: 11.5px; border-radius: calc(6px * var(--round)); }
   .agent-sidebar :global(.lh-context-ring) { width: 14px; height: 14px; }
   @media(max-height: 700px) { .agent-empty { padding: 18px; gap: 8px; } .agent-empty h3 { font-size: 14.5px; } }
   @media(pointer: coarse) {

@@ -54,6 +54,10 @@ export default {
   "Reset to default": "Restablecer predeterminado",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
     "Cambia el diseño, espaciado, tipografía y colores del espacio de trabajo por completo. Se aplica al instante.",
+  "Interface style": "Estilo de la interfaz",
+  Simplified: "Simplificado",
+  "Simplified removes frames and dividers. Works with every theme.":
+    "El estilo simplificado quita marcos y divisores. Funciona con todos los temas.",
   "Choose a theme": "Elige un tema",
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Los temas cambian el diseño, espaciado, tipografía y superficies. Puedes cambiar en cualquier momento desde Configuración.",
@@ -73,7 +77,6 @@ export default {
   Airy: "Amplio",
   "Smoked glass": "Vidrio ahumado",
   Cobalt: "Cobalto",
-  "Add context": "Añadir contexto",
   "Obsidian Prism options": "Opciones de Obsidian Prism",
   "Pixel companions": "Mascotas pixel",
   "Show interactive Clawd and Octo pixel mascots perched above the composer.":

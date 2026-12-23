@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { HarnessConfig } from "../config/schema";
 import { LocalVoiceOptionsSchema, LocalVoiceRequestSchema } from "../config/voice";
+import { chatGptPool } from "../providers/chatgpt/pool";
 import { resolveApiKey } from "../providers/registry";
 import { createProviderFetch } from "../providers/transport";
 import {
@@ -34,6 +35,28 @@ const AudioInput = z.object({
     .optional(),
 });
 const Transcript = z.object({ text: z.string().max(200_000) });
+
+/** The extensions ChatGPT reads, by container type. */
+const CHATGPT_FILES = {
+  "audio/webm": "audio.webm",
+  "audio/ogg": "audio.ogg",
+  "audio/mp4": "audio.m4a",
+  "audio/wav": "audio.wav",
+} as const;
+
+/** The dictation endpoint of the ChatGPT app: the recording alone, no model or language. */
+async function transcribeChatGpt(bytes: Buffer, mimeType: string, signal: AbortSignal) {
+  const type = mimeType.split(";")[0] as keyof typeof CHATGPT_FILES;
+  const body = new FormData();
+  body.set("file", new Blob([new Uint8Array(bytes)], { type }), CHATGPT_FILES[type]);
+  const response = await chatGptPool.request(
+    "transcribe",
+    { method: "POST", body },
+    AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  );
+  if (!response.ok) throw new Error(`ChatGPT could not transcribe (${response.status}).`);
+  return Transcript.parse(await response.json()).text;
+}
 
 /** Audio is transient: never written to the conversation, filesystem or model context. */
 export function voiceService(config: () => HarnessConfig) {
@@ -77,7 +100,8 @@ export function voiceService(config: () => HarnessConfig) {
         engine: "api" as const,
         providerId: id,
         provider: provider.name ?? id,
-        model: current.voice?.model ?? "whisper-1",
+        // ChatGPT dictation has no model to choose.
+        model: provider.signIn ? "ChatGPT" : (current.voice?.model ?? "whisper-1"),
         language: current.voice?.language ?? "auto",
       };
     },
@@ -110,6 +134,9 @@ export function voiceService(config: () => HarnessConfig) {
           );
         }
         const { current, id, provider } = target(destination?.providerId);
+        if (provider.signIn) {
+          return await transcribeChatGpt(bytes, mimeType, controller.signal);
+        }
         const model = destination?.model ?? current.voice?.model ?? "whisper-1";
         const language = destination?.language ?? current.voice?.language ?? "auto";
         const key = resolveApiKey(id, provider);

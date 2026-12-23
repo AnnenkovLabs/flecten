@@ -2,7 +2,9 @@
   import { t } from "../lib/i18n.svelte";
   import { fileViewer } from "../lib/file-viewer.svelte";
   import type { DiffHunk, RunAction } from "../lib/types";
+  import { textArg, toolArgs } from "../lib/tool-presentation";
   import CopyButton from "./CopyButton.svelte";
+  import Markdown from "./Markdown.svelte";
   import SubagentDetail from "./SubagentDetail.svelte";
   import ToolDetailBody from "./ToolDetailBody.svelte";
 
@@ -13,6 +15,14 @@
   });
 
   const detail = $derived(action.detail);
+  /** What the agent wrote to another chat, readable instead of JSON arguments. */
+  const written = $derived.by(() => {
+    if (action.tool !== "chats") return [];
+    const args = toolArgs(detail?.input);
+    return (["brief", "message"] as const)
+      .map((key) => ({ label: key === "brief" ? ("Assigned task" as const) : ("Message" as const), text: textArg(args, key) }))
+      .filter((part) => part.text);
+  });
   const input = $derived(formatValue(detail?.input));
   const output = $derived(detail?.output ?? "");
   const error = $derived(detail?.error ?? "");
@@ -124,6 +134,13 @@
     {#if action.tool !== "task"}
       <ToolDetailBody {action} />
     {/if}
+
+    {#each written as part (part.label)}
+      <section class="detail-section">
+        <span class="detail-label">{t(part.label)}</span>
+        <div class="scroll"><Markdown text={part.text} /></div>
+      </section>
+    {/each}
 
     {#if showRawOutput}
       <section class="detail-section">
@@ -278,7 +295,7 @@
   .code {
     margin: 0;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: rgba(240, 239, 237, 0.035);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     color: var(--text-2);
@@ -305,7 +322,7 @@
 
   .patch {
     padding: 6px 0;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: rgba(240, 239, 237, 0.035);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     font-family: var(--mono);

@@ -50,6 +50,8 @@ export function fromContextMessages(messages: readonly ContextMessage[]): Messag
         name: message.name,
         content: message.content,
         ...(message.isError === undefined ? {} : { isError: message.isError }),
+        ...(message.loadedTools ? { loadedTools: message.loadedTools } : {}),
+        ...(message.loadNote ? { loadNote: message.loadNote } : {}),
       };
     }
     return {

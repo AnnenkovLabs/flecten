@@ -1,0 +1,1 @@
+Starts a chapter in a long chat: a quiet divider in the thread and a stop in the timeline beside it. Use it when the conversation moves on to a new piece of work that the user may want to jump back to, not for steps within one task. It changes nothing else.

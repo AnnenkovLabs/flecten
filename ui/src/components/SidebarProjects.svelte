@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { placeMark } from "../lib/computers/status";
+  import { computers } from "../lib/computers/store.svelte";
   import { i18n, t } from "../lib/i18n.svelte";
-  import { orderSidebarFolders, readSidebarProjects, saveSidebarProjects, searchSidebarProjects, searchSidebarTasks } from "../lib/sidebar-projects";
+  import type { SettingsSectionId } from "../lib/settings/sections";
+  import { chosenComputer, orderSidebarFolders, projectsOfComputer, readSidebarProjects, saveSidebarProjects, searchSidebarProjects, searchSidebarTasks } from "../lib/sidebar-projects";
   import type { Project } from "../lib/types";
+  import SidebarComputers from "./computers/SidebarComputers.svelte";
   import Icon from "./Icon.svelte";
   import ProjectGroup from "./ProjectGroup.svelte";
   import SidebarChatDrawer from "./SidebarChatDrawer.svelte";
-  import TaskRow from "./TaskRow.svelte";
+  import TaskFamily from "./TaskFamily.svelte";
+  import { familyWaits, taskFamilies } from "../lib/task-families";
 
   interface Props {
     projects: Project[];
@@ -19,34 +24,53 @@
     onSelectProject?: ((project: Project, taskId?: string) => void) | undefined;
     onRemoveProject?: ((project: Project) => void) | undefined;
     onProjectTrust?: ((project: Project) => void) | undefined;
+    onOpenSettings: (section: SettingsSectionId) => void;
   }
-  let { projects, activeTask, query, hidden, ...actions }: Props = $props();
+  let { projects, activeTask, query, hidden, onOpenSettings, ...actions }: Props = $props();
 
   let prefs = $state(readSidebarProjects());
   let dragging = $state<string | null>(null);
   let drop = $state<{ id: string; after: boolean } | null>(null);
 
-  const folders = $derived(orderSidebarFolders(projects, prefs.order));
-  const projectless = $derived(projects.find((project) => project.projectRoot === null));
+  const chosen = $derived(chosenComputer(prefs.computer, computers.list.map((computer) => computer.id)));
+  const ordered = $derived(orderSidebarFolders(projects, prefs.order));
+  const folders = $derived(projectsOfComputer(ordered, chosen));
   const searching = $derived(Boolean(query.trim()));
   const visible = $derived(searchSidebarProjects(folders, query, i18n.locale));
-  const standalone = $derived(searchSidebarTasks(
-    projectless?.tasks ?? [], query.trim().toLocaleLowerCase(i18n.locale), i18n.locale,
-  ));
+  const standalone = $derived.by(() => {
+    const needle = query.trim().toLocaleLowerCase(i18n.locale);
+    const loose = projectsOfComputer(projects.filter((project) => project.projectRoot === null), chosen);
+    const rows = loose.flatMap((project) =>
+      taskFamilies(searchSidebarTasks(project.tasks ?? [], needle, i18n.locale))
+        .map((family) => ({ project, family })));
+    // One computer keeps its own order; chats of several are merged by time.
+    return loose.length > 1
+      ? rows.sort((a, b) => (b.family.task.updatedAt ?? "").localeCompare(a.family.task.updatedAt ?? ""))
+      : rows;
+  });
   const canReorder = $derived(!searching && folders.length > 1);
   const standaloneId = $props.id();
   const standaloneExpanded = $derived(searching || !prefs.standaloneCollapsed);
-  const waiting = $derived(!standaloneExpanded && standalone.some((task) => task.status === "waiting"));
+  const waiting = $derived(!standaloneExpanded && standalone.some(({ family }) => familyWaits(family)));
+
+  function mark(project: Project) {
+    const computer = computers.find(project.location);
+    return computer && placeMark(computer, computers.activity(computer.id), !chosen);
+  }
+
+  function chooseComputer(id: string): void {
+    prefs.computer = id;
+    saveSidebarProjects(prefs);
+  }
 
   function toggleStandalone(): void {
     prefs.standaloneCollapsed = !prefs.standaloneCollapsed;
     saveSidebarProjects(prefs);
   }
 
-  function selectStandalone(id: string): void {
-    if (projectless && !projectless.current && actions.onSelectProject) {
-      actions.onSelectProject(projectless, id);
-    } else actions.onSelectTask(id);
+  function selectStandalone(project: Project, id: string): void {
+    if (!project.current && actions.onSelectProject) actions.onSelectProject(project, id);
+    else actions.onSelectTask(id);
   }
 
   function toggle(id: string): void {
@@ -58,12 +82,13 @@
 
   function move(id: string, target: string, after: boolean): void {
     if (id === target) return;
-    const order = folders.map((project) => project.id);
+    // The whole order, so that folders hidden by the computer filter keep their places.
+    const order = ordered.map((project) => project.id);
     const from = order.indexOf(id);
     if (from < 0 || !order.includes(target)) return;
     order.splice(from, 1);
     order.splice(order.indexOf(target) + Number(after), 0, id);
-    if (folders.every((project, index) => project.id === order[index])) return;
+    if (ordered.every((project, index) => project.id === order[index])) return;
     prefs.order = order;
     saveSidebarProjects(prefs);
   }
@@ -142,6 +167,10 @@
   });
 </script>
 
+<div class="side-scope">
+{#if computers.any}
+  <SidebarComputers {chosen} onChoose={chooseComputer} {onOpenSettings} />
+{/if}
 <div class="side-projects" bind:this={projectsPane}>
   <span
     class="task-goo"
@@ -158,6 +187,7 @@
       {@const after = canReorder ? folders[index + 1] : undefined}
       <ProjectGroup
         {project}
+        place={mark(project)}
         {activeTask}
         {...actions}
         expanded={searching || !prefs.collapsed.includes(project.id)}
@@ -192,12 +222,14 @@
         </button>
         <SidebarChatDrawer id={standaloneId} open={standaloneExpanded} {searching}>
           <div class="standalone-tasks">
-            {#each standalone as task (task.id)}
-              <TaskRow
-                {task}
-                active={Boolean(projectless?.current) && task.id === activeTask}
-                actions={Boolean(projectless?.current)}
-                onSelect={selectStandalone}
+            {#each standalone as { project, family } (`${project.id}/${family.task.id}`)}
+              <TaskFamily
+                {family}
+                {searching}
+                place={mark(project)}
+                activeTask={project.current ? activeTask : ""}
+                actions={Boolean(project.current)}
+                onSelect={(id) => selectStandalone(project, id)}
                 onRename={actions.onRenameTask}
                 onDelete={actions.onDeleteTask}
               />
@@ -210,14 +242,23 @@
     {/if}
   </div>
 </div>
+</div>
 
 <style>
+  .side-scope {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+
   .side-projects {
     position: relative;
     flex: 1;
     min-height: 0;
     padding: 8px 6px;
-    border-radius: var(--side-well-radius, 12px);
+    border-radius: var(--side-well-radius, calc(12px * var(--round)));
     background: var(--side-well-deep, #090909);
     box-shadow: var(
       --side-well-deep-shadow,
@@ -248,7 +289,7 @@
     width: 100%;
     min-height: max(var(--side-row-h), var(--control-h));
     padding-inline: var(--space-2);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     color: var(--text-2);
     font-size: 13px;
     font-weight: 600;
@@ -297,7 +338,7 @@
     width: var(--goo-width);
     height: var(--goo-height);
     translate: var(--goo-left) var(--goo-top);
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     background: var(--raised);
     transition: translate 200ms var(--ease);
   }

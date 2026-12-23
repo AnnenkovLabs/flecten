@@ -36,6 +36,19 @@ export interface CatalogSummary {
   modelCount: number;
 }
 
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  apiKeyEnv?: string;
+  signIn?: "chatgpt";
+  apiKeySet: boolean;
+  keySource?: "command" | "stored" | "env" | "none";
+  models: Record<string, ModelInfo>;
+  active: boolean;
+}
+
 export interface CatalogProviderInfo {
   id: string;
   name: string;
@@ -75,6 +88,15 @@ export interface CatalogStatus {
 }
 
 export type ProviderCommand =
+  | { type: "chatgpt.status"; requestId: string; refresh?: boolean }
+  | { type: "chatgpt.login" | "chatgpt.login.cancel"; requestId: string }
+  | { type: "chatgpt.remove"; requestId: string; id: string }
+  | {
+      type: "chatgpt.priority";
+      requestId: string;
+      id: string;
+      priority: import("../../../../shared/chatgpt").ChatGptPriority;
+    }
   | { type: "provider.inspect"; requestId: string; baseUrl: string }
   | { type: "catalog.list"; requestId: string }
   | { type: "catalog.provider"; requestId: string; id: string }

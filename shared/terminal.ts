@@ -28,6 +28,9 @@ export const TerminalTabInfoSchema = z.object({
   signal: z.string().nullable(),
   createdAt: z.number().int().nonnegative(),
   lastActivityAt: z.number().int().nonnegative(),
+  openedByAgent: z.boolean().optional(),
+  /** Only in the reply to `list`: a program holds the terminal. Absent when it cannot be told. */
+  busy: z.boolean().optional(),
 });
 export type TerminalTabInfo = z.infer<typeof TerminalTabInfoSchema>;
 
@@ -62,6 +65,7 @@ export const IdeTerminalActionSchema = z.enum([
   "create",
   "read",
   "write",
+  "run",
   "resize",
   "rename",
   "restart",
@@ -81,6 +85,8 @@ export const IdeTerminalInputSchema = z.object({
   cols: z.number().int().min(10).max(500).default(100),
   rows: z.number().int().min(2).max(200).default(24),
   noReply: z.boolean().optional(),
+  /** `create`: an agent opens the tab and may later `run` a line in it. */
+  agent: z.boolean().optional(),
 });
 export type IdeTerminalInput = z.infer<typeof IdeTerminalInputSchema>;
 

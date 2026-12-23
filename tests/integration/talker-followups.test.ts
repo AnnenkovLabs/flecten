@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import type { ContextReference } from "../../src/core/context-reference";
 import { createSession } from "../../src/core/session/session";
 import type { Event, RunResult } from "../../src/core/types";
 import type { ModelProvider, ModelRequest } from "../../src/providers/types";
 import { loadQueue, saveQueue } from "../../src/store/queue";
 import { ToolRegistry } from "../../src/tools/registry";
+import type { Tool } from "../../src/tools/types";
 import { abortable } from "../../src/util/abort";
 
 const cases = [
@@ -124,3 +126,62 @@ for (const { label, maxTurns, summaryWake } of cases) {
     }
   });
 }
+
+test("a summary wake without tools leaves the chat able to go on with its own", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-talker-followups-"));
+  const offered: string[][] = [];
+  const provider: ModelProvider = {
+    id: "test",
+    model: "test",
+    async *stream(request) {
+      offered.push((request.tools ?? []).map((tool) => tool.name));
+      yield { type: "text", delta: "Answered." };
+      yield { type: "done", reason: "end" };
+    },
+  };
+  const limits = {
+    maxOutputBytes: 50_000,
+    maxOutputLines: 2000,
+    bashTimeoutMs: 1000,
+    readLimitLines: 2000,
+  };
+  const look: Tool = {
+    name: "look",
+    description: "Looks around.",
+    parameters: { type: "object", properties: {} },
+    schema: z.object({}),
+    mutating: false,
+    execute: async () => ({ ok: true, output: "", durationMs: 0 }),
+  };
+  const session = createSession({
+    cwd,
+    sessionId: "s_wake",
+    role: "talker",
+    provider,
+    providerId: provider.id,
+    model: provider.model,
+    tools: new ToolRegistry([look], { limits }),
+    limits,
+    system: "test",
+    maxOutputTokens: 1000,
+    context: { window: 100_000, reserve: 1000 },
+    responseFormat: "conversation",
+    loop: { maxTurns: 0, continuations: 0, parallelTools: false },
+    logDir: () => join(cwd, "logs"),
+  });
+  try {
+    for (const wake of [false, true, false]) {
+      const result = (await session.send({
+        type: "run",
+        sessionId: "s_wake",
+        prompt: "Hello",
+        ...(wake ? { internal: true, summaryWake: true as const } : {}),
+      })) as RunResult;
+      expect(result.stopReason).toBe("end");
+    }
+    expect(offered).toEqual([["look"], [], ["look"]]);
+  } finally {
+    await session.dispose();
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

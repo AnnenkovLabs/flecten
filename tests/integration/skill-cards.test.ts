@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SkillCardsSnapshot } from "../../shared/skills";
 import { extensionHandlers } from "../../src/app/extension-handlers";
+import { discoverAppSkills } from "../../src/app/extensions";
 import { createAppService } from "../../src/app/service";
 import { defaultConfig } from "../../src/config/defaults";
 import { ProviderConfigSchema } from "../../src/config/schema";
+import { renderSkillCatalog } from "../../src/skills/catalog";
 
 const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
@@ -27,6 +29,7 @@ const card = (name: string) =>
       { skill: name === "alpha" ? "beta" : "alpha", difference: "Other work." },
       { skill: "invented", difference: "Does not exist." },
     ],
+    when: `Use when ${name} is needed.`,
   });
 
 async function setup(
@@ -102,7 +105,7 @@ async function setup(
     }
     throw new Error("the job did not finish");
   };
-  return { cwd, requests, send, settled, write, service };
+  return { cwd, config, requests, send, settled, write, service };
 }
 
 const model = { provider: "local", model: "test", reasoning: "low" };
@@ -122,6 +125,9 @@ test("writes a card per installed skill with the chosen model, and an edited ski
   expect(done.progress).toEqual({ total: 2, done: 2 });
   expect(done.usage).toMatchObject({ input: 200, output: 20 });
   expect(done.ready.map(({ name }) => name)).toEqual(["alpha", "beta"]);
+  // From here on agents read the line instead of the author's description.
+  const { skills, moments } = await discoverAppSkills(h.cwd, h.config, h.cwd);
+  expect(renderSkillCatalog(skills, moments)).toContain("- `alpha`: Use when alpha is needed.");
   // A card may compare only with skills that exist.
   expect(done.ready[0]?.card.closest.map(({ skill }) => skill)).toEqual(["beta"]);
   expect(h.requests[0]?.reasoning_effort).toBe("low");

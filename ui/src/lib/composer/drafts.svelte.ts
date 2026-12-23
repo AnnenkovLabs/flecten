@@ -30,8 +30,13 @@ export function composerProject(): string {
   return project;
 }
 
+/** The draft of a task in a folder that is not necessarily the one in front. */
+export function draftKey(place: string, task: string): string {
+  return JSON.stringify([place, task]);
+}
+
 export function composerTaskKey(task: string): string {
-  return JSON.stringify([project, task]);
+  return draftKey(project, task);
 }
 
 export function composerEditKey(task: string): string {
@@ -99,7 +104,7 @@ export function setComposerProject(cwd: string): void {
 }
 
 /** The rich form of two drafts joined by an empty line, when either has one. */
-function joinDocs(first: PromptSnapshot, second: PromptSnapshot): PromptSnapshot["doc"] {
+export function joinDocs(first: PromptSnapshot, second: PromptSnapshot): PromptSnapshot["doc"] {
   if (!first.doc && !second.doc) return undefined;
   const blocks = (draft: PromptSnapshot) =>
     (draft.doc ?? promptContent(draft.text, draft.mentions)).content ?? [];
@@ -181,6 +186,19 @@ export function moveComposerDraft(from: string, to: string): void {
   persist(to);
   persist(from);
   storage.flush();
+}
+
+/** Unsent text follows a chat into the draft now on screen. Attachments are files of the old place and stay. */
+export function carryComposerText(from: string, to = composerDrafts.task): void {
+  restore(from);
+  restore(to);
+  const moved = composerDrafts.documents[from];
+  if (from === to || !moved) return;
+  const saved = composerDrafts.documents[to];
+  const text = saved ? `${saved.text}\n\n${moved.text}` : moved.text;
+  writeComposerDraft(text, saved?.mentions ?? [], to);
+  writeComposerDraft("", [], from);
+  composerDrafts.insertion++;
 }
 
 export function clearComposerDraft(task: string): void {

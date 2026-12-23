@@ -68,7 +68,7 @@
     width: 18px;
     height: 18px;
     flex: none;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: transparent;

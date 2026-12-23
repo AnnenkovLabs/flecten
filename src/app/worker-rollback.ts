@@ -16,7 +16,12 @@ export class WorkerRollback {
 
   observe(event: SessionEvent) {
     if (event.type !== "tool.finished") return;
-    if (!["bash", "terminal", "write", "edit", "apply_patch"].includes(event.call.name)) return;
+    if (
+      !["bash", "terminal", "write", "edit", "apply_patch", "notebook_edit"].includes(
+        event.call.name,
+      )
+    )
+      return;
     const parsed = receipt.safeParse(event.result.data);
     const id = parsed.data?.checkpointId ?? parsed.data?.checkpoint?.id;
     if (id) this.checkpointId = id;

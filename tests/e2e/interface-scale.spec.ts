@@ -80,6 +80,7 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     const summarySlider = dialog.getByRole("slider", { name: "HTML summary scale", exact: true });
     const chatWidthSlider = dialog.getByRole("slider", { name: "Chat width", exact: true });
     const progress = dialog.getByRole("checkbox", { name: "Task progress bar" });
+    const tagIcons = dialog.getByRole("radiogroup", { name: "Tag icons", exact: true });
     const resetAll = dialog.getByRole("button", { name: "Reset all", exact: true });
 
     // Confirm Interface scale moved out of General into Appearance.
@@ -154,6 +155,7 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     await expect(progress).toBeChecked();
     await progress.press("Space");
     await expect(progress).not.toBeChecked();
+    await tagIcons.getByRole("radio", { name: "Outline", exact: true }).click();
     await textSlider.focus();
     for (let step = 0; step < 5; step += 1) await textSlider.press("ArrowRight");
     await expect(textSlider).toHaveValue("125");
@@ -187,14 +189,18 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
       summaryScale: 130,
       chatWidth: 940,
       showTaskProgress: false,
+      tagIcons: "outline",
     });
+    await expect(page.locator("html")).toHaveAttribute("data-tag-icons", "outline");
     await openAppearance(page);
+    await expect(tagIcons.getByRole("radio", { name: "Outline", exact: true })).toBeChecked();
     await expect(textSlider).toHaveValue("125");
     await expect(summarySlider).toHaveValue("130");
     await expect(chatWidthSlider).toHaveValue("940");
     await expect(progress).not.toBeChecked();
     await resetAll.click();
     await expect(progress).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("data-tag-icons", "filled");
     await expect(textSlider).toHaveValue("100");
     await expect(summarySlider).toHaveValue("100");
     await expect(chatWidthSlider).toHaveValue("780");

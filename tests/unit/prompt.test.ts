@@ -293,6 +293,23 @@ describe("prompt budget", () => {
     }
   });
 
+  test("a section that can shrink is never left out, whatever comes before it", () => {
+    const list = (chars: number) => `NAMES ${"d".repeat(Math.max(0, Math.min(40_000, chars) - 6))}`;
+    const budget = promptBudget({
+      parts: [
+        { id: "base", text: "BASE", required: true },
+        { id: "map", text: "M".repeat(40_000) },
+        { id: "skills", text: list(40_000), fit: list },
+        { id: "mcp", text: `SERVERS${"s".repeat(40_000)}`, fit: () => "SERVERS" },
+      ],
+      maxTokens: 1_000,
+    });
+    expect(budget.text).toContain("NAMES");
+    expect(budget.text).toContain("SERVERS");
+    expect(budget.omitted).toEqual([]);
+    expect(budget.overBudget).toBe(false);
+  });
+
   test("places static optional sections before required dynamic environment and marks repo-map sessionFrozen", async () => {
     const budget = promptBudget({
       parts: [

@@ -26,7 +26,7 @@
   }
 
   #app .sidebar :is(.project-action, .task-more),
-  .app .msg .msg-meta, .kb-shell .kb-card .kb-card-hover-btn {
+  .app .msg .msg-meta {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -51,9 +51,61 @@
 
   .app .composer .prompt-stage { min-height: 0; overflow-y: auto; }
   .app .composer .prompt-editor { min-height: 44px; max-height: none; }
-  .app .composer-bar { --action-size: 44px; flex: none; flex-wrap: wrap; }
-  .app .composer-left { flex: 1 0 auto; max-width: 100%; flex-wrap: wrap; }
-  .app .composer-left .model-picker { min-width: 44px; }
+  .app .composer-bar { --action-size: 44px; flex: none; }
+  /* As compact as the agent panel in the IDE: the buttons look small, the area to tap is 44px tall. */
+  #app .composer-wrap:not(.is-line) .composer-bar {
+    --action-size: 28px;
+    gap: 4px;
+    :is(.composer-left, .composer-right) { gap: 4px; }
+    :is(.attach, .voice, .voice-cancel, .model-button, .composer-select, .lh-context-button, .composer-action-set button) {
+      position: relative;
+      height: 28px;
+      min-width: 0;
+      min-height: 0;
+    }
+    :is(.attach, .voice, .voice-cancel, .model-button, .composer-select, .lh-context-button)::after {
+      content: "";
+      position: absolute;
+      inset: -8px -2px;
+    }
+    .composer-select.is-icon-only { width: 28px; }
+    /* The ring alone shows how full the context is; the number is in its panel. */
+    .lh-context-label { display: none; }
+    .lh-context-button { justify-content: center; width: 28px; }
+    /* Queue and guide rise above Stop, so the row below never changes. */
+    .composer-action-set { position: relative; }
+    .composer-followups {
+      position: absolute;
+      inset: auto 0 100%;
+      z-index: 1;
+      flex-direction: column;
+      inline-size: 28px;
+      block-size: 0;
+      border-radius: calc(7px * var(--round)) calc(7px * var(--round)) 0 0;
+      background: var(--raised);
+      /* Clips the closed stack but leaves its taps wider than the buttons. */
+      overflow: visible;
+      clip-path: inset(0 -8px);
+      transition: block-size 160ms var(--ease-drawer);
+    }
+    .composer-followups button { flex: none; border-radius: 0; }
+    .composer-followups button:first-child { border-radius: calc(7px * var(--round)) calc(7px * var(--round)) 0 0; }
+    .composer-followups button + button { border-left: 0; border-top: 1px solid var(--line-strong); }
+    .composer-followups button::after { content: ""; position: absolute; inset: 0 -8px; }
+    .is-split .composer-followups { block-size: 56px; transition-duration: 220ms; }
+    .is-split .composer-primary {
+      border-radius: 0 0 calc(7px * var(--round)) calc(7px * var(--round));
+      box-shadow: inset 0 1px 0 var(--line-strong);
+    }
+    /* Its ::after is the press tone, so here the icon carries the 44px to tap. */
+    .composer-primary .icon { box-sizing: content-box; padding: 14px; margin: -14px; }
+    .is-split .composer-primary .icon { padding-block-start: 6px; margin-block-start: -6px; }
+    .model-button { padding: 0 5px; gap: 4px; font-size: 12px; }
+    .lh-context-button { padding: 0; }
+  }
+  .app .composer .prompt-editor { transition: min-height 220ms var(--ease-drawer); }
+  .app .composer:has(.is-split) .prompt-editor { min-height: 56px; padding-inline-end: 40px; }
+  @media (prefers-reduced-motion: reduce) { .app .composer .prompt-editor { transition: none; } }
   .app .composer[inert] { opacity: 0.55; }
 
   dialog.st-dialog:is(.viewer, .tool-sheet, .settings-dialog, .dialog) {
@@ -119,11 +171,12 @@
     box-shadow: none;
   }
   .kb-shell .kb-col-title { font-size: 16px; }
+  .kb-shell .kb-title .heading textarea { font-size: 22px; }
+  /* The whole card is the target, so its title keeps its own height. */
+  #app .kb-card .kb-card-title { min-height: 0; }
   .kb-shell .kb-head-right .kb-search { flex: 1 1 96px; }
   .kb-pager { display: flex; justify-content: safe center; overflow-x: auto; flex: none; }
   .kb-pager button { display: grid; place-items: center; }
   .kb-pager span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
   .kb-pager [aria-current="true"] span { background: var(--primary); width: 8px; height: 8px; }
-  .kb-card .kb-card-title::after { content: ""; position: absolute; inset: 0; }
-  .kb-card :is(.kb-card-foot, .kb-icon-btn) { position: relative; }
 }

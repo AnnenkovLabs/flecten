@@ -13,7 +13,7 @@
   <span class="caption">{t("Preparing tool call")}</span>
   {#each calls as call, index (call.index)}
     <div class="call">
-      <span class="call-icon" aria-hidden="true"><Icon name={toolIcon(call.name)} size={14} /></span>
+      <span class="call-icon" aria-hidden="true"><Icon name={toolIcon(call.name, { operation: streamingField(call.args, ["operation"]) })} size={14} /></span>
       <span class="name" data-tooltip={toolName(call.name, { agent: streamingField(call.args, ["agent"]), operation: streamingField(call.args, ["operation", "op"]) })}>{toolName(call.name, { agent: streamingField(call.args, ["agent"]), operation: streamingField(call.args, ["operation", "op"]) })}</span>
       {#if call.args}
         <span class="args" data-tooltip={partialArgsPreview(call.args)}>{partialArgsPreview(call.args)}</span>

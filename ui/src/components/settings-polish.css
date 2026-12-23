@@ -23,7 +23,7 @@
 
 .st-card {
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -175,13 +175,13 @@
 
 .server-card {
   padding: 16px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: var(--surface);
 }
 
 .st-card .st-input,
 .server-card .st-input {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
 }
 
 .server-list {

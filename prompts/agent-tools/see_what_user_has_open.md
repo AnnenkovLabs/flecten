@@ -1,0 +1,1 @@
+Shows what the person has on screen in Flecten: the open chat, panes and tabs, the file and line in the viewer or editor, the settings page, split view and the sidebar. Use it when they say "this file", "here" or "what I have open", and before changing the window. It reads only what is visible and changes nothing.

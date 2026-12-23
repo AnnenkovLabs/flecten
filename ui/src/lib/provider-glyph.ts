@@ -17,6 +17,7 @@ const ALIASES: Readonly<Record<string, string>> = {
   "openai-compatible": "openai",
   "anthropic-messages": "anthropic",
   claude: "anthropic",
+  chatgpt: "openai",
   gemini: "google",
   "google-gemini": "google",
   "google-ai": "google",

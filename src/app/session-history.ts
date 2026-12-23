@@ -22,6 +22,7 @@ export async function maintainSessionHistory(
   const cutoff = now - policy.retentionDays * DAY_MS;
   for (const [index, session] of sessions.entries()) {
     if (session.running || session.interrupted || protectedSession(session.id)) continue;
+    if (session.moved?.state === "leaving") continue;
     if (index < policy.maxSessions && Date.parse(session.updatedAt) >= cutoff) continue;
     if ((await loadQueue(cwd, session.id))?.items.length) continue;
     await closeSession(session.id);
@@ -29,17 +30,26 @@ export async function maintainSessionHistory(
       await (storage ? storage.delete(session.id) : deleteSession(cwd, session.id));
   }
 
-  const trashRoot = join(cwd, ".flecten", "trash");
-  const trashCutoff = now - policy.trashDays * DAY_MS;
+  const expired = await expiredTrash(
+    join(cwd, ".flecten", "trash"),
+    now - policy.trashDays * DAY_MS,
+  );
+  for (const path of expired) await rm(path, { recursive: true });
+}
+
+/** Deleted chats whose folder reached the trash before `cutoff`. */
+export async function expiredTrash(trashRoot: string, cutoff: number): Promise<string[]> {
   const trash = await readdir(trashRoot, { withFileTypes: true }).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   });
+  const expired: string[] = [];
   for (const entry of trash) {
     if (!entry.isDirectory() || !isValidSessionId(entry.name)) continue;
     const path = join(trashRoot, entry.name);
-    if ((await stat(path)).mtimeMs < trashCutoff) await rm(path, { recursive: true });
+    if ((await stat(path)).mtimeMs < cutoff) expired.push(path);
   }
+  return expired;
 }
 
 /** Owns retention serialization and the same backend used by live sessions. */
@@ -48,7 +58,7 @@ export function sessionRetention(
   policy: () => HarnessConfig["sessions"],
   pool: import("./session-pool").SessionPool,
   storage: import("./session-storage").SessionStorage,
-  forget: (id: string) => void,
+  forget: (id: string) => void | Promise<void>,
 ) {
   let pending: Promise<void> = Promise.resolve();
   return {
@@ -71,7 +81,7 @@ export function sessionRetention(
             async (id) => {
               await pool.close(id);
               await storage.close(id);
-              forget(id);
+              await forget(id);
             },
             undefined,
             storage,
@@ -88,7 +98,7 @@ export function savedSessions(
   retention: { maintain(): Promise<unknown> },
   pool: { busy(id: string): boolean; close(id: string): Promise<void> },
   logs: Pick<SessionStorage, "list" | "read" | "fork" | "close" | "delete">,
-  forget: (id: string) => void,
+  forget: (id: string) => void | Promise<void>,
 ): Pick<
   AppService,
   "listSessions" | "searchSessions" | "readSession" | "forkSession" | "deleteSession"
@@ -110,8 +120,9 @@ export function savedSessions(
       if (pool.busy(id)) throw new Error("Stop the active run before deleting this task.");
       await pool.close(id);
       await logs.close(id);
-      forget(id);
-      return logs.delete(id);
+      const result = await logs.delete(id);
+      await forget(id);
+      return result;
     },
   };
 }

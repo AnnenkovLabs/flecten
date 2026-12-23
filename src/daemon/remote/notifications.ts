@@ -1,16 +1,24 @@
 import { basename } from "node:path";
 import { z } from "zod";
+import { AgentUiEventSchema } from "../../../shared/agent-ui";
 import { linesSessionId } from "../../../shared/lines";
 import type { RemotePushKind, RemotePushPayload } from "../../../shared/remote";
 import type { Workspace } from "../workspace";
+import type { WorkspaceRegistry } from "../workspaces";
+import { Approvals } from "./approvals";
+import { AwayChats, type Watched } from "./away";
 import type { Devices } from "./devices";
 import type { Storage } from "./storage";
 import { sendPush } from "./web-push";
 
 const Id = z.object({ id: z.string() });
+const Approval = Id.extend({
+  humanOnly: z.boolean().optional(),
+  risks: z.array(z.unknown()).optional(),
+});
 const Session = z.object({ sessionId: z.string() });
 const Requests = [
-  Session.extend({ type: z.literal("approval.requested"), approval: Id }),
+  Session.extend({ type: z.literal("approval.requested"), approval: Approval }),
   Session.extend({ type: z.literal("approval.resolved"), id: z.string() }),
   Session.extend({ type: z.literal("question.requested"), question: Id }),
   Session.extend({ type: z.literal("question.resolved"), resolution: Id }),
@@ -57,9 +65,13 @@ class Turn {
   prompt = "";
   workerRunning = false;
   excluded = false;
+  /** Another agent wrote the run: it reports to that chat, and only approvals are the user's. */
+  delegated = false;
   /** A task a line started: the line asks the person itself, and only when the approval is critical. */
   task = false;
   ended = false;
+  /** The approval that the last `approval` notice is about. */
+  asked: z.infer<typeof Approval> | undefined;
   readonly approvals = new Set<string>();
   readonly questions = new Set<string>();
 
@@ -78,8 +90,15 @@ class Turn {
       case "session.started":
         this.ended = false;
         this.excluded = event.role === "worker" || event.actor === "twin";
+        this.delegated = event.actor === "agent";
         this.task = event.origin === "lines";
-        if (!this.excluded && !event.internal && !event.resumed && !event.continuation)
+        if (
+          !this.excluded &&
+          !this.delegated &&
+          !event.internal &&
+          !event.resumed &&
+          !event.continuation
+        )
           this.prompt ||= event.prompt.slice(0, 60);
         return;
       case "session.titled":
@@ -94,14 +113,15 @@ class Turn {
       case "approval.requested":
         if (this.excluded || this.task || this.approvals.has(event.approval.id)) return;
         this.approvals.add(event.approval.id);
+        this.asked = event.approval;
         return "approval";
       case "question.requested":
-        if (this.excluded || this.questions.has(event.question.id)) return;
+        if (this.excluded || this.delegated || this.questions.has(event.question.id)) return;
         this.questions.add(event.question.id);
         return "question";
       case "error":
       case "session.finished":
-        if (this.excluded || this.ended) return;
+        if (this.excluded || this.delegated || this.ended) return;
         this.ended = true;
         if (this.workerRunning) return;
         if (event.type === "error") return "failed";
@@ -117,10 +137,17 @@ export class Notifications {
   readonly #devices: Devices;
   #activeUntil = 0;
   #controller = new AbortController();
+  readonly approvals = new Approvals();
+  readonly #away = new AwayChats(this.approvals, (payload) => this.#deliver(payload));
 
   constructor(storage: Storage, devices: Devices) {
     this.#storage = storage;
     this.#devices = devices;
+  }
+
+  /** Something changed on the added computers; chats there are only known from their activity. */
+  computers(connections: Iterable<Watched>, registry: WorkspaceRegistry) {
+    this.#away.check(connections, registry);
   }
 
   presence(active: boolean) {
@@ -128,16 +155,18 @@ export class Notifications {
   }
 
   observe(workspace: Workspace, message: Record<string, unknown>) {
+    if (message.type === "agent.ui") {
+      this.#notify(workspace, message);
+      return;
+    }
     if (workspace.info().lines) {
       if (
         message.type === "lines.push" &&
         typeof message.text === "string" &&
         typeof message.lineId === "string" &&
-        typeof message.name === "string" &&
-        this.#storage.config.enabled &&
-        this.#activeUntil <= Date.now()
+        typeof message.name === "string"
       )
-        void this.send({
+        this.#deliver({
           kind: "message",
           chat: message.name,
           project: "Lines",
@@ -163,12 +192,36 @@ export class Notifications {
     }
     const turn = get(event.sessionId);
     const kind = turn.update(event);
-    if (!kind || !this.#storage.config.enabled || this.#activeUntil > Date.now()) return;
-    void this.send({
+    if (kind) this.#push(kind, workspace, event.sessionId, turn);
+  }
+
+  /** `notify_user` reaches paired phones as well as the desktop window. */
+  #notify(workspace: Workspace, message: Record<string, unknown>) {
+    const parsed = AgentUiEventSchema.safeParse(message);
+    if (!parsed.success || parsed.data.action.kind !== "notify") return;
+    const { sessionId, action } = parsed.data;
+    const turn = this.#turns.get(workspace)?.get(sessionId);
+    this.#push("notify", workspace, sessionId, turn, action.message);
+  }
+
+  /** Nothing goes out while remote control is off or the person sits at the desktop. */
+  #deliver(payload: RemotePushPayload) {
+    if (this.#storage.config.enabled && this.#activeUntil <= Date.now()) void this.send(payload);
+  }
+
+  #push(kind: RemotePushKind, workspace: Workspace, sessionId: string, turn?: Turn, text?: string) {
+    const { cwd, projectless } = workspace;
+    const approval =
+      kind === "approval" && turn?.asked
+        ? this.approvals.offer(turn.asked, { cwd, projectless, sessionId })
+        : undefined;
+    this.#deliver({
       kind,
-      chat: (turn.title || turn.prompt).slice(0, 120),
+      ...(approval ? { approval } : {}),
+      chat: (turn?.title || turn?.prompt || "Flecten").slice(0, 120),
       project: workspace.projectless ? "Chat" : basename(workspace.cwd).slice(0, 120),
-      url: `/?project=${encodeURIComponent(workspace.cwd)}&session=${encodeURIComponent(event.sessionId)}`,
+      ...(text === undefined ? {} : { text: text.slice(0, 200) }),
+      url: `/?project=${encodeURIComponent(workspace.cwd)}&session=${encodeURIComponent(sessionId)}`,
     });
   }
 

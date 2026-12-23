@@ -125,3 +125,13 @@ export function peekConversation(talker: SessionHandle, worker: SessionHandle) {
     approvals: tPeek.approvals + wPeek.approvals,
   };
 }
+
+/** A run that follows from a command keeps who wrote that command. */
+export function authorOf(command: Command) {
+  return command.type === "question.respond" && command.actor
+    ? {
+        actor: command.actor,
+        ...(command.orchestrator ? { orchestrator: command.orchestrator } : {}),
+      }
+    : {};
+}

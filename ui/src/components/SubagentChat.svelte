@@ -31,8 +31,8 @@
   h3 span, time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); font-weight: 400; }
   h3 span { margin-inline-start: 4px; }
   [role="log"] { display: flex; flex-direction: column; gap: 8px; }
-  article { align-self: flex-start; max-width: min(85%, 58ch); padding: 10px 14px; background: var(--surface); border-radius: 12px 12px 12px 4px; overflow-wrap: anywhere; }
-  .outgoing { align-self: flex-end; background: color-mix(in srgb, var(--primary) 10%, var(--surface)); border-radius: 12px 12px 4px 12px; }
+  article { align-self: flex-start; max-width: min(85%, 58ch); padding: 10px 14px; background: var(--surface); border-radius: calc(12px * var(--round)) calc(12px * var(--round)) calc(12px * var(--round)) 4px; overflow-wrap: anywhere; }
+  .outgoing { align-self: flex-end; background: color-mix(in srgb, var(--primary) 10%, var(--surface)); border-radius: calc(12px * var(--round)) calc(12px * var(--round)) 4px calc(12px * var(--round)); }
   header { display: flex; gap: 4px 16px; flex-wrap: wrap; justify-content: space-between; }
   strong { color: var(--text-2); font-size: 12px; font-weight: 600; }
   p { color: var(--text-body); margin: 4px 0 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }

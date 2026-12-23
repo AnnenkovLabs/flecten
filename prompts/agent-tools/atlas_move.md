@@ -1,0 +1,1 @@
+Renames or moves a page, board, canvas or folder inside one Atlas space. A page takes its subpages along, and wiki links that named it follow. Use it when the user wants Atlas reorganised or a page renamed; the text of the page stays as it is.

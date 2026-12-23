@@ -30,7 +30,7 @@
   import { COMPOSER_FOCUS_EVENT, consumeComposerFocus } from "../lib/ui-polish";
   import ComposerBar from "./ComposerBar.svelte";
   import PromptEditor from "./composer/PromptEditor.svelte";
-  import type { MentionSpan } from "../lib/composer/prompt-document";
+  import { type MentionSpan, sentDoc } from "../lib/composer/prompt-document";
   import { rememberFormatted, withoutChip } from "../lib/composer/formatted";
   import type { ContextReference } from "../lib/composer/context-types";
   import { pullRequestMention, resolveMention } from "../lib/composer/context-mentions";
@@ -75,7 +75,7 @@
     historyPrompts?: readonly string[] | undefined;
     onRequestFiles: () => void;
     onPickAttachments: () => Promise<PickedFile[]>;
-    onPasteImage: () => Promise<PickedFile | null>;
+    onPasteImage: () => Promise<PickedFile[] | null>;
     onCommand: (name: string, args: string) => void;
     onCompact?: ((focus?: string) => void) | undefined;
     onModelSelect: (provider: string, model: string) => void;
@@ -96,6 +96,7 @@
     twinEnabled?: boolean | undefined;
     onOpenTwin?: (() => void) | undefined;
     onOpenModels?: (() => void) | undefined;
+    offline?: string | undefined; // why nothing can be sent; the draft stays editable
   }
   let {
     lineChat = false,
@@ -105,7 +106,7 @@
     onRequestFiles, onPickAttachments, onPasteImage, onCommand, onCompact, onModelSelect,
     onReasoningChange, onDifficultyChange, onVariantChange, onSend, onQueueSend, onQueueEdit, onQueueRemove, onSendModeChange,
     onStop, editing = null, editBlocked = false, onCancelEdit, onSaveEdit,
-    twin, twinEnabled = false, onOpenTwin, onOpenModels,
+    twin, twinEnabled = false, onOpenTwin, onOpenModels, offline,
   }: Props = $props();
   const atlas = getContext<AtlasStore>(atlasKey); const lines=useLines();
   let wiki = $state<ReturnType<typeof wikiQuery>>();
@@ -135,7 +136,7 @@
     return mergePromptHistory(readPromptHistory(composerProject()), historyPrompts);
   });
   const voice = $derived(new VoiceInput({ insert: (transcript) => editor?.insertDictation(transcript) }));
-  const canSend = $derived(!serviceRecovery.blocked && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
+  const canSend = $derived(!serviceRecovery.blocked && !offline && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
   const showTwinPerch = $derived(Boolean(!phone.current && twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen && !dropActive));
   const mentionItems = $derived([...(lineChat || editing?[]:lines?.mentions(mentions)??[]),...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
   const knownPaths = $derived(new Set(files));
@@ -284,7 +285,7 @@
       const references = mentions.flatMap(m => m.context ? [m.context] : []);
       const source = pending;
       if (source) references.push(source.reference);
-      rememberFormatted(text, rich);
+      rememberFormatted(text, sentDoc({ text, mentions, doc: rich }));
       if (onSend(text, mode, paths, references, images, lineChat ? messageOrigin(share) : undefined, share) === false) return;
       if (source) atlas.chat.link(source.doc);
       if (text.trim().length > 0) { recordPromptHistory(composerProject(), { text, mentions, doc: rich }); historyVersion += 1; }
@@ -311,7 +312,7 @@
     const paths = promptPaths(attachments, mentions);
     const retained = attachments.filter((attachment) => !attachment.path).map((attachment) => attachment.id);
     const references = mentions.flatMap((mention) => mention.context ? [mention.context] : []);
-    rememberFormatted(text, rich);
+    rememberFormatted(text, sentDoc({ text, mentions, doc: rich }));
     try { editError = !(await onSaveEdit(text, paths, references, retained, images, editor?.voiceShare() ?? 0)); }
     catch { editError = true; }
     finally { savingEdit = false; }
@@ -431,7 +432,7 @@
     {/if}
     <ComposerThemeChrome placement="above" {running} hideCompanions={showTwinPerch || mentionOpen || slashOpen || dropActive} />
   <form class="composer" class:is-dropping={dropActive} class:is-editing={Boolean(editing)} aria-busy={savingEdit} inert={savingEdit || remote.phase === "offline"} bind:this={form} onsubmit={submit}>
-    <ComposerThemeChrome placement="inside" {running} onAddContext={() => void pickFiles()} />
+    <ComposerThemeChrome placement="inside" {running} />
     {#if editing}
       <div class="composer-edit-header"><span><Icon name="edit" size={14} />{t("Editing message")}</span><button class="composer-edit-cancel" type="button" disabled={savingEdit} onclick={cancelEdit}>{t("Cancel")}</button></div>
       {#if editError}<p class="composer-edit-error" role="alert">{t("Could not save this message. Your edit is still here. Try again.")}</p>{/if}
@@ -463,7 +464,7 @@
     {/if}
     {#key draftTask}
       <PromptEditor
-        bind:this={editor} bind:value={text} bind:mentions bind:rich {attachments} {placeholder}
+        bind:this={editor} bind:value={text} bind:mentions bind:rich {attachments} {commands} {placeholder}
         menu={mentionOpen ? "mention" : slashOpen ? "slash" : undefined}
         oninput={updateComposerHints} onselection={updateSelectionHints}
         oninteract={() => historyNav.unpin()}
@@ -482,7 +483,7 @@
       voicePending={voice.state === "requesting" || voice.state === "processing"}
       voiceActive={voice.active} voiceStatus={voice.status} voiceProvider={voice.provider}
       onVoiceStart={() => voice.start()} onVoiceStop={() => voice.stop()} onVoiceCancel={() => voice.cancel()}
-      {lineChat} {context} {onCompact} {providers} {provider} {model} {reasoning} {difficulty} {variant}
+      {lineChat} {offline} {context} {onCompact} {providers} {provider} {model} {reasoning} {difficulty} {variant}
       onSend={(mode) => sendDraft(mode)} onAttach={() => void pickFiles()}
       {onModelSelect} {onReasoningChange} {onDifficultyChange} {onVariantChange} {onStop}
     />

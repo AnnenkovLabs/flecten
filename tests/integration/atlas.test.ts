@@ -164,8 +164,51 @@ test("One damaged file never hides the rest of a space", async () => {
       ["yaml.md", "page", "yaml"],
     ]);
     expect((await space.read("yaml.md", signal)).text).toContain("[oops");
+    expect(entries.find((entry) => entry.path === "plain.md")?.excerpt).toBe(
+      "No header, see good.",
+    );
     await space.move("good.md", "moved.md", signal);
     expect(await readFile(join(root, "plain.md"), "utf8")).toEndWith("No header, see [[moved]].");
+    // A link by title survives a new title.
+    const linked = await space.write("linked.md", "See [[Good]].", null, signal);
+    expect(linked.revision).toBeString();
+    const { text, revision } = await space.read("moved.md", signal);
+    await space.write("moved.md", text.replace("title: Good", "title: Better"), revision, signal);
+    expect(await readFile(join(root, "linked.md"), "utf8")).toEndWith("See [[moved]].");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("Moving, deleting and restoring a page keeps its subpages with it", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "flecten-atlas-"));
+  const root = join(cwd, ".atlas");
+  const state = join(cwd, "state");
+  const signal = AbortSignal.timeout(20_000);
+  const space = new Space("project", root, null, new Proposals(state), cwd);
+  const paths = async () => (await space.catalog(signal)).entries.map(({ path }) => path);
+  try {
+    await space.write("a.md", "---\ntitle: Parent\n---\nText", null, signal);
+    await space.write("a/b.md", "Subpage", null, signal);
+    await space.write("c.md", "[[a/b]]", null, signal);
+
+    await space.move("a.md", "d.md", signal);
+    expect(await paths()).toContain("d/b.md");
+    expect((await space.read("c.md", signal)).text).toEndWith("[[d/b]]");
+
+    const { id } = await space.trash("d.md", signal);
+    expect(await paths()).toEqual(["c.md"]);
+    expect(await space.trashList(signal)).toEqual([
+      expect.objectContaining({ id, path: "d.md", kind: "page", title: "Parent" }),
+    ]);
+    expect(await readFile(join(state, "atlas-trash", id, "files/d/b.md"), "utf8")).toEndWith(
+      "Subpage",
+    );
+
+    await space.write("d.md", "Replacement", null, signal);
+    expect(await space.restore(id, signal)).toEqual({ path: "d 2.md" });
+    expect(await paths()).toContain("d 2/b.md");
+    expect(await space.trashList(signal)).toEqual([]);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

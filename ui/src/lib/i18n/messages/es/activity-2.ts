@@ -25,13 +25,13 @@ export default {
   "5-hour limit": "Límite de 5 horas",
   "Weekly limit": "Límite semanal",
   "No connection to provider": "Sin conexión con el proveedor",
-  "Provider overloaded": "Proveedor sobrecargado",
+  "Provider error": "Error del proveedor",
   "Compacting context and retrying": "Comprimiendo el contexto y reintentando",
   "Retrying request": "Reintentando la solicitud",
   "the primary model hit its rate limit": "el modelo principal alcanzó el límite de solicitudes",
   "the primary model ran out of quota": "el modelo principal agotó su cuota",
-  "the primary model's provider is overloaded":
-    "el proveedor del modelo principal está sobrecargado",
+  "the primary model's provider returned an error":
+    "el proveedor del modelo principal devolvió un error",
   "no connection to the primary model": "no hay conexión con el modelo principal",
   "the primary model did not respond in time": "el modelo principal no respondió a tiempo",
   "the proxy blocked the request to the primary model":

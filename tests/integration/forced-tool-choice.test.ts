@@ -25,6 +25,8 @@ function started(endpoint: MockEndpoint): MockEndpoint {
 /** Limits from the thinking table and the forced tool use list in the Claude docs. */
 const CLAUDE: Record<string, ClaudeLimits> = {
   "claude-opus-5-5": { forcedTools: false, thinkingTypes: ["adaptive"] },
+  "claude-opus-5-6": { forcedTools: false, thinkingTypes: ["adaptive"] },
+  "claude-sonnet-5-6": { forcedTools: false, thinkingTypes: ["adaptive"] },
   "claude-fable-5-2": { forcedTools: false, thinkingTypes: ["adaptive"] },
   "claude-sonnet-5-5": { forcedTools: false, thinkingTypes: ["adaptive", "between_tools"] },
   "claude-opus-5": { forcedTools: true, thinkingTypes: ["adaptive", "disabled"] },

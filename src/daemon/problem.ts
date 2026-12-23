@@ -1,4 +1,4 @@
-import type { LinkErrorCode } from "../../shared/server";
+import type { ComputerErrorCode } from "../../shared/computers";
 import { redact } from "../util/redact";
 
 const BASE_HEADERS = {
@@ -67,14 +67,14 @@ function isProblemCode(code: string): code is ProblemCode {
 export class DaemonError extends Error {
   readonly status: number;
   readonly code: ProblemCode | ClientFailure;
-  /** Why a link to a server failed, when that is what was refused. */
-  readonly reason: LinkErrorCode | undefined;
+  /** Why a connection to another computer failed, when that is what was refused. */
+  readonly reason: ComputerErrorCode | undefined;
 
   constructor(
     status: number,
     code: ProblemCode | ClientFailure,
     message: string,
-    reason?: LinkErrorCode,
+    reason?: ComputerErrorCode,
   ) {
     super(message);
     this.name = "DaemonError";
@@ -102,7 +102,7 @@ export function problem(
   code: ProblemCode,
   detail: string,
   headers: Readonly<Record<string, string>> = {},
-  reason?: LinkErrorCode,
+  reason?: ComputerErrorCode,
 ): Response {
   const body = {
     type: "about:blank",

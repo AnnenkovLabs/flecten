@@ -1,3 +1,10 @@
+/** `agent` is another chat writing here: neither it nor `twin` is the person. */
+export type MessageActor = "user" | "twin" | "agent";
+
+export function isOwnWords(actor: MessageActor | undefined): boolean {
+  return actor === undefined || actor === "user";
+}
+
 /** Renderer metadata for one immutable user-message family. */
 export interface MessageVersions {
   messageId: string;
@@ -33,7 +40,9 @@ export interface UserMessageItem {
   kind: "message";
   id: string;
   text: string;
-  actor?: "user" | "twin";
+  actor?: MessageActor;
+  /** With `actor: "agent"`: the chat that wrote it. */
+  orchestrator?: string;
   at?: string;
   queueId?: string;
   pendingDelivery?: boolean;

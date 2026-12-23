@@ -159,6 +159,7 @@
     execute(command);
   }
   function cursor(nextLine: number, nextColumn: number, detail?: CursorDetail): void {
+    if (target) ide.cursor = { path: target.path, line: nextLine };
     line = nextLine; column = nextColumn; selectedChars = detail?.selectedChars ?? 0; cursors = detail?.cursors ?? 1;
   }
   $effect(() => {

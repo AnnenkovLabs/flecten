@@ -38,12 +38,14 @@ const workspace = z.object({
   id: z.string(),
   cwd: z.string(),
   projectless: z.boolean(),
+  location: z.string().optional(),
   state: z.string(),
   bootCursor: z.number(),
 });
 export type Workspace = z.infer<typeof workspace>;
 
-export async function openWorkspace(cwd: string, projectless: boolean) {
-  const response = await request("/api/workspaces", json("POST", { cwd, projectless }));
+/** `location` is an added computer, which also knows whether its folder is a project. */
+export async function openWorkspace(cwd: string, projectless?: boolean, location?: string) {
+  const response = await request("/api/workspaces", json("POST", { cwd, projectless, location }));
   return z.object({ workspace }).parse(await response.json()).workspace;
 }

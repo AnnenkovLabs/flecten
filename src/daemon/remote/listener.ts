@@ -1,12 +1,22 @@
 import { z } from "zod";
+import { ComputerIdSchema } from "../../../shared/computers";
+import { addProject } from "../../../shared/project-index.cjs";
 import {
   REMOTE_UPLOAD_MAX_BYTES,
+  RemoteAnswerSchema,
   RemoteDeviceSchema,
   type RemoteProject,
   RemotePushSubscriptionSchema,
   type RemoteSession,
 } from "../../../shared/remote";
 import { savedProjects } from "../../app/project-list";
+import type { Computers } from "../../computers/computers";
+import { folders } from "../../computers/folders";
+import { CHUNK } from "../../computers/move-files";
+import { movesRoute } from "../../computers/move-peer";
+import { type PortSocketData, portSockets, portsRoute } from "../../computers/ports";
+import type { ComputerSocketData, Presence } from "../../computers/presence";
+import { ProofRequestSchema, prover } from "../../computers/proof";
 import type { LinkData, LinkHub } from "../../server/hub";
 import { MAX_COMMAND_BYTES } from "../command-check";
 import { allow, body, notFound, type WorkspaceContext, workspaceAction } from "../http";
@@ -16,6 +26,7 @@ import { type SocketData, socketHandlers } from "../socket";
 import { cookie, type Devices } from "./devices";
 import { protocol, ui, upload } from "./files";
 import { type GitHubHook, receiveWebhook } from "./github";
+import type { Notifications } from "./notifications";
 import type { Device, Storage } from "./storage";
 
 const Pair = z.object({
@@ -59,6 +70,10 @@ export interface ListenerOptions extends WorkspaceContext {
   profile: string;
   storage: Storage;
   devices: Devices;
+  presence: Presence;
+  notifications: Notifications;
+  /** The added computers, which a phone or a browser reaches through this one. */
+  computers?: (() => Computers | undefined) | undefined;
   uiDir: string | undefined;
   /** Present only in server mode: the one place a computer's link arrives. */
   link?: LinkHub | undefined;
@@ -66,13 +81,33 @@ export interface ListenerOptions extends WorkspaceContext {
   github?: GitHubHook | undefined;
 }
 
+type ListenerData = SocketData | LinkData | ComputerSocketData | PortSocketData;
+const Project = z.object({ path: z.string().min(1).max(4096) });
+
 export function listen(context: ListenerOptions) {
-  const { devices, profile, storage, registry } = context;
+  const { devices, profile, storage, registry, presence } = context;
   const { lan, port } = storage.config;
+  const prove = prover();
+
+  const noChain = () => new DaemonError(403, "project_forbidden", "added computers do not chain");
+
+  /** A folder that an added computer lists, opened here to be worked on there. */
+  function openAway(device: Device, input: z.infer<typeof OpenWorkspaceSchema>) {
+    if (device.kind === "computer") throw noChain();
+    const { cwd, location, projectless } = input;
+    const connection = [...(context.computers?.()?.connections() ?? [])].find(
+      (entry) => entry.saved.id === location,
+    );
+    const folder = connection?.projects.find((project) => project.path === cwd);
+    const scratch = folder?.projectRoot === null;
+    if (!folder || (projectless !== undefined && projectless !== scratch))
+      throw new DaemonError(403, "project_forbidden", "select a folder that computer lists");
+    return registry.open({ cwd, projectless: scratch, location });
+  }
 
   async function api(
     request: Request,
-    server: Bun.Server<SocketData | LinkData>,
+    server: Bun.Server<ListenerData>,
     url: URL,
     device: Device,
     secure: boolean,
@@ -124,14 +159,91 @@ export function listen(context: ListenerOptions) {
         });
         return upgraded ? undefined : problem(400, "upgrade_failed", "WebSocket upgrade failed");
       }
+      case "computer": {
+        if (device.kind !== "computer")
+          throw new DaemonError(401, "unauthenticated", "a linked computer is required");
+        if (rest.length) throw notFound();
+        if (id === "moves")
+          return movesRoute(
+            request,
+            profile,
+            [action, scheme],
+            () => presence.refresh(),
+            async (cwd) => {
+              const open = registry.list().find((entry) => entry.cwd === cwd && !entry.location);
+              if (open) await registry.close(open.id, true);
+            },
+          );
+        if (scheme) throw notFound();
+        if (id === "ports")
+          return portsRoute(request, server as Bun.Server<unknown>, action, {
+            profile,
+            own: port,
+            deviceId: device.id,
+            renew,
+          });
+        if (action) throw notFound();
+        if (id === "folders") {
+          allow(request, "GET");
+          const path = url.searchParams.get("path");
+          const parsed = Project.shape.path.nullable().safeParse(path);
+          if (!parsed.success)
+            throw new DaemonError(422, "invalid_workspace", "Cannot read the folder.");
+          return json(await folders(parsed.data ?? undefined));
+        }
+        if (id === "projects") {
+          allow(request, "POST");
+          const { path } = await parseBody(request, Project);
+          let project: { path: string; name: string };
+          try {
+            project = addProject(profile, path);
+          } catch {
+            throw new DaemonError(422, "invalid_workspace", "Cannot remember the folder.");
+          }
+          presence.refresh();
+          return json({ project: { path: project.path, name: project.name } });
+        }
+        if (id) throw notFound();
+        allow(request, "GET");
+        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
+          return problem(426, "upgrade_required", "this endpoint speaks WebSocket", {
+            upgrade: "websocket",
+          });
+        const data: ComputerSocketData = { computer: { deviceId: device.id } };
+        const upgraded = server.upgrade(request, {
+          data,
+          ...(renew ? { headers: { "set-cookie": renew } } : {}),
+        });
+        return upgraded ? undefined : problem(400, "upgrade_failed", "WebSocket upgrade failed");
+      }
+      case "answer":
+        allow(request, "POST");
+        if (device.kind === "computer") throw noChain();
+        server.timeout(request, 60);
+        await context.notifications.approvals.answer(
+          registry,
+          await parseBody(request, RemoteAnswerSchema),
+        );
+        return json({ ok: true });
       case "projects":
         allow(request, "GET");
         return json({ projects: projects(profile, registry.list().find((w) => w.lines)?.cwd) });
       case "workspaces": {
         if (!id) {
           allow(request, "GET", "POST");
-          if (request.method === "GET") return json({ workspaces: registry.list() });
+          if (request.method === "GET") {
+            const workspaces = registry.list();
+            // A computer that added this one sees nothing of the computers added here.
+            return json({
+              workspaces:
+                device.kind === "computer"
+                  ? workspaces.filter((w) => !ComputerIdSchema.safeParse(w.location).success)
+                  : workspaces,
+            });
+          }
           const input = await parseBody(request, OpenWorkspaceSchema);
+          if (ComputerIdSchema.safeParse(input.location).success)
+            return json({ workspace: openAway(device, input).info() });
           const project = projects(profile, registry.list().find((w) => w.lines)?.cwd).find(
             (project) => project.path === input.cwd,
           );
@@ -140,12 +252,31 @@ export function listen(context: ListenerOptions) {
             (input.projectless !== undefined && input.projectless !== project.projectless)
           )
             throw new DaemonError(403, "project_forbidden", "select a saved project");
+          // A client's location counts only for a saved project that itself lives somewhere.
+          const placed = savedProjects(profile).remembered.some(
+            (entry) => entry.path === project.path && entry.location,
+          );
           return json({
-            workspace: registry.open({ ...input, projectless: project.projectless }).info(),
+            workspace: registry
+              .open({
+                cwd: project.path,
+                projectless: project.projectless,
+                ...(placed && input.location ? { location: input.location } : {}),
+              })
+              .info(),
           });
         }
         const workspace = registry.get(id);
         if (!workspace) throw new DaemonError(404, "workspace_not_found", "no such workspace");
+        const away = ComputerIdSchema.safeParse(workspace.location).success;
+        if (away && device.kind === "computer") throw noChain();
+        // Uploads and pictures of a folder elsewhere live on that computer.
+        if (away && (action === "uploads" || action === "protocol")) {
+          const computers = context.computers?.();
+          if (!computers) throw notFound();
+          server.timeout(request, 0);
+          return computers.proxy(workspace, request, url.pathname.split("/").slice(4).join("/"));
+        }
         if (action === "protocol") {
           allow(request, "GET");
           return protocol(request, workspace.cwd, scheme, rest);
@@ -171,29 +302,45 @@ export function listen(context: ListenerOptions) {
 
   const sockets = socketHandlers();
   const link = context.link;
-  const isLink = (data: SocketData | LinkData): data is LinkData => "link" in data;
-  return Bun.serve<SocketData | LinkData>({
+  return Bun.serve<ListenerData>({
     hostname: lan ? "0.0.0.0" : "127.0.0.1",
     port,
     idleTimeout: 30,
     maxRequestBodySize: REMOTE_UPLOAD_MAX_BYTES + 1,
     websocket: {
       ...sockets,
-      open: (ws) =>
-        isLink(ws.data)
-          ? link?.open(ws as Bun.ServerWebSocket<LinkData>)
-          : sockets.open?.(ws as Bun.ServerWebSocket<SocketData>),
-      message: (ws, raw) =>
-        isLink(ws.data)
-          ? link?.message(ws as Bun.ServerWebSocket<LinkData>, raw)
-          : sockets.message?.(ws as Bun.ServerWebSocket<SocketData>, raw),
-      drain: (ws) => {
-        if (!isLink(ws.data)) sockets.drain?.(ws as Bun.ServerWebSocket<SocketData>);
+      open(ws) {
+        if ("port" in ws.data) {
+          ws.data.connection = devices.connect(ws.data.deviceId, () =>
+            ws.close(1008, "device disconnected"),
+          );
+          portSockets.open(ws as Bun.ServerWebSocket<PortSocketData>);
+        } else if ("computer" in ws.data) {
+          ws.data.connection = devices.connect(ws.data.computer.deviceId, () =>
+            ws.close(1008, "device disconnected"),
+          );
+          presence.open(ws as Bun.ServerWebSocket<ComputerSocketData>);
+        } else if ("link" in ws.data) link?.open(ws as Bun.ServerWebSocket<LinkData>);
+        else sockets.open?.(ws as Bun.ServerWebSocket<SocketData>);
       },
-      close: (ws, code, reason) =>
-        isLink(ws.data)
-          ? link?.close(ws as Bun.ServerWebSocket<LinkData>)
-          : sockets.close?.(ws as Bun.ServerWebSocket<SocketData>, code, reason),
+      message(ws, raw) {
+        if ("port" in ws.data) portSockets.message(ws as Bun.ServerWebSocket<PortSocketData>, raw);
+        else if ("computer" in ws.data)
+          presence.message(ws as Bun.ServerWebSocket<ComputerSocketData>, raw);
+        else if ("link" in ws.data) return link?.message(ws as Bun.ServerWebSocket<LinkData>, raw);
+        else sockets.message?.(ws as Bun.ServerWebSocket<SocketData>, raw);
+      },
+      drain(ws) {
+        if ("workspace" in ws.data) sockets.drain?.(ws as Bun.ServerWebSocket<SocketData>);
+      },
+      close(ws, code, reason) {
+        if ("port" in ws.data) portSockets.close(ws as Bun.ServerWebSocket<PortSocketData>);
+        else if ("computer" in ws.data) {
+          ws.data.connection?.detach();
+          presence.close(ws as Bun.ServerWebSocket<ComputerSocketData>);
+        } else if ("link" in ws.data) link?.close(ws as Bun.ServerWebSocket<LinkData>);
+        else sockets.close?.(ws as Bun.ServerWebSocket<SocketData>, code, reason);
+      },
     },
     async fetch(request, server) {
       let renew: string | undefined;
@@ -223,13 +370,20 @@ export function listen(context: ListenerOptions) {
           response.headers.set("set-cookie", cookie(value, secure));
           return response;
         }
+        // Asked before the other computer sends its secret here, so there is no cookie yet.
+        if (url.pathname === "/api/proof" && request.method === "POST") {
+          const input = await parseBody(request, ProofRequestSchema);
+          return json(prove(storage.devices, peer, input));
+        }
         const auth = await devices.authenticate(request, secure);
         renew = auth.renew;
         const [, , resource, , action] = url.pathname.split("/");
         const limit =
           resource === "workspaces" && action === "uploads"
             ? REMOTE_UPLOAD_MAX_BYTES
-            : MAX_COMMAND_BYTES;
+            : resource === "computer"
+              ? CHUNK
+              : MAX_COMMAND_BYTES;
         if (Number(request.headers.get("content-length")) > limit)
           throw new DaemonError(413, "too_large", "request exceeds size limit");
         response = await api(request, server, url, auth.device, secure, renew);

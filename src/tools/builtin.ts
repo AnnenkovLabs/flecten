@@ -20,6 +20,7 @@ import { jobsSpec } from "./jobs/schema";
 import { runLsp } from "./lsp/run";
 import { lspSpec } from "./lsp/schema";
 import { memoryTool } from "./memory/run";
+import { notebookEditTool } from "./notebook/run";
 import { readTool } from "./read/tool";
 import { taskTool } from "./task/run";
 import { runTerminalTool } from "./terminal/run";
@@ -52,6 +53,7 @@ export function builtinTools(imageFocus = false, atlas?: Atlas): Tool[] {
     defineTool({ ...editSpec, mutating: true, execute: runEdit }),
     defineTool({ ...applyPatchSpec, mutating: true, execute: runApplyPatch }),
     defineTool({ ...writeSpec, mutating: true, execute: runWrite }),
+    notebookEditTool,
     defineTool({ ...todoSpec, mutating: false, execute: runTodo }),
     taskTool,
     defineTool({ ...askSpec, timeoutMs: () => 24 * 60 * 60_000, execute: runAsk }),

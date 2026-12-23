@@ -60,7 +60,7 @@
   ul {display:grid;gap:2px;list-style:none;margin:0;padding:0}
   ul.chips {display:flex;flex-wrap:wrap;gap:4px}
   li {display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:var(--text-2);overflow-wrap:anywhere}
-  .chips li {max-width:100%;padding-left:9px;border-radius:16px;background:var(--raised)}
+  .chips li {max-width:100%;padding-left:9px;border-radius:calc(16px * var(--round));background:var(--raised)}
   li span {min-width:0}
   button {display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;color:var(--muted)}
   button:hover:not(:disabled) {background:var(--raised-hover);color:var(--text)}

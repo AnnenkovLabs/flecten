@@ -42,9 +42,7 @@ struct State {
     room: Room,
     version: Cell<u64>,
     why: RefCell<String>,
-    speaking: Cell<bool>,
     home: Cell<bool>,
-    confirming: Cell<bool>,
     pointer: Cell<(f64, f64)>,
     /// The task and the windows the user was shown for it.
     shown: RefCell<(u64, HashSet<WindowId>)>,
@@ -112,7 +110,7 @@ impl Hands {
         let (tx, mut rx) = mpsc::unbounded();
         let r = body.screen().0;
         let state = Rc::new(State { body, pen, room, version: Cell::new(0), why: RefCell::default(),
-            speaking: Cell::new(false), home: Cell::new(false), confirming: Cell::new(false), pointer: Cell::new((r.x + r.w / 2., r.y + r.h / 2.)),
+            home: Cell::new(false), pointer: Cell::new((r.x + r.w / 2., r.y + r.h / 2.)),
             shown: RefCell::default(), head: RefCell::default(), private: RefCell::default() });
         let s = state.clone();
         compio::runtime::spawn(async move {
@@ -176,9 +174,6 @@ impl Hands {
         if matches!(part, Part::Step(_)) { count.set(count.get() + 1) }
         let _ = self.tx.unbounded_send(Input::Part(version, self.said.get(), part, pic, count));
     }
-    /// A countdown is running or held.
-    pub fn confirming(&self) -> bool { self.state.confirming.get() }
-    pub fn speaking(&self, on: bool) { self.state.speaking.set(on) }
     /// The user's keyboard is in the page of Flamewake itself: a dictation goes where the agent's keyboard is.
     pub fn home(&self, on: bool) { self.state.home.set(on) }
     pub fn sees(&self, head: Option<Rc<Head>>, private: Vec<String>) {
@@ -204,18 +199,9 @@ impl State {
     async fn confirm(&self, c: &Call, text: &str) -> bool {
         let fuse = |left| self.room.tell(Tell::Fuse { text: text.into(), left, total: 5. });
         c.act(&self.room, text, "now", "");
-        let mut start = Instant::now();
-        loop {
-            self.pen.fuse(text, 5., 5.);
-            fuse(5.);
-            while c.version == self.version.get() && !self.speaking.get() && start.elapsed().as_secs() < 5 {
-                self.pause(c.version, 20).await;
-            }
-            if c.version != self.version.get() || !self.speaking.get() { break }
-            self.pause(c.version, 100).await;
-            start = Instant::now();
-            if c.version != self.version.get() { break }
-        }
+        self.pen.fuse(text, 5., 5.);
+        fuse(5.);
+        self.pause(c.version, 5000).await;
         let ok = c.version == self.version.get();
         self.pen.fuse_end(ok);
         fuse(0.);
@@ -287,10 +273,7 @@ impl State {
         while v == self.version.get() {
             let result = match &step {
                 Step::Confirm(text) => {
-                    self.confirming.set(true);
-                    let ok = self.confirm(c, text).await;
-                    self.confirming.set(false);
-                    if !ok { return Ok(()) }
+                    if !self.confirm(c, text).await { return Ok(()) }
                     Ok(())
                 }
                 Step::Wait(ms) => {

@@ -2,6 +2,8 @@
 
 The inline file mention node in `ui/src/lib/composer/prompt-schema.ts` follows the atomic mention design in T3Code's `apps/web/src/components/ComposerPromptEditorTiptap.tsx` and coordinate model described in `docs/internals/composer-editors.md`.
 
+The tags in prompts, sent messages and answers are adapted from the same project: the look in `ui/src/tags.css` from `apps/web/src/components/ContextChip.tsx` and `apps/web/src/index.css`, the file paths in `ui/src/lib/link-tags/file-path.ts` from `packages/shared/src/markdownLinks.ts`, and the GitHub references in `ui/src/lib/link-tags/references.ts` from `packages/source-control-github/src/shared/referenceAutolinks.ts`.
+
 Source: https://github.com/pingdotgg/t3code
 
 MIT License

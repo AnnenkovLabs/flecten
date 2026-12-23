@@ -4,6 +4,7 @@
   import type { RunStore } from "../../lib/run.svelte";
   import { renameTask } from "../../lib/run-tasks";
   import { settings } from "../../lib/settings.svelte";
+  import ComputerChip from "../computers/ComputerChip.svelte";
   import FloatingMenu from "../FloatingMenu.svelte";
   import Icon from "../Icon.svelte";
   import Connection from "./Connection.svelte";
@@ -39,6 +40,7 @@
   {:else}
     <h1>{title || t("New task")}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
   {/if}
+  {#if run.front.computer}<ComputerChip computer={run.front.computer} />{/if}
   <Connection connected={run.connection === "ready"} />
   {#if !sheet}
     <button type="button" bind:this={anchor} aria-label={t("Actions")} aria-expanded={menu} aria-haspopup="menu" onclick={() => menu = !menu}>

@@ -17,6 +17,11 @@ export interface GatewayContext {
   remote?(request: Request, server: Server, parts: string[]): Promise<Response>;
   /** `/v1/server/*` and `/v1/link/*`: what only the daemon of a server or a linked computer knows. */
   server?(request: Request, parts: string[]): Promise<Response>;
+  /** Uploads and protocol requests of folders on other computers. */
+  computers?: {
+    proxy(workspace: Workspace, request: Request, rest: string): Promise<Response>;
+    led(input: unknown, signal: AbortSignal): Promise<Record<string, unknown>>;
+  };
   registry: WorkspaceRegistry;
   epoch: string;
   hello(): DaemonHello;
@@ -111,12 +116,19 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter((part) => part.length > 0);
     const [version, resource, id, action] = parts;
-    if (version !== "v1" || parts.length < 2 || parts.length > 4) throw notFound();
+    const deep = resource === "workspaces" && action === "protocol";
+    if (version !== "v1" || parts.length < 2 || (parts.length > 4 && !deep)) throw notFound();
     if (resource === "remote" && context.remote) return context.remote(request, server, parts);
     if ((resource === "server" || resource === "link") && context.server) {
       // A call to a linked computer may outlast the listener's idle timeout.
       if (id === "calls") server.timeout(request, 0);
       return context.server(request, parts);
+    }
+    if (resource === "computers" && id === "led" && context.computers) {
+      allow(request, "POST");
+      // Carrying code to a slow computer outlasts the listener's idle timeout.
+      server.timeout(request, 0);
+      return json(await context.computers.led(await body(request), request.signal));
     }
     if (resource === "hello" && parts.length === 2) {
       allow(request, "GET");
@@ -151,6 +163,12 @@ export function createFetchHandler(context: GatewayContext): FetchHandler {
       allow(request, "DELETE");
       await context.registry.close(workspace.id);
       return json({ ok: true });
+    }
+    if (action === "uploads" || action === "protocol") {
+      if (!context.computers) throw notFound();
+      server.timeout(request, 0);
+      const rest = url.pathname.split("/").slice(4).join("/");
+      return context.computers.proxy(workspace, request, rest);
     }
     return workspaceAction(context, request, server, url, workspace, action);
   };

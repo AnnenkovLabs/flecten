@@ -26,6 +26,7 @@ export const ModelCompatSchema = z.object({
   streamUsage: z.boolean().optional(),
   strictTools: z.boolean().optional(),
   forcedToolChoice: ForcedToolChoiceSchema.optional(),
+  effortUpdates: z.boolean().optional(),
 });
 
 export type ForcedToolChoice = z.infer<typeof ForcedToolChoiceSchema>;

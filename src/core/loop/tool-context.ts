@@ -84,14 +84,7 @@ export function buildCallToolContext(
       const canonical = deps.tools.canonicalName(name);
       const found = deps.tools.get(canonical);
       if (!found) return undefined;
-      if (
-        found.source === "mcp" &&
-        deps.tools.deferredMcp &&
-        !deps.tools.activeMcpTools().includes(found.name)
-      ) {
-        return undefined;
-      }
-      return found;
+      return deps.tools.unloaded(found.name) ? undefined : found;
     },
     listTools: () => deps.tools.specs().map((spec) => spec.name),
     invokeTool: async (

@@ -3,7 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { z } from "zod";
 import type { AtlasBoardMeta, AtlasCard, AtlasDocument, LocalAtlasSpace } from "../../shared/atlas";
-import { atomicWrite, renameWithRetry } from "../util/atomic";
+import { atomicWrite } from "../util/atomic";
 import {
   type AgentCardSchema,
   boardMeta,
@@ -20,12 +20,14 @@ import {
   documentKind,
   locked,
   optionalText,
+  pageCompanion,
+  renameWithCompanion,
   revision,
-  rootPath,
 } from "./files";
 import { filePage, writePage } from "./frontmatter";
 import { pageNames } from "./links";
 import type { Proposals } from "./proposals";
+import { restore, trash, trashList } from "./trash";
 import { watchSpace } from "./watch";
 
 export class Space {
@@ -103,8 +105,19 @@ export class Space {
     });
   }
 
-  write(path: string, text: string, expected: string | null, signal: AbortSignal) {
-    return this.#write(path, text, signal, { expected });
+  async write(path: string, text: string, expected: string | null, signal: AbortSignal) {
+    // Links may name the page by its title: a new title takes them along.
+    const catalog = expected === null ? undefined : await this.catalog(signal);
+    const old = catalog?.entries.find((entry) => entry.path === path && entry.kind === "page");
+    const result = await this.#write(path, text, signal, { expected });
+    if (catalog && old && catalog.names.get(old.title) === path) {
+      const { entries } = await this.catalog(signal);
+      if (entries.find((entry) => entry.path === path)?.title !== old.title) {
+        const rewrites = new Map([[`[[${old.title}]]`, `[[${path.slice(0, -3)}]]`]]);
+        await this.#relink(catalog, rewrites, (page) => page, signal, path);
+      }
+    }
+    return result;
   }
 
   agentWrite(path: string, text: string, sessionId: string, summary: string, signal: AbortSignal) {
@@ -165,6 +178,34 @@ export class Space {
     });
   }
 
+  /** Replaces wiki links in every page that has one of them. */
+  async #relink(
+    catalog: Catalog,
+    rewrites: Map<string, string>,
+    movedPath: (path: string) => string,
+    signal: AbortSignal,
+    except?: string,
+  ) {
+    if (!rewrites.size) return;
+    for (const [path, links] of catalog.pages) {
+      if (path === except) continue;
+      if (![...links.wiki].some((name) => rewrites.has(`[[${name}]]`))) continue;
+      const next = movedPath(path);
+      await this.#modify(next, signal, async (file) => {
+        const text = await readFile(file, { encoding: "utf8", signal });
+        const { meta, body } = await filePage(path, file, text);
+        let updated = body;
+        for (const [before, after] of rewrites) updated = updated.replaceAll(before, after);
+        await atomicWrite(
+          file,
+          writePage(next, text, meta.author, meta, { body: updated }),
+          undefined,
+          signal,
+        );
+      });
+    }
+  }
+
   async move(from: string, to: string, signal: AbortSignal) {
     const target = checkedPath(this.root, to);
     const source = checkedPath(this.root, from);
@@ -174,8 +215,23 @@ export class Space {
     if (entry.kind === "board") boardPath(to);
     if ((entry.kind === "page" || entry.kind === "canvas") && documentKind(to) !== entry.kind)
       throw new AtlasError("invalid_path");
-    const movedPath = (path: string) =>
-      path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+    const companion = entry.kind === "page" ? pageCompanion(this.root, from) : undefined;
+    const nested = entry.kind === "folder" ? from : companion;
+    if (nested && to.startsWith(`${nested}/`)) throw new AtlasError("invalid_path");
+    const nextCompanion = companion ? to.slice(0, -3) : undefined;
+    const pair =
+      companion && nextCompanion
+        ? {
+            source: checkedPath(this.root, companion),
+            target: checkedPath(this.root, nextCompanion),
+          }
+        : undefined;
+    const movedPath = (path: string) => {
+      if (path === from || path.startsWith(`${from}/`)) return to + path.slice(from.length);
+      if (companion && nextCompanion && path.startsWith(`${companion}/`))
+        return nextCompanion + path.slice(companion.length);
+      return path;
+    };
     const rewrites = new Map<string, string>();
     for (const page of catalog.entries) {
       const next = movedPath(page.path);
@@ -183,46 +239,33 @@ export class Space {
       for (const name of pageNames(page)) rewrites.set(`[[${name}]]`, `[[${next.slice(0, -3)}]]`);
     }
     await locked(source, this.locks, signal, async () => {
-      if (existsSync(target)) throw new AtlasError("exists");
+      if (existsSync(target) || (pair && existsSync(pair.target))) throw new AtlasError("exists");
       await locked(target, this.locks, signal, async () => {
-        if (existsSync(target)) throw new AtlasError("exists");
+        if (existsSync(target) || (pair && existsSync(pair.target))) throw new AtlasError("exists");
         await mkdir(dirname(target), { recursive: true });
-        await renameWithRetry(source, target, signal);
+        await renameWithCompanion(source, target, signal, pair);
         this.changed(from);
         this.changed(to);
+        if (companion && nextCompanion) {
+          this.changed(companion);
+          this.changed(nextCompanion);
+        }
       });
     });
-    if (rewrites.size) {
-      for (const [path, links] of catalog.pages) {
-        if (![...links.wiki].some((name) => rewrites.has(`[[${name}]]`))) continue;
-        const next = movedPath(path);
-        await this.#modify(next, signal, async (file) => {
-          const text = await readFile(file, { encoding: "utf8", signal });
-          const { meta, body } = await filePage(path, file, text);
-          let updated = body;
-          for (const [before, after] of rewrites) updated = updated.replaceAll(before, after);
-          await atomicWrite(
-            file,
-            writePage(next, text, meta.author, meta, { body: updated }),
-            undefined,
-            signal,
-          );
-        });
-      }
-    }
+    await this.#relink(catalog, rewrites, movedPath, signal);
     return {};
   }
 
   trash(path: string, signal: AbortSignal) {
-    return this.#modify(path, signal, async (file) => {
-      const time = new Date().toISOString();
-      const stamp = process.platform === "win32" ? time.replaceAll(":", "-") : time;
-      const trash = checkedPath(rootPath(this.proposals.state, "atlas-trash"), stamp);
-      const target = checkedPath(trash, path);
-      await mkdir(dirname(target), { recursive: true });
-      await renameWithRetry(file, target, signal);
-      return {};
-    });
+    return trash(this, path, signal);
+  }
+
+  trashList(signal: AbortSignal) {
+    return trashList(this, signal);
+  }
+
+  restore(id: string, signal: AbortSignal) {
+    return restore(this, id, signal);
   }
 
   board(path: string, signal: AbortSignal) {

@@ -53,6 +53,10 @@ export default {
   "Reset to default": "恢复默认",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
     "完整重塑工作区布局、间距、字体排印与配色，选择后立即生效。",
+  "Interface style": "界面样式",
+  Simplified: "简洁",
+  "Simplified removes frames and dividers. Works with every theme.":
+    "简洁样式会去掉边框和分隔线，适用于所有主题。",
   "Choose a theme": "选择主题",
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "主题会同步改变布局、间距、字体与界面质感，之后随时可在设置中切换。",
@@ -72,7 +76,6 @@ export default {
   Airy: "舒展",
   "Smoked glass": "烟熏玻璃",
   Cobalt: "钴蓝",
-  "Add context": "添加上下文",
   "Obsidian Prism options": "Obsidian Prism 选项",
   "Pixel companions": "像素伙伴",
   "Show interactive Clawd and Octo pixel mascots perched above the composer.":

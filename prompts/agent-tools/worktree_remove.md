@@ -1,0 +1,1 @@
+Removes a copy this chat does not work in, with its branch. Use it to clean up one that is finished with. It is refused while somebody works in it, and when it holds work that is nowhere else unless discardChanges is true. For the copy this chat works in, use worktree_leave.
