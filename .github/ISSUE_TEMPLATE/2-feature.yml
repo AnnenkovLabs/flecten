@@ -19,6 +19,7 @@ body:
     attributes:
       label: Area
       options:
+        - Not sure
         - Chat and agents
         - Models and providers
         - Editor and terminal
@@ -29,6 +30,5 @@ body:
         - Server and remote access
         - Install and updates
         - Interface
-        - Not sure
     validations:
       required: true
