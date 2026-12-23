@@ -1,0 +1,11 @@
+name: Question
+description: Ask how something works or how to set it up
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Say what you have already tried. Write in any language, and leave out API keys and private data.
+    validations:
+      required: true

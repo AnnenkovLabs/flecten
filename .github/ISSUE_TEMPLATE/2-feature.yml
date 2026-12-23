@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an idea or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation and what gets in the way today. Write in any language.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work?
+      description: Sketches, screenshots and examples from other apps help.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Chat and agents
+        - Models and providers
+        - Editor and terminal
+        - Code review
+        - Lines
+        - Modules and MCP
+        - Voice and Flamewake
+        - Server and remote access
+        - Install and updates
+        - Interface
+        - Not sure
+    validations:
+      required: true

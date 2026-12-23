@@ -1,0 +1,71 @@
+name: Bug report
+description: Something is broken or behaves in a way you did not expect
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Write in any language. Issues are public, so remove API keys and private data first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected instead and the exact error text. You can drop screenshots and recordings here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Chat and agents
+        - Models and providers
+        - Editor and terminal
+        - Code review
+        - Lines
+        - Modules and MCP
+        - Voice and Flamewake
+        - Server and remote access
+        - Install and updates
+        - Interface
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Flecten version
+      description: Shown in Settings > About.
+      placeholder: 0.2.10
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model
+      description: Only if the problem is about answers, streaming or errors from a model.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics report
+      description: Settings > About > Diagnostics > Copy report. Keys are removed automatically, but look through it for private paths before you post it.
+      render: json

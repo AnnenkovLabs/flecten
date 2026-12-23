@@ -2,6 +2,8 @@
 
 State what changed and why.
 
+Closes #
+
 ## Verification
 
 - [ ] `bun test`

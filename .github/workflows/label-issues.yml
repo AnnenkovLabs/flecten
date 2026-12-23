@@ -1,0 +1,30 @@
+name: Label issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    name: label from the form
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+      BODY: ${{ github.event.issue.body }}
+    steps:
+      # Each form choice has a label of the same name, "Not sure" has none.
+      - run: |
+          answer() {
+            printf '%s\n' "$BODY" | tr -d '\r' | awk -v heading="### $1" '$0 == heading { found = 1; next } found && NF { print; exit }'
+          }
+          gh label list --limit 200 --json name --jq '.[].name' |
+            { grep -Fx -e "area: $(answer Area)" -e "os: $(answer 'Operating system')" || true; } |
+            while read -r label; do
+              gh issue edit "$ISSUE" --add-label "$label"
+            done
