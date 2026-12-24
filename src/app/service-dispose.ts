@@ -26,6 +26,7 @@ export function appDisposal(parts: {
   extensionControl: { close(): unknown };
   twin: Disposable;
   ideTerminal: Disposable;
+  browser: Disposable;
   pool: Disposable;
   models: Settling;
   writes: Settling;
@@ -57,7 +58,13 @@ export function appDisposal(parts: {
         chatGptPool.cancelLogin();
         parts.extensionControl.close();
       },
-      () => Promise.all([parts.twin.dispose(), parts.ideTerminal.dispose(), parts.pool.dispose()]),
+      () =>
+        Promise.all([
+          parts.twin.dispose(),
+          parts.ideTerminal.dispose(),
+          parts.browser.dispose(),
+          parts.pool.dispose(),
+        ]),
       () =>
         Promise.all([
           parts.models.settled(),

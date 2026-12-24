@@ -1,0 +1,1 @@
+Sign in on the current page with a login the person saved. The password and the one-time code are filled in without being shown. When several accounts are saved, it lists their names to choose with `username`. With `create` it makes a strong password for a new account, fills the sign-up form and saves it. With `passkey` it answers the passkey request the page is waiting on.

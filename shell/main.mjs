@@ -8,6 +8,7 @@ import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
+import { registerSecretClipboard } from "./secret-clipboard.mjs";
 import { createAgentBridge } from "./agent-bridge.mjs";
 import { notifications } from "./notify.mjs";
 import { resolveAgentLaunch } from "./agent-process.mjs";
@@ -378,6 +379,8 @@ registerAttachmentIpc({
   isTrusted: isTrustedIpcSender,
   files,
 });
+
+registerSecretClipboard({ app, clipboard, ipcMain, isTrusted: isTrustedIpcSender });
 
 // /search in the composer: Chromium find-in-page highlights matches; an empty query clears them.
 ipcMain.handle("flecten:open-external", async (event, value) => {

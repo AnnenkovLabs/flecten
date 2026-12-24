@@ -22,6 +22,8 @@
   "atlas.tree",
   "atlas.unfinished",
   "atlas.write",
+  "browser",
+  "browser.library",
   "catalog.list",
   "catalog.provider",
   "catalog.status",

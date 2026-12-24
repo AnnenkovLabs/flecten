@@ -22,6 +22,8 @@ export function buildDockSurfaces(input: {
   pull?: { number: number | undefined; open: boolean };
   subagents: readonly SubagentView[];
   moduleSurfaces: readonly ModuleSurface[];
+  /** What the chat's browser waits to show the person. */
+  browser?: string | undefined;
 }): DockSurfaceDescriptor[] {
   return [
     { id: "changes", label: t("Changes"), icon: "edit", count: input.changes },
@@ -36,6 +38,12 @@ export function buildDockSurfaces(input: {
       : []),
     { id: "history", label: t("History"), icon: "refresh", count: input.checkpoints },
     { id: "terminal", label: t("Terminal"), icon: "terminal" },
+    {
+      id: "browser",
+      label: t("Browser"),
+      icon: "browser",
+      ...(input.browser ? { status: input.browser, state: "running" as const } : {}),
+    },
     ...(input.subagents.length
       ? [{ id: "chats" as const, label: t("Chats"), icon: "chat" as const }]
       : []),

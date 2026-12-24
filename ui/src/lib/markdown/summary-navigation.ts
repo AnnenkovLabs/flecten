@@ -15,6 +15,7 @@ const panels = {
   pull: true,
   history: true,
   terminal: true,
+  browser: true,
 } satisfies Record<"thread" | TabId, true>;
 const fileSchema = z
   .object({
@@ -39,6 +40,7 @@ export function formatSummaryDestinationLabel(destination: SummaryDestination): 
     if (destination.panel === "pull") return t("Pull request");
     if (destination.panel === "history") return t("History");
     if (destination.panel === "terminal") return t("Terminal");
+    if (destination.panel === "browser") return t("Browser");
     return t("Thread");
   }
   return destination.line !== undefined

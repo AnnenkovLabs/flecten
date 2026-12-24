@@ -142,9 +142,11 @@ test("a real child inherits repo rules, sees its result schema and returns JSON 
   expect(request?.system).toContain('"openQuestions"');
   expect(request?.system).toContain("# Explore role");
   expect(request?.system).not.toContain("## HTML summary");
+  // This runtime has no browser.
+  const own = exploreSubagent.allowedTools.filter((name) => !name.startsWith("browser_"));
   const expectedTools = hasAvailableLanguageServer(cwd, true)
-    ? [...exploreSubagent.allowedTools]
-    : exploreSubagent.allowedTools.filter((name) => name !== "lsp");
+    ? own
+    : own.filter((name) => name !== "lsp");
   expect(request?.tools.map((tool) => tool.name).sort()).toEqual(expectedTools.sort());
   expect(
     provider.requests[1]?.messages.some(

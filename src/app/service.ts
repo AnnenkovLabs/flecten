@@ -4,11 +4,11 @@ import { loadConfig, saveConfig } from "../config/load";
 import type { HarnessConfig } from "../config/schema";
 import type { SessionOptions } from "../core/session/session";
 import { LinesRuntime } from "../lines/runtime";
-import { providerFromCatalog } from "../providers/catalog";
 import { PermissionEngine } from "../security/permissions";
 import type { SkillActivations, SkillFinder } from "../skills/tool";
 import { AgentHost } from "./agent/host";
 import { appInfo } from "./app-info";
+import { appBrowser } from "./browser-handlers";
 import { chatGptService, forgetRemovedChatGpt, openChatGpt } from "./chatgpt-service";
 import { type ChatService, chatService, ledCaps } from "./chats/service";
 import { childRuntime } from "./child-runtime";
@@ -71,6 +71,7 @@ import { createTwin } from "./twin-factory";
 import { voiceService } from "./voice";
 import { vrScenes } from "./vr-scene";
 
+export { providerFromCatalog } from "../providers/catalog";
 export type * from "./service-types";
 export async function createAppService(
   cwd: string,
@@ -82,6 +83,7 @@ export async function createAppService(
   let config: HarnessConfig = await loadConfig(cwd, productEnv("CONFIG"));
   const voice = voiceService(() => config);
   const ideTerminal = new IdeTerminal(cwd, () => terminalSettings(config));
+  const browser = appBrowser(projectRoot ?? cwd);
   const language = translationOptions();
   const atlas = new Atlas(cwd, projectRoot);
   const memory = projectMemory(cwd, () => configSecrets(config));
@@ -144,6 +146,7 @@ export async function createAppService(
       projectPulls,
       projectChats,
       leads ? agentHost : undefined,
+      browser.tools,
     );
   let tools = buildTools();
   const writes = createSerializer();
@@ -271,7 +274,7 @@ export async function createAppService(
   const pool: SessionPool = new SessionPool({
     atlas,
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
-    onEvict: (id) => logs.close(id),
+    onEvict: async (id) => void (await Promise.all([logs.close(id), browser.closeSession(id)])),
     beforeRun: async (sessionId) => {
       await extensionControl.settled();
       if (lines) return;
@@ -314,7 +317,7 @@ export async function createAppService(
     promptStability.forget(id);
     models.forget(id);
     spend.delete(id);
-    await Promise.all([pulls?.forget(id), chats?.forget(id)]);
+    await Promise.all([pulls?.forget(id), chats?.forget(id), browser.closeSession(id)]);
   }
   const policy = () => (lines ? undefined : config.sessions);
   const retention = sessionRetention(cwd, policy, pool, logs, forgetChat);
@@ -438,13 +441,11 @@ export async function createAppService(
     chatgpt: chatGptService({ config: () => config, commit, broken: () => configError, onRefresh }),
     vr,
     ideTerminal,
+    browser,
     testHook: trustedHookTest(cwd, () => ({ trusted, config })),
     extensions: extensionControl,
     skillCards: skillRuntime.cards,
-    async reloadSkills() {
-      await refreshExtensions();
-      return extensionControl.skills();
-    },
+    reloadSkills: () => refreshExtensions().then(() => extensionControl.skills()),
     session: pool,
     info,
     async listCommands() {
@@ -483,6 +484,7 @@ export async function createAppService(
       extensionControl,
       twin,
       ideTerminal,
+      browser,
       pool,
       models,
       writes,
@@ -495,5 +497,3 @@ export async function createAppService(
     }),
   };
 }
-
-export { providerFromCatalog };

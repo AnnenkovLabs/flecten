@@ -11,7 +11,16 @@ export function formatNumber(value: number): string {
 }
 
 type CountKind =
-  "file" | "model" | "action" | "request" | "message" | "tool" | "server" | "value" | "language";
+  | "file"
+  | "model"
+  | "action"
+  | "request"
+  | "message"
+  | "tool"
+  | "server"
+  | "value"
+  | "language"
+  | "site";
 type Forms = readonly [string, string, string];
 const WORDS: Record<Locale, Record<CountKind, Forms>> = {
   en: {
@@ -24,6 +33,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["server", "servers", "servers"],
     value: ["value", "values", "values"],
     language: ["language", "languages", "languages"],
+    site: ["site", "sites", "sites"],
   },
   "zh-Hans": {
     file: ["个文件", "个文件", "个文件"],
@@ -35,6 +45,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["个服务器", "个服务器", "个服务器"],
     value: ["个值", "个值", "个值"],
     language: ["种语言", "种语言", "种语言"],
+    site: ["个网站", "个网站", "个网站"],
   },
   "pt-BR": {
     file: ["arquivo", "arquivos", "arquivos"],
@@ -46,6 +57,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["servidor", "servidores", "servidores"],
     value: ["valor", "valores", "valores"],
     language: ["idioma", "idiomas", "idiomas"],
+    site: ["site", "sites", "sites"],
   },
   es: {
     file: ["archivo", "archivos", "archivos"],
@@ -57,6 +69,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["servidor", "servidores", "servidores"],
     value: ["valor", "valores", "valores"],
     language: ["idioma", "idiomas", "idiomas"],
+    site: ["sitio", "sitios", "sitios"],
   },
   ja: {
     file: ["ファイル", "ファイル", "ファイル"],
@@ -68,6 +81,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["サーバー", "サーバー", "サーバー"],
     value: ["値", "値", "値"],
     language: ["言語", "言語", "言語"],
+    site: ["サイト", "サイト", "サイト"],
   },
   uk: {
     file: ["файл", "файли", "файлів"],
@@ -79,6 +93,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["сервер", "сервери", "серверів"],
     value: ["значення", "значення", "значень"],
     language: ["мова", "мови", "мов"],
+    site: ["сайт", "сайти", "сайтів"],
   },
   ru: {
     file: ["файл", "файла", "файлов"],
@@ -90,6 +105,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     server: ["сервер", "сервера", "серверов"],
     value: ["значение", "значения", "значений"],
     language: ["язык", "языка", "языков"],
+    site: ["сайт", "сайта", "сайтов"],
   },
 };
 

@@ -442,7 +442,7 @@ export async function executeCalls(
         : reviewed;
       if (prepared.invalidInput && reviewed === prepared.denied) options.rejectedInputs?.add(final);
       emit({ type: "tool.finished", call: shown, result: final });
-      return final;
+      return options.tools.loadOpened(call.name, final);
     } finally {
       options.speculative?.cancel(call.id);
       scope?.close();
@@ -495,6 +495,6 @@ export async function executeCalls(
     }
   } finally {
     options.speculative?.cancelAll();
-    for (const { error } of inputs) if (error) options.tools.loadRefused(error); // after the batch
+    for (const { error } of inputs) if (error) options.tools.loadResult(error); // after the batch
   }
 }

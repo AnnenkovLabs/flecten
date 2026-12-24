@@ -26,7 +26,7 @@ test("an MCP widget renders, asks before it calls a tool, grows and expands with
     // The first call of an MCP tool only loads its parameters; the second one runs.
     firstCalls: [
       { name: "mcp_demo_show_chart", arguments: { title: "Budget" } },
-      { name: "mcp_demo_show_chart", arguments: { title: "Budget" }, after: 1 },
+      { name: "mcp_demo_show_chart", arguments: { title: "Budget" }, turn: 1 },
     ],
     mcp: {
       servers: {

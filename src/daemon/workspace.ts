@@ -363,6 +363,12 @@ export class Workspace {
       this.#ready = true;
       this.#restarts.recovered();
     }
+    // A picture of the browser is only good now: never kept for a client to catch up on.
+    const { event } = message;
+    if (message.type === "browser.event" && isObject(event) && event.kind === "frame") {
+      this.live(line, true);
+      return;
+    }
     this.#broadcast(line);
   }
 

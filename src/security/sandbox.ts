@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { productEnv } from "../../shared/environment.cjs";
 import { canonicalPath } from "../util/canonical-path";
 import { parseShell, programName } from "./shell-lexer";
 import { shellPaths } from "./shell-paths";
@@ -39,7 +40,15 @@ export const DEFAULT_PROTECTED_READ_PREFIXES = [
   ".env.test",
   "~/.ssh",
   "~/.aws",
+  "~/.flecten/browser",
 ] as const;
+
+/** The browser's vault and cookies when a profile or config file moves them from `~/.flecten`. */
+export function movedBrowserFolders(): string[] {
+  const config = productEnv("CONFIG");
+  const base = productEnv("PROFILE") || (config ? dirname(config) : undefined);
+  return base ? [resolve(base, "browser")] : [];
+}
 
 const NETWORK_COMMANDS = new Set([
   "curl",
@@ -87,6 +96,7 @@ export class SandboxPolicy {
     this.allowNetwork = options.allowNetwork ?? false;
     this.readDenyPrefixes = [
       ...DEFAULT_PROTECTED_READ_PREFIXES,
+      ...movedBrowserFolders(),
       ...(options.readDenyPrefixes ?? []),
     ];
     this.customWriteDenyPrefixes = options.writeDenyPrefixes ?? [];

@@ -1,0 +1,236 @@
+/* Settings, section "Browser": tabs, lists and the login detail, on the settings primitives. */
+
+.browser-library .bl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.browser-library .bl-tab {
+  height: 36px;
+  color: var(--muted);
+  font-size: 13px;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition:
+    color var(--t-touch) var(--ease),
+    box-shadow var(--t-touch) var(--ease);
+}
+
+.browser-library .bl-tab.is-on {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.browser-library :is(.bl-tab, .bl-row, .bl-open, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.browser-library :is(.bl-panel, .bl-stack, .bl-form, .bl-offer, .bl-generator) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.browser-library :is(ul, fieldset) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+
+.browser-library :is(h3, p) {
+  margin: 0;
+}
+
+.browser-library :is(.bl-toolbar, .bl-line, .bl-actions, .bl-marks) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.browser-library .bl-actions {
+  justify-content: flex-end;
+}
+
+.browser-library .bl-grow {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.browser-library .bl-line > .bl-grow.st-input {
+  width: auto;
+}
+
+.browser-library .bl-whole {
+  flex-basis: 100%;
+}
+
+.browser-library .bl-end {
+  margin-inline-start: auto;
+}
+
+.browser-library .bl-start {
+  align-self: flex-start;
+}
+
+.browser-library .bl-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-library .bl-frame {
+  overflow: hidden;
+  border-radius: calc(12px * var(--round));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.browser-library :is(.bl-unlock, .bl-offer, .bl-pad) {
+  padding: 16px;
+}
+
+.browser-library .bl-item > .bl-offer {
+  padding: 0;
+}
+
+.browser-library .bl-unlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.browser-library .bl-mono,
+.browser-library .bl-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: calc(7px * var(--round));
+}
+
+.browser-library .bl-mono {
+  display: grid;
+  place-items: center;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.browser-library .bl-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: start;
+}
+
+.browser-library .bl-copy > :is(strong, span:not(.bl-marks)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-library .bl-copy > strong {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.browser-library .bl-copy > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.browser-library .bl-flag {
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.browser-library .bl-items > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.browser-library .bl-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.browser-library .bl-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.browser-library .bl-access ul {
+  padding-inline-start: 18px;
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.6;
+  list-style: disc;
+}
+
+.browser-library .bl-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.browser-library .bl-choice legend {
+  margin-bottom: 6px;
+}
+
+.browser-library .bl-choice label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+
+.browser-library input:is([type="radio"], [type="range"]) {
+  accent-color: var(--primary);
+}
+
+.browser-library .bl-visit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 12px;
+}
+
+.browser-library .bl-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.browser-library .bl-many {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.browser-library :is(.bl-clear, .bl-keep) {
+  width: auto;
+  min-width: 140px;
+}
+
+.browser-library .st-card > .st-row .st-row-control {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-library :is(.bl-tab, .bl-row) {
+    transition: none;
+  }
+}

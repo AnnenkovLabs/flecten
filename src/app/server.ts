@@ -15,6 +15,7 @@ import { TelemetryRuntime } from "../observability/telemetry";
 import { isObject } from "../util/json";
 import { redact } from "../util/redact";
 import { attachPeers } from "./agent/peers/service";
+import { relayBrowser } from "./browser-handlers";
 import type { ProjectLock } from "./project-lock";
 import { scheduleRuntime } from "./schedule/wire";
 import { type CommandInput, createHandlers, isCommandType, REFRESH_AFTER } from "./server-handlers";
@@ -314,6 +315,7 @@ async function main(): Promise<void> {
     broadcast(event);
   });
   app.ideTerminal.subscribe((event) => broadcast({ type: "terminal.event", event }));
+  relayBrowser(app.browser, app.agentHost, (event) => broadcast({ type: "browser.event", event }));
   const handlers = createHandlers(
     app,
     (message, context) => {

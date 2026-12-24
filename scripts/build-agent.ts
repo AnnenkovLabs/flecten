@@ -6,10 +6,11 @@ export const AGENT_BINARY_PATH =
 // CI measured 0.2.9 at 120.5 (Linux), 126.4 (Windows), 110.1 (macOS Intel) and 101.6 MiB
 // (macOS ARM). Lines, Atlas, remote control and image generation in 0.2.10 add 2.05 MiB
 // (2,150,400 bytes, same Bun before and after), so every target gets 2 MiB more.
+// The agent browser brings playwright-core, 16.6 MiB, so every target gets 17 MiB more.
 export function agentSizeBudget(platform: NodeJS.Platform, arch: string = process.arch): number {
-  if (platform === "win32") return 129 * 1024 * 1024;
-  if (platform === "darwin") return (arch === "arm64" ? 104 : 113) * 1024 * 1024;
-  return 123 * 1024 * 1024;
+  if (platform === "win32") return 146 * 1024 * 1024;
+  if (platform === "darwin") return (arch === "arm64" ? 121 : 130) * 1024 * 1024;
+  return 140 * 1024 * 1024;
 }
 export const AGENT_SIZE_BUDGET_BYTES = agentSizeBudget(process.platform);
 
@@ -72,6 +73,9 @@ if (import.meta.main) {
       "--bytecode",
       // Leaves out the bundler, test runner and package manager of the bun command, about 70 MiB.
       "--trim",
+      // playwright-core asks for it only for a protocol Flecten never uses.
+      "--external",
+      "chromium-bidi/*",
       ...(crossTarget ? [`--target=${crossTarget}`] : []),
       "--env=FLECTEN_BUILD_*",
       "src/app/server.ts",

@@ -447,6 +447,7 @@ Add your other computers with a link or over SSH, and their folders and chats ap
 | [Memory](docs/MEMORY.md) | Quote-verified durable memory & secret protection |
 | [Dictionary](docs/DICTIONARY.md) | Zero-latency slang, glossary & keyboard-layout repair |
 | [Lines](docs/LINES.md) | Teammates with threads, watches, tasks, digest & channels |
+| [Agent browser](docs/BROWSER.md) | A browser for every chat, with passwords, profiles, extensions and history |
 | [Several computers](docs/COMPUTERS.md) | Folders and chats of all your computers in one window |
 | [Server](docs/SERVER.md) | Headless install on a VPS, linking computers & phone |
 | [Modules](docs/MODULES.md) | Hot-load plugins, custom tools & UI replacement |

@@ -114,3 +114,17 @@ The tracks in `vr/src/games/tracks/` are shortened to the length of a round, fad
 `vr/src/sound/cuts.ogg` is mixed from CC0 1.0 recordings: "Swishes Sound Pack" (https://opengameart.org/content/swishes-sound-pack), "8 wet squish, slurp impacts" (https://opengameart.org/content/8-wet-squish-slurp-impacts) and "2 wooden squish splatter sequences" (https://opengameart.org/content/2-wooden-squish-splatter-sequences) by Independent.nu.
 
 The service logos in `ui/public/mcp-logos` come from Simple Icons (CC0-1.0, https://github.com/simple-icons/simple-icons), gilbarbara/logos (CC0-1.0, https://github.com/gilbarbara/logos) and svgl (MIT, https://github.com/pheralb/svgl). `scripts/sync-mcp-logos.mjs` downloads them. The marks belong to their owners and only show which service a server connects to.
+
+## Agent browser
+
+`playwright-core` 1.60.0 (Copyright Microsoft Corporation, Apache License 2.0) drives the agent browser. `patches/playwright-core@1.60.0.patch` changes how it finds its own `package.json` and `browsers.json` inside the compiled runtime. Its license and notices are in `node_modules/playwright-core/LICENSE`, `NOTICE` and `ThirdPartyNotices.txt`.
+
+Source: https://github.com/microsoft/playwright
+
+Camoufox (Mozilla Public License 2.0) is not part of Flecten. It is downloaded unchanged from its own releases when it is first used.
+
+Source: https://github.com/daijro/camoufox
+
+The developer tools take their scope from Chrome DevTools MCP (Copyright Google LLC, Apache License 2.0). The implementation is Flecten's own.
+
+Source: https://github.com/ChromeDevTools/chrome-devtools-mcp

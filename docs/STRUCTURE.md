@@ -14,6 +14,12 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/daemon/daemon.ts`, `cli.ts`, `client.ts`, `shared/daemon-protocol.cjs` | `flectend` headless core: profile lock, loopback listener, discovery record, `host` commands and their HTTP client; see [DAEMON.md](DAEMON.md) |
 | `shared/flamewake.ts`, `src/daemon/flamewake/`, `flamewake/` | Voice agent contract, child supervision, history, project and line handoffs, desktop tasks and Rust engine |
 | `flamewake/ui/`, `ui/src/components/flamewake/Flamewake.svelte`, `ui/src/lib/flamewake/api.ts`, `store.svelte.ts` | The original React page of Flamewake, built into `ui/dist/flamewake/` and shown in one same-origin frame; the store is only the bridge (`ask` from the page, `tell` and `host` to it), status for the sidebar dot and focus-driven `home` |
+| `shared/browser.ts`, `shared/browser-library.ts`, `shared/browser-placeholders.ts` | Contract of the agent browser with the window, of its passwords, contacts, extensions and history, and the names that hide personal data; see [BROWSER.md](BROWSER.md) |
+| `src/browser/` | Sessions, control, steps, page outline, request card, download and start of the two browsers |
+| `src/browser/logins/`, `passkeys/`, `private-data/` | Encrypted vault, profiles and import; passkeys inside pages; replacing passwords and personal data before a model sees them |
+| `src/browser/extensions/`, `history.ts`, `devtools/` | Extensions for both browsers, visited pages, and the developer tools |
+| `src/tools/browser/`, `prompts/browser/` | The agent's browser tools and the guide of each mode |
+| `ui/src/components/browser/`, `ui/src/components/browser-library/` | The Browser tab, and its section in Settings |
 | `src/lines/desktop.ts`, `ask-person.ts` | Lines desktop tool and the human approval shared with GitHub writes |
 | `shared/remote.ts`, `src/daemon/remote/control.ts`, `storage.ts`, `devices.ts` | Remote schemas, loopback management, settings, pairing, credentials and live device connections |
 | `src/daemon/remote/listener.ts`, `files.ts`, `routes.ts` | Browser API, static files, uploads, workspace protocols, LAN and tunnel lifecycle |

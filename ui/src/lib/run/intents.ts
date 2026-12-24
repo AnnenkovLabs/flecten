@@ -4,6 +4,7 @@
  */
 
 import type { QuestionAnswer } from "../../../../shared/question";
+import type { RunStore } from "../run.svelte";
 
 /** `stop` cancels a running compaction, `cancel` a scheduled one, `check` asks if it can run. */
 export type CompactionControl = "stop" | "cancel" | "check";
@@ -94,8 +95,23 @@ function isChoice(value: unknown): value is ApprovalChoice {
   );
 }
 
-/** Subscribes the run store to card intents; returns the unsubscribe. */
-export function listenIntents(target: RunIntents): () => void {
+export function listenRunIntents(run: RunStore): () => void {
+  return listenIntents({
+    approval: (sessionId, id, choice, feedback) =>
+      void run.task.respondApproval(sessionId, id, choice, feedback),
+    questionAnswer: (sessionId, id, answers, note) =>
+      void run.task.respondQuestion(sessionId, id, answers, note),
+    questionDismiss: (sessionId, id, note) => void run.task.dismissQuestion(sessionId, id, note),
+    cancelTool: (callId) => void run.task.cancelTool(callId),
+    continueTask: () => run.controls.continue(),
+    compactContext: (focus) => void run.task.compact(focus),
+    controlCompaction: (a) => (a === "stop" ? run.stop() : void run.task.controlCompaction(a)),
+    stopJob: (id) => void run.task.stopJob(id),
+  });
+}
+
+/** Subscribes to card intents; returns the unsubscribe. */
+function listenIntents(target: RunIntents): () => void {
   const listeners: Array<[string, (event: Event) => void]> = [
     [
       APPROVAL,

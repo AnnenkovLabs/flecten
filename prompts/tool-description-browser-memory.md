@@ -1,0 +1,1 @@
+Find memory leaks with heap snapshots. Take a `snapshot`, do the suspected action, take another and `compare` them. `summary` lists constructors by retained size and detached DOM nodes, `retainers` shows the chain of references that keeps one object alive.

@@ -129,7 +129,7 @@ test("an agent finds the draft tool and leaves an unsent message in the field", 
     locale: "en",
     firstCalls: [
       { name: "tool_search", arguments: { names: ["write_draft_in_prompt_input"] } },
-      { name: "write_draft_in_prompt_input", arguments: { text }, after: 1 },
+      { name: "write_draft_in_prompt_input", arguments: { text }, turn: 1 },
     ],
     reply: REPLY,
   });

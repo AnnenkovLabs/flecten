@@ -342,6 +342,8 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `files.replace` | no | search and replacement parameters | `replacement`: verified workspace replacement result |
 | `files.git` | no | `action`, `path?`, `staged?`, `message?` | `git`: repository status or operation result |
 | `ide.terminal` | no | `action`, `id?`, `shell?`, `cwd?`, `title?`, `data?`, `cursor?`, `cols?`, `rows?`, `noReply?`, `agent?` | `terminal`: multi-tab native user PTYs and live agent PTY tabs. `create` with `agent` marks a tab an agent opened; `run` types one line into such a tab only when its line is empty and no program holds it |
+| `browser` | no | `action`, `sessionId?`, the fields of the action (`shared/browser.ts`), `noReply?` | `browser`: the agent browser of a chat. State, watching, control, tabs, input while the person has control, pause and drawing, the passkey question, the offer to save a login, logs, and login import. An agent tool cannot send it |
+| `browser.library` | no | the fields of `BrowserLibraryCommand` (`shared/browser-library.ts`) | `library`: saved logins and the vault lock, profiles, contacts, privacy, extensions and history, for the person's settings. An agent tool cannot send it |
 | `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `kind?`, `mime?`, `hash?`, `readOnlyReason?` |
 | `files.sqlite` | no | `action`, `path`, `table?`, `limit?`, `offset?`, `orderBy?`, `orderDir?`, `search?`, `sql?` | `sqlite`: read-only SQLite schema inspection, paginated table rows, or query result |
 | `files.write` | no | `path`, `text`, `expectedHash` | updated `file` snapshot |
@@ -485,6 +487,7 @@ These messages originate from the sidecar wrapper (`src/app/server.ts`), the dae
 | `computers.step` | daemon | `host`, `step` (`connecting`, `checking`, `installing`, `starting`, `pairing`) while a computer is added or updated over SSH |
 | `computers.moves.changed` | daemon | `moves` (`Move[]`, `shared/moves.ts`), sent to every workspace stream when a move changes, at most every 200 ms while bytes grow |
 | `lines.push` | sidecar | `lineId`, `name`, `text`: a delivered proactive message of that line; the daemon turns it into a `message` push that opens the line |
+| `browser.event` | sidecar | `event`: the state of a chat's browser, or a picture of its page (`kind: "frame"`). Frames carry no cursor and are not replayed |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
 | `agent.exit` | daemon and shell | `code`, `signal?`, `message?`, `restarting?` (shell only, planned host replacement) |
 | `stream.hello` | daemon | `protocolVersion`, `epoch`, `cursor`, `resumed`, `reason?`: first message of every event stream |

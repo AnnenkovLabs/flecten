@@ -1,0 +1,1 @@
+The visible text of the page as Markdown, frames included. A link that starts with `/` is on the same site, and `browser_go` opens it as it is. A long page comes in parts of 12,000 characters. Use `find` for the passages that match, or `ref` for one element.

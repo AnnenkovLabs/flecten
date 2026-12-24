@@ -1,5 +1,6 @@
 <script lang="ts">
   import { planReview } from "../lib/plan-review.svelte";
+  import { browserRequests, requestOpen } from "../lib/browser/requests";
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { t } from "../lib/i18n.svelte";
   import { type Snippet, onDestroy, onMount, tick, untrack } from "svelte";
@@ -56,6 +57,7 @@
     onEditMessage, onSelectVersion,
     onNavigateSummary, onSummaryInteraction,
   }: Props = $props();
+  const requests = browserRequests();
   const NEAR_BOTTOM = 72;
   let scroller = $state() as HTMLDivElement;
   let threadInner = $state() as HTMLDivElement;
@@ -476,7 +478,7 @@
     />
 
     <!-- A compaction row says what is happening; a second "working" line would contradict it. -->
-    {#if live && !planReview.waitingIn(taskId) && !items.some(item => item.kind === "compaction" && item.state === "running")}
+    {#if live && !requestOpen(requests) && !planReview.waitingIn(taskId) && !items.some(item => item.kind === "compaction" && item.state === "running")}
       <LiveRun label={liveLabel} {retryUntil} />
       {#if pendingCalls.length > 0}
         <ToolCallProgress calls={pendingCalls} />

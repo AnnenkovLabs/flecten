@@ -252,14 +252,14 @@ button:enabled:active:not([aria-disabled="true"]),
   flex: none;
   padding: 0 8px;
   border-radius: calc(5px * var(--round));
-  background: rgba(240, 239, 237, 0.06);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-2);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .st-badge--ok {
-  background: rgba(178, 185, 175, 0.12);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
   color: var(--success);
 }
 
@@ -361,9 +361,9 @@ button:enabled:active:not([aria-disabled="true"]),
   }
 
 .st-chip.is-on {
-  background: rgba(240, 239, 237, 0.1);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.18);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
 }
 
 .st-error {

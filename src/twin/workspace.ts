@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { installedBrowser } from "../browser/installed";
 import { detectSandbox, type SandboxDetection } from "../security/os-sandbox";
 import type { OsSandboxContext } from "../tools/types";
 import { canonicalPath } from "../util/canonical-path";
-import { installedBrowser } from "./browser";
 
 /** Where one Twin agent looks and the only folder it may write. */
 export interface TwinWorkspace {

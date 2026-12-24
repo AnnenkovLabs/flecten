@@ -1,6 +1,6 @@
 import type { SubagentRunnerFactory } from "../../tools/task/run";
 import type { ToolContext } from "../../tools/types";
-import { builtinSubagentSpecs } from "./builtin";
+import { builtinSpecsFor } from "./builtin";
 import { loadSubagentDefinitions } from "./definitions";
 import { mergeSubagentSpecs, SubagentRegistry } from "./registry";
 import { SubagentRunner } from "./runner";
@@ -27,9 +27,8 @@ export interface SubagentRuntime {
 
 function validateAllowedTools(
   specs: readonly SubagentSpec[],
-  toolRegistry: SubagentToolRegistry | undefined,
+  known: ReadonlySet<string> | undefined,
 ): void {
-  const known = toolRegistry ? new Set(toolRegistry.list().map((tool) => tool.name)) : undefined;
   for (const spec of specs) {
     const seen = new Set<string>();
     for (const name of spec.allowedTools) {
@@ -48,13 +47,15 @@ function validateAllowedTools(
 }
 
 export function createSubagentRuntime(options: CreateSubagentRuntimeOptions): SubagentRuntime {
-  const base = options.specs ?? builtinSubagentSpecs;
+  const known =
+    options.toolRegistry && new Set(options.toolRegistry.list().map(({ name }) => name));
+  const base = options.specs ?? builtinSpecsFor(known);
   const definitions = [
     ...(options.definitions ?? []),
     ...(options.directories === undefined ? [] : loadSubagentDefinitions(options.directories)),
   ];
   const specs = mergeSubagentSpecs(base, definitions);
-  validateAllowedTools(specs, options.toolRegistry);
+  validateAllowedTools(specs, known);
   const registry = new SubagentRegistry(specs);
   const runner = new SubagentRunner(registry);
   const factory: SubagentRunnerFactory = (context) => ({

@@ -40,7 +40,7 @@ export function toolSearchSection(
 ): PromptSection | undefined {
   if (!tools.get(TOOL_SEARCH)) return undefined;
   // Frontier models read the names well; the others are shown what some groups are for.
-  const groups = frontier ? [] : telling(tools.waitingTools());
+  const groups = frontier ? [] : telling(tools.waitingTools().filter((tool) => !tool.opensWith));
   const shown = groups.length
     ? `\n\n${groupsPrompt.trim().replace("{{groups}}", () => groups.map(line).join("\n"))}`
     : "";

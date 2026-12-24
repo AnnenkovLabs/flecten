@@ -13,6 +13,7 @@ export const AGENT_UI_PANES = [
   "pull",
   "history",
   "subagent",
+  "browser",
 ] as const;
 export type AgentUiPane = (typeof AGENT_UI_PANES)[number];
 
@@ -30,6 +31,7 @@ export const AGENT_UI_SETTINGS_PAGES = [
   "tools",
   "schedule",
   "dictionary",
+  "browser",
   "mcp",
   "hooks",
   "skills",

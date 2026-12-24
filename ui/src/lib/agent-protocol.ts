@@ -222,7 +222,8 @@ type AgentLeafEvent =
       resetAt?: number;
     }
   | (ModuleResponse &
-      McpResponse & {
+      McpResponse &
+      import("./pane-protocol").PaneAnswer & {
         type: "response";
         directories?: string[];
         limited?: boolean;
@@ -232,7 +233,6 @@ type AgentLeafEvent =
         search?: unknown;
         replacement?: unknown;
         git?: unknown;
-        terminal?: unknown;
         requestId: string;
         ok: boolean;
         migration?: import("../../../shared/storage-migration").StorageMigrationState | null;
@@ -294,7 +294,7 @@ type AgentLeafEvent =
         approval?: { id: string; choice: "allow_once" | "allow_session" | "allow_always" | "deny" };
       })
   | ({ type: "status" } & AgentInfo)
-  | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
+  | import("./pane-protocol").PaneEvent
   | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string; location?: string | null }
   | import("./run/projects.svelte").ProjectsChanged
@@ -310,7 +310,7 @@ export type AgentCommand =
   | (import("./computers/api").ComputersCommand & { requestId: string })
   | (import("./flamewake/api").FlamewakeCommand & { requestId: string })
   | (import("../../../shared/storage-migration").StorageMigrationCommand & { requestId: string })
-  | import("../../../shared/terminal").IdeTerminalCommand
+  | import("./pane-protocol").PaneCommand
   | ModuleCommand
   | ProviderCommand
   | import("../../../shared/twin-protocol").TwinCommand

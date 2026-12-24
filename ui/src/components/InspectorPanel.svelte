@@ -43,6 +43,7 @@
     focusChangePath?: string | undefined;
     terminal: TerminalLine[];
     terminals: TerminalStore;
+    browser: import("../lib/browser/store.svelte").BrowserStore;
     onOpenFile?: (path: string, line?: number) => void;
     checkpoints: AgentCheckpoint[];
     checkpointStatus: Checkpoints["status"];
@@ -77,6 +78,7 @@
     focusChangePath,
     terminal,
     terminals,
+    browser,
     onOpenFile,
     checkpoints,
     checkpointStatus,
@@ -98,6 +100,7 @@
     onCollapseDock,
   }: Props = $props();
 
+  const loadBrowserPane = () => import("./browser/BrowserPane.svelte");
   let panelEl = $state<HTMLElement | null>(null);
   let changesPane: HTMLElement;
   let pullPane: HTMLElement;
@@ -108,7 +111,7 @@
   let dragging = $state(false);
   let drag: { startX: number; startWidth: number } | null = null;
   let wasHidden = $state(true);
-  const panePositions: Record<TabId, number> = { changes: 0, pull: 0, history: 0, terminal: 0 };
+  const panePositions: Record<TabId, number> = { changes: 0, pull: 0, history: 0, terminal: 0, browser: 0 };
 
   const maxWidth = $derived(panelMaxWidth(viewportWidth));
   const currentWidth = $derived(width ?? defaultPanelWidth(viewportWidth));
@@ -202,7 +205,7 @@
     if (tab === "history") return historyPane;
     if (tab === "pull") return pullPane;
     if (tab === "terminal") return terminalPane;
-    return undefined;
+    return tab === "browser" ? (panelEl?.querySelector<HTMLElement>("#pane-browser") ?? undefined) : undefined;
   }
 
   function onPaneScroll(tab: TabId, event: Event): void {
@@ -384,6 +387,10 @@
           onOpenFile={onOpenFile ? (path, line) => onOpenFile(path, line) : undefined}
         />
       {/if}
+    </div>
+
+    <div class="panel-pane embedded-pane" id="pane-browser" role="tabpanel" aria-labelledby={split ? "dock-tab-browser" : "tab-browser"} hidden={activeTab !== "browser"}>
+      {#if activeTab === "browser" || (split && mountedTabs.includes("browser"))}{#await loadBrowserPane() then pane}<pane.default store={browser} {sessionId} />{/await}{/if}
     </div>
 
     {#if activeTab === "chats"}

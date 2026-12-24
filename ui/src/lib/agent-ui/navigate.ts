@@ -4,7 +4,7 @@ import type { AgentWindow } from "./window";
 
 type OpenPane = Extract<AgentUiAction, { kind: "pane.open" }>;
 
-const NOT_ON_PHONE: ReadonlySet<AgentUiPane> = new Set(["terminal", "ide", "twin"]);
+const NOT_ON_PHONE: ReadonlySet<AgentUiPane> = new Set(["terminal", "ide", "twin", "browser"]);
 
 /** The file viewer only reads and can always close; settings with edits may not. */
 function clearOverlays(win: AgentWindow): void {
@@ -93,7 +93,7 @@ export async function openPane(win: AgentWindow, action: OpenPane): Promise<void
       if (shell.startScreen())
         throw new Error(`This chat is empty, so it has no ${pane} pane yet.`);
       if (pull !== undefined) return shell.openPull(pull);
-      return shell.selectSurface(subagent ?? (pane as "changes" | "history" | "pull"));
+      return shell.selectSurface(subagent ?? (pane as "changes" | "history" | "pull" | "browser"));
     }
   }
 }

@@ -1,3 +1,4 @@
+import { getDesktop } from "./desktop";
 import { t } from "./i18n.svelte";
 import { toast } from "./toast.svelte";
 
@@ -16,13 +17,30 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** A password or code. The desktop takes it back after a minute; a plain web page cannot. */
+export async function copySecret(text: string): Promise<boolean> {
+  const desktop = getDesktop();
+  if (!desktop?.copySecret) return copyText(text);
+  try {
+    if (!(await desktop.copySecret(text))) throw new Error("refused");
+    toast.show(t("Copied. It leaves the clipboard in 60 seconds."));
+    return true;
+  } catch {
+    toast.error(t("Could not copy. Try again."));
+    return false;
+  }
+}
+
 export class CopyFeedback {
   copied = $state(false);
   pending = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #revision = 0;
 
-  async copy(source: string | (() => string | Promise<string>)): Promise<void> {
+  async copy(
+    source: string | (() => string | Promise<string>),
+    write: (text: string) => Promise<boolean> = copyText,
+  ): Promise<void> {
     if (this.pending) return;
     const revision = ++this.#revision;
     clearTimeout(this.#timer);
@@ -31,7 +49,7 @@ export class CopyFeedback {
     try {
       const text = typeof source === "function" ? await source() : source;
       if (revision !== this.#revision) return;
-      const copied = await copyText(text);
+      const copied = await write(text);
       if (revision !== this.#revision) return;
       this.copied = copied;
       if (copied) this.#timer = setTimeout(() => (this.copied = false), COPY_FEEDBACK_MS);

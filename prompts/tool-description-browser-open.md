@@ -1,0 +1,1 @@
+Open your own web browser. The other browser tools appear once it is open. Use mode `browse` to read, search and use sites, and mode `devtools` to build and debug pages with Chrome's developer tools. The person watches the page and can take control of it. Calling it again with the other mode switches and keeps the address and the sign-ins.

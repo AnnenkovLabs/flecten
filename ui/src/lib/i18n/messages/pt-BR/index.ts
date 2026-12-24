@@ -11,6 +11,8 @@ import agentWindow from "./agent-window";
 import approvals from "./approvals";
 import atlas from "./atlas";
 import atlasEditor from "./atlas-editor";
+import browser from "./browser";
+import browserLibrary from "./browser-library";
 import chatgpt from "./chatgpt";
 import chats from "./chats";
 import part2 from "./common";
@@ -89,6 +91,8 @@ export default {
   ...linkTags,
   ...gitActions,
   ...atlas,
+  ...browser,
+  ...browserLibrary,
   ...atlasEditor,
   ...lines,
   ...linesGithub,

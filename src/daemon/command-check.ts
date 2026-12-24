@@ -28,6 +28,8 @@ export function commandTimeout(type: unknown, otherwise: number) {
   if (type === "chat.move.pack") return 11 * 60_000;
   // The hooks of the project run inside a commit, and a push may take 5 min.
   if (type === "git.run") return 19 * 60_000;
+  // Installing or updating an extension downloads it.
+  if (type === "browser.library") return 4 * 60_000;
   // A sandbox (33 min) and then `gh pr checkout` and the fetch of the base, up to 5 min each.
   if (type === "pulls.checkout") return 44 * 60_000;
   const long = [

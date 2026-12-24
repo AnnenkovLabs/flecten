@@ -1,0 +1,160 @@
+/* The passwords tab: the list, the chosen login and its narrow layout. */
+
+.browser-library .bl-stack:has(> .bl-split) {
+  container-type: inline-size;
+}
+
+.browser-library .bl-split {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  height: clamp(320px, calc(100dvh - 340px), 560px);
+}
+
+.browser-library :is(.bl-master, .bl-detail) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.browser-library .bl-master {
+  padding: 4px;
+  border-inline-end: 1px solid var(--line);
+}
+
+.browser-library .bl-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+
+.browser-library .bl-detail > * {
+  flex: none;
+}
+
+.browser-library .bl-back {
+  display: none;
+  align-self: flex-start;
+}
+
+.browser-library .bl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: calc(8px * var(--round));
+  text-align: start;
+  transition: background-color var(--t-touch) var(--ease);
+}
+
+.browser-library .bl-row[aria-current="true"] {
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+}
+
+.browser-library .bl-rest {
+  padding: 8px;
+}
+
+.browser-library .bl-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.browser-library .bl-head h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.browser-library .bl-rows > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.browser-library .bl-rows .st-row {
+  gap: 12px;
+  padding-inline: 0;
+}
+
+.browser-library .bl-rows .st-row:not(.st-row--stacked) .st-row-copy {
+  flex: 1 0 auto;
+  max-width: 45%;
+}
+
+.browser-library .bl-rows .st-row:not(.st-row--stacked) .st-row-control {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.browser-library .bl-rows .st-row--stacked {
+  gap: 4px;
+}
+
+.browser-library .bl-rows .bl-use {
+  width: auto;
+}
+
+.browser-library .bl-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-body);
+  font-size: 13px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.browser-library .bl-secret {
+  font-family: var(--mono);
+}
+
+.browser-library .bl-dots {
+  color: var(--muted);
+  letter-spacing: 0.1em;
+}
+
+.browser-library .bl-warning {
+  color: var(--warning);
+  font-size: 12px;
+}
+
+.browser-library .bl-previous summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.browser-library .bl-previous summary::-webkit-details-marker {
+  display: none;
+}
+
+.browser-library .bl-previous[open] .st-chevron {
+  transform: rotate(180deg);
+}
+
+/*
+ * By the section's width, not the window's: the window is never under 1180 px, and the interface
+ * scale is what makes this narrow. A media query for a phone would never apply here.
+ */
+@container (width < 560px) {
+  .browser-library .bl-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .browser-library .bl-master {
+    border: 0;
+  }
+
+  .browser-library .bl-split:not(.is-open) .bl-detail,
+  .browser-library .bl-split.is-open .bl-master {
+    display: none;
+  }
+
+  .browser-library .bl-back {
+    display: inline-flex;
+  }
+}

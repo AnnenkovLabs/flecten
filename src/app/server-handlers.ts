@@ -9,6 +9,7 @@ import type { TelemetryRuntime } from "../observability/telemetry";
 import { invalidateProviderAuthorization } from "../providers/registry";
 import { isObject } from "../util/json";
 import { ATLAS_COMMANDS, type AtlasCommandType, atlasHandlers } from "./atlas-handlers";
+import { BROWSER_COMMANDS, type BrowserCommandType, browserHandlers } from "./browser-handlers";
 import { CHATGPT_COMMANDS, type ChatGptCommandType, chatGptHandlers } from "./chatgpt-handlers";
 import { LED_COMMANDS, type LedCommandType, ledHandlers } from "./chats/handlers";
 import { DAEMON_COMMANDS } from "./daemon-commands";
@@ -121,6 +122,7 @@ const runtimeCommands = [
   ...CHATGPT_COMMANDS,
   ...LINES_COMMANDS,
   ...ATLAS_COMMANDS,
+  ...BROWSER_COMMANDS,
   ...GIT_COMMANDS,
   ...PULL_COMMANDS,
   ...SESSION_COMMANDS,
@@ -145,6 +147,7 @@ export type CommandType =
   | ChatGptCommandType
   | LinesCommandType
   | AtlasCommandType
+  | BrowserCommandType
   | GitCommandType
   | PullCommandType
   | ExtensionCommandType
@@ -189,6 +192,7 @@ export function createHandlers(
   return {
     ...appHandlers(app, diagnostics, telemetry),
     ...atlasHandlers(app),
+    ...browserHandlers(app),
     ...chatGptHandlers(app),
     ...gitHandlers(app),
     ...pullHandlers(app),

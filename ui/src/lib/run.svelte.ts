@@ -1,6 +1,7 @@
 import type { Difficulty } from "../../../shared/difficulty";
 import type { InlineImage } from "../../../shared/inline-images";
 import type { CustomCommandInfo } from "./agent-types";
+import { BrowserStore } from "./browser/store.svelte";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
 import * as drafts from "./composer/drafts.svelte";
@@ -21,7 +22,7 @@ import { backgroundEvent } from "./run/background";
 import { Checkpoints } from "./run/checkpoints.svelte";
 import { RunControls } from "./run/controls.svelte";
 import { loadChat } from "./run/history-requests";
-import { listenIntents } from "./run/intents";
+import { listenRunIntents } from "./run/intents";
 import { MessageHistory } from "./run/message-history.svelte";
 import { type ModelHost, RunModels } from "./run/model";
 import { interruptedToast, threadError } from "./run/notices";
@@ -58,6 +59,7 @@ export class RunStore implements TaskHost, ModelHost {
   readonly modules = new ModuleStore(() => this.#sessionId);
   readonly ide = new IdeWorkspace();
   readonly terminals = new TerminalStore();
+  readonly browser = new BrowserStore();
   info = $state<AgentInfo | null>(null);
   connection = $state<"connecting" | "ready" | "offline">("connecting");
   commands = $state<CustomCommandInfo[]>([]);
@@ -141,7 +143,10 @@ export class RunStore implements TaskHost, ModelHost {
   }
   statusOf(session: AgentSessionSummary): TaskStatusKind {
     const state = this.activity.of(session.id);
-    return taskStatus(session.stopReason, { ...state, running: this.isRunning(session.id) });
+    // A page that waits for the person is an open question of the chat.
+    const approvals = state.approvals + (this.browser.states[session.id]?.handoff ? 1 : 0);
+    const running = this.isRunning(session.id);
+    return taskStatus(session.stopReason, { ...state, approvals, running });
   }
   isRunning(id: string): boolean {
     return this.activity.of(id).running || (id === this.#sessionId && this.view.busy);
@@ -150,18 +155,7 @@ export class RunStore implements TaskHost, ModelHost {
     const unbind = bindAgentGate(serviceRecovery);
     const offAgent = onAgentEvent((event) => this.handle(event));
     const offTasks = listenTaskEvents(this);
-    const offIntents = listenIntents({
-      approval: (sessionId, id, choice, feedback) =>
-        void this.task.respondApproval(sessionId, id, choice, feedback),
-      questionAnswer: (sessionId, id, answers, note) =>
-        void this.task.respondQuestion(sessionId, id, answers, note),
-      questionDismiss: (sessionId, id, note) => void this.task.dismissQuestion(sessionId, id, note),
-      cancelTool: (callId) => void this.task.cancelTool(callId),
-      continueTask: () => this.controls.continue(),
-      compactContext: (focus) => void this.task.compact(focus),
-      controlCompaction: (a) => (a === "stop" ? this.stop() : void this.task.controlCompaction(a)),
-      stopJob: (id) => void this.task.stopJob(id),
-    });
+    const offIntents = listenRunIntents(this);
     const offModules = this.modules.watch(() => this.connection === "ready");
     const offDrafts = drafts.listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
@@ -199,6 +193,9 @@ export class RunStore implements TaskHost, ModelHost {
         return;
       case "terminal.event":
         this.terminals.handle(event.event);
+        return;
+      case "browser.event":
+        this.browser.handle(event.event);
         return;
       case "response":
         if (!event.ok && event.requestId)
@@ -481,6 +478,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.twin.reset();
     this.ide.reset();
     this.terminals.reset();
+    this.browser.reset();
     this.#attached = false;
     this.directories.leave(this.info, this.sessions, (id) => this.isRunning(id));
     this.sessions = [];

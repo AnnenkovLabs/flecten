@@ -11,6 +11,7 @@
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
   import AgentCards from "./agent-cards/AgentCards.svelte";
+  import BrowserRequest from "./agent-cards/BrowserRequest.svelte";
   import FileChangeChip from "./FileChangeChip.svelte";
   import GeneratedImages from "./GeneratedImages.svelte";
   import Icon from "./Icon.svelte";
@@ -203,6 +204,11 @@
   {#each pictures as action (action.id)}<GeneratedImages {action} {sessionId} {onOpenImage} />{/each}
   {#if sessionId}{#each widgets as action (action.id)}<McpWidget {action} {sessionId} />{/each}{/if}
   {#each plans as action (action.id)}<PlanCard {action} />{/each}
+  {#if sessionId}
+    {#each summary.list.filter((action) => action.tool === "browser_act") as action (action.id)}
+      <BrowserRequest {action} {sessionId} />
+    {/each}
+  {/if}
 
   {#if summary.text}
     <p class="run-text">{summary.text}</p>
