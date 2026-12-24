@@ -1,0 +1,1 @@
+Console messages, uncaught errors and rejections of this tab, collected since the page opened. Errors come first, equal messages are counted once, stack positions are mapped through source maps. Pass id for the arguments and the full stack of one message.

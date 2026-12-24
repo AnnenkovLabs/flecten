@@ -19,7 +19,10 @@ const replyOverride = process.env.E2E_MOCK_REPLY;
 let twinResponseOverride = replyOverride;
 let twinRequests = 0;
 const usage = process.env.E2E_MOCK_USAGE ? JSON.parse(process.env.E2E_MOCK_USAGE) : undefined;
-/** First-turn tool calls for previews, JSON `[{"name":"read","arguments":{"path":"a.ts"}}]`. */
+/**
+ * Tool calls for previews, JSON `[{"name":"read","arguments":{"path":"a.ts"}}]`. They come in the
+ * first turn; `turn: 1` waits for the results of the turn before it.
+ */
 const firstCalls =
   process.env.E2E_MOCK_CALLS === undefined
     ? [{ id: "call_read_readme", name: "read", arguments: { path: "README.md" } }]
@@ -49,8 +52,10 @@ function sse(body) {
   });
 }
 
-function hasToolResult(messages) {
-  return Array.isArray(messages) && messages.some((message) => message?.role === "tool");
+/** The calls of the turn these messages have reached. */
+function callsFor(messages) {
+  const turn = (messages ?? []).filter((message) => message?.tool_calls?.length).length;
+  return firstCalls.filter((call) => (call.turn ?? 0) === turn);
 }
 
 const summaryParts = [
@@ -188,15 +193,16 @@ const server = Bun.serve({
       return sse(`${event(delta, conversation.calls ? "tool_calls" : "stop")}data: [DONE]\n\n`);
     }
 
-    if (!hasToolResult(body.messages)) {
+    const calls = callsFor(body.messages);
+    if (calls.length) {
       return sse(
         [
           event({ role: "assistant", content: "Проверяю README. " }),
           event(
             {
-              tool_calls: firstCalls.map((call, index) => ({
+              tool_calls: calls.map((call, index) => ({
                 index,
-                id: call.id ?? `call_preview_${index}`,
+                id: call.id ?? `call_preview_${call.turn ?? 0}_${index}`,
                 type: "function",
                 function: { name: call.name, arguments: JSON.stringify(call.arguments) },
               })),

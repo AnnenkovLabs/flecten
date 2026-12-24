@@ -1,0 +1,1 @@
+Change the conditions the page runs in: a device preset or size, CPU and network speed, colour scheme, reduced motion, forced colours, locale, time zone, location, user agent. Settings add up until reset. The answer says what is in effect and names elements that overflow the width.

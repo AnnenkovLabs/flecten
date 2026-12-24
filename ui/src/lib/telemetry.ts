@@ -22,7 +22,14 @@ const SLASH_TARGETS = new Set<string>([
   "continue",
 ]);
 
-const AGENT_SURFACES = new Set<string>(["thread", "changes", "history", "terminal", "worker"]);
+const AGENT_SURFACES = new Set<string>([
+  "thread",
+  "changes",
+  "history",
+  "terminal",
+  "browser",
+  "worker",
+]);
 
 const MAX_ERRORS_PER_MINUTE = 10;
 const ERROR_WINDOW_MS = 60_000;

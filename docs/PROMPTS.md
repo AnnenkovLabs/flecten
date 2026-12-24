@@ -61,7 +61,7 @@ Child system prompts include `base.md`, project instructions, the role prompt fr
 
 | Role | Scope | Budget | Output schema fields |
 |---|---|---|---|
-| `Explore` | Read-only codebase reconnaissance (no writes or shell) | 12 turns, 24,000 tokens | `summary`, `files`, `findings`, `openQuestions` |
+| `Explore` | Read-only reconnaissance of code and sites (no writes, shell or saved logins) | 12 turns, 24,000 tokens | `summary`, `files`, `findings`, `openQuestions` |
 | `Implement` | Code changes and verification in shared worktree | 40 turns, 96,000 tokens | `summary`, `filesChanged`, `testsRun`, `blockers` |
 | `Review` | Read-only audit with read-only Git inspection | 20 turns, 48,000 tokens | `verdict`, `findings`, `evidence` |
 

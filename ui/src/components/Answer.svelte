@@ -1,7 +1,9 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
+  import { showPlaceholders } from "../../../shared/browser-placeholders";
   import { t } from "../lib/i18n.svelte";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import { loadOwnData, ownData } from "../lib/private-names.svelte";
   import type { RunAction } from "../lib/types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
   import SendSelection from "./lines/SendSelection.svelte";
@@ -35,17 +37,23 @@
     children,
   }: Props = $props();
 
+  // The person reads their own values where the model wrote a placeholder. Never passwords.
+  const shown = $derived(showPlaceholders(text, ownData.entries));
+  $effect(() => {
+    if (text.includes("[[")) untrack(loadOwnData);
+  });
+
   const relative = $derived(at ? relativeTime(at, new Date(now)) : "");
   const title = $derived(at ? timeTitle(at, new Date(now)) : "");
 </script>
 
 <div class="answer" class:is-streaming={streaming}>
-  <MirroredMarkdown {text} {tools} {streaming} {onNavigate} />
+  <MirroredMarkdown text={shown} {tools} {streaming} {onNavigate} />
   {@render children?.()}
   {#if completedSummary !== undefined}
     <div class="answer-foot is-pinned">
       <div class="answer-actions">
-        <SendSelection/><CopyButton text={text || completedSummary} label={t("Copy response")} />
+        <SendSelection/><CopyButton text={shown || completedSummary} label={t("Copy response")} />
         {#if onRepeat}
           <button
             class="st-icon-btn"
@@ -64,7 +72,7 @@
     </div>
   {:else if !streaming && text.trim().length > 0}
     <div class="answer-hover-copy">
-      <SendSelection/><CopyButton text={text} label={t("Copy response")} />
+      <SendSelection/><CopyButton text={shown} label={t("Copy response")} />
     </div>
   {/if}
 </div>

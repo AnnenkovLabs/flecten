@@ -136,6 +136,7 @@ export function registryFor(
   pulls?: Parameters<typeof githubTool>[0],
   chats?: Parameters<typeof chatsTool>[0],
   host?: AgentHost,
+  browser: readonly Tool[] = [],
 ): ToolRegistry {
   const imageTool = generateImageTool(config);
   return new ToolRegistry(
@@ -146,6 +147,7 @@ export function registryFor(
       ...(chats ? [chatsTool(chats, config)] : []),
       ...(imageTool ? [imageTool] : []),
       ...(host ? agentTools(host) : []),
+      ...browser,
       ...extensions().tools,
       ...(moduleTool ? [moduleTool] : []),
     ],

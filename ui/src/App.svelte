@@ -47,7 +47,7 @@
   import { windowTitle } from "./lib/format";
   import { recentSessionProjects, recentTasks } from "./lib/new-session";
   import { isModifier } from "./lib/platform";
-  import { RunStore } from "./lib/run.svelte";
+  import { RunStore } from "./lib/run.svelte"; import { showAgentBrowser } from "./lib/browser/reveal.svelte";
   import { settings } from "./lib/settings.svelte";
   import { toast } from "./lib/toast.svelte";
   import { canSplitWorkspace, Workspace, WORKSPACE_DOCK_KEY, WORKSPACE_LAYOUT_KEY } from "./lib/workspace.svelte";
@@ -118,12 +118,13 @@
   const git = createGitRuntime(run, showChat, () => openPanel("pull"));
   provideChats(run, showChat);
   const topModuleSurfaces = $derived(run.modules.state.surfaces.filter((s) => !s.placement));
+  const agentBrowser = showAgentBrowser(run, workspace, () => splitMode && !phone.current && mode === "agent" && sidePanel === null, () => phone.current);
   const dockSurfaces = $derived(
     buildDockSurfaces({
       changes: run.view.thread.changeFiles.length,
       checkpoints: run.checkpoints.list.length,
       subagents: run.view.subagents.items,
-      moduleSurfaces: topModuleSurfaces, pull: { number: git.pullNumber, open: workspace.dockTabs.includes("pull") },
+      moduleSurfaces: topModuleSurfaces, browser: agentBrowser.status, pull: { number: git.pullNumber, open: workspace.dockTabs.includes("pull") },
     }),
   );
   let viewportWidth = $state(1480);
@@ -151,7 +152,7 @@
     if (!phone.current) { closeDrawer(); return; }
     if (mode === "ide") setMode("agent");
     if (twinOpen) sidePanel = null;
-    if (workspace.surface === "terminal") workspace.select("thread");
+    if (workspace.surface === "terminal" || workspace.surface === "browser") workspace.select("thread");
     terminalDockOpen = false;
   });
   function toggleSidebar(): void {
@@ -161,7 +162,7 @@
     else sidebarHidden = !sidebarHidden;
   }
   function selectSurface(surface: Parameters<Workspace["select"]>[0]): void {
-    if (phone.current && surface === "terminal") return;
+    if (phone.current && (surface === "terminal" || surface === "browser")) return;
     if (surface === "terminal") terminalDockOpen = false;
     workspace.select(surface, splitMode);
   }
@@ -315,7 +316,7 @@
     busy={run.view.busy} stopping={run.view.stopping} coolingDown={run.controls.coolingDown} onStop={run.stop}
     surface={workspace.surface} changes={run.view.thread.changeFiles.length} checkpoints={run.checkpoints.list.length}
     {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
-    subagents={run.view.subagents.items} moduleSurfaces={topModuleSurfaces}
+    subagents={run.view.subagents.items} moduleSurfaces={topModuleSurfaces} browser={agentBrowser}
     onSelect={selectSurface} onToggleDockOpen={() => workspace.toggleDockOpen()} onToggleSplit={() => workspace.toggleSplit(canSplit)} />
 {/snippet}
 <svelte:window onkeydown={onKeydown} bind:innerWidth={viewportWidth} />
@@ -412,7 +413,7 @@
                 {/key}
               {/snippet}
               <InspectorPanel {chats} hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized} openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} surfaces={dockSurfaces} sessionId={run.activeTask}
-              files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals} onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}
+              files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals} browser={run.browser} onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}
               onRestoreCheckpoint={(id, target) => void run.checkpoints.restore(id, target)} onRefreshCheckpoints={() => void run.checkpoints.refresh()} subagents={run.view.subagents.items} subagentAction={(agent) => run.view.subagents.action(agent)}
               onStopSubagent={(id) => void run.task.stopSubagent(id)} moduleSurfaces={topModuleSurfaces} moduleHarness={harness} threadItems={run.view.thread.items} onSelectDockTab={(id) => workspace.activateDockTab(id)}
               onCloseDockTab={(id) => workspace.closeDockTab(id)} onMoveDockTab={(fromId, toId) => workspace.moveDockTab(fromId, toId)} onAddDockTab={(id) => { if (id === "terminal") terminalDockOpen = false; workspace.openInDock(id); }}

@@ -19,7 +19,8 @@ export type SettingsSectionId =
   | "hooks"
   | "skills"
   | "about"
-  | "modules";
+  | "modules"
+  | "browser";
 
 export interface SettingsSectionDefinition {
   id: SettingsSectionId;
@@ -282,6 +283,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Term"),
         t("Definition"),
         t("Other spellings, one per line"),
+      ];
+    },
+  },
+  {
+    id: "browser",
+    get label() {
+      return t("Browser");
+    },
+    icon: "browser",
+    get fields() {
+      return [
+        t("Passwords"),
+        t("Contacts"),
+        t("Extensions"),
+        t("History"),
+        t("Privacy"),
+        t("Passkeys"),
+        t("Lock with a password"),
       ];
     },
   },

@@ -84,7 +84,8 @@ export class ToolRegistry {
       this.#tools.set(tool.name, this.#worded(tool));
     }
     const shown = this.list().filter((tool) => !this.#hidden.has(tool.name));
-    const waiting = shown.filter((tool) => this.waits(tool.name));
+    // What another tool opens is loaded by that tool, so `tool_search` does not offer it.
+    const waiting = shown.filter((tool) => this.waits(tool.name) && !tool.opensWith);
     if (!waiting.length) return;
     const ready = new Set(shown.flatMap((tool) => (this.waits(tool.name) ? [] : [tool.name])));
     this.#tools.set(TOOL_SEARCH, this.#worded(toolSearchTool(waiting, ready, this.#loaded)));
@@ -114,7 +115,7 @@ export class ToolRegistry {
 
   /** A fresh view prevents one chat or role from inheriting another's loaded tools. */
   forSession(messages: readonly Message[]): ToolRegistry {
-    if (!this.deferred) return this;
+    if (!this.deferred && !this.list().some((tool) => tool.opensWith)) return this;
     const scoped = this.#derive(this.list());
     scoped.#loaded.clear();
     scoped.load(restoredToolLoads(messages));
@@ -137,7 +138,9 @@ export class ToolRegistry {
   /** Whether the tool is sent to the model only after it loads it. */
   waits(name: string): boolean {
     const tool = this.#tools.get(name);
-    return this.deferred && tool !== undefined && waitsFor(tool, this.waitsUpTo);
+    if (!tool) return false;
+    if (tool.opensWith) return this.#tools.has(tool.opensWith);
+    return this.deferred && waitsFor(tool, this.waitsUpTo);
   }
 
   /** Waiting and not loaded yet, so it cannot be called. */
@@ -156,10 +159,16 @@ export class ToolRegistry {
     );
   }
 
-  /** Loads the tool a refused call named, so that the next call works. */
-  loadRefused(result: ToolResult): void {
+  /** Loads what a result names: the tool a refused call asked for, or what a tool opened. */
+  loadResult(result: ToolResult): void {
     const load = ToolLoadSchema.safeParse(result.data);
     if (load.success) this.load(load.data.loaded);
+  }
+
+  /** Only Flecten's own tools may open others; a failed call opens nothing. */
+  loadOpened(name: string, result: ToolResult): ToolResult {
+    if (result.ok && this.source(this.canonicalName(name)) === "builtin") this.loadResult(result);
+    return result;
   }
 
   hideSpecs(excluded: ReadonlySet<string>): ToolRegistry {
@@ -300,7 +309,7 @@ export class ToolRegistry {
   async run(call: ToolCall, context: ToolContext): Promise<ToolResult> {
     const prepared = this.prepare(call);
     if (prepared.error) {
-      this.loadRefused(prepared.error);
+      this.loadResult(prepared.error);
       return prepared.error;
     }
     call = prepared.call;

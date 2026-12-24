@@ -13,10 +13,10 @@ export const WORKSPACE_DOCK_KEY = "flecten.workspace-dock";
 export const WORKSPACE_LAYOUT_EVENT = "flecten:workspace-layout";
 
 const layoutSchema = z.enum(["focus", "split"]);
-const standardTabSchema = z.enum(["changes", "pull", "history", "terminal"]);
+const standardTabSchema = z.enum(["changes", "pull", "history", "terminal", "browser"]);
 const dockStorageSchema = z.object({
   open: z.boolean(),
-  tabs: z.array(standardTabSchema).max(4),
+  tabs: z.array(standardTabSchema).max(5),
   active: standardTabSchema.nullable(),
 });
 

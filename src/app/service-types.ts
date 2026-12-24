@@ -128,6 +128,7 @@ export interface AppService {
   review: import("./review/service").ReviewService;
   modules: ReturnType<typeof import("./modules").moduleService>;
   ideTerminal: import("./ide-terminal").IdeTerminal;
+  browser: import("./browser-handlers").AppBrowser;
   testHook(input: unknown): ReturnType<typeof import("./hook-test").testHook>;
   extensions: import("./extension-runtime").ExtensionRuntime;
   /** Selection metadata for skills, written only when the user starts it. */

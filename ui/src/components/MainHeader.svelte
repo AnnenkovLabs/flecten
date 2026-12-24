@@ -34,6 +34,8 @@
     changes: number;
     checkpoints: number;
     subagents?: SubagentView[];
+    /** Whether this chat has a browser, and what it waits to show. */
+    browser?: { present: boolean; status?: string | undefined } | undefined;
     moduleSurfaces?: ModuleSurface[];
     splitMode: boolean;
     canSplit: boolean;
@@ -55,6 +57,7 @@
     changes,
     checkpoints,
     subagents = [],
+    browser,
     moduleSurfaces = [],
     splitMode,
     canSplit,
@@ -75,6 +78,7 @@
   const tabs = $derived<PanelTab[]>([
     { id: "thread", label: t("Conversation") },
     ...(subagents.length ? [{ id: "chats" as const, label: t("Chats") }] : []),
+    ...(browser?.present || surface === "browser" ? [{ id: "browser" as const, label: t("Browser"), ...(browser?.status ? { status: browser.status } : {}) }] : []),
     { id: "changes", label: t("Changes"), count: changes },
     ...(git?.pullNumber || surface === "pull" ? [{ id: "pull" as const, label: git?.pullNumber ? `#${git.pullNumber}` : t("Pull request") }] : []),
     { id: "history", label: t("History"), count: checkpoints },
@@ -129,7 +133,7 @@
       </button>
     {:else}
       <PanelTabs {tabs} activeTab={surface} hidden={false} onSelectTab={onSelect} />
-      {#if canSplit}
+      {#if canSplit || !browser?.present}
         <button
           class="dock-toggle"
           type="button"
@@ -147,12 +151,19 @@
   </div>
 </header>
 
-{#if moreOpen && !splitMode && canSplit}
+{#if moreOpen && !splitMode}
   <FloatingMenu role="menu" anchor={more ?? null} label={t("More")} width={280} preferred="below" align="end" onClose={() => (moreOpen = false)}>
     <div class="sidebar-action-list">
-      <button type="button" role="menuitem" tabindex="-1" onclick={() => pick(onToggleSplit)}>
-        <Icon name="panel-right" />{t("Conversation and panel side by side")}
-      </button>
+      {#if !browser?.present}
+        <button type="button" role="menuitem" tabindex="-1" onclick={() => pick(() => onSelect("browser"))}>
+          <Icon name="browser" />{t("Open browser")}
+        </button>
+      {/if}
+      {#if canSplit}
+        <button type="button" role="menuitem" tabindex="-1" onclick={() => pick(onToggleSplit)}>
+          <Icon name="panel-right" />{t("Conversation and panel side by side")}
+        </button>
+      {/if}
     </div>
   </FloatingMenu>
 {/if}

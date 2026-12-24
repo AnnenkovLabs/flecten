@@ -114,6 +114,33 @@ Tools an agent uses on Flecten itself (`src/app/agent`).
 | `plan_write` | `text`, `title?`, `section?` | Common. Talker and single agent. Writes the plan in `.flecten/plans/`, whole or one section, and returns its headings. Turns plan mode on. No prompt. |
 | `plan_submit` | none | Common. Talker and single agent. Shows the written plan and waits for the review: comments, edits, a change request or a start. No prompt. |
 
+## Agent browser
+
+`browser_open` is always ready. Its result loads the tools of the chosen mode: `browse` (a Camoufox browser to read and use sites) or `devtools` (Chrome with its developer tools). The group is hidden when the sandbox turns the network off. One tool call runs at a time per chat, calls wait while the person has control of the page, and saved passwords, one-time codes and passkeys never reach the model. Usernames, emails and contacts reach it as placeholders such as `[[home.tel]]`, by the person's privacy settings, and are filled in on the way to the page. Definitions live in `src/tools/browser`.
+
+| Tool | Arguments | Contract and limits |
+|---|---|---|
+| `browser_open` | `mode`, `url?`, `extensions?`, `profile?` | Starts the chat's browser or switches its mode, returns the page and loads the tools. A missing browser is downloaded first. `extensions: false` starts a clean browser. `profile` names a set of sign-ins; without it the chat keeps its own, or takes the one the project used last. |
+| `browser_go` | `url` or `to` | Opens an address, or goes back, forward or reloads. |
+| `browser_look` | `find?`, `ref?`, `all?` | Outline with refs, 8,000 characters unless `all`. |
+| `browser_read` | `find?`, `ref?`, `from?` | Page text as Markdown in parts of 12,000 characters. |
+| `browser_act` | `steps` | 1 to 20 steps, stops at the first failure and returns what changed. |
+| `browser_tabs` | `operation`, `id?`, `url?` | Lists, opens, switches and closes tabs. |
+| `browser_shot` | `ref?`, `full?` | A picture of the page or one element. |
+| `browser_login` | `username?`, `submit?`, `create?`, `passkey?` | Fills a saved login and its one-time code, signs up with a new strong password, or answers a passkey request. A login set to "ask" goes through approval. |
+| `browser_extensions` | `operation`, `from?`, `id?`, `page?` | Lists, installs, opens, reloads and removes the browser's extensions. Installing and removing ask the person. |
+| `browser_history` | `find?`, `days?` | Pages the agent browser visited, newest first, at most 30 lines. |
+| `browser_close` | none | Closes the browser, sign-ins are kept. |
+| `browser_script` | `code`, `refs?` | DevTools mode. Runs JavaScript in the page. |
+| `browser_console` | `level?`, `find?`, `id?` | DevTools mode. Console messages and errors. |
+| `browser_network` | `type?`, `find?`, `failed?`, `id?`, `saveTo?` | DevTools mode. Requests and their bodies. `saveTo` follows the `write` checks. |
+| `browser_mock` | operation fields | DevTools mode. Adds, lists and removes answers for matching requests. |
+| `browser_emulate` | device and network fields | DevTools mode. Viewport, CPU, network, colour scheme, location, offline. |
+| `browser_styles` | element fields | DevTools mode. Computed values and the CSS rules that set them. |
+| `browser_performance` | operation fields | DevTools mode. Records a load or an interaction and explains it. |
+| `browser_memory` | operation fields | DevTools mode. Heap summary, comparison and retainers. |
+| `browser_audit` | none required | DevTools mode. Accessibility, SEO and best-practice findings. |
+
 ## Image Generation
 
 Settings, Models, Image generation holds an ordered list of image models. Each entry names a service, a model and the user's own text on when to use it. The list goes into the tool description, the agent picks `model` by that text, and the first entry is the default.

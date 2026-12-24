@@ -1,0 +1,1 @@
+Check the current page for accessibility, SEO and best-practice faults: names, labels, alternatives, contrast with the actual colours, headings, landmarks, target sizes, metadata, broken links, console errors. Findings are grouped by rule with the first three places and the fix.

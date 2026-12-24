@@ -93,3 +93,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Agent browser
+
+`playwright-core` 1.60.0 (Copyright Microsoft Corporation, Apache License 2.0) drives the agent browser. `patches/playwright-core@1.60.0.patch` changes how it finds its own `package.json` and `browsers.json` inside the compiled runtime. Its license and notices are in `node_modules/playwright-core/LICENSE`, `NOTICE` and `ThirdPartyNotices.txt`.
+
+Source: https://github.com/microsoft/playwright
+
+Camoufox (Mozilla Public License 2.0) is not part of Flecten. It is downloaded unchanged from its own releases when it is first used.
+
+Source: https://github.com/daijro/camoufox
+
+The developer tools take their scope from Chrome DevTools MCP (Copyright Google LLC, Apache License 2.0). The implementation is Flecten's own.
+
+Source: https://github.com/ChromeDevTools/chrome-devtools-mcp

@@ -9,6 +9,8 @@ import type { SessionOptions } from "./options";
 
 const UNWIRED_MEMORY = new Set(["memory"]);
 const NETWORK_TOOLS = new Set(["web_fetch", "web_search", "generate_image"]);
+const needsNetwork = (tool: Tool) =>
+  NETWORK_TOOLS.has(tool.name) || (tool.source === "builtin" && tool.group === "browser");
 /** Merged into unified `bash`; kept registered in ToolRegistry for replay/compat only. */
 const MERGED_EXECUTION_TOOLS = ["terminal", "jobs"] as const;
 const BENCHMARK_ALWAYS_HIDDEN = [
@@ -19,6 +21,7 @@ const BENCHMARK_ALWAYS_HIDDEN = [
   "web_fetch",
   "web_search",
   "generate_image",
+  "browser_open",
   "task",
   "lsp",
 ] as const;
@@ -78,7 +81,7 @@ function actionsOf(tool: Tool): readonly PermissionAction[] {
   if (tool.source === "mcp") return [];
   if (tool.source === "skill") return ["skill"];
   if (tool.name === "generate_image") return ["write"];
-  if (NETWORK_TOOLS.has(tool.name)) return ["network"];
+  if (needsNetwork(tool)) return ["network"];
   if (tool.name === "bash" || tool.name === "batch_exec") return ["shell"];
   // terminal(read/list) and jobs(list/status/output/wait) use "read" per permission-request.ts.
   if (tool.name === "terminal" || tool.name === "jobs") return ["shell", "read"];
@@ -165,7 +168,7 @@ export function hiddenToolSpecs(
   }
 
   for (const tool of tools.list()) {
-    if (sandbox && !sandbox.allowNetwork && NETWORK_TOOLS.has(tool.name)) {
+    if (sandbox && !sandbox.allowNetwork && needsNetwork(tool)) {
       hidden.add(tool.name);
       continue;
     }

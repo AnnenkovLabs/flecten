@@ -100,6 +100,7 @@ function pathsFor(name: string, args: Record<string, unknown>): string[] {
   }
   if (name === "send_file" && Array.isArray(args.paths))
     return args.paths.filter((path) => typeof path === "string");
+  if (name === "browser_network" && typeof args.saveTo === "string") return [args.saveTo];
   if (typeof args.path === "string") return [args.path];
   if (name === "grep" || name === "glob") return ["."];
   return [];

@@ -87,6 +87,7 @@ if (isRenderer) {
       ipcRenderer.invoke("flecten:save-edited-image", dataUrl, baseName),
     findInPage: (text) => ipcRenderer.invoke("flecten:find-in-page", text),
     openExternal: (url) => ipcRenderer.invoke("flecten:open-external", url),
+    copySecret: (text) => ipcRenderer.invoke("flecten:copy-secret", text),
     pathForFile: (file) => {
       try {
         return webUtils.getPathForFile(file);

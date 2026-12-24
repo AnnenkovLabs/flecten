@@ -41,6 +41,8 @@ const HOME_CLOSED = [
   ".mysql_history",
   ".python_history",
   ".node_repl_history",
+  // The agent browser's vault, cookies and history.
+  ".flecten/browser",
 ];
 const HOME_READ_ONLY = [
   ".npmrc",
@@ -57,7 +59,7 @@ const HOME_READ_ONLY = [
   ".zprofile",
   ".config/fish",
 ];
-const PROFILE_CLOSED = ["secrets.json", "remote", "link", "flectend.json"];
+const PROFILE_CLOSED = ["secrets.json", "remote", "link", "flectend.json", "browser"];
 
 const LINUX_BROWSERS = [
   "google-chrome",

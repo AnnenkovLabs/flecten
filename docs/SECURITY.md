@@ -43,6 +43,12 @@ Signing in with ChatGPT stores the account tokens as one secret, `chatgpt.accoun
 
 Per-provider secret protection, reversible secret placeholders, and mandatory human checkpoints are detailed in [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md).
 
+## Agent Browser
+
+The browser of the agent keeps its vault, cookies and history in `<profile>/browser`. The vault is encrypted with AES-256-GCM. Its key is in the OS keychain or a mode-`0600` file, or is wrapped with the person's own password (scrypt). File tools and sandboxed commands cannot read the folder. In `full` mode a command runs with the person's rights and can reach the folder and the keychain, so only an own password protects the vault there.
+
+A saved password goes only into a page of the host it was saved for. Once a password or code was used, `src/browser/private-data/secrets.ts` replaces it in every request to every provider. Pictures of a page are not searched for text. Importing logins and every library command belong to the window: `AgentHost` refuses them to the agent. What the browser does is a `network` action. Installing an extension is asked for separately, except in `full` mode.
+
 ## Access Modes, Permissions, and Protected Paths
 
 Fresh configurations default to `agent` mode: workspace reads, writes, shell commands, network access, MCP calls, skills, and the OS temporary directory (`/tmp` on Linux, `/tmp` and `TMPDIR` on macOS, `%TEMP%`/`%TMP%` on Windows) run inside the OS sandbox on Linux and macOS (with network enabled), while accessing other external directories or running destructive shell commands prompts for confirmation. Explicit `deny` or checkpoint rules still override default temporary directory access. On Windows, `sandbox.enabled` defaults to `false` until native Windows AppContainer isolation is implemented, so shell commands and persistent terminals work out of the box while permission prompts and destructive checkpoints remain active. Existing saved project configs are never silently rewritten.

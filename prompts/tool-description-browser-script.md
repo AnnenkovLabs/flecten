@@ -1,0 +1,1 @@
+Run JavaScript in the page and get its value back as JSON. Write an expression, or the body of an async function that returns. Pass refs from the outline to receive those elements as `args[0]`, `args[1]`. Use it to read state (DOM, storage, globals, app data) instead of guessing it.

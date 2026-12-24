@@ -10,7 +10,7 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(i18n.locale).format(value);
 }
 
-type CountKind = "file" | "model" | "action" | "request" | "check" | "message";
+type CountKind = "file" | "model" | "action" | "request" | "check" | "message" | "site";
 type Forms = readonly [string, string, string];
 const WORDS: Record<Locale, Record<CountKind, Forms>> = {
   en: {
@@ -20,6 +20,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["request", "requests", "requests"],
     check: ["check", "checks", "checks"],
     message: ["message", "messages", "messages"],
+    site: ["site", "sites", "sites"],
   },
   "zh-Hans": {
     file: ["个文件", "个文件", "个文件"],
@@ -28,6 +29,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["个请求", "个请求", "个请求"],
     check: ["次检查", "次检查", "次检查"],
     message: ["条消息", "条消息", "条消息"],
+    site: ["个网站", "个网站", "个网站"],
   },
   "pt-BR": {
     file: ["arquivo", "arquivos", "arquivos"],
@@ -36,6 +38,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["solicitação", "solicitações", "solicitações"],
     check: ["verificação", "verificações", "verificações"],
     message: ["mensagem", "mensagens", "mensagens"],
+    site: ["site", "sites", "sites"],
   },
   es: {
     file: ["archivo", "archivos", "archivos"],
@@ -44,6 +47,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["solicitud", "solicitudes", "solicitudes"],
     check: ["comprobación", "comprobaciones", "comprobaciones"],
     message: ["mensaje", "mensajes", "mensajes"],
+    site: ["sitio", "sitios", "sitios"],
   },
   ja: {
     file: ["ファイル", "ファイル", "ファイル"],
@@ -52,6 +56,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["リクエスト", "リクエスト", "リクエスト"],
     check: ["確認", "確認", "確認"],
     message: ["メッセージ", "メッセージ", "メッセージ"],
+    site: ["サイト", "サイト", "サイト"],
   },
   uk: {
     file: ["файл", "файли", "файлів"],
@@ -60,6 +65,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["запит", "запити", "запитів"],
     check: ["перевірка", "перевірки", "перевірок"],
     message: ["повідомлення", "повідомлення", "повідомлень"],
+    site: ["сайт", "сайти", "сайтів"],
   },
   ru: {
     file: ["файл", "файла", "файлов"],
@@ -68,6 +74,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     request: ["запрос", "запроса", "запросов"],
     check: ["проверка", "проверки", "проверок"],
     message: ["сообщение", "сообщения", "сообщений"],
+    site: ["сайт", "сайта", "сайтов"],
   },
 };
 

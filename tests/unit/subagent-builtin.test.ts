@@ -104,6 +104,22 @@ describe("builtin subagent specs", () => {
 });
 
 describe("tool allowlist validation", () => {
+  test("gives Explore the browser only where the runtime has one", () => {
+    const names = (tools: string[]) =>
+      createSubagentRuntime({
+        runChild,
+        toolRegistry: { list: () => tools.map((name) => ({ name })) },
+      }).registry.get("explore")?.allowedTools;
+    const real = toolRegistry()
+      .list()
+      .map(({ name }) => name);
+    expect(names(real)).not.toContain("browser_open");
+    const browser = ["open", "go", "look", "read", "act", "tabs", "shot", "close", "login"];
+    const given = names([...real, ...browser.map((name) => `browser_${name}`)]);
+    expect(given).toContain("browser_open");
+    expect(given).not.toContain("browser_login");
+  });
+
   test("accepts the builtin specs against the real tool registry", () => {
     expect(() => createSubagentRuntime({ runChild, toolRegistry: toolRegistry() })).not.toThrow();
   });

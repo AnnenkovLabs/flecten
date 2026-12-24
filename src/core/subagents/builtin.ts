@@ -39,15 +39,36 @@ const reviewResult = z
   })
   .strict();
 
+/** Reads sites without the person's saved logins. A runtime without a browser has none of these. */
+const READING_BROWSER = [
+  "browser_open",
+  "browser_go",
+  "browser_look",
+  "browser_read",
+  "browser_act",
+  "browser_tabs",
+  "browser_shot",
+  "browser_close",
+];
+
+/** The built-in roles with the tools this runtime has. */
+export function builtinSpecsFor(known: ReadonlySet<string> | undefined): readonly SubagentSpec[] {
+  if (!known || READING_BROWSER.every((name) => known.has(name))) return builtinSubagentSpecs;
+  return builtinSubagentSpecs.map((spec) => ({
+    ...spec,
+    allowedTools: spec.allowedTools.filter((name) => !READING_BROWSER.includes(name)),
+  }));
+}
+
 export const exploreSubagent: SubagentSpec = {
   id: "explore",
   name: "Explore",
   description: "Read-only investigation of questions, sources and existing work, including code.",
   systemPrompt: explorePrompt.trim(),
-  allowedTools: ["read", "grep", "glob", "lsp", "web_fetch"],
+  allowedTools: ["read", "grep", "glob", "lsp", "web_fetch", ...READING_BROWSER],
   permissions: [
     { action: "read", policy: "allow" },
-    { action: "network", policy: "allow", note: "web_fetch only" },
+    { action: "network", policy: "allow", note: "web_fetch and the browser only" },
     { action: "write", policy: "deny" },
     { action: "shell", policy: "deny" },
   ],

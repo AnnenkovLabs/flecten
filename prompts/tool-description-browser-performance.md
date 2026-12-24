@@ -1,0 +1,1 @@
+Record and explain performance. `load` reloads with an empty cache and reports LCP, CLS, long tasks and the other vitals with the three findings worth most. For an interaction use `start`, act with browser_act, then `stop`. `insight` gives one finding in full.

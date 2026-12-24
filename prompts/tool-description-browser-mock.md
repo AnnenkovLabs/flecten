@@ -1,0 +1,1 @@
+Answer matching requests yourself to test error states, empty data, slow or broken servers. `add` takes an address glob and a status, body, headers, abort or delayMs; with only delayMs the real request goes on after the wait. `list` shows the mocks with their hit counts, `remove` takes them away.

@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { installedBrowser } from "../../src/browser/installed";
 import {
   buildIsolatedBubblewrapArgs,
   isolatedDeniedPaths,
 } from "../../src/security/isolated-sandbox";
 import { buildSeatbeltProfile } from "../../src/security/os-sandbox";
-import { installedBrowser } from "../../src/twin/browser";
 import { buildTwinToolkit } from "../../src/twin/tools";
 import { twinWorkspace } from "../../src/twin/workspace";
 import { canonicalPath } from "../../src/util/canonical-path";
@@ -123,5 +123,13 @@ test("The browser is one the machine already has", () => {
   expect(
     installedBrowser({ platform: "darwin", which: () => null, exists: (p) => p.includes("Edge") }),
   ).toContain("Microsoft Edge");
+  expect(
+    installedBrowser({
+      platform: "win32",
+      which: () => null,
+      env: { ProgramFiles: "C:\\Program Files" },
+      exists: (p) => p.includes("Program Files") && p.endsWith("chrome.exe"),
+    }),
+  ).toBe("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe");
   expect(installedBrowser({ platform: "linux", which: () => null })).toBeUndefined();
 });

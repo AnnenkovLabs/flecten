@@ -54,6 +54,7 @@
   import DictionarySettings from "./settings/DictionarySettings.svelte";
   import ProvidersRail from "./settings/ProvidersRail.svelte";
   import WebSearchEditor from "./settings/WebSearchEditor.svelte";
+  import BrowserSection from "./browser-library/BrowserSection.svelte";
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let scrollEl = $state<HTMLDivElement | null>(null);
@@ -73,7 +74,7 @@
   const matches = $derived(searchSettingsSections(phone.current ? "" : settings.search).filter(entry =>
     entry.id === "remote" ? browser || !!getDesktop()?.remote : !phone.current || entry.id === "appearance" || entry.id === "about" || entry.id === "server" || entry.id === "computers"));
   /** These have nothing to save through the dialog's own button. */
-  const selfSaving = $derived(section === "remote" || section === "server" || section === "computers" || section === "schedule");
+  const selfSaving = $derived(section === "remote" || section === "server" || section === "computers" || section === "schedule" || section === "browser");
   const contextError = $derived(settings.validationIssue);
   const backLabel = $derived(
     SETTINGS_SECTIONS.find((entry) => entry.id === previousSection)?.label ?? t("Previous"),
@@ -388,6 +389,8 @@
               <DictionarySettings {dictionary} />
             {:else if section === "tools"}
               <ToolsSettings />
+            {:else if section === "browser"}
+              <BrowserSection />
             {:else if section === "mcp"}
               <McpSettings />
             {:else if section === "hooks"}

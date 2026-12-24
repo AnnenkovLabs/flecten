@@ -1,4 +1,5 @@
 import { FRESH_LOOK_AGENT } from "../../../shared/fresh-look";
+import { stepText } from "./browser/steps";
 import type { MessageKey } from "./i18n/catalogs";
 import { t } from "./i18n.svelte";
 import type { AgentToolCall, IconName, RunAction, ThreadItem } from "./types";
@@ -119,6 +120,24 @@ const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string 
   dictionary_add: { label: "Added a dictionary term", icon: "book", field: "term" },
   list_slash_commands: { label: "Listed commands", icon: "terminal" },
   report_problem: { label: "Prepared diagnostics", icon: "info" },
+  browser_open: { label: "Opened the browser", icon: "browser", field: "url" },
+  browser_go: { label: "Opened a page", icon: "browser" },
+  browser_look: { label: "Looked at the page", icon: "eye", field: "find" },
+  browser_read: { label: "Read the page", icon: "file", field: "find" },
+  browser_act: { label: "Used the page", icon: "browser" },
+  browser_tabs: { label: "Managed browser tabs", icon: "layers", field: "url" },
+  browser_shot: { label: "Took a picture of the page", icon: "image" },
+  browser_login: { label: "Signed in", icon: "key", field: "username" },
+  browser_close: { label: "Closed the browser", icon: "x" },
+  browser_script: { label: "Ran a script on the page", icon: "terminal", field: "code" },
+  browser_console: { label: "Read the console", icon: "terminal", field: "find" },
+  browser_network: { label: "Read network requests", icon: "wifi", field: "find" },
+  browser_mock: { label: "Mocked requests", icon: "server" },
+  browser_emulate: { label: "Changed the emulation", icon: "phone", field: "device" },
+  browser_styles: { label: "Inspected styles", icon: "brush", field: "ref" },
+  browser_performance: { label: "Measured performance", icon: "gauge" },
+  browser_memory: { label: "Inspected memory", icon: "gauge" },
+  browser_audit: { label: "Audited the page", icon: "review" },
 };
 
 const OPERATIONS: Record<string, Record<string, MessageKey>> = {
@@ -279,6 +298,18 @@ export function presentationIcon(name: string, args: unknown = {}): IconName {
   return own(TOOLS, name)?.icon ?? "server";
 }
 
+/** The first step of a `browser_act` call in words; refs mean nothing to a person. */
+function firstStep(steps: unknown): string {
+  const first = toolArgs(Array.isArray(steps) ? steps[0] : undefined);
+  const action = textArg(first, "do");
+  if (!action) return "";
+  const subject = ["text", "key", "url"].map((key) => textArg(first, key)).find(Boolean);
+  // The request to the person already is a whole sentence.
+  if (action === "handoff" && subject) return firstLine(subject);
+  const words = stepText({ do: action });
+  return subject ? `${words}: ${firstLine(subject)}` : words;
+}
+
 export function toolSubject(call: AgentToolCall): string {
   const args = toolArgs(call.args);
   if (call.name === "bash" || call.name === "terminal") {
@@ -331,6 +362,8 @@ export function toolSubject(call: AgentToolCall): string {
         textArg(args, "body"),
     );
   if (call.name === "web_fetch") return shortUrl(textArg(args, "url"));
+  if (call.name === "browser_go") return shortUrl(textArg(args, "url") || textArg(args, "to"));
+  if (call.name === "browser_act") return firstStep(args.steps);
   if (call.name === "memory")
     return textArg(args, "query") || textArg(args, "summary") || textArg(args, "id");
   if (call.name === "worker") return textArg(args, "task") || textArg(args, "message");

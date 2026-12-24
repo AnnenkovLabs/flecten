@@ -16,7 +16,7 @@ Flecten renders HTML natively on the thread surface without a separate box wrapp
   - Tables & controls: `<table data-sort>` with `<thead>`; `<input type="search" data-filter="table-id">`; compact tabs `<div data-tabs><section data-tab="One">...</section><section data-tab="Two">...</section></div>` (or explicit `role="tablist"` / `role="tab"` / `data-tab-target`); disclosure `<button type="button" data-toggle="m1">Details</button><div id="m1" hidden>...</div>`; copy `<button type="button" data-copy="text">Copy</button>` (or `data-summary-action="copy" data-summary-payload="text"`).
 - Harness navigation (`<a href="...">` or `data-summary-action="navigate"` with `data-summary-payload`; other links are inert; clickable in Markdown replies too):
   - `flecten://settings/SECTION` (`general`, `models`, `providers`, `permissions`, `sandbox`, `tools`, `history`, `dictionary`, `mcp`, `hooks`, `skills`, `modules`, `about`).
-  - `flecten://panel/PANEL` (`thread`, `changes`, `history`, `terminal`).
+  - `flecten://panel/PANEL` (`thread`, `changes`, `history`, `terminal`, `browser`).
   - `flecten://models` or `flecten://file?path=README.md&amp;line=42` (URL-encode path, HTML-escape `&`, real project paths only).
 
 ### Optional interaction feedback

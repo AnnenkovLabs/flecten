@@ -1,0 +1,1 @@
+Requests of this tab, collected since the page opened, failed ones first. Filter by type, address text or failed. Pass id for headers, payload, response body, timing, initiator, redirects and why it failed, and saveTo to write the body to a file.

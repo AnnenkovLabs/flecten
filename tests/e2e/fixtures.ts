@@ -1,14 +1,19 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type ElectronApplication, _electron as electron, type Page } from "@playwright/test";
 import { selectProject, setProjectTrust } from "../../shared/project-index.cjs";
 import type { ModulesConfig } from "../../src/config/modules";
 import type { ModelInfo } from "../../ui/src/lib/types";
+import {
+  type MockCall,
+  type MockProvider,
+  type MockUsage,
+  startMockProvider,
+} from "./mock-provider";
 import { acceptStorageUpgrade } from "./storage-ready";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,7 +22,6 @@ export const README_MARKER = "E2E_README_MARKER: flecten read tool";
 
 const shellMain = join(repoRoot, "shell/main.mjs");
 const uiIndex = join(repoRoot, "ui/dist/index.html");
-const mockScript = join(repoRoot, "scripts/e2e-mock.mjs");
 
 export interface AppHarness {
   app: ElectronApplication;
@@ -26,12 +30,6 @@ export interface AppHarness {
   consoleErrors: string[];
   releaseSummary(): Promise<void>;
   close(): Promise<void>;
-}
-
-interface MockProvider {
-  url: string;
-  releaseSummary(): Promise<void>;
-  stop(): Promise<void>;
 }
 
 function electronExecutable(): string | undefined {
@@ -73,94 +71,6 @@ export function environmentProblem(): string | undefined {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-async function startMockProvider(
-  delayMs: number,
-  chunkMs: number,
-  summaryPauseMs: number,
-  reply: string | undefined,
-  holdSummary: boolean,
-  calls?: Array<{ name: string; arguments: Record<string, unknown> }>,
-  usage?: LaunchOptions["usage"],
-  twinLearning = false,
-  recordRequests = false,
-): Promise<MockProvider> {
-  const child = spawn("bun", [mockScript], {
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      E2E_MOCK_PORT: "0",
-      E2E_MOCK_DELAY_MS: String(delayMs),
-      E2E_MOCK_CHUNK_MS: String(chunkMs),
-      E2E_MOCK_SUMMARY_PAUSE_MS: String(summaryPauseMs),
-      E2E_MOCK_HOLD_SUMMARY: holdSummary ? "1" : "0",
-      E2E_MOCK_TWIN_LEARNING: twinLearning ? "1" : "0",
-      E2E_MOCK_RECORD_REQUESTS: recordRequests ? "1" : "0",
-      ...(calls ? { E2E_MOCK_CALLS: JSON.stringify(calls) } : {}),
-      ...(usage ? { E2E_MOCK_USAGE: JSON.stringify(usage) } : {}),
-      ...(reply === undefined ? {} : { E2E_MOCK_REPLY: reply }),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (!child.stdout || !child.stderr) {
-    child.kill("SIGKILL");
-    throw new Error("mock provider failed to start: missing stdio pipes");
-  }
-
-  child.stderr.on("data", (chunk: Buffer) => process.stderr.write(chunk));
-  const lines = createInterface({ input: child.stdout });
-  let port: number;
-  try {
-    port = await new Promise<number>((resolvePort, rejectPort) => {
-      const timer = setTimeout(() => {
-        rejectPort(new Error("mock provider did not report a port within 10s"));
-      }, 10_000);
-      child.once("error", (error) => {
-        clearTimeout(timer);
-        rejectPort(error);
-      });
-      child.once("exit", (code) => {
-        clearTimeout(timer);
-        rejectPort(new Error(`mock provider exited before reporting a port (code ${code})`));
-      });
-      lines.on("line", (line) => {
-        try {
-          const parsed = JSON.parse(line) as { port?: unknown };
-          if (typeof parsed.port === "number") {
-            clearTimeout(timer);
-            resolvePort(parsed.port);
-          }
-        } catch {
-          // Human-readable startup lines are ignored.
-        }
-      });
-    });
-  } catch (error) {
-    lines.close();
-    child.kill("SIGKILL");
-    throw error;
-  }
-
-  return {
-    url: `http://127.0.0.1:${port}/v1`,
-    async releaseSummary() {
-      const response = await fetch(`http://127.0.0.1:${port}/control/summary/continue`, {
-        method: "POST",
-      });
-      if (!response.ok) throw new Error(`Cannot release summary: ${response.status}`);
-    },
-    async stop() {
-      lines.close();
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      child.kill("SIGTERM");
-      await Promise.race([
-        new Promise<void>((resolveExit) => child.once("exit", () => resolveExit())),
-        new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 2000)),
-      ]);
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    },
-  };
 }
 
 function configFor(
@@ -266,8 +176,8 @@ export interface LaunchOptions {
   conversation?: boolean | null;
   /** null leaves fresh storage untouched, proving the product default. */
   locale?: "en" | "zh-Hans" | "pt-BR" | "es" | "ja" | "uk" | "ru" | null;
-  usage?: { input: number; output: number; cached: number; reasoning: number };
-  firstCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  usage?: MockUsage;
+  firstCalls?: MockCall[];
   /** Chromium synthesizes a microphone; tests never capture the user's real mic. */
   fakeMicrophone?: boolean;
   fakeMicrophoneFile?: string;
@@ -279,6 +189,8 @@ export interface LaunchOptions {
   /** Background skill selection stays off unless a test covers it: the mock would answer it too. */
   skills?: Record<string, unknown>;
   images?: Record<string, unknown>;
+  /** Home folder of the app, where it would otherwise find the person's own browsers. */
+  home?: string;
   /** Isolated personal state instead of ~/.flecten. */
   stateDir?: string;
   delayMs?: number;
@@ -389,6 +301,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
 
     const env = launchEnvironment(cwd, configPath, options.user, options.onboardingRequired);
     if (options.stateDir) env.FLECTEN_STATE_DIR = options.stateDir;
+    if (options.home) {
+      Object.assign(env, { HOME: options.home, USERPROFILE: options.home });
+      delete env.XDG_CONFIG_HOME;
+    }
     if (options.projectless) delete env.FLECTEN_CWD;
     if (options.appProfile) {
       delete env.FLECTEN_CONFIG;

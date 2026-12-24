@@ -5,6 +5,7 @@
   import { phone } from "../lib/phone.svelte";
   import { selectProjectAt } from "../lib/server/open";
   import ToolSheet from "./remote/ToolSheet.svelte";
+  import { asksPerson, browserRequests, requestOpen } from "../lib/browser/requests";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
   import { cancelToolCall, openSubagent } from "../lib/run/intents";
@@ -62,7 +63,18 @@
   const computerName = $derived(
     chat?.computer?.name ?? (chatArgs ? textArg(chatArgs, "computer") : ""),
   );
-  const summarySubject = $derived(action.explanation ?? chatTitle ?? action.subject);
+  const requests = browserRequests();
+  /** The card below says what is asked, so the row of that call only says who waits. */
+  const held = $derived(
+    action.running === true &&
+      action.tool === "browser_act" &&
+      asksPerson(action.detail?.input) &&
+      requestOpen(requests),
+  );
+  const label = $derived(held ? t("Waiting for you") : action.label);
+  const summarySubject = $derived(
+    held ? "" : (action.explanation ?? chatTitle ?? action.subject),
+  );
   const isCodeSubject = $derived(
     !action.explanation && action.tool !== undefined && CODE_SUBJECT_TOOLS.has(action.tool),
   );
@@ -112,7 +124,7 @@
       aria-controls={action.subagent ? `pane-subagent:${action.subagent.id}` : detailId}
       data-tooltip={action.subagent
         ? `${action.subagent.name} · ${subagentRole(action.subagent.agent)}`
-        : `${action.label}${summarySubject ? ` · ${summarySubject}` : ""}. ${expanded ? t("Hide details") : t("Show details")}`}
+        : `${label}${summarySubject ? ` · ${summarySubject}` : ""}. ${expanded ? t("Hide details") : t("Show details")}`}
       onclick={toggle}
       onkeydown={onKeydown}
     >
@@ -124,7 +136,7 @@
         {/if}
       </span>
       <span class="action-content" class:is-subagent={action.tool === "task"}>
-        <span class="action-label">{action.subagent?.name ?? action.label}</span>
+        <span class="action-label">{action.subagent?.name ?? label}</span>
         {#if action.subagent}
           <span class="action-subject">{subagentRole(action.subagent.agent)}</span>
         {:else if summarySubject && action.tool !== "task"}

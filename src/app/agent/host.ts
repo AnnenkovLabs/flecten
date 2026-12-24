@@ -8,6 +8,8 @@ import type { CommandType } from "../server-handlers";
 import type { Reply } from "../server-session-handlers";
 
 const UI_TIMEOUT_MS = 8_000;
+/** What only the person does: they reach the browser's saved logins and its control. */
+const PERSON_ONLY: ReadonlySet<CommandType> = new Set(["browser", "browser.library"]);
 
 interface Transport {
   /** Runs an app command through the same handler the interface uses. */
@@ -42,6 +44,7 @@ export class AgentHost {
   }
 
   async command(type: CommandType, args: Record<string, unknown> = {}): Promise<Reply> {
+    if (PERSON_ONLY.has(type)) throw new Error(`Only the person can use ${type}.`);
     if (!this.#transport) throw new Error("Flecten is not open, so this action is unavailable.");
     return this.#transport.command(type, args);
   }

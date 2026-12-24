@@ -2,7 +2,11 @@ import { existsSync, lstatSync, readlinkSync, statSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { canonicalExistingPath, canonicalPath } from "../util/canonical-path";
 import { permissionPath } from "./permission-request-key";
-import { DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES } from "./sandbox";
+import {
+  DEFAULT_PROTECTED_READ_PREFIXES,
+  DEFAULT_PROTECTED_WRITE_PREFIXES,
+  movedBrowserFolders,
+} from "./sandbox";
 
 export interface SandboxProtection {
   workspaceRoot: string;
@@ -59,7 +63,10 @@ export function sandboxProtection(policy: SandboxProtection): {
     readDenied: [
       ...new Set([
         ...roots.flatMap((root) => resources(DEFAULT_PROTECTED_READ_PREFIXES, root)),
-        ...resources(policy.readDeniedPaths ?? [], policy.workspaceRoot),
+        ...resources(
+          [...movedBrowserFolders(), ...(policy.readDeniedPaths ?? [])],
+          policy.workspaceRoot,
+        ),
       ]),
     ],
   };

@@ -139,6 +139,8 @@ export interface Tool {
    * context windows, `large` for small windows only.
    */
   loading?: ToolLoading;
+  /** The tool that loads this one. Until then it waits, and `tool_search` does not offer it. */
+  opensWith?: string;
   /** Agents of a Talker and Worker chat that get the tool. Absent: the Worker only. */
   roles?: readonly ("talker" | "worker")[];
   /** Runs Flecten itself (`src/app/agent`); never handed to subagents. */
@@ -167,6 +169,7 @@ export interface ToolDefinition<T> {
   mutating?: boolean;
   group?: string;
   loading?: ToolLoading;
+  opensWith?: string;
   roles?: Tool["roles"];
   permission?: (args: T) => PermissionAction | null;
   risk?: (args: T) => { label: string; detail: string } | undefined;
@@ -191,6 +194,7 @@ export function defineTool<T>(definition: ToolDefinition<T>): Tool {
     mutating: definition.mutating ?? false,
     ...(definition.group ? { group: definition.group } : {}),
     ...(definition.loading ? { loading: definition.loading } : {}),
+    ...(definition.opensWith ? { opensWith: definition.opensWith } : {}),
     ...(definition.roles ? { roles: definition.roles } : {}),
     ...(permission ? { permission: (args: unknown) => permission(args as T) } : {}),
     ...(risk ? { risk: (args: unknown) => risk(args as T) } : {}),

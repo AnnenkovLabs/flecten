@@ -1,3 +1,4 @@
+import { hideSecrets } from "../browser/private-data/secrets";
 import { providerConfig } from "../config/load";
 import type { HarnessConfig, Protocol, ProviderConfig } from "../config/schema";
 import { HarnessError, MissingKeyError } from "../errors";
@@ -232,7 +233,8 @@ function createSingleProvider(
         },
         protocol,
       );
-      const protectedRequest = protection ? protection.request(adapted) : adapted;
+      // Passwords and codes the browser used leave for no provider, protected or not.
+      const protectedRequest = hideSecrets(protection ? protection.request(adapted) : adapted);
       const stream =
         definition.signIn === "chatgpt"
           ? chatGptStream(baseRuntime, protectedRequest, signal, onRateLimit)

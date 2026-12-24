@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
   import { onDestroy } from "svelte";
-  import { CopyFeedback } from "../lib/clipboard.svelte";
+  import { CopyFeedback, copySecret } from "../lib/clipboard.svelte";
   import MorphIcon from "./MorphIcon.svelte";
 
   interface Props {
@@ -10,9 +10,11 @@
     caption?: string;
     pendingLabel?: string;
     disabled?: boolean;
+    /** A password or code: it does not stay on the clipboard. */
+    secret?: boolean;
   }
 
-  let { text, label, caption, pendingLabel = t("Copying…"), disabled = false }: Props = $props();
+  let { text, label, caption, pendingLabel = t("Copying…"), disabled = false, secret = false }: Props = $props();
   const feedback = new CopyFeedback();
   const title = $derived(feedback.copied ? t("Copied") : label);
   onDestroy(() => feedback.dispose());
@@ -26,7 +28,7 @@
   data-tooltip={title}
   aria-busy={feedback.pending}
   disabled={disabled || feedback.pending}
-  onclick={() => feedback.copy(text)}
+  onclick={() => feedback.copy(text, secret ? copySecret : undefined)}
 >
   <MorphIcon name={feedback.copied ? "check" : "copy"} size={14} stroke={feedback.copied ? 2.2 : 1.7} />
   {#if caption}
