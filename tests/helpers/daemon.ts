@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
 import { DaemonClient, type StreamEvent } from "../../src/daemon/client";
 import { type Daemon, type DaemonOptions, startDaemon } from "../../src/daemon/daemon";
 import type { WorkspaceInfo } from "../../src/daemon/schema";
+import { removeFolder } from "./remove-folder";
 
 /** The scripted runtime of tests/helpers/fake-runtime.ts as a daemon runtime command. */
 export const FAKE_RUNTIME = [process.execPath, join(import.meta.dir, "fake-runtime.ts")] as const;
@@ -46,9 +47,7 @@ export async function testDaemon(options: Partial<DaemonOptions> = {}): Promise<
 export async function cleanupDaemons(): Promise<void> {
   for (const socket of sockets.splice(0)) socket.close();
   for (const daemon of daemons.splice(0)) await daemon.stop();
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
+  await Promise.all(directories.splice(0).map(removeFolder));
 }
 
 /** Opens `cwd` and waits until its runtime reported status. */

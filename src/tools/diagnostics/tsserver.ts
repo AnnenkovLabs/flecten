@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { settleChildPipe } from "../../util/child-pipe";
+import { endProcess } from "../../util/end-process";
 import { isObject } from "../../util/json";
 import type { DiagnosticItem } from "./types";
 
@@ -371,9 +372,7 @@ export class TsServerClient {
       try {
         this.#writeLine({ seq: ++this.#seq, type: "request", command: "exit" });
       } catch {}
-      try {
-        proc.kill();
-      } catch {}
+      await endProcess(proc);
     }
   }
 }

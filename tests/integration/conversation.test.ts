@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConversation } from "../../src/app/conversation";
@@ -12,25 +12,14 @@ import { builtinTools } from "../../src/tools/builtin";
 import { ToolRegistry } from "../../src/tools/registry";
 import { scriptedProvider } from "../helpers/fake-provider";
 import { untimed, untimedText } from "../helpers/message-time";
+import { removeFolder } from "../helpers/remove-folder";
 import { bunCommand } from "../helpers/terminal-fixtures";
 
 const fixtures: Array<{ cwd: string; session: { dispose(): Promise<void> } }> = [];
 afterEach(async () => {
   for (const fixture of fixtures.splice(0)) {
     await fixture.session.dispose();
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      try {
-        await rm(fixture.cwd, { recursive: true, force: true });
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException)?.code;
-        if ((code === "EBUSY" || code === "EPERM") && attempt < 19) {
-          await Bun.sleep(100);
-          continue;
-        }
-        if (code !== "EBUSY" && code !== "EPERM") throw error;
-      }
-    }
+    await removeFolder(fixture.cwd);
   }
 });
 const answer = (text: string) => [

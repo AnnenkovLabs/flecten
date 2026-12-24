@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandRepeatTracker } from "../../src/core/loop/command-repeat";
@@ -17,6 +17,7 @@ import { ToolRegistry } from "../../src/tools/registry";
 import type { ToolContext } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
 import { runWrite } from "../../src/tools/write/run";
+import { removeFolder } from "../helpers/remove-folder";
 
 const dirs: string[] = [];
 const disposables: Array<{ dispose(): Promise<void> }> = [];
@@ -62,7 +63,7 @@ async function warmPython(): Promise<void> {
 
 afterEach(async () => {
   await Promise.all(disposables.splice(0).map((item) => item.dispose().catch(() => undefined)));
-  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(dirs.splice(0).map(removeFolder));
 });
 
 describe("delta diagnostics after file mutations", () => {
@@ -144,6 +145,7 @@ describe("delta diagnostics after file mutations", () => {
     await writeFile(
       serverScript,
       [
+        'await Bun.write("pid", String(process.pid));',
         "let buf = Buffer.alloc(0);",
         "function send(msg: unknown) {",
         '  const body = JSON.stringify({ jsonrpc: "2.0", ...(msg as Record<string, unknown>) });',
@@ -194,6 +196,9 @@ describe("delta diagnostics after file mutations", () => {
         message: "real type error",
       },
     ]);
+    const pid = (await readFile(join(cwd, "pid"), "utf8")).trim();
+    await client.dispose();
+    expect(() => process.kill(Number(pid), 0)).toThrow();
   });
 
   test("createSession wires delta diagnostics end-to-end into file edits", async () => {

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { settleChildPipe } from "../../util/child-pipe";
+import { endProcess } from "../../util/end-process";
 import type { DiagnosticItem } from "./types";
 
 const COLD_TIMEOUT_MS = 15_000;
@@ -479,6 +480,8 @@ export class LspClient {
 
   async dispose(): Promise<void> {
     this.#disposed = true;
+    const proc = this.#proc;
     await this.#reset();
+    if (proc) await endProcess(proc);
   }
 }
