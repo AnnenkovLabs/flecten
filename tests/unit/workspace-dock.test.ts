@@ -152,6 +152,24 @@ describe("tabs of the row", () => {
     expect(ws.dockTabs).toEqual(["terminal", "terminal:t2"]);
   });
 
+  test("the row over the full width shows the browser once the chat has one, or while it is open", () => {
+    const ws = new Workspace();
+    let present = false;
+    const panels = [
+      { id: "changes", label: "Changes", icon: "edit" },
+      { id: "browser", label: "Browser", icon: "browser" },
+    ] as const;
+    const place = { panels: () => panels, hasBrowser: () => present } as unknown as DockPlace;
+    const dock = new Dock({} as never, ws, {} as never, place);
+    const row = () => dock.headerTabs().map((tab) => tab.id);
+    expect(row()).toEqual(["thread", "changes"]);
+    ws.select("browser");
+    expect(row()).toEqual(["thread", "changes", "browser"]);
+    ws.select("thread");
+    present = true;
+    expect(row()).toEqual(["thread", "changes", "browser"]);
+  });
+
   test("each project keeps its own tabs, without its shells", () => {
     const ws = new Workspace();
     ws.enterProject("/one");
