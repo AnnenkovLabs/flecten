@@ -58,10 +58,7 @@ export interface McpElicitationRequest {
 }
 
 export type McpElicitationErrorCode =
-  | "invalid_request"
-  | "invalid_response"
-  | "too_many_pending"
-  | "closed";
+  "invalid_request" | "invalid_response" | "too_many_pending" | "closed";
 
 export class McpElicitationError extends Error {
   readonly code: McpElicitationErrorCode;

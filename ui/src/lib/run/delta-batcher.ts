@@ -24,8 +24,7 @@ interface SubagentBuffer {
 const FALLBACK_FRAME_MS = 16;
 
 type FrameHandle =
-  | { kind: "raf"; id: number }
-  | { kind: "timer"; id: ReturnType<typeof setTimeout> };
+  { kind: "raf"; id: number } | { kind: "timer"; id: ReturnType<typeof setTimeout> };
 
 /**
  * Leading-edge + RAF-coalesced batcher for high-frequency streaming deltas.

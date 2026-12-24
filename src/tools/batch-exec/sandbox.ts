@@ -17,8 +17,7 @@ export interface BatchExecSandboxDeps {
 }
 
 export type PreparedBatchExecSpawn =
-  | { ok: true; cmd: string[]; env: Record<string, string> }
-  | { ok: false; error: string };
+  { ok: true; cmd: string[]; env: Record<string, string> } | { ok: false; error: string };
 
 const defaultSandboxDeps: BatchExecSandboxDeps = {
   detect: detectSandbox,

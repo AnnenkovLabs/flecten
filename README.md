@@ -392,7 +392,7 @@ Download the installer for your OS from [GitHub Releases](https://github.com/Ann
 
 ### Option 2: Run or build from source
 
-Requires **[Bun](https://bun.sh) 1.4.4+**:
+Requires **[Bun](https://bun.sh) 1.5.0+**:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

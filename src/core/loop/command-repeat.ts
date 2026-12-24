@@ -13,11 +13,7 @@ const READ_CYCLE_WINDOW = 8;
 const TEMPLATE = repeatedCommandFailure.trim();
 
 export type RepeatKind =
-  | "shell_repeat"
-  | "read_repeat"
-  | "poll_repeat"
-  | "tool_error_repeat"
-  | "oscillating_cycle";
+  "shell_repeat" | "read_repeat" | "poll_repeat" | "tool_error_repeat" | "oscillating_cycle";
 
 export interface RepeatedCommandHit {
   readonly kind: RepeatKind;

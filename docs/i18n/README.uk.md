@@ -392,7 +392,7 @@ Flecten ділить роботу навпіл, як техлід і зосер�
 
 ### Варіант 2: Запуск або збірка з вихідного коду
 
-Потрібен **[Bun](https://bun.sh) 1.4.4+**:
+Потрібен **[Bun](https://bun.sh) 1.5.0+**:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

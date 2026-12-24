@@ -76,13 +76,7 @@ export type ImageAdapter = (
 ) => Promise<ImageOutcome>;
 
 export type ImageErrorKind =
-  | "moderation"
-  | "auth"
-  | "quota"
-  | "invalid"
-  | "transient"
-  | "empty"
-  | "timeout";
+  "moderation" | "auth" | "quota" | "invalid" | "transient" | "empty" | "timeout";
 
 export class ImageError extends Error {
   constructor(

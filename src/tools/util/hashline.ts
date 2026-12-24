@@ -12,8 +12,7 @@ export interface HashEditOp {
 }
 
 export type HashEditResult =
-  | { ok: true; body: string; applied: number }
-  | { ok: false; error: string };
+  { ok: true; body: string; applied: number } | { ok: false; error: string };
 
 interface Line {
   text: string;

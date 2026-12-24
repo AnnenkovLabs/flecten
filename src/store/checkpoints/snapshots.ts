@@ -48,8 +48,7 @@ export interface Snapshot {
 }
 
 export type SnapshotResult =
-  | { ok: true; snapshot: Snapshot }
-  | { ok: false; reason: string; tookMs: number };
+  { ok: true; snapshot: Snapshot } | { ok: false; reason: string; tookMs: number };
 
 export interface CaptureRequest {
   /** Epoch ms. The capture gives up instead of running past it. */

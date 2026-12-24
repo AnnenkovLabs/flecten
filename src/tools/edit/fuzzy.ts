@@ -2,11 +2,7 @@ import type { LineSpan, Match } from "./match";
 import { findExactMatches, indexLineSpans, spanRange } from "./match";
 
 export type FuzzyMatchStrategy =
-  | "blockAnchor"
-  | "contextAware"
-  | "escape"
-  | "trimmedBoundary"
-  | "whitespace";
+  "blockAnchor" | "contextAware" | "escape" | "trimmedBoundary" | "whitespace";
 
 /** Single-candidate anchor blocks still need this much middle-line similarity. */
 const SINGLE_ANCHOR_SIMILARITY = 0.35;

@@ -392,7 +392,7 @@ Flecten разделяет разговор и чёрную работу на д
 
 ### Вариант 2: Сборка и запуск из исходников
 
-Нужен **[Bun](https://bun.sh) 1.4.4+**:
+Нужен **[Bun](https://bun.sh) 1.5.0+**:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

@@ -34,13 +34,7 @@ export type HooksConfig = {
 };
 
 export type PermissionAction =
-  | "read"
-  | "write"
-  | "shell"
-  | "network"
-  | "mcp"
-  | "skill"
-  | "external_path";
+  "read" | "write" | "shell" | "network" | "mcp" | "skill" | "external_path";
 
 export interface PermissionHookPayload {
   action: PermissionAction;

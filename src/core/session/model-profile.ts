@@ -1,13 +1,7 @@
 import { loadCalibratedProfile } from "./calibrated-profiles";
 
 export type ModelFamily =
-  | "openai-codex"
-  | "anthropic"
-  | "gemini"
-  | "deepseek"
-  | "glm-kimi"
-  | "open-weight"
-  | "generic";
+  "openai-codex" | "anthropic" | "gemini" | "deepseek" | "glm-kimi" | "open-weight" | "generic";
 
 export type HarnessArchetype = "frontier-minimal" | "structured-open" | "guided-small";
 

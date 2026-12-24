@@ -4,7 +4,7 @@
 
 ## 准备
 
-需要 Bun 1.4.4 和 Node 22.12 或更新版本。Node 仅用于 Electron。
+需要 Bun 1.5.0 和 Node 22.12 或更新版本。Node 仅用于 Electron。
 
 ```bash
 bun install

@@ -42,17 +42,7 @@ export const inCode = (state: EditorState, pos: number) =>
   around(state, pos, -1).some((n) => n === "FencedCode" || n === "CodeBlock");
 
 export type Kind =
-  | "text"
-  | "h1"
-  | "h2"
-  | "h3"
-  | "todo"
-  | "bullet"
-  | "number"
-  | "quote"
-  | "h4"
-  | "h5"
-  | "h6";
+  "text" | "h1" | "h2" | "h3" | "todo" | "bullet" | "number" | "quote" | "h4" | "h5" | "h6";
 export interface Prefix {
   /** Where the content starts: everything before it is hidden and the caret cannot enter it. */
   end: number;

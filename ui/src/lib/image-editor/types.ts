@@ -1,14 +1,7 @@
 export type EditorMode = "view" | "edit";
 
 export type EditorTool =
-  | "brush"
-  | "arrow"
-  | "highlighter"
-  | "rect"
-  | "ellipse"
-  | "text"
-  | "blur"
-  | "eraser";
+  "brush" | "arrow" | "highlighter" | "rect" | "ellipse" | "text" | "blur" | "eraser";
 
 export type TextStyle = "outline" | "badge";
 

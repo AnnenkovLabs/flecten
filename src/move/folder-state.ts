@@ -16,7 +16,7 @@ import { listCheckouts } from "../sandbox/worktree";
 import { canonicalPath } from "../util/canonical-path";
 import { MoveError } from "./error";
 import { STATE_FOLDERS } from "./folder";
-import { type Git, gitIn, line, mustGit, nul, tryGit, withEnv } from "./git";
+import { type Git, gitIn, line, mustGit, nul, RAW_ATTRIBUTES, tryGit, withEnv } from "./git";
 
 const MAX_FOLDER_FILES = 20_000;
 
@@ -49,6 +49,8 @@ export async function shadowFolder(
     join(gitDir, "info", "exclude"),
     `node_modules/\n.env*\n${STATE_FOLDERS.join("\n")}\n`,
   );
+  // Plain files travel byte for byte, whatever line endings or filters Git is set up with here.
+  await writeFile(join(gitDir, "info", "attributes"), RAW_ATTRIBUTES);
   const top = canonicalPath(path);
   return { git: gitIn(top, signal, { GIT_DIR: gitDir, GIT_WORK_TREE: top }), top, own: false };
 }

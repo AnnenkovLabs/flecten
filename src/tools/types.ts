@@ -15,12 +15,7 @@ export type ToolSource = "builtin" | "mcp" | "skill" | "module";
 export type ToolLoading = "rare" | "common" | "large";
 
 export type ToolFailureKind =
-  | "transient"
-  | "validation"
-  | "permission"
-  | "timeout"
-  | "aborted"
-  | "client";
+  "transient" | "validation" | "permission" | "timeout" | "aborted" | "client";
 
 export class ToolFailure extends Error {
   readonly kind: ToolFailureKind;

@@ -1,6 +1,6 @@
 use crate::settings::data;
 use sha2::{Digest, Sha256};
-use std::{fs, io, path::Path, process::Command, thread, time::Duration};
+use std::{fs, io::{self, Read}, path::Path, process::Command, thread, time::Duration};
 
 const MODELS: [(&str, u64, &str, &str); 3] = [
     (
@@ -59,9 +59,7 @@ pub fn fetch_models(progress: impl Fn(f32)) -> Result<(), String> {
                     thread::sleep(Duration::from_millis(250));
                 }
             }
-            let mut hash = Sha256::new();
-            io::copy(&mut fs::File::open(&part).map_err(error)?, &mut hash).map_err(error)?;
-            if format!("{:x}", hash.finalize()) != expected {
+            if sha256(&part).map_err(error)? != expected {
                 fs::remove_file(part).map_err(error)?;
                 return Err(format!("SHA-256 mismatch for {name}."));
             }
@@ -71,4 +69,16 @@ pub fn fetch_models(progress: impl Fn(f32)) -> Result<(), String> {
         progress(done as f32 / total);
     }
     Ok(())
+}
+
+fn sha256(path: &Path) -> io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut chunk = vec![0; 1 << 20];
+    loop {
+        match file.read(&mut chunk)? {
+            0 => return Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()),
+            read => hash.update(&chunk[..read]),
+        }
+    }
 }

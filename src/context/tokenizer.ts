@@ -12,14 +12,7 @@ export const IMAGE_TOKEN_OVERHEAD = 85;
 
 type ContentMode = "prose" | "code" | "json";
 type CharClass =
-  | "latin"
-  | "cyrillic"
-  | "cjk"
-  | "code"
-  | "json"
-  | "base64"
-  | "digits"
-  | "whitespace";
+  "latin" | "cyrillic" | "cjk" | "code" | "json" | "base64" | "digits" | "whitespace";
 
 const CHARS_PER_TOKEN: Record<CharClass, number> = {
   latin: 4,

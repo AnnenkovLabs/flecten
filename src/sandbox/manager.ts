@@ -46,8 +46,7 @@ export interface SandboxView extends SandboxRecord {
 }
 
 export type SandboxFinish =
-  | { kept: false }
-  | { kept: true; record: SandboxRecord; status: WorktreeStatus };
+  { kept: false } | { kept: true; record: SandboxRecord; status: WorktreeStatus };
 
 export type SandboxApply =
   | { applied: true; files: number }

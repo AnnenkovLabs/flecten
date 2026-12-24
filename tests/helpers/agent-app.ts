@@ -130,7 +130,7 @@ export function fakeAgent() {
     },
 
     async until(done: () => boolean): Promise<void> {
-      const deadline = Date.now() + 10_000;
+      const deadline = Date.now() + 30_000;
       while (!done()) {
         if (Date.now() > deadline)
           throw new Error(

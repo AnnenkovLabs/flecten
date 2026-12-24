@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -89,23 +90,31 @@ test("a submodule with a commit that exists only here keeps the chat here", asyn
   expect(await read(a.project, "lib/lib.txt")).toBe("changed\n");
 }, 60_000);
 
-test("an LFS pointer travels as it is where git-lfs is not set up", async () => {
-  const config = process.env.GIT_CONFIG_GLOBAL;
-  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
-  try {
-    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${"a".repeat(64)}\nsize 5\n`;
-    const folders = await pair({
-      ".gitattributes": "*.bin filter=lfs -text\n",
-      "old.bin": pointer,
-    });
-    await writeFile(join(folders.a, "new.bin"), pointer);
-    await roundTrip(folders);
-    expect(await read(folders.a, "new.bin")).toBe(pointer);
-  } finally {
-    if (config === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-    else process.env.GIT_CONFIG_GLOBAL = config;
-  }
-}, 60_000);
+/** Hosted runners set git-lfs up for the whole system, which no test may switch off. */
+const systemLfs =
+  spawnSync("git", ["config", "--system", "--get", "filter.lfs.clean"]).status === 0;
+
+test.skipIf(systemLfs)(
+  "an LFS pointer travels as it is where git-lfs is not set up",
+  async () => {
+    const config = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+    try {
+      const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${"a".repeat(64)}\nsize 5\n`;
+      const folders = await pair({
+        ".gitattributes": "*.bin filter=lfs -text\n",
+        "old.bin": pointer,
+      });
+      await writeFile(join(folders.a, "new.bin"), pointer);
+      await roundTrip(folders);
+      expect(await read(folders.a, "new.bin")).toBe(pointer);
+    } finally {
+      if (config === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = config;
+    }
+  },
+  60_000,
+);
 
 test("an LFS file stays until a remote holds its content", async () => {
   const config = process.env.GIT_CONFIG_GLOBAL;

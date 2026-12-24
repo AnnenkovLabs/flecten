@@ -23,12 +23,7 @@ export function getDesktop(): DesktopBridge | undefined {
 export const MAX_PROMPT_CHARS = 200_000;
 
 export type UpdaterState =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "downloaded"
-  | "error";
+  "idle" | "checking" | "available" | "downloading" | "downloaded" | "error";
 
 export interface UpdaterStatus {
   state: UpdaterState;

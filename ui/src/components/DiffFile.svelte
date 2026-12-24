@@ -20,9 +20,9 @@
 
   export function patchText(file: DiffFileType): string {
     if (file.hunks.length === 0) return "";
-    const state = String(file.state);
-    const from = state === "A" ? "/dev/null" : `a/${file.path}`;
-    const to = state === "D" ? "/dev/null" : `b/${file.path}`;
+    const change = String(file.state);
+    const from = change === "A" ? "/dev/null" : `a/${file.path}`;
+    const to = change === "D" ? "/dev/null" : `b/${file.path}`;
     const lines = [`--- ${from}`, `+++ ${to}`];
     for (const hunk of file.hunks) {
       lines.push(hunk.header);

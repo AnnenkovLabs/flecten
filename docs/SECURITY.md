@@ -105,7 +105,7 @@ Modifying any byte of a trusted module invalidates its SHA-256 trust immediately
 
 - **Linux**: `bubblewrap` OS sandbox (when installed), `procfs` + `prlimit`, and inherited process-scope markers tracking descendants across `setsid`/reparenting (verified in headless Electron E2E across `SIGKILL`).
 - **macOS**: `Seatbelt` (`sandbox-exec`) when available, plus `ps` RSS and `lsof` socket ownership.
-- **Windows**: Bun `1.4.2` ConPTY, `no-orphans` kill-on-close Job Object, async CIM snapshots validated by Zod (halting on malformed telemetry rather than reporting zeroes), and `taskkill /T` (per-command AppContainer and resource Job Objects are not wired in yet; native Windows/macOS acceptance remains tracked separately from Linux CI).
+- **Windows**: Bun `1.5.0` ConPTY, `no-orphans` kill-on-close Job Object, async CIM snapshots validated by Zod (halting on malformed telemetry rather than reporting zeroes), and `taskkill /T` (per-command AppContainer and resource Job Objects are not wired in yet; native Windows/macOS acceptance remains tracked separately from Linux CI).
 
 Missing OS sandbox binaries are surfaced explicitly in `status`. `grep`'s JS regex fallback runs inside a cancellable worker thread with a hard deadline to prevent ReDoS stalls, and `read` bounds long-line buffering while rejecting FIFOs and device files.
 

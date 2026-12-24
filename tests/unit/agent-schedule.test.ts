@@ -310,7 +310,7 @@ describe("monitor", () => {
       signal: new AbortController().signal,
     } as unknown as ToolContext;
     const result = await tool?.execute(
-      { command: "printf 'red\\n'; echo noise >&2; printf 'green\\n'", description: "build" },
+      { command: "echo red && echo noise >&2 && echo green", description: "build" },
       context,
     );
     expect(result?.output).toContain("job-1");

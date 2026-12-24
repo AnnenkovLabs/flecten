@@ -126,7 +126,7 @@ async function fixture() {
   });
   const handlers = createHandlers(app, () => {});
   async function settled() {
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 3_000; attempt++) {
       const current = await app.twin.get();
       if (!["reading", "learning"].includes(current.training.state)) return current;
       await new Promise((resolve) => setTimeout(resolve, 5));

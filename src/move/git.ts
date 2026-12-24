@@ -16,6 +16,9 @@ export const QUIET_CONFIG = [
   "core.quotePath=false",
 ];
 
+/** For `info/attributes` of a store of ours: no conversion of any file. */
+export const RAW_ATTRIBUTES = "* -text -filter -eol -ident -working-tree-encoding\n";
+
 export interface Git {
   cwd: string;
   env: Record<string, string>;

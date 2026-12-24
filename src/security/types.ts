@@ -1,13 +1,7 @@
 import type { PermissionEngine } from "./permissions";
 
 export type PermissionAction =
-  | "read"
-  | "write"
-  | "shell"
-  | "network"
-  | "mcp"
-  | "skill"
-  | "external_path";
+  "read" | "write" | "shell" | "network" | "mcp" | "skill" | "external_path";
 
 export type PermissionPolicy = "deny" | "auto" | "ask" | "allow";
 

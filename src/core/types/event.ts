@@ -26,8 +26,7 @@ import type { BudgetView, RunResult } from "./session";
 import type { ToolCall, ToolResult } from "./tool";
 
 export type Event =
-  | SessionEvent
-  | { type: "worker.event"; sessionId: SessionId; event: SessionEvent };
+  SessionEvent | { type: "worker.event"; sessionId: SessionId; event: SessionEvent };
 export type SessionEvent = LeafSessionEvent | SubagentEnvelope<LeafSessionEvent>;
 export type LeafSessionEvent =
   | {

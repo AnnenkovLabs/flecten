@@ -129,7 +129,7 @@ export function chatService(deps: ChatDeps) {
   async function read(self: string, id: string): Promise<ToolResult> {
     const { title, link } = await exists(id);
     const [events, sandbox, files] = await Promise.all([
-      deps.logs.read(id),
+      watch.read(id),
       sandboxOf(deps.cwd, id),
       changedFiles(deps.cwd, id).catch(() => []),
     ]);

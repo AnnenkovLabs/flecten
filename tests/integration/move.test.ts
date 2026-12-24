@@ -16,6 +16,7 @@ import {
   move,
   moveId,
   SESSION,
+  saveEnv,
   state,
   temp,
   twoClones,
@@ -174,8 +175,14 @@ test("a held chat takes no turn, also after a restart", async () => {
 }, 60_000);
 
 test("a folder without Git travels both ways without its dependencies and secrets", async () => {
+  // Line endings Git converts elsewhere stay as they are in plain files.
+  const home = await temp("git-home");
+  await writeFile(join(home, ".gitconfig"), "[core]\n\tautocrlf = true\n");
+  saveEnv("HOME");
+  process.env.HOME = home;
+  const plain = "plain\nwindows\r\n";
   const [a, b] = [await computer(await temp("plain")), await computer(await temp("empty"))];
-  await writeFile(join(a.project, "notes.txt"), "plain\n");
+  await writeFile(join(a.project, "notes.txt"), plain);
   await mkdir(join(a.project, "node_modules"));
   await writeFile(join(a.project, "node_modules", "x"), "dep");
   await writeFile(join(a.project, ".env"), "KEY=1\n");
@@ -184,7 +191,7 @@ test("a folder without Git travels both ways without its dependencies and secret
   const landed = await move(a, b);
 
   expect(landed.place).toBe("folder");
-  expect(await readFile(join(b.project, "notes.txt"), "utf8")).toBe("plain\n");
+  expect(await readFile(join(b.project, "notes.txt"), "utf8")).toBe(plain);
   expect(existsSync(join(b.project, ".env"))).toBe(false);
   expect(existsSync(join(b.project, "node_modules"))).toBe(false);
   expect(existsSync(join(a.project, ".git"))).toBe(false);

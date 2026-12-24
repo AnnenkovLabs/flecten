@@ -42,8 +42,7 @@ type FilesGit = { type: "files.git"; requestId: string } & (
   | { action: "commit"; message: string }
 );
 export type GitCommand =
-  | FilesGit
-  | { [K in keyof Inputs]: { type: K; requestId: string } & Inputs[K] }[keyof Inputs];
+  FilesGit | { [K in keyof Inputs]: { type: K; requestId: string } & Inputs[K] }[keyof Inputs];
 
 const status = z.object({ gitStatus: GitStatusSchema });
 const links = z.object({ pullLinks: PullLinksSchema });

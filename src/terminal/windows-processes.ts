@@ -144,7 +144,7 @@ export function windowsProcessSnapshotSync(): WindowsProcessSnapshot {
       {
         stdout: result.stdout.toString(),
         stderr: result.stderr.toString(),
-        exitCode: result.exitCode,
+        exitCode: result.exitCode ?? -1,
         timedOut: result.signalCode === "SIGTERM" || result.exitCode === 143,
       },
       QUERY_TIMEOUT_MS,

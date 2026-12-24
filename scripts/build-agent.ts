@@ -70,6 +70,8 @@ if (import.meta.main) {
       "--compile",
       "--minify",
       "--bytecode",
+      // Leaves out the bundler, test runner and package manager of the bun command, about 70 MiB.
+      "--trim",
       ...(crossTarget ? [`--target=${crossTarget}`] : []),
       "--env=FLECTEN_BUILD_*",
       "src/app/server.ts",

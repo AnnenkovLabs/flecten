@@ -116,11 +116,7 @@ export interface CompactResult {
 }
 
 export type CompactFailureCode =
-  | "circuit_open"
-  | "summarize_failed"
-  | "no_reduction"
-  | "aborted"
-  | "invalid_budget";
+  "circuit_open" | "summarize_failed" | "no_reduction" | "aborted" | "invalid_budget";
 
 export interface CompactFailure {
   readonly code: CompactFailureCode;

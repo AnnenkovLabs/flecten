@@ -9,8 +9,7 @@ import { prepareScratch } from "../util/scratch";
 
 type Target = { host: string; port: number; user?: string | undefined };
 type Prepared =
-  | { ok: true; context: ToolContext; arguments: string[] }
-  | (ToolResult & { ok: false });
+  { ok: true; context: ToolContext; arguments: string[] } | (ToolResult & { ok: false });
 export type SshCapabilityDependencies = {
   agentSocket?: string;
   knownHostsFile?: string;

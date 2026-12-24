@@ -30,11 +30,15 @@ export const git = (cwd: string, ...args: string[]) =>
     encoding: "utf8",
   });
 
+/** Put back after the test. */
+export const saveEnv = (name: string) => {
+  saved[name] = process.env[name];
+};
+
 /** A sandbox home and config of its own for every test; everything made is removed after it. */
 export function isolate(): void {
   beforeEach(async () => {
-    for (const name of ["FLECTEN_SANDBOX_HOME", "FLECTEN_CONFIG", "FLECTEN_PROFILE"])
-      saved[name] = process.env[name];
+    for (const name of ["FLECTEN_SANDBOX_HOME", "FLECTEN_CONFIG", "FLECTEN_PROFILE"]) saveEnv(name);
     const home = await temp("home");
     process.env.FLECTEN_SANDBOX_HOME = home;
     process.env.FLECTEN_CONFIG = join(home, "config.json");

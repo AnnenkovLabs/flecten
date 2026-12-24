@@ -4,7 +4,7 @@
 
 ## Preparación
 
-Necesitas Bun 1.4.4 y Node 22.12 o superior. Node solo es necesario para Electron.
+Necesitas Bun 1.5.0 y Node 22.12 o superior. Node solo es necesario para Electron.
 
 ```bash
 bun install

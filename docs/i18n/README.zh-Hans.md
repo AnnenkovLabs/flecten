@@ -392,7 +392,7 @@ Flecten 把工作一分为二，就像技术负责人搭档专注写代码的工
 
 ### 方式二：从源码运行或构建
 
-需要 **[Bun](https://bun.sh) 1.4.4+**：
+需要 **[Bun](https://bun.sh) 1.5.0+**：
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

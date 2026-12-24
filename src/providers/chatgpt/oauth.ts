@@ -101,8 +101,7 @@ async function exchange(
 }
 
 export type RefreshReply =
-  | { ok: true; tokens: Partial<StoredAccount> }
-  | { ok: false; code: string | undefined };
+  { ok: true; tokens: Partial<StoredAccount> } | { ok: false; code: string | undefined };
 
 /** A refusal that will not heal is returned; anything that may pass later is thrown. */
 export async function refreshTokens(authBase: string, refreshToken: string): Promise<RefreshReply> {

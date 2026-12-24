@@ -24,9 +24,7 @@ export interface StreamErrorEvent {
 type ModelStreamEvent = Exclude<ModelEvent, { type: "done" }>;
 
 export type StreamEvent =
-  | ModelStreamEvent
-  | { type: "done"; reason: StreamFinishReason }
-  | StreamErrorEvent;
+  ModelStreamEvent | { type: "done"; reason: StreamFinishReason } | StreamErrorEvent;
 
 export type StreamStatus = "complete" | "incomplete" | "refused" | "filtered" | "truncated";
 

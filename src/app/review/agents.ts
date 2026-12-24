@@ -48,8 +48,7 @@ export interface AgentRequest<T> {
 }
 
 export type AgentResult<T> =
-  | { ok: true; data: T; usage: SubagentUsage }
-  | { ok: false; error: string; usage: SubagentUsage };
+  { ok: true; data: T; usage: SubagentUsage } | { ok: false; error: string; usage: SubagentUsage };
 
 /*
  * Tokens bound what each review agent may spend. A child session stops at

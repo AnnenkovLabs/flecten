@@ -137,7 +137,7 @@ export async function pair(options: Options = {}) {
   const there = added.computer as { id: string; name: string };
   await waitFor(async () => {
     const reply = await command({ type: "computers.projects" });
-    return textOf(reply).includes(peer.project);
+    return textOf(reply).includes(JSON.stringify(peer.project));
   }, 20_000);
   const lead = `s_${crypto.randomUUID()}`;
   let calls = 0;

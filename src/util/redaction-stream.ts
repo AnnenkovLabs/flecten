@@ -3,6 +3,12 @@ import { isSensitiveKey, redactKnown } from "./redact";
 const BUFFER_LIMIT = 8192;
 const MASK = "[redacted]";
 
+function isSpace(text: string, index: number): boolean {
+  const code = text.charCodeAt(index);
+  // Printable ASCII needs no string of its own to be told apart from white space.
+  return !(code > 32 && code < 127) && (text[index] as string).trim().length === 0;
+}
+
 function keyName(value: string): string {
   let out = "";
   for (const char of value) {
@@ -46,12 +52,15 @@ export class RedactionStream {
   readonly #overlap: number;
   #knownPending = "";
   readonly #known: readonly string[];
+  /** First code units of the known secrets: any other text cannot begin one. */
+  readonly #starts: ReadonlySet<number>;
 
   constructor(private readonly secrets: readonly string[] = []) {
     this.#overlap = Math.max(256, ...secrets.map((secret) => secret.length));
     this.#known = [...new Set(secrets.filter((secret) => secret.length >= 4))].sort(
       (left, right) => right.length - left.length,
     );
+    this.#starts = new Set(this.#known.map((secret) => secret.charCodeAt(0)));
   }
 
   push(text: string): string {
@@ -61,9 +70,17 @@ export class RedactionStream {
   #knownText(text: string): string {
     if (this.#known.length === 0) return text;
     let output = "";
-    for (const char of text) {
-      this.#knownPending += char;
+    let index = 0;
+    while (index < text.length) {
+      if (!this.#knownPending) {
+        const from = index;
+        while (index < text.length && !this.#starts.has(text.charCodeAt(index))) index += 1;
+        output += text.slice(from, index);
+        if (index === text.length) break;
+      }
+      this.#knownPending += text[index];
       output += this.#drainKnown(false);
+      index += 1;
     }
     return output;
   }
@@ -88,8 +105,11 @@ export class RedactionStream {
 
   #scan(text: string): string {
     let output = "";
-    for (const char of text) {
-      if (char.trim().length === 0) {
+    let index = 0;
+    while (index < text.length) {
+      const char = text[index] as string;
+      if (isSpace(text, index)) {
+        index += 1;
         output += this.#word();
         if (this.#pemHeader) {
           this.#pemHeader += char;
@@ -107,7 +127,12 @@ export class RedactionStream {
         }
         continue;
       }
-      this.#pending += char;
+      const from = index;
+      const room = from + BUFFER_LIMIT + this.#overlap - this.#pending.length;
+      while (index < text.length && index < room && !isSpace(text, index)) index += 1;
+      // The limit never parts the two halves of one character.
+      if (index === room && (text.codePointAt(index - 1) as number) > 0xffff) index += 1;
+      this.#pending += text.slice(from, index);
       if (this.#pending.length < BUFFER_LIMIT + this.#overlap) continue;
       const prefix = this.#pending.slice(0, -this.#overlap);
       if (this.#pemHeader) {

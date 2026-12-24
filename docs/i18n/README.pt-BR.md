@@ -392,7 +392,7 @@ Baixe o instalador para seu sistema em [GitHub Releases](https://github.com/Anne
 
 ### Opção 2: Rodar ou compilar do código-fonte
 
-Requer **[Bun](https://bun.sh) 1.4.4+**:
+Requer **[Bun](https://bun.sh) 1.5.0+**:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

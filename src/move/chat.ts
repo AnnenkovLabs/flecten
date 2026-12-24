@@ -9,7 +9,7 @@ import { projectPaths, sessionPaths } from "../store/paths";
 import { atomicWrite } from "../util/atomic";
 import { canonicalPath } from "../util/canonical-path";
 import { MoveError } from "./error";
-import { type Git, gitIn, line, mustGit, nul, tryGit } from "./git";
+import { type Git, gitIn, line, mustGit, nul, RAW_ATTRIBUTES, tryGit } from "./git";
 import { MARK_FILE } from "./mark";
 
 const REF = "refs/flecten/chat";
@@ -25,10 +25,7 @@ async function chatRepo(scratch: string, workTree: string, signal: AbortSignal):
   await mustGit(gitIn(repo, signal, env), ["init", "--quiet"]);
   const gitDir = join(repo, ".git");
   await mkdir(join(gitDir, "info"), { recursive: true });
-  await writeFile(
-    join(gitDir, "info", "attributes"),
-    "* -text -filter -eol -ident -working-tree-encoding\n",
-  );
+  await writeFile(join(gitDir, "info", "attributes"), RAW_ATTRIBUTES);
   return gitIn(workTree, signal, { ...env, GIT_DIR: gitDir, GIT_WORK_TREE: workTree });
 }
 

@@ -17,8 +17,7 @@ export interface EventAttachmentRef {
 }
 
 export type MessageSegment =
-  | { kind: "text"; text: string }
-  | { kind: "image"; image: MessageImage; index: number };
+  { kind: "text"; text: string } | { kind: "image"; image: MessageImage; index: number };
 
 export interface SplitMessageImages {
   segments: MessageSegment[];

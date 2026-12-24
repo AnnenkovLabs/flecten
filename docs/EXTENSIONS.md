@@ -134,7 +134,7 @@ Settings forms persist these exact shapes, and `docs:check` validates every JSON
 
 ## Platform Boundaries and Verification
 
-Windows AppContainer isolation and per-command Job Objects are not wired in yet. Persistent PTY uses Bun `1.4.2` native ConPTY; Windows path edge cases, native shells, CIM snapshots, and process-tree teardown require verification on a Windows runner. The sidecar enables Bun's `no-orphans` guard so child processes terminate when the parent exits. Signed release/update channels require CI signing certificates. Linux test fixtures do not substitute for native OS acceptance on those paths.
+Windows AppContainer isolation and per-command Job Objects are not wired in yet. Persistent PTY uses Bun `1.5.0` native ConPTY; Windows path edge cases, native shells, CIM snapshots, and process-tree teardown require verification on a Windows runner. The sidecar enables Bun's `no-orphans` guard so child processes terminate when the parent exits. Signed release/update channels require CI signing certificates. Linux test fixtures do not substitute for native OS acceptance on those paths.
 
 Core test suites: `extension-runtime`, `skill-lifecycle`, `skill-scout`, `mcp-oauth`, `mcp-elicitation`, `modules`, `hooks`, `subagent-integration`, `attachments`, and `queue` under `tests/unit`, `skill-scout` and `skill-cards` under `tests/integration`, plus `tests/e2e/extensions.spec.ts` and `skill-metadata.spec.ts`.
 

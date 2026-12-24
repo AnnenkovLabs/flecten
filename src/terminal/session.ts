@@ -43,8 +43,7 @@ export type TerminalSandboxPolicy = {
 };
 
 export type ShellSandbox =
-  | { supported: true; command: string[] }
-  | { supported: false; reason: string };
+  { supported: true; command: string[] } | { supported: false; reason: string };
 
 export class SandboxUnsupportedError extends Error {
   readonly code = "sandbox_unsupported";

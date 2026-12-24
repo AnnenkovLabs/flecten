@@ -116,7 +116,7 @@ export function ledTarget(
       const reported = await Promise.all(
         due.map(async (link) => ({
           link,
-          events: await deps.logs.read(link.chat),
+          events: await watch.read(link.chat),
           questions: watch.questions(link.chat),
         })),
       );

@@ -392,7 +392,7 @@ Descarga el instalador para tu sistema operativo desde [GitHub Releases](https:/
 
 ### Opción 2: Ejecutar o compilar desde el código fuente
 
-Requiere **[Bun](https://bun.sh) 1.4.4+**:
+Requiere **[Bun](https://bun.sh) 1.5.0+**:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git

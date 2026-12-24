@@ -4,7 +4,7 @@
 
 ## 準備
 
-Bun 1.4.4 と Node 22.12 以降が必要です。Node は Electron にのみ必要です。
+Bun 1.5.0 と Node 22.12 以降が必要です。Node は Electron にのみ必要です。
 
 ```bash
 bun install

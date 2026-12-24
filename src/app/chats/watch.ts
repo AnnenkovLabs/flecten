@@ -9,7 +9,7 @@ import { startRun } from "./started";
 
 export interface WatchDeps {
   cwd: string;
-  pool: Pick<SessionPool, "send" | "subscribe" | "busy" | "activity" | "publish">;
+  pool: Pick<SessionPool, "send" | "subscribe" | "busy" | "activity" | "publish" | "flush">;
   logs: Pick<SessionStorage, "read">;
   config(): HarnessConfig;
 }
@@ -41,6 +41,13 @@ export class ChatWatch {
 
   questions(chat: string): PendingQuestion[] {
     return [...(this.#waiting.get(chat)?.questions.values() ?? [])];
+  }
+
+  /** A run is announced as finished before its last message is on disk. */
+  async read(chat: string) {
+    // A failed write was already reported to that chat; what did reach the disk still counts.
+    await this.deps.pool.flush(chat).catch(() => undefined);
+    return this.deps.logs.read(chat);
   }
 
   approvals(chat: string): PendingApprovalView[] {
@@ -156,7 +163,7 @@ export class ChatWatch {
           .filter((link) => link.leader === leader)
           .map(async (link) => ({
             link,
-            events: await this.deps.logs.read(link.chat),
+            events: await this.read(link.chat),
             questions: this.questions(link.chat),
           })),
       );

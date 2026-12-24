@@ -1,9 +1,5 @@
 export type ErrorCode =
-  | "invalid_input"
-  | "provider_failed"
-  | "context_overflow"
-  | "provider_limit"
-  | "cancelled";
+  "invalid_input" | "provider_failed" | "context_overflow" | "provider_limit" | "cancelled";
 
 export class HarnessError extends Error {
   readonly code: ErrorCode;

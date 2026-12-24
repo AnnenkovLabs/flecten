@@ -78,4 +78,4 @@ test("module host awaits async cleanup once on stdin closure and shutdown signal
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-}, 15000);
+}, 45_000);

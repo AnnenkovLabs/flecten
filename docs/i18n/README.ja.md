@@ -392,7 +392,7 @@ Claude Code、Codex、Cursor、Oh My Pi、Kilo Code、DeepSeek Harness、OpenCod
 
 ### 方法2: ソースから実行・ビルド
 
-**[Bun](https://bun.sh) 1.4.4+** が必要です:
+**[Bun](https://bun.sh) 1.5.0+** が必要です:
 
 ```bash
 git clone https://github.com/AnnenkovLabs/flecten.git
