@@ -329,9 +329,9 @@ export class SessionPool implements SessionHandle {
     this.#liveRuns += 1;
     try {
       const handle = await this.#prepare(command.sessionId, editing);
-      // A run another agent wrote never takes the focus of the window.
+      // A run another agent wrote, or one from a side chat, never takes the focus of the window.
       if (!command.internal) {
-        if (command.actor !== "agent") this.#focus(handle);
+        if (command.actor !== "agent" && !command.background) this.#focus(handle);
       } else if (this.#refusesInternal(handle)) throw new Error("The chat is busy.");
       return await handle.send(command);
     } finally {

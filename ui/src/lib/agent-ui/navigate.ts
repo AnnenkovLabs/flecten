@@ -1,4 +1,5 @@
 import type { AgentUiAction, AgentUiPane } from "../../../../shared/agent-ui";
+import { atlasTab, type ItemTab } from "../dock/surface-id";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "../settings/sections";
 import type { AgentWindow } from "./window";
 
@@ -21,6 +22,20 @@ function clearOverlays(win: AgentWindow): void {
 async function show(win: AgentWindow, view: "agent" | "ide" | "atlas"): Promise<void> {
   if (await win.shell.show(view)) return;
   throw new Error("The open Atlas page could not be saved, so the window stayed where it is.");
+}
+
+function openTab(win: AgentWindow, tab: ItemTab): void {
+  win.shell.setSidePanel(null);
+  win.workspace.openInDock(tab);
+}
+
+async function findEntry(atlas: AgentWindow["atlas"], path: string) {
+  if (Object.keys(atlas.trees).length === 0) await atlas.load();
+  for (const space of atlas.spaces) {
+    const entry = atlas.entries(space).find((candidate) => candidate.path === path);
+    if (entry) return { entry, space };
+  }
+  throw new Error(`Atlas has no page or board at ${path}.`);
 }
 
 function subagentSurface(win: AgentWindow, id: string | undefined) {
@@ -53,6 +68,10 @@ export async function openPane(win: AgentWindow, action: OpenPane): Promise<void
       // In the editor the file may hold unsaved text, which the read-only viewer would not show.
       if (shell.view() === "ide" && path) return openInEditor(win, path, line);
       if (!lines) await show(win, "agent");
+      if (!lines && shell.split()) {
+        await openInEditor(win, path as string, line);
+        return openTab(win, `file:${path}`);
+      }
       await files.open(path as string, line);
       if (files.current?.error) throw new Error(files.current.error);
       return;
@@ -63,6 +82,14 @@ export async function openPane(win: AgentWindow, action: OpenPane): Promise<void
       return;
     case "atlas":
     case "kanban": {
+      // Beside the conversation when the window is split, unless the Atlas screen is already open.
+      if (path && shell.view() !== "atlas" && shell.split()) {
+        const { entry, space } = await findEntry(atlas, path);
+        if (entry.kind !== "folder") {
+          await show(win, "agent");
+          return openTab(win, atlasTab(space, path));
+        }
+      }
       await show(win, "atlas");
       if (atlas.doc?.dirty && !(await atlas.doc.flush()))
         throw new Error("The open Atlas page could not be saved, so it stays open.");
@@ -70,12 +97,8 @@ export async function openPane(win: AgentWindow, action: OpenPane): Promise<void
         if (pane === "kanban") await atlas.openBoards();
         return;
       }
-      if (Object.keys(atlas.trees).length === 0) await atlas.load();
-      for (const space of atlas.spaces) {
-        const entry = atlas.entries(space).find((candidate) => candidate.path === path);
-        if (entry) return atlas.open(entry, space);
-      }
-      throw new Error(`Atlas has no page or board at ${path}.`);
+      const { entry, space } = await findEntry(atlas, path);
+      return atlas.open(entry, space);
     }
     case "review":
     case "twin":
@@ -149,24 +172,24 @@ export async function openChat(
   place: "main" | "split",
 ): Promise<void> {
   const { run, shell, workspace } = win;
+  const subagent = place === "split" ? subagentSurface(win, chatId) : undefined;
+  if (!subagent) {
+    const known = () => run.sessions.some((session) => session.id === chatId);
+    if (chatId !== run.activeTask && !known()) await run.refreshSessions();
+    if (chatId !== run.activeTask && !known())
+      throw new Error("This project has no chat with that id.");
+  }
   if (place === "split") {
-    const surface = subagentSurface(win, chatId);
-    if (!surface)
-      throw new Error(
-        "Flecten shows one chat at a time; only a subagent of this chat can stand beside it. Use place main.",
-      );
+    if (chatId === run.activeTask)
+      throw new Error("That chat is the conversation itself, so it cannot also stand beside it.");
     if (!shell.canSplit()) throw new Error("The window is too narrow for split view.");
     clearOverlays(win);
     await show(win, "agent");
     shell.setSidePanel(null);
     workspace.setLayout("split");
-    workspace.openInDock(surface);
+    workspace.openInDock(subagent ?? `chat:${chatId}`);
     return;
   }
-  const known = () => run.sessions.some((session) => session.id === chatId);
-  if (chatId !== run.activeTask && !known()) await run.refreshSessions();
-  if (chatId !== run.activeTask && !known())
-    throw new Error("This project has no chat with that id.");
   clearOverlays(win);
   await show(win, "agent");
   shell.setSidePanel(null);

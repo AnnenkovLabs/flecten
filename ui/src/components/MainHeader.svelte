@@ -1,23 +1,20 @@
 <script lang="ts">
   import { useLines } from "../lib/lines/store.svelte";
-  import { getContext } from "svelte";
-  import { type GitStore, gitKey } from "../lib/git/store.svelte";
+  import { useDock } from "../lib/dock/dock.svelte";
+  import { isItemTab } from "../lib/dock/surface-id";
   import type { Computer } from "../../../shared/computers";
-  import type { ModuleSurface } from "../../../shared/modules";
   import { shortLinks } from "../lib/link-tags/tag";
   import { t } from "../lib/i18n.svelte";
   import type { Phase } from "../lib/run-machine";
-  import type { SubagentView } from "../lib/run/subagents.svelte";
-  import { subagentStatus } from "../lib/subagent-presentation";
   import type { WorkspaceSurface } from "../lib/workspace.svelte";
   import ComputerChip from "./computers/ComputerChip.svelte";
   import GitBar from "./git/GitBar.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
-  import PanelTabs, { type PanelTab } from "./PanelTabs.svelte";
+  import PanelTabs from "./PanelTabs.svelte";
   import SessionState from "./SessionState.svelte";
-  const git = getContext<GitStore | undefined>(gitKey);
+  const dock = useDock()!;
   const lines=useLines();
   const owner=$derived(lines?.owner && lines.find(lines.owner));
 
@@ -31,10 +28,6 @@
     coolingDown: boolean;
     onStop: () => void;
     surface: WorkspaceSurface;
-    changes: number;
-    checkpoints: number;
-    subagents?: SubagentView[];
-    moduleSurfaces?: ModuleSurface[];
     splitMode: boolean;
     canSplit: boolean;
     dockOpen: boolean;
@@ -52,10 +45,6 @@
     coolingDown,
     onStop,
     surface,
-    changes,
-    checkpoints,
-    subagents = [],
-    moduleSurfaces = [],
     splitMode,
     canSplit,
     dockOpen,
@@ -72,25 +61,7 @@
     run();
   }
 
-  const tabs = $derived<PanelTab[]>([
-    { id: "thread", label: t("Conversation") },
-    ...(subagents.length ? [{ id: "chats" as const, label: t("Chats") }] : []),
-    { id: "changes", label: t("Changes"), count: changes },
-    ...(git?.pullNumber || surface === "pull" ? [{ id: "pull" as const, label: git?.pullNumber ? `#${git.pullNumber}` : t("Pull request") }] : []),
-    { id: "history", label: t("History"), count: checkpoints },
-    { id: "terminal", label: t("Terminal") },
-    ...subagents.map((agent) => ({
-      id: `subagent:${agent.id}` as const,
-      label: agent.name,
-      avatar: agent.avatar,
-      status: subagentStatus(agent.status),
-      state: agent.status,
-    })),
-    ...moduleSurfaces.map((entry) => ({
-      id: `module:${entry.module}:${entry.id}` as const,
-      label: entry.title,
-    })),
-  ]);
+  const tabs = $derived(dock.headerTabs());
 </script>
 
 <header class="main-head" data-harness-region="header" data-layout={splitMode ? "split" : "focus"}>
@@ -128,7 +99,8 @@
         <span>{t("Tabs")}</span>
       </button>
     {:else}
-      <PanelTabs {tabs} activeTab={surface} hidden={false} onSelectTab={onSelect} />
+      <PanelTabs {tabs} activeTab={surface} hidden={false} onSelectTab={onSelect}
+        onCloseTab={(id) => { if (isItemTab(id)) dock.workspace.closeDockTab(id); }} />
       {#if canSplit}
         <button
           class="dock-toggle"
@@ -177,7 +149,7 @@
     align-items: center;
     gap: 10px;
     flex: 1 1 160px;
-    min-width: 0;
+    min-width: min(160px, 100%);
   }
 
   /* Room for 120px of title next to the Git button. */

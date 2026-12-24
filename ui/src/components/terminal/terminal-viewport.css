@@ -24,7 +24,9 @@
   padding: 0;
 }
 
-.term-xterm-host .xterm-viewport {
+/* xterm paints its own black under the last row, where a full row no longer fits. */
+.term-xterm-host .xterm .xterm-viewport {
+  background-color: var(--bg);
   overflow-y: auto !important;
   scrollbar-gutter: stable;
 }

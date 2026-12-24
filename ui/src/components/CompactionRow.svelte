@@ -11,12 +11,14 @@
   import { shortTokens } from "../lib/context-meter.svelte";
   import { t } from "../lib/i18n.svelte";
   import type { MessageKey } from "../lib/i18n/catalogs";
+  import { useChat } from "../lib/run/chat-scope";
   import { compactContext, controlCompaction } from "../lib/run/intents";
   import type { CompactionItem } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
 
   let { item }: { item: CompactionItem } = $props();
+  const side = useChat();
 
   const REASONS: Record<NonNullable<CompactionItem["reason"]>, MessageKey | ""> = {
     nothing_to_compact: "The chat is still short",
@@ -102,11 +104,11 @@
           {/if}
           {#if elapsed}<span class="figures elapsed" aria-hidden="true">{elapsed}</span>{/if}
           {#if item.state === "scheduled"}
-            <button class="action" type="button" onclick={() => controlCompaction("cancel")}>{t("Cancel")}</button>
+            <button class="action" type="button" onclick={() => controlCompaction(side?.id, "cancel")}>{t("Cancel")}</button>
           {:else if item.state === "running"}
-            <button class="action" type="button" onclick={() => controlCompaction("stop")}>{t("Stop")}</button>
+            <button class="action" type="button" onclick={() => controlCompaction(side?.id, "stop")}>{t("Stop")}</button>
           {:else if item.state === "failed"}
-            <button class="action" type="button" onclick={() => compactContext(item.focus)}>{t("Try again")}</button>
+            <button class="action" type="button" onclick={() => compactContext(side?.id, item.focus)}>{t("Try again")}</button>
           {/if}
         </div>
       {/key}

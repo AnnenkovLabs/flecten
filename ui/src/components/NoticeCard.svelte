@@ -1,10 +1,12 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import { useChat } from "../lib/run/chat-scope";
   import { continueTask } from "../lib/run/intents";
   import type { NoticeItem } from "../lib/types";
   import Icon from "./Icon.svelte";
 
   let { item }: { item: NoticeItem } = $props();
+  const side = useChat();
 </script>
 
 <div class="notice feedback-surface" data-feedback={item.tone === "warn" ? "warn" : "neutral"}>
@@ -16,7 +18,7 @@
     {/if}
   </div>
   {#if item.action === "continue"}
-    <button class="notice-btn" type="button" onclick={continueTask}>
+    <button class="notice-btn" type="button" onclick={() => continueTask(side?.id)}>
       <Icon name="chevron-right" size={13} /> {t("Continue")} </button>
   {/if}
 </div>

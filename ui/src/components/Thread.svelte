@@ -13,6 +13,7 @@
   import { buildThreadMatches, type ThreadMatch } from "../lib/thread-search";
   import { clearThreadHighlights, pickNearestMatchIndex, scrollRangeIntoThreadView, scrollRectIntoThreadView, syncThreadHighlights } from "../lib/thread-search-dom";
   import { focusComposer } from "../lib/ui-polish";
+  import { useChat } from "../lib/run/chat-scope";
   import { conversationItems, workerMirrors } from "../lib/run/worker-mirrors";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import type { MessageImage } from "../lib/message-types";
@@ -57,6 +58,7 @@
     onNavigateSummary, onSummaryInteraction,
   }: Props = $props();
   const NEAR_BOTTOM = 72;
+  const side = useChat();
   let scroller = $state() as HTMLDivElement;
   let threadInner = $state() as HTMLDivElement;
   let threadHeader: HTMLDivElement;
@@ -265,8 +267,8 @@
     if (distanceToEnd() <= 1) following = true;
     searchIndex = 0;
     shouldScrollMatch = false;
-    clearThreadHighlights();
-    if (scroller.closest('[role="tabpanel"]')?.querySelector("#prompt")) focusComposer();
+    clearThreadHighlights(threadInner);
+    if (scroller.closest('[role="tabpanel"]')?.querySelector(".prompt-editor")) focusComposer(side?.id);
     else scroller.focus({ preventScroll: true });
   }
   $effect.pre(() => {
@@ -279,7 +281,7 @@
     untrack(() => {
       rememberPosition();
       viewport.setRows(nextTask, ids);
-      clearThreadHighlights();
+      clearThreadHighlights(threadInner);
     });
     currentTask = nextTask;
     const saved = threadPosition(nextTask);
@@ -376,7 +378,7 @@
 
   $effect(() => {
     if (!searchOpen) {
-      untrack(() => clearThreadHighlights());
+      untrack(() => clearThreadHighlights(threadInner));
       return;
     }
     const currentQuery = query;
@@ -411,7 +413,7 @@
   });
   onDestroy(() => {
     clearTimeout(anchorTimer);
-    clearThreadHighlights();
+    clearThreadHighlights(threadInner);
     rememberPosition(true);
   });
 

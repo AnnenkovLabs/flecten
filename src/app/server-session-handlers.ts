@@ -305,6 +305,7 @@ export function sessionHandlers(
           ...(voiceShare === undefined ? {} : { voiceShare }),
           ...(flag(input, "resumed") ? { resumed: true } : {}),
           ...(flag(input, "continuation") ? { continuation: true } : {}),
+          ...(flag(input, "background") ? { background: true } : {}),
           ...(attachments.length > 0 ? { attachments } : {}),
           ...(contexts.length > 0 ? { contexts } : {}),
           ...(inlineImages.length ? { inlineImages } : {}),

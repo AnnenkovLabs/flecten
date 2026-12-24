@@ -26,7 +26,6 @@ export default {
   "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
     "用于审阅工作、回复 Worker 并学习你的偏好，同时作为 Twin 训练的默认模型。",
   "Open panels": "已打开的面板",
-  "Open a panel": "打开面板",
   "Maximize panel": "最大化面板",
   "Restore panel size": "恢复面板大小",
   "Hide right panel": "隐藏右侧面板",

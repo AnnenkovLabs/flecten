@@ -7,6 +7,7 @@
   import { planReview } from "../lib/plan-review.svelte";
   import { requestAgent } from "../lib/desktop";
   import { budgetMeters, budgetTone, spentSoFar } from "../lib/run/budget";
+  import { useChat } from "../lib/run/chat-scope";
   import { stopJob } from "../lib/run/intents";
   import { toast } from "../lib/toast.svelte";
   import type { AgentBudget, AgentJob } from "../lib/types";
@@ -23,6 +24,7 @@
     chat: string | undefined;
   } = $props();
 
+  const side = useChat();
   const wake = $derived(chat ? schedules.wakeOf(chat) : undefined);
   onMount(() => schedules.follow());
 
@@ -84,7 +86,7 @@
           type="button"
           aria-label={t("Stop background command {0}", [job.command])}
           data-tooltip={t("Stop")}
-          onclick={() => stopJob(job.id)}
+          onclick={() => stopJob(side?.id, job.id)}
         >
           <Icon name="stop" size={12} />
         </button>

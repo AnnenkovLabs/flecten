@@ -158,3 +158,10 @@ export function sessionsAfter(
   if (event.type === "session.titled") return titledSessions(list, event.sessionId, event.title);
   return list;
 }
+
+/** Events after which the versions of the user's messages may differ. */
+export function refreshesVersions(event: AgentEvent): boolean {
+  if (event.type === "session.started")
+    return !event.internal && !event.resumed && !event.continuation;
+  return event.type === "steer.applied" || event.type === "session.finished";
+}

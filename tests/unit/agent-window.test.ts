@@ -9,6 +9,7 @@ import { HarnessConfigSchema } from "../../src/config/schema";
 import { strictSchema } from "../../src/providers/schema";
 import type { ToolContext } from "../../src/tools/types";
 import { answerAgentEvent } from "../../ui/src/lib/agent-ui/connect";
+import { openChat } from "../../ui/src/lib/agent-ui/navigate";
 import type { AgentWindow } from "../../ui/src/lib/agent-ui/window";
 
 const config = HarnessConfigSchema.parse({
@@ -107,6 +108,28 @@ describe("window actions", () => {
     expect(await answerAgentEvent(win, event({ kind: "reveal", path: "/x" }))).toBeNull();
     expect(log).toEqual([]);
   });
+});
+
+test("split opens any other chat of the project as a tab beside the conversation", async () => {
+  const { win, log } = fakeWindow();
+  Object.assign(win.run, { sessions: [{ id: "other" }], refreshSessions: async () => {} });
+  Object.assign(win.shell, { canSplit: () => true });
+  Object.assign(win.workspace, {
+    setLayout: (layout: string) => log.push(layout),
+    openInDock: (tab: string) => log.push(tab),
+    dockTabs: [],
+  });
+  Object.assign(win.run, { view: { subagents: { items: [] } }, info: null });
+  const open = (sessionId: string) =>
+    openChat(win, sessionId, "split").then(
+      () => "",
+      (error: Error) => error.message,
+    );
+  expect(await open("other")).toBe("");
+  expect(log).toContain("split");
+  expect(log).toContain("chat:other");
+  expect(await open("s")).toContain("conversation itself");
+  expect(await open("gone")).toContain("no chat");
 });
 
 describe("AgentHost.ui", () => {

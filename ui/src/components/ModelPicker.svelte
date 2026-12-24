@@ -14,7 +14,8 @@
   } from "../lib/model-picker-preferences";
   import { REASONING_LABELS } from "../lib/settings-utils";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
-  import { MODEL_PICKER_EVENT } from "../lib/ui-polish";
+  import { useChat } from "../lib/run/chat-scope";
+  import { MODEL_PICKER_EVENT, type ModelPickerDetail } from "../lib/ui-polish";
   import { toast } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
   import FloatingMenu from "./FloatingMenu.svelte";
@@ -63,6 +64,7 @@
   }: Props = $props();
 
   const pickerId = $props.id();
+  const side = useChat();
   let open = $state(false);
   let query = $state("");
   let cursor = $state(0);
@@ -355,8 +357,9 @@
     collapsedProviders = readCollapsedProviders();
     if (!listenOpenRequests) return;
     const onOpenRequest = (event: Event): void => {
+      const detail = (event as CustomEvent<ModelPickerDetail>).detail;
+      if (detail?.chat !== side?.id) return;
       openPicker();
-      const detail = (event as CustomEvent<{ query?: string }>).detail;
       if (detail?.query) query = detail.query;
     };
     window.addEventListener(MODEL_PICKER_EVENT, onOpenRequest);

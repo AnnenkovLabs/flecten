@@ -12,6 +12,7 @@ export type SummaryDestination =
 const panels = {
   thread: true,
   changes: true,
+  git: true,
   pull: true,
   history: true,
   terminal: true,

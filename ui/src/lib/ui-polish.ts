@@ -28,26 +28,36 @@ export interface TaskDeleteDetail {
   id: string;
 }
 
-let composerFocusPending = false;
+/** The chat asking: a side chat's id, or nothing for the main one. */
+let composerFocusPending: { chat: string | undefined } | null = null;
 
 /**
- * Asks the composer for focus once the view has updated. Sending from the new session screen
+ * Asks a composer for focus once the view has updated. Sending from the new session screen
  * swaps its composer for the thread one: the composer that mounts takes the request in
  * onMount, and only when none mounted does the one that stayed get the event. An instant
  * event would be taken by the outgoing composer and the focus would be lost.
  */
-export function focusComposer(): void {
-  composerFocusPending = true;
+export function focusComposer(chat?: string): void {
+  composerFocusPending = { chat };
   if (typeof window === "undefined") return;
   setTimeout(() => {
-    if (composerFocusPending) window.dispatchEvent(new Event(COMPOSER_FOCUS_EVENT));
+    if (composerFocusPending)
+      window.dispatchEvent(
+        new CustomEvent(COMPOSER_FOCUS_EVENT, { detail: composerFocusPending.chat }),
+      );
   }, 0);
 }
 
-export function consumeComposerFocus(): boolean {
-  if (!composerFocusPending) return false;
-  composerFocusPending = false;
+export function consumeComposerFocus(chat?: string): boolean {
+  if (!composerFocusPending || composerFocusPending.chat !== chat) return false;
+  composerFocusPending = null;
   return true;
+}
+
+export interface ModelPickerDetail {
+  query: string;
+  /** Absent opens the picker of the main chat. */
+  chat?: string;
 }
 
 export function requestTaskRename(id: string, title: string): void {

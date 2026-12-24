@@ -1,27 +1,23 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { tick } from "svelte";
   import type { ModuleSurface as ModuleSurfaceData } from "../../../shared/modules";
   import { t } from "../lib/i18n.svelte";
   import type { ModuleHarness } from "../lib/modules/harness";
   import { revealSurface } from "../lib/motion";
-  import {
-    clampPanelWidth,
-    defaultPanelWidth,
-    PANEL_MIN_WIDTH,
-    PANEL_WIDTH_KEY,
-    panelMaxWidth,
-  } from "../lib/panel-width";
-  import { readPreference } from "../lib/preference-storage";
+  import { useDock } from "../lib/dock/dock.svelte";
+  import { isItemTab } from "../lib/dock/surface-id";
   import type { Checkpoints } from "../lib/run/checkpoints.svelte";
   import type { SubagentView } from "../lib/run/subagents.svelte";
   import type { TerminalStore } from "../lib/terminal/store.svelte";
   import type { AgentCheckpoint, AgentInfo, DiffFile, RunAction, TabId, TerminalLine, ThreadItem } from "../lib/types";
   import type { DockSurfaceId } from "../lib/workspace.svelte";
-  import type { DockSurfaceDescriptor } from "../lib/workspace-surfaces";
   import ChangesPane from "./ChangesPane.svelte";
+  import DockItem from "./dock/DockItem.svelte";
+  import type GitTabComponent from "./dock/GitTab.svelte";
   import HistoryPane from "./HistoryPane.svelte";
   import ModuleApprovals from "./ModuleApprovals.svelte";
   import ModuleSurface from "./ModuleSurface.svelte";
+  import PanelResizer from "./PanelResizer.svelte";
   import PullPane from "./git/PullPane.svelte";
   import RightDockBar from "./RightDockBar.svelte";
   import RightDockLauncher from "./RightDockLauncher.svelte";
@@ -29,15 +25,18 @@
   import type TerminalWorkbenchComponent from "./terminal/TerminalWorkbench.svelte";
 
   let TerminalWorkbench = $state<typeof TerminalWorkbenchComponent | null>(null);
+  let GitTab = $state<typeof GitTabComponent | null>(null);
+  const dock = useDock()!;
 
   interface Props {
     hidden: boolean;
     activeTab: DockSurfaceId | null;
     split: boolean;
     maximized?: boolean;
+    /** False while Twin, Review or another view covers the chats. */
+    onScreen?: boolean;
     openTabs?: readonly DockSurfaceId[];
     mountedTabs?: readonly DockSurfaceId[];
-    surfaces?: readonly DockSurfaceDescriptor[];
     sessionId?: string;
     files: DiffFile[];
     focusChangePath?: string | undefined;
@@ -56,12 +55,6 @@
     moduleSurfaces?: readonly ModuleSurfaceData[];
     moduleHarness?: ModuleHarness;
     threadItems?: ThreadItem[];
-    onSelectDockTab?: (id: DockSurfaceId) => void;
-    onCloseDockTab?: (id: DockSurfaceId) => void;
-    onAddDockTab?: (id: DockSurfaceId) => void;
-    onMoveDockTab?: (fromId: DockSurfaceId, toId: DockSurfaceId) => void;
-    onToggleMaximize?: () => void;
-    onCollapseDock?: () => void;
   }
 
   let {
@@ -69,9 +62,9 @@
     activeTab,
     split,
     maximized = false,
+    onScreen = true,
     openTabs = [],
     mountedTabs = [],
-    surfaces = [],
     sessionId = "",
     files,
     focusChangePath,
@@ -90,28 +83,18 @@
     moduleSurfaces = [],
     moduleHarness,
     threadItems = [],
-    onSelectDockTab,
-    onCloseDockTab,
-    onAddDockTab,
-    onMoveDockTab,
-    onToggleMaximize,
-    onCollapseDock,
   }: Props = $props();
 
   let panelEl = $state<HTMLElement | null>(null);
   let changesPane: HTMLElement;
+  let gitPane: HTMLElement;
   let pullPane: HTMLElement;
   let historyPane: HTMLElement;
   let terminalPane: HTMLElement;
-  let viewportWidth = $state(1480);
-  let width = $state<number | null>(null);
   let dragging = $state(false);
-  let drag: { startX: number; startWidth: number } | null = null;
   let wasHidden = $state(true);
-  const panePositions: Record<TabId, number> = { changes: 0, pull: 0, history: 0, terminal: 0 };
+  const panePositions: Partial<Record<TabId, number>> = {};
 
-  const maxWidth = $derived(panelMaxWidth(viewportWidth));
-  const currentWidth = $derived(width ?? defaultPanelWidth(viewportWidth));
   const activeSubagent = $derived(
     activeTab?.startsWith("subagent:")
       ? subagents.find((item) => item.id === activeTab.slice(9))
@@ -127,78 +110,15 @@
       ? openTabs.includes("terminal") && (activeTab === "terminal" || mountedTabs.includes("terminal"))
       : !hidden && activeTab === "terminal",
   );
-
-  function persistWidth(value: number): void {
-    if (typeof localStorage === "undefined") return;
-    try {
-      localStorage.setItem(PANEL_WIDTH_KEY, String(value));
-    } catch {
-      // Storage can be unavailable in private windows; resizing still works.
-    }
-  }
-
-  function paintWidth(value: number): number {
-    const next = clampPanelWidth(value, viewportWidth);
-    width = next;
-    const parent = panelEl?.parentElement;
-    if (parent) parent.style.setProperty("--panel-w", `${next}px`);
-    return next;
-  }
-
-  function resetWidth(): void {
-    width = null;
-    panelEl?.parentElement?.style.removeProperty("--panel-w");
-    if (typeof localStorage !== "undefined") localStorage.removeItem(PANEL_WIDTH_KEY);
-  }
-
-  function measuredWidth(): number {
-    return Math.round(panelEl?.getBoundingClientRect().width ?? currentWidth);
-  }
-
-  function onResizePointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || !panelEl || maximized) return;
-    event.preventDefault();
-    drag = { startX: event.clientX, startWidth: measuredWidth() };
-    dragging = true;
-    window.addEventListener("pointermove", onResizePointerMove);
-    window.addEventListener("pointerup", onResizePointerUp);
-    window.addEventListener("pointercancel", onResizePointerUp);
-  }
-
-  function onResizePointerMove(event: PointerEvent): void {
-    if (!drag) return;
-    paintWidth(drag.startWidth + drag.startX - event.clientX);
-  }
-
-  function onResizePointerUp(): void {
-    window.removeEventListener("pointermove", onResizePointerMove);
-    window.removeEventListener("pointerup", onResizePointerUp);
-    window.removeEventListener("pointercancel", onResizePointerUp);
-    if (!drag) return;
-    drag = null;
-    dragging = false;
-    persistWidth(measuredWidth());
-  }
-
-  function onResizeKeydown(event: KeyboardEvent): void {
-    const step = event.shiftKey ? 64 : 16;
-    let next: number | null = null;
-    if (event.key === "ArrowLeft") next = measuredWidth() + step;
-    else if (event.key === "ArrowRight") next = measuredWidth() - step;
-    else if (event.key === "Home") next = PANEL_MIN_WIDTH;
-    else if (event.key === "End") next = maxWidth;
-    if (next === null) return;
-    event.preventDefault();
-    persistWidth(paintWidth(next));
-  }
-
-  function onWindowResize(): void {
-    viewportWidth = window.innerWidth;
-    if (width !== null) paintWidth(width);
-  }
+  const keepGitMounted = $derived(
+    split
+      ? openTabs.includes("git") && (activeTab === "git" || mountedTabs.includes("git"))
+      : !hidden && activeTab === "git",
+  );
 
   function paneFor(tab: DockSurfaceId | null): HTMLElement | undefined {
     if (tab === "changes") return changesPane;
+    if (tab === "git") return gitPane;
     if (tab === "history") return historyPane;
     if (tab === "pull") return pullPane;
     if (tab === "terminal") return terminalPane;
@@ -224,29 +144,9 @@
     if (tab !== "changes" && tab !== "history" && tab !== "pull") return;
     void tick().then(() => {
       const node = paneFor(tab);
-      const top = panePositions[tab];
+      const top = panePositions[tab] ?? 0;
       if (node && node.scrollTop !== top) node.scrollTop = top;
     });
-  });
-
-  onMount(() => {
-    viewportWidth = window.innerWidth;
-    if (typeof localStorage !== "undefined") {
-      const stored = readPreference(PANEL_WIDTH_KEY, "liquid.inspector-width");
-      if (stored !== null) {
-        const value = Number(stored);
-        if (Number.isFinite(value)) paintWidth(value);
-        else localStorage.removeItem(PANEL_WIDTH_KEY);
-      }
-    }
-    window.addEventListener("resize", onWindowResize);
-    return () => window.removeEventListener("resize", onWindowResize);
-  });
-
-  onDestroy(() => {
-    window.removeEventListener("pointermove", onResizePointerMove);
-    window.removeEventListener("pointerup", onResizePointerUp);
-    window.removeEventListener("pointercancel", onResizePointerUp);
   });
 
   let previousTab: DockSurfaceId | null = null;
@@ -281,6 +181,13 @@
       });
     }
   });
+  $effect(() => {
+    if (keepGitMounted && !GitTab) {
+      void import("./dock/GitTab.svelte").then((m) => {
+        GitTab = m.default;
+      });
+    }
+  });
 </script>
 
 <aside
@@ -294,44 +201,15 @@
   aria-label={t("Task workspace")}
   bind:this={panelEl}
 >
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div
-    hidden={!split || maximized}
-    class="resizer"
-    class:is-active={dragging}
-    role="separator"
-    aria-orientation="vertical"
-    aria-label={t("Panel width")}
-    aria-valuemin={PANEL_MIN_WIDTH}
-    aria-valuemax={maxWidth}
-    aria-valuenow={currentWidth}
-    aria-valuetext={t("{0} pixels", [currentWidth])}
-    tabindex={hidden || !split || maximized ? -1 : 0}
-    data-tooltip={t("Drag to resize. Double-click to reset.")}
-    onpointerdown={onResizePointerDown}
-    onkeydown={onResizeKeydown}
-    ondblclick={resetWidth}
-  ></div>
+  <PanelResizer panel={panelEl} hidden={!split || maximized} focusable={!hidden && split && !maximized} bind:dragging />
 
-  {#if split && onSelectDockTab && onCloseDockTab && onAddDockTab && onMoveDockTab && onToggleMaximize && onCollapseDock}
-    <RightDockBar
-      {openTabs}
-      {activeTab}
-      {surfaces}
-      {maximized}
-      onSelect={onSelectDockTab}
-      onClose={onCloseDockTab}
-      onAdd={onAddDockTab}
-      onMove={onMoveDockTab}
-      {onToggleMaximize}
-      onCollapse={onCollapseDock}
-    />
+  {#if split}
+    <RightDockBar />
   {/if}
 
   <div class="panel-body">
-    {#if split && activeTab === null && onAddDockTab}
-      <RightDockLauncher {surfaces} onOpen={onAddDockTab} />
+    {#if split && activeTab === null && !hidden}
+      <RightDockLauncher embedded />
     {/if}
 
     <div
@@ -345,6 +223,29 @@
     >
       <ChangesPane {files} focusPath={focusChangePath} />
     </div>
+
+    <div
+      class="panel-pane embedded-pane"
+      id="pane-git"
+      role="tabpanel"
+      aria-labelledby={split ? "dock-tab-git" : "tab-git"}
+      hidden={activeTab !== "git"}
+      bind:this={gitPane}
+    >
+      {#if keepGitMounted && GitTab}<GitTab {dock} visible={onScreen && !hidden && activeTab === "git"} />{/if}
+    </div>
+
+    {#each mountedTabs.filter(isItemTab) as id (id)}
+      <div
+        class="panel-pane embedded-pane"
+        id={`pane-${id}`}
+        role="tabpanel"
+        aria-label={dock.describe(id).label}
+        hidden={activeTab !== id}
+      >
+        <DockItem {id} {dock} visible={onScreen && !hidden && activeTab === id} />
+      </div>
+    {/each}
 
     <div class="panel-pane" id="pane-pull" role="tabpanel" aria-labelledby={split ? "dock-tab-pull" : "tab-pull"} hidden={activeTab !== "pull"} bind:this={pullPane} onscroll={(event) => onPaneScroll("pull", event)}>
       {#if activeTab === "pull" || (split && mountedTabs.includes("pull"))}<PullPane {sessionId} {onOpenFile} />{/if}
@@ -379,7 +280,7 @@
       {#if keepTerminalMounted && TerminalWorkbench}
         <TerminalWorkbench
           store={terminals}
-          visible={!hidden && activeTab === "terminal"}
+          visible={onScreen && !hidden && activeTab === "terminal"}
           commandLines={terminal}
           onOpenFile={onOpenFile ? (path, line) => onOpenFile(path, line) : undefined}
         />
@@ -432,38 +333,6 @@
     user-select: none;
   }
 
-  .resizer {
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    z-index: 6;
-    width: 10px;
-    cursor: col-resize;
-    touch-action: none;
-    outline: none;
-  }
-
-  .resizer::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 2px;
-    background: transparent;
-    transition: background 180ms var(--ease);
-  }
-
-  .resizer:hover::after,
-  .resizer:focus-visible::after,
-  .resizer.is-active::after {
-    background: var(--primary);
-  }
-
-  .resizer:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-  }
-
   .panel-body {
     display: flex;
     flex: 1;
@@ -488,5 +357,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    scrollbar-gutter: auto;
   }
 </style>

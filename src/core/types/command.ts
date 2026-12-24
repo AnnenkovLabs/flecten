@@ -30,6 +30,8 @@ export type Command =
       /** The run continues the active work silently without adding a user message to the thread. */
       continuation?: boolean;
       internal?: boolean;
+      /** Sent from a chat beside the one in front: the run leaves the focus where it is. */
+      background?: boolean;
       actor?: Actor;
       /** The chat that leads this one, when its agent wrote the message. */
       orchestrator?: string;

@@ -27,7 +27,6 @@ export default {
   "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
     "Revisa o trabalho, responde ao Worker e aprende suas preferências. Também é usado como padrão no treinamento do Twin.",
   "Open panels": "Painéis abertos",
-  "Open a panel": "Abrir um painel",
   "Maximize panel": "Maximizar painel",
   "Restore panel size": "Restaurar tamanho do painel",
   "Hide right panel": "Ocultar painel direito",

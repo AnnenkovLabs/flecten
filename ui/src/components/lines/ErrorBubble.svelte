@@ -13,12 +13,12 @@
     {#if card.action==="providers"}
       <button class="st-btn" onclick={()=>void settings.openPanel("providers")}>{t("Open Providers")}</button>
     {:else if card.action==="compact"}
-      <button class="st-btn" onclick={() => compactContext()}>{t("Compact context")}</button>
+      <button class="st-btn" onclick={() => compactContext(undefined)}>{t("Compact context")}</button>
     {/if}
     {#if card.action==="providers" || card.action==="retry"}
       <button class="st-btn" onclick={()=>onRepeat()}>{t("Retry")}</button>
     {:else if card.action==="continue" || card.action==="compact"}
-      <button class="st-btn" onclick={continueTask}>{t("Continue")}</button>
+      <button class="st-btn" onclick={() => continueTask(undefined)}>{t("Continue")}</button>
     {/if}
   </div>
 </div>

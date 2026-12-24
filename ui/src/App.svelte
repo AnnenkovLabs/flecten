@@ -52,6 +52,7 @@
   import { toast } from "./lib/toast.svelte";
   import { canSplitWorkspace, Workspace, WORKSPACE_DOCK_KEY, WORKSPACE_LAYOUT_KEY } from "./lib/workspace.svelte";
   import { buildDockSurfaces } from "./lib/workspace-surfaces";
+  import { connectDock } from "./lib/dock/connect.svelte";
   import type { TabId } from "./lib/types";
   import { MODEL_PICKER_EVENT, requestThreadSearch } from "./lib/ui-polish";
   import { fileViewer } from "./lib/file-viewer.svelte";
@@ -122,8 +123,8 @@
     buildDockSurfaces({
       changes: run.view.thread.changeFiles.length,
       checkpoints: run.checkpoints.list.length,
-      subagents: run.view.subagents.items,
-      moduleSurfaces: topModuleSurfaces, pull: { number: git.pullNumber, open: workspace.dockTabs.includes("pull") },
+      subagents: run.view.subagents.items, sideSubagents: run.side.subagents.filter(({ id }) => workspace.surface === `subagent:${id}` || workspace.dockTabs.includes(`subagent:${id}`)),
+      moduleSurfaces: topModuleSurfaces, pull: { number: git.pullNumber, open: workspace.surface === "pull" || workspace.dockTabs.includes("pull") },
     }),
   );
   let viewportWidth = $state(1480);
@@ -132,14 +133,20 @@
   const splitMode = $derived(canSplit && workspace.layout === "split" && !startScreen);
   const dockOpen = $derived(splitMode && workspace.dockOpen);
   const dockMaximized = $derived(dockOpen && workspace.dockMaximized && workspace.activeDockTab !== null);
-  const selectedSubagent = $derived(!splitMode ? run.view.subagents.items.find((item) => workspace.surface === `subagent:${item.id}`) : undefined);
+  const allSubagents = $derived([...run.view.subagents.items, ...run.side.subagents]);
+  const selectedSubagent = $derived(!splitMode ? allSubagents.find((item) => workspace.surface === `subagent:${item.id}`) : undefined);
   const selectedModule = $derived(!splitMode ? topModuleSurfaces.find((item) => workspace.surface === `module:${item.module}:${item.id}`) : undefined);
   const showPanel = $derived(splitMode ? dockOpen : (!selectedSubagent && !selectedModule && !startScreen && workspace.surface !== "thread"));
   const showThread = $derived(startScreen || (splitMode ? !dockMaximized : workspace.surface === "thread"));
-  const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.surface === "chats" ? "chats" : workspace.panel);
+  const activeInspectorTab = $derived(splitMode ? workspace.activeDockTab : workspace.surface === "thread" ? workspace.panel : workspace.surface);
   const agentTerminalVisible = $derived(sidePanel === null && !startScreen && (splitMode ? dockOpen && workspace.activeDockTab === "terminal" : !selectedSubagent && !selectedModule && workspace.surface === "terminal"));
   const showTerminalDrawer = $derived(mode === "agent" && !reviewOpen && terminalDockOpen && !agentTerminalVisible);
   let focusToken = $state(0);
+  const dockKeydown = connectDock(run, workspace, atlas, {
+    split: () => splitMode && mode === "agent" && sidePanel === null && !flamewake.open && !inLines,
+    canSplit: () => canSplit, phone: () => phone.current, panels: () => dockSurfaces,
+    reveal: async () => { setMode("agent"); if (inLines) await lines.code(); },
+  }, () => mode === "agent" && !flamewake.open && !inLines && !phone.current && sidePanel === null && !startScreen);
   let onboardingDone = $state(false);
   const showOnboarding = $derived(settings.onboardingOpen || (!browser && Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
   const idePaneView = lazyComponent(() => ideEntered, () => import("./components/ide/IdePane.svelte"));
@@ -236,6 +243,7 @@
     }
     if (isTerminalFocused(event.target)) return;
     if ((flamewake.open || inLines) && event.key.toLowerCase() !== "b") return;
+    if (dockKeydown(event)) return;
     if (event.key === "Escape") {
       if (event.defaultPrevented || event.isComposing || event.repeat || mode === "ide" ||
           sidePanel !== null || !showThread || settings.open || run.view.stopping ||
@@ -256,12 +264,6 @@
       void run.checkpoints[event.shiftKey ? "redo" : "undo"](focused);
     }
   }
-  $effect(() => {
-    workspace.reconcile(
-      new Set(run.view.subagents.items.map((item) => item.id)),
-      new Set(topModuleSurfaces.map((item) => `${item.module}:${item.id}`)),
-    );
-  });
   const agentShell: AppShell = {
     view: () => (flamewake.open ? "flamewake" : inLines ? "lines" : mode),
     show: async (next) => {
@@ -289,7 +291,7 @@
     const disconnect = run.connect();
     const openChild = (event: Event): void => {
       const id = (event as CustomEvent<{ id?: unknown }>).detail?.id;
-      if (typeof id === "string" && run.view.subagents.items.some((item) => item.id === id)) {
+      if (typeof id === "string" && run.side.ownerOf(id)) {
         workspace.select(`subagent:${id}`, splitMode);
       }
     };
@@ -313,9 +315,7 @@
 {#snippet taskHeader()}
   <MainHeader title={run.title || run.project} phase={run.view.phase}
     busy={run.view.busy} stopping={run.view.stopping} coolingDown={run.controls.coolingDown} onStop={run.stop}
-    surface={workspace.surface} changes={run.view.thread.changeFiles.length} checkpoints={run.checkpoints.list.length}
-    {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
-    subagents={run.view.subagents.items} moduleSurfaces={topModuleSurfaces}
+    surface={workspace.surface} {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
     onSelect={selectSurface} onToggleDockOpen={() => workspace.toggleDockOpen()} onToggleSplit={() => workspace.toggleSplit(canSplit)} />
 {/snippet}
 <svelte:window onkeydown={onKeydown} bind:innerWidth={viewportWidth} />
@@ -364,7 +364,7 @@
             {@render taskHeader()}
           {/if}
           {#if selectedSubagent}
-            <SubagentPane agent={selectedSubagent} action={run.view.subagents.action(selectedSubagent)} onStop={() => void run.task.stopSubagent(selectedSubagent.id)} />
+            <SubagentPane agent={selectedSubagent} action={run.view.subagents.action(selectedSubagent)} onStop={() => void run.side.ownerOf(selectedSubagent.id)?.task.stopSubagent(selectedSubagent.id)} />
           {:else if selectedModule}
             <ModuleApprovals items={run.view.thread.items} />
             {#key `${run.activeTask}:${selectedModule.module}:${selectedModule.id}:${selectedModule.revision}`}
@@ -411,12 +411,10 @@
                   <AgentChats agents={run.view.subagents.items} messenger={run.view.subagents.messenger} onPost={run.task.postMessage} docked={splitMode} />
                 {/key}
               {/snippet}
-              <InspectorPanel {chats} hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized} openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} surfaces={dockSurfaces} sessionId={run.activeTask}
+              <InspectorPanel {chats} hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized} onScreen={mode === "agent" && sidePanel === null} openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} sessionId={run.activeTask}
               files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals} onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}
-              onRestoreCheckpoint={(id, target) => void run.checkpoints.restore(id, target)} onRefreshCheckpoints={() => void run.checkpoints.refresh()} subagents={run.view.subagents.items} subagentAction={(agent) => run.view.subagents.action(agent)}
-              onStopSubagent={(id) => void run.task.stopSubagent(id)} moduleSurfaces={topModuleSurfaces} moduleHarness={harness} threadItems={run.view.thread.items} onSelectDockTab={(id) => workspace.activateDockTab(id)}
-              onCloseDockTab={(id) => workspace.closeDockTab(id)} onMoveDockTab={(fromId, toId) => workspace.moveDockTab(fromId, toId)} onAddDockTab={(id) => { if (id === "terminal") terminalDockOpen = false; workspace.openInDock(id); }}
-              onToggleMaximize={() => workspace.toggleDockMaximized()} onCollapseDock={() => workspace.toggleDockOpen()} />
+              onRestoreCheckpoint={(id, target) => void run.checkpoints.restore(id, target)} onRefreshCheckpoints={() => void run.checkpoints.refresh()} subagents={allSubagents} subagentAction={(agent) => run.view.subagents.action(agent)}
+              onStopSubagent={(id) => void run.side.ownerOf(id)?.task.stopSubagent(id)} moduleSurfaces={topModuleSurfaces} moduleHarness={harness} threadItems={run.view.thread.items} />
             </div>
           {/if}
         </div>

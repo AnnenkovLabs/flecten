@@ -4,7 +4,6 @@ import type { CustomCommandInfo } from "./agent-types";
 import { contextMentions } from "./composer/context-mentions";
 import type { ContextReference } from "./composer/context-types";
 import * as drafts from "./composer/drafts.svelte";
-import { promptAttachments } from "./composer/images";
 import type { SendMode } from "./composer/types";
 import { Front } from "./computers/front.svelte";
 import type { ContextView } from "./context-meter.svelte";
@@ -15,13 +14,15 @@ import { IdeWorkspace } from "./ide.svelte";
 import { ModuleStore } from "./modules/store.svelte";
 import { applyPreferences, preferences } from "./preferences.svelte";
 import { rejectInvalidPrompt } from "./prompt-limit";
+import { retryStatus } from "./retry-status.svelte";
 import { TaskActivity } from "./run/activity.svelte";
-import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
+import { isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
+import { listenCards } from "./run/card-intents";
+import { ChatOpening } from "./run/chat-opening.svelte";
+import { dispatchRun, followUp } from "./run/chat-send";
 import { Checkpoints } from "./run/checkpoints.svelte";
 import { RunControls } from "./run/controls.svelte";
-import { loadHistory, loadReplay } from "./run/history-requests";
-import { listenIntents } from "./run/intents";
 import { MessageHistory } from "./run/message-history.svelte";
 import { type ModelHost, RunModels } from "./run/model";
 import { interruptedToast, threadError } from "./run/notices";
@@ -29,6 +30,7 @@ import { Projects } from "./run/projects.svelte";
 import { Reconnect } from "./run/reconnect";
 import { serviceRecovery } from "./run/service-recovery.svelte";
 import * as sessionList from "./run/sessions";
+import { SideChats } from "./run/side-chats";
 import { StorageMigration } from "./run/storage-migration.svelte";
 import { TaskCommands } from "./run/task-commands";
 import { type SessionEvent, TaskView } from "./run/view.svelte";
@@ -65,12 +67,19 @@ export class RunStore implements TaskHost, ModelHost {
   variant = $state<string | undefined>(undefined);
   difficulty = $state<Difficulty>("standard");
   readonly #models = new RunModels(this);
+  get models(): RunModels {
+    return this.#models;
+  }
+  readonly side = new SideChats(this);
   get modelChange(): Promise<void> {
     return this.#models.ready(this.#sessionId);
   }
   sessions = $state<AgentSessionSummary[]>([]);
   activeTask = $state("current");
-  openingTask = $state<string | null>(null);
+  readonly opening = new ChatOpening();
+  get openingTask(): string | null {
+    return this.opening.id;
+  }
   get contextMentions() {
     return contextMentions(this.ide.context, this.sessions, extensions.mcp);
   }
@@ -79,7 +88,10 @@ export class RunStore implements TaskHost, ModelHost {
   }
   files = $state<string[]>([]);
   readonly activity = new TaskActivity();
-  readonly view = new TaskView({ checkpointSaved: () => void this.checkpoints.refresh() });
+  readonly view = new TaskView(
+    { checkpointSaved: () => void this.checkpoints.refresh() },
+    retryStatus,
+  );
   readonly history = new MessageHistory({
     view: this.view,
     sessionId: () => this.#sessionId,
@@ -102,8 +114,6 @@ export class RunStore implements TaskHost, ModelHost {
     onRestored: () => this.view.thread.clearFiles(),
   });
   #sessionId: string | null = null;
-  #buffer: { id: string; events: SessionEvent[] } | null = null;
-  #loadSequence = 0;
   #configErrorShown = false;
   #projectSequence = 0;
   #attached = false;
@@ -150,18 +160,7 @@ export class RunStore implements TaskHost, ModelHost {
     const unbind = bindAgentGate(serviceRecovery);
     const offAgent = onAgentEvent((event) => this.handle(event));
     const offTasks = listenTaskEvents(this);
-    const offIntents = listenIntents({
-      approval: (sessionId, id, choice, feedback) =>
-        void this.task.respondApproval(sessionId, id, choice, feedback),
-      questionAnswer: (sessionId, id, answers, note) =>
-        void this.task.respondQuestion(sessionId, id, answers, note),
-      questionDismiss: (sessionId, id, note) => void this.task.dismissQuestion(sessionId, id, note),
-      cancelTool: (callId) => void this.task.cancelTool(callId),
-      continueTask: () => this.controls.continue(),
-      compactContext: (focus) => void this.task.compact(focus),
-      controlCompaction: (a) => (a === "stop" ? this.stop() : void this.task.controlCompaction(a)),
-      stopJob: (id) => void this.task.stopJob(id),
-    });
+    const offIntents = listenCards(this);
     const offModules = this.modules.watch(() => this.connection === "ready");
     const offDrafts = drafts.listenComposerDrafts();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
@@ -200,13 +199,13 @@ export class RunStore implements TaskHost, ModelHost {
         this.terminals.handle(event.event);
         return;
       case "response":
-        if (!event.ok && event.requestId)
-          this.view.failed(event.error ?? t("Could not send"), "run_rejected", event.requestId);
+        if (event.ok || !event.requestId) return;
+        for (const chat of [this, ...this.side])
+          chat.view.failed(event.error ?? t("Could not send"), "run_rejected", event.requestId);
         return;
       case "error":
         if (event.code === "project_locked") this.#reconnect.hold();
-        if (!event.sessionId || event.sessionId === this.#sessionId) this.view.error(event);
-        else toast.error(`«${this.#titleOf(event.sessionId)}»: ${event.message}`);
+        this.#error(event);
         return;
       case "agent.exit":
         this.#exit(event.message, event.restarting);
@@ -218,6 +217,15 @@ export class RunStore implements TaskHost, ModelHost {
         this.#interrupted(event.interrupted, event.resumed);
         return;
     }
+  }
+  #error(event: Extract<AgentEvent, { type: "error" }>): void {
+    if (!event.sessionId || event.sessionId === this.#sessionId) {
+      this.view.error(event);
+      return;
+    }
+    const side = this.side.get(event.sessionId);
+    if (side?.loaded) side.view.error(event);
+    if (!side?.inView) toast.error(`«${this.#titleOf(event.sessionId)}»: ${event.message}`);
   }
   submit(
     text: string,
@@ -235,17 +243,8 @@ export class RunStore implements TaskHost, ModelHost {
     if (!this.view.busy || !sessionId)
       return this.start(text, attachments, contexts, false, inlineImages, origin, voiceShare);
     if (rejectInvalidPrompt(text, inlineImages)) return false;
-    const generation = this.view.generation;
-    const type = mode === "steer" ? "steer" : "queue.add";
-    const extra = promptAttachments(attachments, contexts, inlineImages);
-    if (origin && type === "steer") Object.assign(extra, { origin });
-    if (voiceShare) Object.assign(extra, { voiceShare });
-    requestAgent({ type, sessionId, id: uniqueId("q"), text, ...extra }, 10_000)
-      .then((response) => {
-        if (this.#sessionId === sessionId && this.view.generation === generation)
-          this.view.attach(response.state);
-      })
-      .catch((error: unknown) => toast.error(t("Message was not queued: {0}", [message(error)])));
+    const message = { text, attachments, contexts, inlineImages, origin, voiceShare };
+    followUp(this.view, this.sessionId, mode, message);
     return true;
   }
   continue = (): boolean => this.start("/continue", [], [], true);
@@ -262,40 +261,29 @@ export class RunStore implements TaskHost, ModelHost {
       return false;
     if (rejectInvalidPrompt(text, inlineImages)) return false;
     const sessionId = this.ensureSession();
-    const clientId = continuation
-      ? this.view.beginContinuation()
-      : this.view.begin(text, inlineImages);
-    const prompt = continuation ? "" : text;
-    const list = this.sessions;
-    this.sessions = sessionList.startedInlineSessions(list, sessionId, prompt, inlineImages);
+    this.started(sessionId, continuation ? "" : text, inlineImages);
     const project = this.#projectSequence;
-    const dispatch = (): boolean => {
-      if (project !== this.#projectSequence) return false;
-      const sent = sendAgent({
-        type: "run",
-        prompt: text,
-        ...(origin ? { origin } : {}),
-        ...(voiceShare ? { voiceShare } : {}),
-        sessionId,
-        clientId,
-        requestId: clientId,
-        ...(continuation ? { continuation: true } : {}),
-        ...this.#models.runOptions(sessionId),
-        ...promptAttachments(attachments, contexts, inlineImages),
-      });
-      if (!sent)
-        this.view.failed(
-          t("The core is only available in the app. Open the Electron window."),
-          "bridge",
-          clientId,
-        );
-      return sent;
-    };
-    if (this.#models.pending(sessionId)) void this.modelChange.then(dispatch);
-    else if (!dispatch()) return false;
-    focusComposer();
-    return true;
+    const sent = dispatchRun({
+      text,
+      attachments,
+      contexts,
+      inlineImages,
+      origin,
+      voiceShare,
+      view: this.view,
+      models: this.#models,
+      sessionId,
+      current: () => project === this.#projectSequence,
+      continuation,
+    });
+    if (sent) focusComposer();
+    return sent;
   }
+  /** Lists a chat as soon as its message leaves, before the core says it started. */
+  started(id: string, prompt: string, inlineImages: InlineImage[]): void {
+    this.sessions = sessionList.startedInlineSessions(this.sessions, id, prompt, inlineImages);
+  }
+  projectRevision = (): number => this.#projectSequence;
   sessionId = (): string | null => this.#sessionId;
   ensureSession(id = uniqueId("s")): string {
     const sessionId = this.#sessionId ?? id;
@@ -315,16 +303,11 @@ export class RunStore implements TaskHost, ModelHost {
     else if (this.#reconnect.held) sendAgent({ type: "hello" });
   }
   newTask(): void {
-    this.#cancelOpen();
+    this.opening.cancel();
     this.#show(null);
   }
-  #cancelOpen(): void {
-    this.#loadSequence += 1;
-    this.#buffer = null;
-    this.openingTask = null;
-  }
   selectTask = async (id: string): Promise<void> =>
-    id === this.activeTask ? this.#cancelOpen() : this.#open(id);
+    id === this.activeTask ? this.opening.cancel() : this.#open(id);
   async refreshSessions(): Promise<void> {
     if (this.connection !== "ready" || this.migration.snapshot) return;
     const project = this.#projectSequence;
@@ -372,53 +355,27 @@ export class RunStore implements TaskHost, ModelHost {
     this.#models.focus(id);
   }
   async #open(id: string): Promise<void> {
-    const ticket = ++this.#loadSequence;
-    const modelRevision = this.#models.revision(id);
-    this.#buffer = { id, events: [] };
-    this.openingTask = id;
-    try {
-      const current = () => ticket === this.#loadSequence;
-      const stored = await loadHistory(id, current);
-      if (ticket !== this.#loadSequence) return;
-      const [replay, status] = await Promise.all([
-        loadReplay(id, current).catch(() => undefined),
-        requestAgent({ type: "status", sessionId: id }),
-      ]);
-      if (ticket !== this.#loadSequence) return;
-      const buffered = this.#buffer?.id === id ? this.#buffer.events : [];
-      this.#buffer = null;
-      const events = attachedEvents(stored.events ?? [], replay);
-      this.#models.restore(id, [...events, ...buffered], status.info, modelRevision);
-      this.#show(id);
-      this.history.set(stored.messageVersions);
-      this.view.restore(events);
-      this.view.attach(status.state);
-      for (const event of afterReplay(buffered, replay)) this.view.apply(event);
-      focusComposer();
-    } catch (error) {
-      if (ticket === this.#loadSequence) {
-        this.#buffer = null;
-        toast.error(t("Could not open the task. Select it again. {0}", [message(error)]));
-      }
-    } finally {
-      if (ticket === this.#loadSequence) this.openingTask = null;
-    }
+    const read = await this.opening.read(id, {
+      view: this.view,
+      history: this.history,
+      models: this.#models,
+      show: () => this.#show(id),
+    });
+    if (read === "read") focusComposer();
   }
   #sessionEvent(event: SessionEvent): void {
     this.activity.apply(event);
     if (event.type === "model.selected") this.#models.selected(event);
-    const isStart = event.type === "session.started" && !event.internal;
-    const userStart = isStart && !event.resumed && !event.continuation;
     this.sessions = sessionList.sessionsAfter(this.sessions, event);
-    if (
-      event.sessionId === this.#sessionId &&
-      !this.#buffer &&
-      (userStart || event.type === "steer.applied" || event.type === "session.finished")
-    )
+    const front = event.sessionId === this.#sessionId;
+    const side = this.side.get(event.sessionId);
+    side?.receive(event);
+    if (front && !this.opening.pending && sessionList.refreshesVersions(event))
       void this.history.refresh();
-    if (this.#buffer?.id === event.sessionId) this.#buffer.events.push(event);
-    else if (event.sessionId === this.#sessionId) this.view.apply(event);
-    else backgroundEvent(event, this.sessions, () => void this.checkpoints.refresh());
+    if (this.opening.hold(event)) return;
+    if (front) this.view.apply(event);
+    else if (!side?.inView)
+      backgroundEvent(event, this.sessions, () => void this.checkpoints.refresh());
   }
   #status(event: Extract<AgentEvent, { type: "status" }>): void {
     const restored = serviceRecovery.connected();
@@ -426,6 +383,7 @@ export class RunStore implements TaskHost, ModelHost {
     applyPreferences(event.ui);
     const { type: _type, ...info } = event;
     this.#models.status(info);
+    for (const chat of this.side) chat.models.status(info);
     this.connection = "ready";
     if (this.migration.runtimeReady()) {
       void this.refreshSessions();
@@ -441,6 +399,7 @@ export class RunStore implements TaskHost, ModelHost {
     }
     if (this.#reconnect.ready() || restored) {
       if (this.#sessionId) void this.#open(this.#sessionId);
+      for (const chat of this.side) chat.reload();
       return;
     }
     const first = !this.#attached;
@@ -458,7 +417,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.#attached = true;
     if (this.front.elsewhere && (this.front.rejoin(false) || this.front.away)) return;
     this.migration.interrupted();
-    this.view.coreLost();
+    for (const chat of [this, ...this.side]) chat.view.coreLost();
     this.activity.sync([]);
     if (this.#reconnect.held) {
       serviceRecovery.reset();
@@ -477,6 +436,10 @@ export class RunStore implements TaskHost, ModelHost {
     this.front.at(cwd, location);
     this.#projectSequence++;
     this.#models.reset();
+    for (const chat of this.side) {
+      chat.release();
+      chat.models.reset();
+    }
     this.dictionary.reset();
     this.twin.reset();
     this.ide.reset();
@@ -496,5 +459,6 @@ export class RunStore implements TaskHost, ModelHost {
     void this.refreshSessions();
     interruptedToast(interrupted.length, resumed.length);
     if (this.#sessionId && interrupted.includes(this.#sessionId)) void this.#open(this.#sessionId);
+    for (const chat of this.side) if (interrupted.includes(chat.id)) chat.reload();
   }
 }

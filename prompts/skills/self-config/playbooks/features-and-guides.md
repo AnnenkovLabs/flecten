@@ -8,6 +8,10 @@ With **Separate conversation from execution** on (Settings, Models), Talker answ
 
 The `chats` tool starts, reads, steers and stops other chats of the project, each a full chat on its own model, listed under its leader in the sidebar; Flecten wakes the leader when one finishes, fails or asks. Subagents (`task`) are short pieces inside one step. Agents of chats working side by side, or active within the last hour, can write to each other (`chats_working_nearby`, `message_another_chat`). `who_changed_file` finds which chat changed a file or its lines, when and for what request. Words written by an agent never count as the user's: they grant nothing and teach neither memory nor Twin.
 
+## Tabs beside the chat
+
+A file, a chat, an Atlas page or board, a terminal and Git changes each open as a tab of their own, any number at once: beside the conversation in split view, in the header otherwise. A file tab is the full editor. Closing a terminal tab leaves its shell running. In split view a file clicked in the chat opens as a tab; without it the file viewer has **Open as a tab**.
+
 ## Twin
 
 A background agent that follows the work and speaks in the chat as the user when the result misses their taste. It learns from what the user corrected: cases, patterns, rules and hints, each backed by an exact quote, kept in the profile and shared by all projects; switches stay per project. It can import histories of other coding tools, or be taught from an IDE diff. It never grants approvals. Open it with Twin in the sidebar.

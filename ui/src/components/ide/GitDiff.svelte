@@ -6,8 +6,14 @@
     diff,
     onClose,
     onEdit,
-  }: { diff: { path: string; text: string; staged: boolean }; onClose: () => void; onEdit: () => void } =
-    $props();
+    back = false,
+  }: {
+    diff: { path: string; text: string; staged: boolean };
+    onClose: () => void;
+    onEdit: () => void;
+    /** The diff stands in place of the list, so leaving it reads as going back. */
+    back?: boolean;
+  } = $props();
 
   type DiffLineKind = "add" | "del" | "hunk" | "meta" | "context";
 
@@ -30,12 +36,19 @@
 
 <section class="git-diff" aria-label={t("Git changes")}>
   <header>
+    {#if back}
+      <button type="button" aria-label={t("Back")} onclick={onClose} {@attach (node) => node.focus()}>
+        <Icon name="back" size={16} />
+      </button>
+    {/if}
     <span data-tooltip={diff.path}>{diff.path}</span>
     <small>{diff.staged ? t("Staged for commit") : t("Working copy")}</small>
     <button type="button" onclick={onEdit}>{t("Open file")}</button>
-    <button type="button" aria-label={t("Close Git changes")} onclick={onClose}>
-      <Icon name="x" size={14} />
-    </button>
+    {#if !back}
+      <button type="button" aria-label={t("Close Git changes")} onclick={onClose}>
+        <Icon name="x" size={14} />
+      </button>
+    {/if}
   </header>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (The diff scroll region is keyboard accessible.) -->
   <div class="diff-body" tabindex="0" role="region" aria-label={t("Diff text")}>
@@ -56,6 +69,7 @@
     flex: 1;
     min-height: 0;
     min-width: 0;
+    container-type: inline-size;
   }
   header {
     display: flex;
@@ -127,7 +141,7 @@
     color: var(--muted);
     font-family: var(--font);
   }
-  @media (max-width: 600px) {
+  @container (max-width: 600px) {
     small {
       display: none;
     }

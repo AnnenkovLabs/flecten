@@ -170,6 +170,7 @@
       });
     }
   });
+  $effect(() => { ide.onScreen = active; });
   $effect(() => { releaseClosedModels(ide.tabs.map((tab) => tab.path)); });
   onMount(() => {
     ide.layout.restore();
@@ -218,7 +219,7 @@
       {#if review}<ChangeReview file={review} onEdit={() => open(review.path)} onClose={() => (reviewPath = null)} />{/if}
       <div class="editor-columns" class:is-split={!!secondary} hidden={reviewing}>
         {#if document}
-          <EditorDocument {ide} {document} action={primaryAction} focused={focused === "primary" || !secondary} onFocus={() => (focused = "primary")} onCursor={cursor} />
+          <EditorDocument {ide} {document} action={primaryAction} autofocus={active} focused={active && (focused === "primary" || !secondary)} onFocus={() => (focused = "primary")} onCursor={cursor} />
         {:else}
           <div class="ide-welcome">
             <Icon name="layers" size={32} />
@@ -230,7 +231,7 @@
             <button type="button" onclick={() => execute("palette")}><Icon name="more" size={16} />{t("All commands")} <kbd>{modLabel}+Shift+P</kbd></button>
           </div>
         {/if}
-        {#if secondary}<EditorDocument {ide} document={secondary} action={secondaryAction} focused={focused === "secondary"} onFocus={() => (focused = "secondary")} onCursor={cursor} onClose={() => (splitPathValue = null)} />{/if}
+        {#if secondary}<EditorDocument {ide} document={secondary} action={secondaryAction} autofocus={active} focused={active && focused === "secondary"} onFocus={() => (focused = "secondary")} onCursor={cursor} onClose={() => (splitPathValue = null)} />{/if}
       </div>
     </div>
     <section class="ide-output" aria-label={t("Terminal and output")} hidden={!outputOpen}>

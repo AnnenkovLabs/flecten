@@ -24,6 +24,7 @@
   } from "../../lib/terminal/xterm-config";
   import Icon from "../Icon.svelte";
   import TerminalOverlays from "./TerminalOverlays.svelte";
+  import "./terminal-viewport.css";
 
   interface Props {
     store: TerminalStore;
@@ -42,6 +43,8 @@
   let lastCols = 0;
   let lastRows = 0;
   let lastCursor = 0;
+  /** Earlier output is in place: only then may the size change, so that its lines reflow. */
+  let ready = false;
   let hasSelection = $state(false);
   let findOpen = $state(false);
   let findQuery = $state("");
@@ -59,7 +62,9 @@
   const errorText = $derived(store.errors[tab.id] ?? null);
 
   function fitAndResize(): void {
-    if (!active || !fit || !terminal || !host || !host.clientWidth || !host.clientHeight) return;
+    // Hidden, the PTY may be resized by another view of it: forget the size and send it again on show.
+    if (host && (!host.clientWidth || !host.clientHeight)) lastCols = 0;
+    if (!ready || !active || !fit || !terminal || !host || !host.clientWidth || !host.clientHeight) return;
     try {
       fit.fit();
     } catch {
@@ -239,6 +244,11 @@
     let alive = true;
     let replayed = false;
     const queued: Array<{ data: string; cursor: number }> = [];
+    const settle = (): void => {
+      if (!alive) return;
+      ready = true;
+      scheduleFit();
+    };
 
     const unsubscribe = store.subscribe(tab.id, (event) => {
       if (!alive) return;
@@ -268,6 +278,7 @@
       .then((snapshot) => {
         if (!alive) return;
         replayed = true;
+        term.resize(tab.cols, tab.rows);
         if (snapshot.data) term.write(snapshot.data);
         lastCursor = snapshot.cursor;
         for (const chunk of queued) {
@@ -277,9 +288,11 @@
           }
         }
         queued.length = 0;
+        term.write("", settle);
       })
       .catch(() => {
         replayed = true;
+        settle();
       });
 
     let fitFrame: number | null = null;

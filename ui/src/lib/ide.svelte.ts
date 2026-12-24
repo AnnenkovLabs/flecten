@@ -64,6 +64,10 @@ export class IdeWorkspace {
   loadingFiles = $state(false);
   filesError = $state<string | null>(null);
   pending = $state<Pending | null>(null);
+  /** True while the IDE screen is in front; it then owns the dialogs about its documents. */
+  onScreen = $state(false);
+  /** Told of a file or folder renamed here, so what else shows it can follow. */
+  renamed?: (from: string, to: string) => void;
   #generation = 0;
   #refreshing: Promise<void> | null = null;
   #refreshAgain = false;
@@ -107,10 +111,14 @@ export class IdeWorkspace {
   }
 
   async open(path: string): Promise<void> {
-    const existing = this.tabs.find((document) => document.path === path);
     this.activePath = path;
     this.#remember(path);
-    if (existing) return;
+    await this.load(path);
+  }
+
+  /** Reads a file into the open documents without moving the IDE screen to it. */
+  async load(path: string): Promise<void> {
+    if (this.tabs.some((document) => document.path === path)) return;
     this.tabs.push({
       path,
       text: "",
@@ -273,6 +281,7 @@ export class IdeWorkspace {
         if (tab.file) tab.file.path = next;
       }
     }
+    if (operation === "rename") this.renamed?.(path, destination);
     await this.requestRefresh();
     if (operation === "create-file") await this.open(path);
   }

@@ -20,12 +20,14 @@ export interface FileView {
 export class FileViewer {
   current = $state<FileView | null>(null);
   #request = 0;
+  /** Takes a file elsewhere, such as a tab beside the conversation; false leaves it to the viewer. */
+  host?: ((path: string, line?: number) => boolean) | undefined;
 
   async open(rawPath: string, explicitLine?: number): Promise<void> {
     const parsed = parseFileReference(rawPath);
     const path = parsed.path;
     const line = explicitLine ?? parsed.line;
-    if (!path) return;
+    if (!path || this.host?.(path, line)) return;
     trackUiAction("file_viewer_open");
     const request = ++this.#request;
     const base = { path, ...(line !== undefined && line > 1 ? { line } : {}) };

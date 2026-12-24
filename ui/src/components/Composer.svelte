@@ -27,7 +27,8 @@
   import type { Difficulty } from "../../../shared/difficulty";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
   import type { ComposerEdit } from "../lib/message-types";
-  import { COMPOSER_FOCUS_EVENT, consumeComposerFocus } from "../lib/ui-polish";
+  import { useChat } from "../lib/run/chat-scope";
+  import { listenComposerWindow } from "../lib/composer/window-events";
   import ComposerBar from "./ComposerBar.svelte";
   import PromptEditor from "./composer/PromptEditor.svelte";
   import { type MentionSpan, sentDoc } from "../lib/composer/prompt-document";
@@ -109,6 +110,8 @@
     twin, twinEnabled = false, onOpenTwin, onOpenModels, offline,
   }: Props = $props();
   const atlas = getContext<AtlasStore>(atlasKey); const lines=useLines();
+  const side = useChat();
+  const uid = $props.id();
   let wiki = $state<ReturnType<typeof wikiQuery>>();
   let text = $state("");
   let editor = $state<PromptEditor>();
@@ -128,7 +131,7 @@
   let editError = $state(false);
   let historyVersion = $state(0);
   const historyNav = new PromptHistoryNavigator();
-  const activeDraft = $derived(editing?.key ?? composerDrafts.task);
+  const activeDraft = $derived(editing?.key ?? side?.draft ?? composerDrafts.task);
   const pending = $derived(atlas?.chat.pending?.task === activeDraft ? atlas?.chat.pending : undefined);
   const historyEntries = $derived.by(() => {
     void historyVersion;
@@ -138,7 +141,8 @@
   const voice = $derived(new VoiceInput({ insert: (transcript) => editor?.insertDictation(transcript) }));
   const canSend = $derived(!serviceRecovery.blocked && !offline && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
   const showTwinPerch = $derived(Boolean(!phone.current && twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen && !dropActive));
-  const mentionItems = $derived([...(lineChat || editing?[]:lines?.mentions(mentions)??[]),...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
+  // Sending to a line acts on the main chat, so a side chat does not offer it.
+  const mentionItems = $derived([...(lineChat || editing || side?[]:lines?.mentions(mentions)??[]),...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
   const knownPaths = $derived(new Set(files));
   async function pickFiles(): Promise<void> {
     const task = activeDraft;
@@ -213,30 +217,13 @@
     requestAnimationFrame(() => editor?.focus());
   }
   onMount(() => {
-    const onFocusRequest = (): void => {
-      consumeComposerFocus();
-      focusTextarea();
-    };
-    const blockNativeDrop = (event: DragEvent): void => {
-      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-    };
-    const onVoiceEscape = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], :popover-open")) return;
-      if (voice.active) { event.preventDefault(); voice.cancel(); }
-      else if (editing) { event.preventDefault(); cancelEdit(); }
-    };
-    if (consumeComposerFocus()) void tick().then(focusTextarea);
-    window.addEventListener(COMPOSER_FOCUS_EVENT, onFocusRequest);
-    window.addEventListener("dragover", blockNativeDrop);
-    window.addEventListener("drop", blockNativeDrop);
-    window.addEventListener("keydown", onVoiceEscape);
-    return () => {
-      window.removeEventListener(COMPOSER_FOCUS_EVENT, onFocusRequest);
-      window.removeEventListener("dragover", blockNativeDrop);
-      window.removeEventListener("drop", blockNativeDrop);
-      window.removeEventListener("keydown", onVoiceEscape);
-      voice.dispose();
-    };
+    const off = listenComposerWindow(side?.id, focusTextarea, () => {
+      if (voice.active) voice.cancel();
+      else if (editing) cancelEdit();
+      else return false;
+      return true;
+    });
+    return () => { off(); voice.dispose(); };
   });
   $effect(() => { if (running) voice.cancel(); });
   function submit(event: SubmitEvent): void {
@@ -254,6 +241,8 @@
     if (voice.active || (!text.trim() && !attachments.length)) return;
     const share = editor?.voiceShare() ?? 0;
     const chip = mentions.find(m => m.kind === "line");
+    // A line tag carried into a side chat must not go to the agent as plain words.
+    if (chip && side) { toast.show(t("Send to Lines from the main chat.")); return; }
     if (chip && !lineChat) {
       const task = draftTask;
       savingEdit = true;
@@ -296,7 +285,8 @@
     text = "";
     mentions = [];
     rich = undefined;
-    clearComposerDraft(composerDrafts.task);
+    // Sending a first message moves the main draft to a new key; a side chat keeps its own.
+    clearComposerDraft(side?.draft ?? composerDrafts.task);
     attachments = [];
     closeMention();
     slashOpen = false;
@@ -454,16 +444,17 @@
         closeMention();
       }}/>
     {:else if mentionOpen}
-      <MentionMenu items={mentionItems} query={mentionQuery} onSelect={selectMention} onClose={closeMention} />
+      <MentionMenu id={side ? `${uid}-mention` : "mention-menu"} items={mentionItems} query={mentionQuery} onSelect={selectMention} onClose={closeMention} />
     {/if}
     {#if slashOpen}
-      <SlashMenu query={text} {commands} onSelect={(item) => sendDraft(sendMode, item)} onClose={() => (slashOpen = false)} />
+      <SlashMenu id={side ? `${uid}-slash` : "slash-menu"} query={text} {commands} onSelect={(item) => sendDraft(sendMode, item)} onClose={() => (slashOpen = false)} />
     {/if}
     {#if voice.active}
       <span class="sr-only voice-status" role="status">{voice.status}</span>
     {/if}
     {#key draftTask}
       <PromptEditor
+        id={side ? `${uid}-prompt` : "prompt"}
         bind:this={editor} bind:value={text} bind:mentions bind:rich {attachments} {commands} {placeholder}
         menu={mentionOpen ? "mention" : slashOpen ? "slash" : undefined}
         oninput={updateComposerHints} onselection={updateSelectionHints}
