@@ -182,6 +182,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `ui/src/components/skills/`, `ui/src/lib/skill-cards.svelte.ts` | Skill metadata window, shared settings form, and job state |
 | `ui/src/components/permissions/`, `settings/PermissionsSettings.svelte`, `settings/SandboxSettings.svelte` | Unified Access view: modes, saved rules, action permissions, and OS sandbox settings |
 | `ui/src/components/ApprovalDock.svelte`, `ApprovalCard.svelte` | Pending approval dock above chat and IDE composers with action buttons and persisted history receipts |
+| `ui/src/lib/dock/`, `ui/src/components/dock/`, `RightDockBar.svelte`, `RightDockLauncher.svelte`, `NewTabButton.svelte`, `PanelTabs.svelte`, `InspectorPanel.svelte`, `PanelResizer.svelte` | The right panel as a browser of the project: tab ids and the panes of item tabs (file, chat, page, terminal), the tab row of both layouts, the new-tab page, tab keys and per-project tabs; the row itself is `ui/src/lib/workspace.svelte.ts` |
 | `ui/src/components/ide/` | File tree, Monaco editor, and diff views |
 
 `shared/session-state.ts` defines the shared schema for lifecycle snapshots across backend and renderer.

@@ -19,7 +19,10 @@ export function showAgentBrowser(
   provideBrowserRequests({
     store: run.browser,
     canOpen: () => !onPhone(),
-    open: () => workspace.select("browser", splitShown()),
+    open: async (chat) => {
+      if (chat !== run.activeTask) await run.selectTask(chat);
+      if (chat === run.activeTask) workspace.select("browser", splitShown());
+    },
     chat: () => run.activeTask,
     async keep(chat, drawn, page) {
       const file = await saveEditedImage(

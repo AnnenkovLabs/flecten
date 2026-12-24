@@ -19,6 +19,7 @@
   import MediaViewer from "./viewers/MediaViewer.svelte";
   import PdfViewer from "./viewers/PdfViewer.svelte";
   import SqliteViewer from "./viewers/SqliteViewer.svelte";
+  import "./ide-editor.css";
 
   let {
     ide,
@@ -28,6 +29,7 @@
     onFocus,
     onCursor,
     onClose,
+    autofocus = true,
   }: {
     ide: IdeWorkspace;
     document: IdeDocument;
@@ -36,6 +38,7 @@
     onFocus: () => void;
     onCursor: (line: number, column: number, detail?: CursorDetail) => void;
     onClose?: () => void;
+    autofocus?: boolean;
   } = $props();
 
   let activeSymbol = $state<string | null>(null);
@@ -176,6 +179,7 @@
       readOnly={readOnly || document.loading}
       preferences={ide.layout.values}
       {action}
+      {autofocus}
       location={focused ? ide.location : null}
       onChange={(text) => ide.update(document.path, text)}
       onSave={() => void ide.save(document.path)}

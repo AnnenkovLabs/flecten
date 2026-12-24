@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import { useChat } from "../lib/run/chat-scope";
   import { compactContext, continueTask } from "../lib/run/intents";
   import { classifyErrorCard } from "../lib/run-errors";
   import type { ErrorItem } from "../lib/run-errors";
@@ -10,13 +11,14 @@
   let { item, onRepeat }: { item: ErrorItem; onRepeat?: ((prompt?: string) => void) | undefined } = $props();
 
   const card = $derived(classifyErrorCard(item));
+  const side = useChat();
 
   function openProviders(): void {
     void settings.openPanel("providers");
   }
 
   function compactHistory(): void {
-    compactContext();
+    compactContext(side?.id);
   }
 </script>
 
@@ -46,12 +48,12 @@
             <Icon name="layers" size={14} /> {t("Compact context")}
           </button>
           {#if onRepeat}
-            <button class="error-action" type="button" onclick={continueTask}>
+            <button class="error-action" type="button" onclick={() => continueTask(side?.id)}>
               <Icon name="chevron-right" size={14} /> {t("Continue")}
             </button>
           {/if}
         {:else if onRepeat && card.action === "continue"}
-          <button class="error-action" type="button" onclick={continueTask}>
+          <button class="error-action" type="button" onclick={() => continueTask(side?.id)}>
             <Icon name="chevron-right" size={14} /> {t("Continue")}
           </button>
         {:else if onRepeat}

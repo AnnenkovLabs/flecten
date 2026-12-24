@@ -188,6 +188,12 @@ export class TerminalStore {
   resize(id: string, cols: number, rows: number): void {
     const safeCols = Math.max(10, Math.min(500, Math.round(cols)));
     const safeRows = Math.max(2, Math.min(200, Math.round(rows)));
+    // The next view of this shell replays its output at the size it was printed for.
+    const tab = this.tabs.find((entry) => entry.id === id);
+    if (tab) {
+      tab.cols = safeCols;
+      tab.rows = safeRows;
+    }
     terminalSend("resize", { id, cols: safeCols, rows: safeRows });
   }
 

@@ -27,7 +27,6 @@ export default {
   "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
     "作業の確認、Workerへの応答、好みの学習に使用されます。Twin学習時のデフォルトモデルとしても使われます。",
   "Open panels": "開いているパネル",
-  "Open a panel": "パネルを開く",
   "Maximize panel": "パネルを最大化",
   "Restore panel size": "パネルサイズを戻す",
   "Hide right panel": "右パネルを隠す",

@@ -27,7 +27,6 @@ export default {
   "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
     "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.",
   "Open panels": "Open panels",
-  "Open a panel": "Open a panel",
   "Maximize panel": "Maximize panel",
   "Restore panel size": "Restore panel size",
   "Hide right panel": "Hide right panel",

@@ -4,22 +4,24 @@
  */
 
 import type { QuestionAnswer } from "../../../../shared/question";
-import type { RunStore } from "../run.svelte";
 
 /** `stop` cancels a running compaction, `cancel` a scheduled one, `check` asks if it can run. */
 export type CompactionControl = "stop" | "cancel" | "check";
 
 export type ApprovalChoice = "allow_once" | "allow_session" | "allow_always" | "deny";
 
+/** Where a card stands: a side chat's id, or nothing for the main chat. */
+type Chat = string | undefined;
+
 export interface RunIntents {
   approval(sessionId: string, id: string, choice: ApprovalChoice, feedback?: string): void;
   questionAnswer?(sessionId: string, id: string, answers: QuestionAnswer[], note?: string): void;
   questionDismiss?(sessionId: string, id: string, note?: string): void;
-  cancelTool(callId: string): void;
-  continueTask(): void;
-  compactContext?(focus?: string): void;
-  controlCompaction?(action: CompactionControl): void;
-  stopJob(id: string): void;
+  cancelTool(chat: Chat, callId: string): void;
+  continueTask(chat: Chat): void;
+  compactContext?(chat: Chat, focus?: string): void;
+  controlCompaction?(chat: Chat, action: CompactionControl): void;
+  stopJob(chat: Chat, id: string): void;
 }
 
 const APPROVAL = "flecten:approval";
@@ -61,29 +63,33 @@ export function answerApproval(
   emit(APPROVAL, { sessionId, id, choice, ...(feedback !== undefined ? { feedback } : {}) });
 }
 
-export function cancelToolCall(callId: string): void {
-  emit(CANCEL_TOOL, { callId });
+export function cancelToolCall(chat: Chat, callId: string): void {
+  emit(CANCEL_TOOL, { chat, callId });
 }
 
-export function continueTask(): void {
-  emit(CONTINUE, {});
+export function continueTask(chat: Chat): void {
+  emit(CONTINUE, { chat });
 }
 
-export function compactContext(focus?: string): void {
-  emit(COMPACT, typeof focus === "string" ? { focus } : {});
+export function compactContext(chat: Chat, focus?: string): void {
+  emit(COMPACT, { chat, ...(focus === undefined ? {} : { focus }) });
 }
 
-export function controlCompaction(action: CompactionControl): void {
-  emit(COMPACTION, { action });
+export function controlCompaction(chat: Chat, action: CompactionControl): void {
+  emit(COMPACTION, { chat, action });
 }
 
-export function stopJob(id: string): void {
-  emit(STOP_JOB, { id });
+export function stopJob(chat: Chat, id: string): void {
+  emit(STOP_JOB, { chat, id });
 }
 
 function detailOf(event: Event): Record<string, unknown> {
   const detail = (event as CustomEvent<unknown>).detail;
   return detail && typeof detail === "object" ? (detail as Record<string, unknown>) : {};
+}
+
+function chatOf(detail: Record<string, unknown>): Chat {
+  return typeof detail.chat === "string" ? detail.chat : undefined;
 }
 
 function isChoice(value: unknown): value is ApprovalChoice {
@@ -95,23 +101,8 @@ function isChoice(value: unknown): value is ApprovalChoice {
   );
 }
 
-export function listenRunIntents(run: RunStore): () => void {
-  return listenIntents({
-    approval: (sessionId, id, choice, feedback) =>
-      void run.task.respondApproval(sessionId, id, choice, feedback),
-    questionAnswer: (sessionId, id, answers, note) =>
-      void run.task.respondQuestion(sessionId, id, answers, note),
-    questionDismiss: (sessionId, id, note) => void run.task.dismissQuestion(sessionId, id, note),
-    cancelTool: (callId) => void run.task.cancelTool(callId),
-    continueTask: () => run.controls.continue(),
-    compactContext: (focus) => void run.task.compact(focus),
-    controlCompaction: (a) => (a === "stop" ? run.stop() : void run.task.controlCompaction(a)),
-    stopJob: (id) => void run.task.stopJob(id),
-  });
-}
-
 /** Subscribes to card intents; returns the unsubscribe. */
-function listenIntents(target: RunIntents): () => void {
+export function listenIntents(target: RunIntents): () => void {
   const listeners: Array<[string, (event: Event) => void]> = [
     [
       APPROVAL,
@@ -153,31 +144,33 @@ function listenIntents(target: RunIntents): () => void {
     [
       CANCEL_TOOL,
       (event) => {
-        const { callId } = detailOf(event);
-        if (typeof callId === "string") target.cancelTool(callId);
+        const detail = detailOf(event);
+        if (typeof detail.callId === "string") target.cancelTool(chatOf(detail), detail.callId);
       },
     ],
-    [CONTINUE, () => target.continueTask()],
+    [CONTINUE, (event) => target.continueTask(chatOf(detailOf(event)))],
     [
       COMPACT,
       (event) => {
-        const { focus } = detailOf(event);
-        target.compactContext?.(typeof focus === "string" ? focus : undefined);
+        const detail = detailOf(event);
+        const { focus } = detail;
+        target.compactContext?.(chatOf(detail), typeof focus === "string" ? focus : undefined);
       },
     ],
     [
       COMPACTION,
       (event) => {
-        const { action } = detailOf(event);
+        const detail = detailOf(event);
+        const { action } = detail;
         if (action === "stop" || action === "cancel" || action === "check")
-          target.controlCompaction?.(action);
+          target.controlCompaction?.(chatOf(detail), action);
       },
     ],
     [
       STOP_JOB,
       (event) => {
-        const { id } = detailOf(event);
-        if (typeof id === "string") target.stopJob(id);
+        const detail = detailOf(event);
+        if (typeof detail.id === "string") target.stopJob(chatOf(detail), detail.id);
       },
     ],
   ];

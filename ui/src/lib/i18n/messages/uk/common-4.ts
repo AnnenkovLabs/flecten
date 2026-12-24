@@ -26,7 +26,6 @@ export default {
   "Reviews work, answers the Worker, and observes your preferences. Also used as the default for Twin training.":
     "Перевіряє роботу, відповідає Worker і запам'ятовує ваші вподобання. Також використовується типово для навчання Twin.",
   "Open panels": "Відкриті панелі",
-  "Open a panel": "Відкрити панель",
   "Maximize panel": "Розгорнути панель",
   "Restore panel size": "Повернути розмір панелі",
   "Hide right panel": "Сховати праву панель",

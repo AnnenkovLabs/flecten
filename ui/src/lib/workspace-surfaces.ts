@@ -3,7 +3,7 @@ import { t } from "./i18n.svelte";
 import type { IconName } from "./icons";
 import type { SubagentView } from "./run/subagents.svelte";
 import { subagentStatus } from "./subagent-presentation";
-import type { DockSurfaceId } from "./workspace.svelte";
+import type { DockSurfaceId, WorkspaceSurface } from "./workspace.svelte";
 
 export interface DockSurfaceDescriptor {
   id: DockSurfaceId;
@@ -13,7 +13,19 @@ export interface DockSurfaceDescriptor {
   avatar?: number;
   status?: string;
   state?: SubagentView["status"];
+  /** The full path or folder when the label is a short name. */
+  tooltip?: string;
+  /** Holds edits that are not on disk. */
+  unsaved?: boolean;
+  /** The folder of a file whose name another tab has too. */
+  detail?: string;
 }
+
+/** A tab of the focus layout, where the conversation is a tab as well. */
+export type HeaderTab = Omit<DockSurfaceDescriptor, "id" | "icon"> & {
+  id: WorkspaceSurface;
+  icon?: IconName;
+};
 
 export function buildDockSurfaces(input: {
   changes: number;
@@ -21,12 +33,15 @@ export function buildDockSurfaces(input: {
   /** Offered with a pull request at hand; an open tab keeps its entry without one. */
   pull?: { number: number | undefined; open: boolean };
   subagents: readonly SubagentView[];
+  /** Subagents of side chats: shown only while they hold a tab. */
+  sideSubagents?: readonly SubagentView[];
   moduleSurfaces: readonly ModuleSurface[];
   /** What the chat's browser waits to show the person. */
   browser?: string | undefined;
 }): DockSurfaceDescriptor[] {
   return [
     { id: "changes", label: t("Changes"), icon: "edit", count: input.changes },
+    { id: "git", label: t("Git"), icon: "branch" },
     ...(input.pull?.number || input.pull?.open
       ? [
           {
@@ -47,7 +62,7 @@ export function buildDockSurfaces(input: {
     ...(input.subagents.length
       ? [{ id: "chats" as const, label: t("Chats"), icon: "chat" as const }]
       : []),
-    ...input.subagents.map((agent) => ({
+    ...[...input.subagents, ...(input.sideSubagents ?? [])].map((agent) => ({
       id: `subagent:${agent.id}` as const,
       label: agent.name,
       icon: "spark" as const,

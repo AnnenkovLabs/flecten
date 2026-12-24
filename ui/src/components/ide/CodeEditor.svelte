@@ -30,6 +30,8 @@
     readOnly?: boolean;
     preferences?: EditorPreferences;
     action?: { name: EditorAction; token: number } | null;
+    /** False for an editor that must not take the caret, the context or the cursor on its own. */
+    autofocus?: boolean;
     location?: { path: string; line: number; column: number; length: number; token: number } | null;
     onChange: (text: string) => void;
     onSave: () => void;
@@ -52,6 +54,7 @@
     preferences = { wrap: false, tabSize: 2, fontSize: 13, minimap: true },
     action = null,
     location = null,
+    autofocus = true,
   }: Props = $props();
 
   let host: HTMLDivElement;
@@ -134,13 +137,18 @@
       currentPath = path;
       instance.setModel(acquireModel(path, value, preferences.tabSize));
     }
-    instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      onSave();
+    // An action belongs to this editor alone; a command's key would go to the last editor made.
+    instance.addAction({
+      id: "flecten.save",
+      label: t("Save"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      run: () => onSave(),
     });
 
     const contentSub = instance.onDidChangeModelContent(() => {
       const activeModel = instance.getModel();
-      if (!syncing && activeModel) onChange(activeModel.getValue());
+      // While another file loads, the old model stays attached and another editor may type in it.
+      if (!syncing && activeModel && currentPath === path) onChange(activeModel.getValue());
       reportCursor(instance);
     });
     const cursorSub = instance.onDidChangeCursorSelection(() => {
@@ -165,8 +173,8 @@
 
     editor = instance;
     instance.layout();
-    instance.focus();
-    reportCursor(instance, true);
+    if (autofocus) instance.focus();
+    reportCursor(instance, autofocus);
 
     return () => {
       motionQuery.removeEventListener("change", onMotionChange);
@@ -216,7 +224,7 @@
           instance.setScrollPosition({ scrollTop: 0, scrollLeft: 0 });
         }
         instance.layout();
-        instance.focus();
+        if (autofocus) instance.focus();
       } else {
         instance.layout();
       }
@@ -226,7 +234,7 @@
         syncModelText(activeModel, text);
       }
       syncing = false;
-      reportCursor(instance, true);
+      reportCursor(instance, autofocus);
     });
   });
 
@@ -262,6 +270,8 @@
       const maxCol = model.getLineMaxColumn(lineNumber);
       const startColumn = Math.max(1, Math.min(maxCol, target.column));
       const endColumn = Math.min(maxCol, startColumn + Math.max(0, target.length));
+      // An editor that was hidden until now has no size yet, so nothing could be revealed in it.
+      instance.layout();
       instance.setSelection({
         startLineNumber: lineNumber,
         startColumn,
@@ -269,8 +279,8 @@
         endColumn,
       });
       instance.revealPositionInCenterIfOutsideViewport({ lineNumber, column: startColumn });
-      instance.focus();
-      reportCursor(instance, true);
+      if (autofocus) instance.focus();
+      reportCursor(instance, autofocus);
     });
   });
 </script>

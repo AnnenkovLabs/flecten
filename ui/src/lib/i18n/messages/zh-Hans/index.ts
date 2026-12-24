@@ -26,6 +26,9 @@ import computers from "./computers";
 import computersSettings from "./computers-settings";
 import context from "./context";
 import dictionary from "./dictionary";
+import dock from "./dock";
+import dockChat from "./dock-chat";
+import dockPanes from "./dock-panes";
 import part17 from "./editor";
 import part18 from "./editor-2";
 import part19 from "./editor-3";
@@ -100,6 +103,9 @@ export default {
   ...linesAwareness,
   ...remote,
   ...server,
+  ...dock,
+  ...dockChat,
+  ...dockPanes,
   ...flamewake,
   ...onboarding,
   ...themeColors,

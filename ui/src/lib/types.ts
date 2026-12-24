@@ -215,7 +215,7 @@ export interface NoticeItem {
   at?: string;
 }
 
-export type TabId = "changes" | "pull" | "history" | "terminal" | "browser";
+export type TabId = "changes" | "git" | "pull" | "history" | "terminal" | "browser";
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type ReasoningChoice = ReasoningEffort | "auto";

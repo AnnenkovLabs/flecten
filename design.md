@@ -45,6 +45,15 @@ Task headers, activity traces, responses, and the composer share one left axis i
 - **Structural seams.** One hairline seam divides sidebar from workspace; a second appears only when split view is open. Input borders, table dividers, and focus rings solve distinct problems - use them only where boundaries or interactivity would otherwise be unclear, rather than boxing every group.
 - **Simplified look.** Settings > Themes offers `Standard` and `Simplified` for every theme. Simplified lives in [simple.css](ui/src/themes/simple.css), switched by `data-look="simple"` on the root: space and one step of tone separate groups, and lines stay only in tables, quotes, the prompt, the open run trace, the selected tab, and the seam between two panes of one tone. Without frames, settings section headings carry the structure, so they are clearly larger than row labels. Components are styled for Standard; Simplified only overrides.
 
+### The Right Panel
+
+The panel is a browser of the project. A tab is a file, chat, page, terminal or panel; the person opens, keeps, reorders, closes and brings back tabs, and each project keeps its own row. Split and focus layouts show the same tabs: beside the conversation, or in the header after Conversation and the panels of the chat. Terminals are the exception: each has its own tab beside the conversation, while the focus layout keeps them on the one Terminal page with a vertical list at its side.
+
+- **Read at a glance.** One row of icon and name, no borders around tabs. A long name ends in an ellipsis and the tooltip holds the full path; two files of one name show their folder in muted text. The row scrolls, fades only on the side where more is hidden, and keeps "+" at its end.
+- **State in place.** A file opened in passing is a preview with an italic name; double click or drag keeps it. Unsaved edits take the close button's place as a dot. A working chat shows the live dot.
+- **New tab.** "+" and an empty panel show the same page: a search field, then new chat, new terminal, the panels and recent chats and pages. Typing searches chats, files, pages and terminals in one list moved with the arrow keys. Rows that load late join at the end, so the row under the pointer stays put.
+- **Width.** The panel takes up to 60% of the workspace while the conversation keeps 380px.
+
 ### Flamewake
 
 The page in `flamewake/ui` is the exception to this document: it keeps its own look, described in `flamewake/docs/DESIGN.md`, and fills the workspace inside one frame. The sidebar button named Flamewake opens it.

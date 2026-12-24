@@ -5,6 +5,10 @@ export function ownsThreadShortcut(scroller: HTMLElement): boolean {
   if (!scroller.checkVisibility()) return false;
   const focused = document.activeElement;
   if (focused?.closest(".monaco-editor, .xterm")) return false;
+  // A side chat takes a shortcut only with the focus inside it; anywhere else it is the main one's.
+  const side = scroller.closest("[data-side-chat]");
+  if ((focused?.closest("[data-side-chat]") ?? null) !== side) return false;
+  if (side) return true;
   const pane = focused?.closest('[role="tabpanel"]');
   if (pane) return pane.contains(scroller);
   const tab =

@@ -32,7 +32,7 @@ export interface Draft {
 export class AtlasStore {
   space = $state<AtlasSpace>("project");
   view = $state<View>("home");
-  trees = $state<Partial<Record<AtlasSpace, AtlasTree>>>({});
+  #trees = $state<Partial<Record<AtlasSpace, AtlasTree>>>({});
   spaces = $derived.by<AtlasSpace[]>(() => [
     ...(this.run.info?.projectRoot === null
       ? ["personal" as const]
@@ -75,24 +75,32 @@ export class AtlasStore {
   collapsed = $state(false);
   searching = $state(false);
   readonly kanban;
-  readonly chat;
+  readonly chat: AtlasChat;
   readonly chrome = new PageChrome();
   #boards: BoardFiles;
   #open = 0;
   #generation = { project: 0, personal: 0, server: 0 };
   #migrated = false;
+  /** `host` is the screen's store: a page open elsewhere reads its trees and shares its chat links. */
   constructor(
     readonly run: RunStore,
-    show: (id?: string) => void,
+    readonly show: (id?: string) => void,
+    readonly host?: AtlasStore,
   ) {
     this.kanban = createKanbanRuntime(run, show);
-    this.chat = new AtlasChat(run, show, this.fail);
+    this.chat = host?.chat ?? new AtlasChat(run, show, this.fail);
     this.#boards = new BoardFiles(
       this.kanban,
       () => run.info?.cwd,
       this.fail,
       () => this.boardIcon,
     );
+  }
+  get trees(): Partial<Record<AtlasSpace, AtlasTree>> {
+    return this.host?.trees ?? this.#trees;
+  }
+  set trees(value) {
+    this.#trees = value;
   }
   fail = (error: unknown) => {
     this.error = String(error);
@@ -109,13 +117,14 @@ export class AtlasStore {
   connect() {
     return onAgentEvent((event) => {
       if (event.type === "status") {
-        if (!this.#migrated) {
+        if (!this.#migrated && !this.host) {
           this.#migrated = true;
           void migrate().catch(this.fail);
         }
-        if (event.projectRoot === null) this.space = "personal";
+        if (event.projectRoot === null && !this.host) this.space = "personal";
       }
-      if (event.type === "session.started" && !event.internal) this.chat.started(event.sessionId);
+      if (event.type === "session.started" && !event.internal && !this.host)
+        this.chat.started(event.sessionId);
       if (event.type === "project.changed") {
         this.chat.reset();
         this.#generation.project++;
@@ -127,7 +136,7 @@ export class AtlasStore {
       if (event.type !== "atlas.changed") return;
       const { space, paths } = AtlasChangedSchema.parse(event);
       if (!this.spaces.includes(space)) return;
-      void this.refresh(space);
+      if (!this.host) void this.refresh(space);
       if (space !== this.space) return;
       if (this.view === "board" && this.board) void this.#loadBoard(space, this.board);
       const doc = this.doc;
@@ -139,7 +148,8 @@ export class AtlasStore {
       else if (!own.endsWith(".canvas")) doc.touched();
     });
   }
-  async refresh(space: AtlasSpace) {
+  async refresh(space: AtlasSpace): Promise<void> {
+    if (this.host) return this.host.refresh(space);
     if (space === "server" && !server.online) return;
     const gen = ++this.#generation[space];
     try {

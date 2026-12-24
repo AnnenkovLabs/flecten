@@ -1,6 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { findMentionTrigger } from "../../ui/src/lib/composer/mention-query";
-import { canSplitWorkspace, Workspace } from "../../ui/src/lib/workspace.svelte";
+import { Dock, type DockPlace } from "../../ui/src/lib/dock/dock.svelte";
+import { dockShortcut } from "../../ui/src/lib/dock/keys";
+import { isItemTab } from "../../ui/src/lib/dock/surface-id";
+import { clampPanelWidth, panelMaxWidth } from "../../ui/src/lib/panel-width";
+import {
+  canSplitWorkspace,
+  WORKSPACE_DOCK_KEY,
+  Workspace,
+} from "../../ui/src/lib/workspace.svelte";
 
 describe("Workspace side-by-side dock", () => {
   test("enforces 1000px workspace width threshold after sidebar", () => {
@@ -85,6 +93,145 @@ describe("Workspace side-by-side dock", () => {
   });
 });
 
+describe("tabs of the row", () => {
+  const stored = new Map<string, string>();
+  const original = globalThis.localStorage;
+  beforeEach(() => {
+    stored.clear();
+    globalThis.localStorage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    } as Storage;
+  });
+  afterEach(() => {
+    globalThis.localStorage = original;
+  });
+
+  test("a preview gives its place to the next one until it is kept", () => {
+    const ws = new Workspace();
+    ws.openInDock("changes");
+    ws.openInDock("file:a.ts", true);
+    ws.openInDock("file:b.ts", true);
+    expect(ws.dockTabs).toEqual(["changes", "file:b.ts"]);
+    ws.keepDockTab("file:b.ts");
+    ws.openInDock("file:c.ts", true);
+    expect(ws.dockTabs).toEqual(["changes", "file:b.ts", "file:c.ts"]);
+    expect(ws.previewTab).toBe("file:c.ts");
+  });
+
+  test("closed tabs come back, last one first, and a renamed one keeps its place", () => {
+    const ws = new Workspace();
+    ws.openInDock("file:a.ts");
+    ws.openInDock("file:b.ts");
+    ws.openInDock("changes");
+    ws.closeDockTab("file:a.ts");
+    ws.closeDockTab("file:b.ts");
+    expect(ws.canReopen).toBe(true);
+    expect(ws.reopenDockTab(true)).toBe(true);
+    expect(ws.activeDockTab).toBe("file:b.ts");
+    ws.renameDockTab("changes", "git");
+    expect(ws.dockTabs).toEqual(["git", "file:b.ts"]);
+    expect(ws.reopenDockTab(true)).toBe(true);
+    expect(ws.reopenDockTab(true)).toBe(false);
+  });
+
+  test("over the full width terminals share one page, beside the conversation each has a tab", () => {
+    const ws = new Workspace();
+    const selected: string[] = [];
+    const run = { terminals: { select: (id: string) => selected.push(id) } };
+    const place = { split: () => ws.layout === "split" } as DockPlace;
+    const dock = new Dock(run as never, ws, {} as never, place);
+    dock.open("terminal:t1");
+    expect([ws.surface, ws.dockTabs, selected]).toEqual(["terminal", [], ["t1"]]);
+    ws.setLayout("split");
+    ws.openInDock("terminal:t2");
+    ws.setLayout("focus");
+    expect(ws.surface).toBe("terminal");
+    ws.setLayout("split");
+    expect(ws.activeDockTab).toBe("terminal:t2");
+    expect(ws.dockTabs).toEqual(["terminal", "terminal:t2"]);
+  });
+
+  test("each project keeps its own tabs, without its shells", () => {
+    const ws = new Workspace();
+    ws.enterProject("/one");
+    ws.openInDock("file:a.ts");
+    ws.openInDock("terminal:t1");
+    ws.enterProject("/two");
+    ws.openInDock("file:b.ts");
+    ws.enterProject("/one");
+    expect(ws.dockTabs).toEqual(["file:a.ts"]);
+    ws.enterProject("/two");
+    expect(ws.dockTabs).toContain("file:b.ts");
+  });
+
+  test("broken storage restores nothing and keeps what can be read", () => {
+    for (const value of ["{", "null", '{"tabs":1}']) {
+      stored.set(`${WORKSPACE_DOCK_KEY}:/broken`, value);
+      const ws = new Workspace();
+      ws.enterProject("/broken");
+      expect(ws.dockTabs).toEqual([]);
+    }
+    const ws = new Workspace();
+    ws.restore(
+      "split",
+      JSON.stringify({ open: true, tabs: [7, "nonsense", "terminal:t1", "chat:s1"], active: "x" }),
+    );
+    expect(ws.dockTabs).toEqual(["chat:s1"]);
+    expect(ws.activeDockTab).toBe("chat:s1");
+  });
+
+  test("a chat tab closes only after the list held the chat and lost it", () => {
+    const ws = new Workspace();
+    ws.openInDock("chat:old");
+    ws.openInDock("chat:unsent");
+    const run = {
+      connection: "ready",
+      sessions: [] as { id: string }[],
+      terminals: { tabs: [] },
+    };
+    const dock = new Dock(run as never, ws, {} as never, {} as DockPlace);
+    const prune = () => ws.reconcile(new Set(), new Set(), dock.known());
+    prune();
+    expect(ws.dockTabs).toEqual(["chat:old", "chat:unsent"]);
+    run.sessions = [{ id: "old" }];
+    prune();
+    run.sessions = [];
+    prune();
+    expect(ws.dockTabs).toEqual(["chat:unsent"]);
+  });
+
+  test("tab keys work on any layout and leave Ctrl to text editing on a Mac", () => {
+    const key = (init: Partial<KeyboardEvent>) =>
+      ({
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        ...init,
+      }) as KeyboardEvent;
+    expect(dockShortcut(key({ ctrlKey: true, key: "е", code: "KeyT" }), false)).toBe("new");
+    expect(
+      dockShortcut(key({ ctrlKey: true, shiftKey: true, key: "T", code: "KeyT" }), false),
+    ).toBe("reopen");
+    expect(dockShortcut(key({ ctrlKey: true, key: "p", code: "KeyP" }), false)).toBe("new");
+    expect(dockShortcut(key({ ctrlKey: true, key: "w", code: "KeyW" }), false)).toBe("close");
+    expect(dockShortcut(key({ ctrlKey: true, shiftKey: true, key: "Tab" }), true)).toBe("previous");
+    expect(dockShortcut(key({ ctrlKey: true, key: "w", code: "KeyW" }), true)).toBeNull();
+    expect(
+      dockShortcut(key({ ctrlKey: true, altKey: true, key: "t", code: "KeyT" }), false),
+    ).toBeNull();
+  });
+
+  test("the panel takes up to 60 percent and leaves the conversation 380px", () => {
+    expect(panelMaxWidth(2000)).toBe(1200);
+    expect(panelMaxWidth(900)).toBe(520);
+    expect(panelMaxWidth(600)).toBe(340);
+    expect(clampPanelWidth(5000, 1200)).toBe(720);
+    expect(clampPanelWidth(10, 1200)).toBe(340);
+  });
+});
+
 describe("findMentionTrigger", () => {
   test("detects valid @ triggers and ignores mid-word or existing mentions", () => {
     expect(findMentionTrigger("check @src/app", 14, [])).toEqual({ start: 6, query: "src/app" });
@@ -102,4 +249,10 @@ describe("findMentionTrigger", () => {
       ]),
     ).toBeNull();
   });
+});
+
+test("the panel of agent chats is not a chat of its own", () => {
+  expect(isItemTab("chats")).toBe(false);
+  expect(isItemTab("chat:")).toBe(false);
+  expect(isItemTab("chat:s1")).toBe(true);
 });

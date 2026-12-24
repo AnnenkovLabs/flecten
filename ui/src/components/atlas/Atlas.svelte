@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createBoard, remove, setBoardIcon } from "../../lib/atlas/actions";
+  import { createBoard } from "../../lib/atlas/actions";
   import type { AtlasStore } from "../../lib/atlas/store.svelte";
-  import { trail } from "../../lib/atlas/tree";
   import { t } from "../../lib/i18n.svelte";
   import { phone, swipeClose } from "../../lib/phone.svelte";
-  import KanbanPanel from "../kanban/KanbanPanel.svelte";
+  import BoardView from "./BoardView.svelte";
   import Canvas from "./Canvas.svelte";
   import Empty from "./Empty.svelte";
   import Home from "./Home.svelte";
   import Memory from "./Memory.svelte";
+  import Notices from "./Notices.svelte";
   import Page from "./Page.svelte";
   import Roadmap from "./Roadmap.svelte";
   import Search from "./Search.svelte";
@@ -33,10 +33,6 @@
       event.preventDefault();
       atlas.searching = true;
     }
-  }
-  function deleteBoard() {
-    const node = atlas.board ? trail(atlas.forest[atlas.space] ?? [], atlas.board).at(-1) : undefined;
-    if (node) void remove(atlas, atlas.space, node);
   }
   onMount(() => {
     void atlas.load().then(async () => {
@@ -63,30 +59,14 @@
   <section class="content" inert={phone.current && atlas.drawer}>
     <!-- A board has its own header; the bar only adds the way back when the sidebar is out of sight. -->
     {#if atlas.view === "doc" || (atlas.view === "board" && (phone.current || atlas.collapsed))}<TopBar {atlas} />{/if}
-    {#if atlas.error || doc?.error}
-      <div role="alert" class="at-bar">
-        <span>{atlas.error || doc?.error}</span>
-        <button class="st-btn" onclick={() => { atlas.error = ""; if (doc) doc.error = ""; }}>{t("Close")}</button>
-      </div>
-    {/if}
-    {#if doc?.theirs}
-      <div class="at-bar" role="status">
-        <span>{t("This page was also changed outside Flecten")}</span>
-        <button class="st-btn" onclick={() => doc?.resolve(false)}>{t("Load that version")}</button>
-        <button class="st-btn" onclick={() => doc?.resolve(true)}>{t("Keep mine")}</button>
-      </div>
-    {/if}
+    <Notices {atlas} />
     {#if atlas.view === "home"}<Home {atlas} />
     {:else if atlas.view === "roadmap"}<Roadmap {atlas} />
     {:else if atlas.view === "memory"}<Memory {atlas} />
     {:else if atlas.view === "trash"}<Trash {atlas} />
     {:else if atlas.view === "board"}
       {#if atlas.boardReady}
-        {#key atlas.board}
-          <KanbanPanel kanban={atlas.kanban} run={atlas.run} milestones={atlas.milestones.filter(m => m.space === atlas.space).map(m => m.title)}
-            icon={atlas.boardIcon} selectTitle={atlas.intent === "title"}
-            onIcon={icon => void setBoardIcon(atlas, icon)} onDelete={deleteBoard} />
-        {/key}
+        <BoardView {atlas} />
       {:else if !atlas.board}
         <div class="at-scroll">
           <Empty icon="kanban" text={t("A board keeps tasks in columns, and each task can start a chat.")}>

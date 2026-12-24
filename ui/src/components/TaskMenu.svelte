@@ -9,12 +9,14 @@
   import FloatingMenu from "./FloatingMenu.svelte";
   import Icon from "./Icon.svelte";
 
-  let { task, open = $bindable(false), editing, onRename, onDelete }: {
+  let { task, open = $bindable(false), editing, onRename, onDelete, onBeside }: {
     task: Task;
     open: boolean;
     editing: boolean;
     onRename: () => void;
     onDelete: (id: string) => void;
+    /** Set when this chat can be opened in a tab beside the one on screen. */
+    onBeside?: (() => void) | undefined;
   } = $props();
 
   const id = $props.id();
@@ -118,6 +120,11 @@
     {menuFocus}
   >
     <div class="task-menu-list">
+      {#if onBeside}
+        <button class="task-menu-row" type="button" role="menuitem" tabindex="-1" onclick={() => { close(false); onBeside(); }}>
+          <Icon name="panel-right" size={16} />{t("Open beside")}
+        </button>
+      {/if}
       <button class="task-menu-row" type="button" role="menuitem" tabindex="-1" onclick={() => { close(false); onRename(); }}>
         <Icon name="edit" size={16} />{t("Rename")}
       </button>

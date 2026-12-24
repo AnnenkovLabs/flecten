@@ -180,7 +180,12 @@ function targetContainers(itemEl: HTMLElement, target: ThreadMatchTarget): Eleme
   }
 }
 
-export function clearThreadHighlights(): void {
+/** The thread whose matches are painted: the highlight names are one set for the window. */
+let painted: Element | undefined;
+
+export function clearThreadHighlights(owner: Element | undefined): void {
+  if (owner !== painted) return;
+  painted = undefined;
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
   CSS.highlights.delete(HIGHLIGHT_ALL);
   CSS.highlights.delete(HIGHLIGHT_ACTIVE);
@@ -193,6 +198,8 @@ export function syncThreadHighlights(
   matchCase: boolean,
   activeMatch: ThreadMatch | undefined,
 ): Range | null {
+  // shortcut: two open searches paint only the latest one; keep ranges per thread if that matters.
+  painted = threadInner;
   const allRanges = collectSearchRanges(threadInner, query, matchCase);
   let activeRange: Range | null = null;
 

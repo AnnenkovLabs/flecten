@@ -3,6 +3,7 @@
   import { browser } from "../lib/remote/state.svelte";
   import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
+  import { useDock } from "../lib/dock/dock.svelte";
   import { modal } from "../lib/modal";
   import { overlayPresence } from "../lib/overlay-presence";
   import { formatBytes } from "../lib/composer/queue";
@@ -12,6 +13,7 @@
   import Icon from "./Icon.svelte";
   import CopyButton from "./CopyButton.svelte";
 
+  const dock = useDock();
   const view = $derived(fileViewer.current);
   let bodyEl = $state<HTMLDivElement | null>(null);
   let wrap = $state(false);
@@ -19,8 +21,11 @@
   const shown = $derived(view?.file?.path ?? view?.path ?? "");
   const parts = $derived(splitPath(shown));
 
-
-
+  function openAsTab(): void {
+    if (view?.line) void dock?.run.ide.openAt(shown, view.line);
+    dock?.openBeside(`file:${shown}`);
+    fileViewer.close();
+  }
   $effect(() => {
     // Opening a `read` with an offset lands on that line, not on the top of the file.
     const line = view?.line;
@@ -61,6 +66,17 @@
           {#if wrap}<Icon name="check" size={13} />{/if} {t("Word wrap")} </button>
       {/if}
       <CopyButton text={shown} label={t("Copy path")} />
+      {#if dock && !phone.current && shown}
+        <button
+          class="icon-btn"
+          type="button"
+          data-tooltip={t("Open as a tab")}
+          aria-label={t("Open as a tab")}
+          onclick={openAsTab}
+        >
+          <Icon name="panel-right" size={15} />
+        </button>
+      {/if}
       {#if shown && !browser}
         <button
           class="icon-btn"

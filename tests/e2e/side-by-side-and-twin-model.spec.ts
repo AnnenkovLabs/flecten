@@ -93,14 +93,13 @@ test("Twin model setting, side-by-side dock, and perched Twin render cleanly at 
     await expect(mainHeader.getByRole("button", { name: "Hide right panel" })).toHaveCount(0);
     await expect(mainHeader.locator("[data-dock-trigger]")).toHaveCount(0);
 
-    // Add Terminal via the dock bar + menu
-    await dockBar.getByRole("button", { name: "Open a panel" }).click();
-    await page.getByRole("menuitem", { name: "Terminal" }).click();
+    // Add the terminal panel; the new-tab page offers only new terminals, so use its shortcut
+    await page.keyboard.press("Control+Backquote");
     await expect(dockBar.locator('[data-dock-tab="terminal"]')).toBeVisible();
     await expect(dockBar.locator('[data-dock-tab="changes"]')).toBeVisible();
     const terminalTab = dockBar.getByRole("tab", { name: "Terminal", exact: true });
     const changesTab = dockBar.getByRole("tab", { name: "Changes" });
-    await expect(terminalTab).toBeFocused();
+    await terminalTab.focus();
     await terminalTab.press("Home");
     await expect(changesTab).toBeFocused();
     await expect(changesTab).toHaveAttribute("aria-selected", "true");

@@ -4,12 +4,11 @@ import { AtlasChangedSchema } from "../../shared/atlas";
 import { ChatGptChangedSchema } from "../../shared/chatgpt";
 import { productEnv } from "../../shared/environment.cjs";
 import { GitEventSchema } from "../../shared/git";
-import { AtlasError } from "../atlas/files";
 import { startupRepoMap } from "../core/repo-map";
 import { runHostCli } from "../daemon/cli";
 import { ProjectLockedError } from "../errors";
 import { runModuleHost } from "../modules/host";
-import { LIST_CHANGES, refusalCode } from "../move/error";
+import { LIST_CHANGES } from "../move/error";
 import { DiagnosticsRuntime } from "../observability/runtime";
 import { TelemetryRuntime } from "../observability/telemetry";
 import { isObject } from "../util/json";
@@ -19,6 +18,7 @@ import { relayBrowser } from "./browser-handlers";
 import type { ProjectLock } from "./project-lock";
 import { scheduleRuntime } from "./schedule/wire";
 import { type CommandInput, createHandlers, isCommandType, REFRESH_AFTER } from "./server-handlers";
+import { fail, type ReplySink, requestIdOf, respond, respondError } from "./server-replies";
 import { createAppService } from "./service";
 import {
   acquireOrAttach,
@@ -36,10 +36,6 @@ import { runVoiceHost } from "./voice/host";
 
 const SHUTDOWN_WATCHDOG_MS = 5_000;
 
-interface ReplySink {
-  send(message: unknown): void;
-}
-
 const LOCAL_REFRESH_ONLY: ReadonlySet<string> = new Set(["hello", "status"]);
 
 function writeLocal(message: unknown): void {
@@ -48,50 +44,6 @@ function writeLocal(message: unknown): void {
       ? { ...message, message: redact(message.message) }
       : message;
   process.stdout.write(`${JSON.stringify(safe)}\n`);
-}
-
-function requestIdOf(command: Record<string, unknown>): string | undefined {
-  return typeof command.requestId === "string" ? command.requestId : undefined;
-}
-
-function respond(sink: ReplySink, requestId: string | undefined, data: unknown): void {
-  if (!requestId) {
-    sink.send(data);
-    return;
-  }
-  sink.send({
-    type: "response",
-    requestId,
-    ...(isObject(data) ? data : { data }),
-  });
-}
-
-function respondError(sink: ReplySink, requestId: string | undefined, message: string): void {
-  sink.send({
-    type: "response",
-    ...(requestId ? { requestId } : {}),
-    ok: false,
-    error: redact(message),
-  });
-}
-
-function fail(sink: ReplySink, requestId: string | undefined) {
-  return (error: unknown): void => {
-    const message = error instanceof Error ? error.message : String(error);
-    if (error instanceof AtlasError) {
-      const { code, revision } = error;
-      if (requestId) respond(sink, requestId, { ok: false, error: code, code, revision });
-      else sink.send({ type: "error", code, message });
-      return;
-    }
-    const code = refusalCode(error);
-    if (code && requestId) {
-      respond(sink, requestId, { ok: false, error: redact(message), code });
-      return;
-    }
-    if (requestId) respondError(sink, requestId, message);
-    else sink.send({ type: "error", code: "invalid_input", message });
-  };
 }
 
 function parseCommand(line: string, sink: ReplySink): CommandInput | null {

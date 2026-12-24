@@ -117,7 +117,9 @@ export function viewTools(host: AgentHost): Tool[] {
       loading: "rare",
       schema: z.strictObject({
         chatId: z.string().min(1).max(200),
-        place: z.enum(["main", "split"]).describe("split is for a subagent of this chat."),
+        place: z
+          .enum(["main", "split"])
+          .describe("split opens the chat as a tab beside the conversation."),
       }),
       execute: (args, context) =>
         run(context, { kind: "chat.open", sessionId: args.chatId, place: args.place }),

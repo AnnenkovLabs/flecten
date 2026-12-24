@@ -5,7 +5,7 @@
 - **Header switch: Agent, IDE, Atlas.** Agent is chats and their results. IDE is a file explorer, editor tabs, workspace search and replace, source control, the agent's changes as inline diffs, a terminal and a docked chat. Atlas is pages, boards, milestones, roadmap, memory and trash.
 - **Sidebar.** New task, Search tasks, project folders with their chats (chats started by another chat sit under it), then Kanban (boards), Code review, Twin, Lines and Flamewake (only where its engine is present). The user menu at the bottom opens Settings.
 - **New chat screen.** Pick the project (recent, a selected folder, a folder on another computer, or without a project) and where it works: **Current folder**, or **Its own copy** (a git worktree) with its branch.
-- **Task view.** The thread, and a right panel with tabs: Conversation, Chats (subagents), Changes, Pull request, History (under More), Terminal. They can sit side by side with the conversation.
+- **Task view.** The thread, and a right panel of tabs: Chats (subagents), Changes, Git, Pull request, History, Terminal, and any number of tabs of the project: files, other chats, Atlas pages, terminals. It sits side by side with the conversation (**More**, Conversation and panel side by side), or its tabs stand in the header after Conversation. **+** opens a new tab page that finds a file, chat or page by a few letters. A tab's right click menu keeps a preview, closes it, the others or those to the right, and reopens a closed tab. A chat's Actions menu has **Open beside**.
 - **Composer.** Attach files, images and PDFs; type `@` for files, folders, symbols, task items, pull requests, MCP resources or a line; type `/` for commands and skills; microphone for voice; model picker; context meter with Compact now; Send, or Queue and Guide now while a run works.
 
 ## How to do common things in the interface
@@ -53,6 +53,7 @@
 | Where | Keys |
 |---|---|
 | Anywhere in Agent | `Mod+B` sidebar, `Mod+N` new task, `Escape` stops the running task while the thread has focus |
+| Tabs (Agent) | `Mod+T` or `Mod+P` new tab, `Mod+W` close tab, `Mod+Shift+T` reopen it, `Ctrl+Tab` and `Ctrl+Shift+Tab` next and previous; `Mod`+click or middle click on a chat in the sidebar opens it beside |
 | Thread | `Mod+Z` and `Mod+Shift+Z` undo and redo a file change; `Mod+F` search, `F3` or `Mod+G` next match (`Shift` for previous) |
 | Terminal | ``Mod+` `` show or hide, ``Mod+Shift+` `` new terminal |
 | Lines | `Mod+1` to `Mod+9` open a line, `Alt+Up/Down` previous or next, `Mod+Shift+N` new line |

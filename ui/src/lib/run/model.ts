@@ -75,6 +75,12 @@ export class RunModels {
     this.#project();
   }
 
+  /** Starts from what another chat's host was told about the core. */
+  adopt(other: RunModels): void {
+    this.#defaults = other.#defaults;
+    this.#project();
+  }
+
   status(info: AgentInfo): void {
     if (!info.sessionId) this.#defaults = info;
     else if (!this.#choices.get(info.sessionId)?.pending) {

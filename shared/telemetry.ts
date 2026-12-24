@@ -47,6 +47,7 @@ export type TelemetryScreen = (typeof TELEMETRY_SCREENS)[number];
 export const TELEMETRY_SURFACES = [
   "thread",
   "changes",
+  "git",
   "history",
   "terminal",
   "browser",

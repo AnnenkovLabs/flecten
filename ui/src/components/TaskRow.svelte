@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useDock } from "../lib/dock/dock.svelte";
   import { useLines } from "../lib/lines/store.svelte";
   import Picture from "./lines/Picture.svelte";
   import { shortLinks } from "../lib/link-tags/tag";
@@ -16,6 +17,7 @@
   import TaskMenu from "./TaskMenu.svelte";
   import TaskStatusIcon from "./TaskStatusIcon.svelte";
   const lines = useLines();
+  const dock = useDock();
   const git = getContext<GitStore | undefined>(gitKey);
 
   interface Props {
@@ -35,6 +37,15 @@
   let { task, active, onSelect, onRename, onDelete, actions = true, led = false, trailing, place }: Props = $props();
   const owner = $derived(task.lineId && lines?.find(task.lineId));
   const model = $derived(led ? task.startedBy?.model : undefined);
+  /** Opens this chat in a tab; unset for another project's chat, which has no actions. */
+  const beside = $derived(
+    actions && dock?.canOpenBeside(task.id) ? () => void dock.openBeside(`chat:${task.id}`) : undefined,
+  );
+
+  function onClick(event: MouseEvent): void {
+    if (beside && (event.ctrlKey || event.metaKey)) beside();
+    else onSelect(task.id);
+  }
 
   const labels: Record<TaskStatusKind, string> = $derived({
     working: t("running"),
@@ -145,7 +156,9 @@
     aria-current={active ? "page" : undefined}
     aria-label={[task.title, task.moved ?? (place?.away ? place.tooltip : place?.tag), statusLabel, badge?.spoken, model && formatModelName(model)].filter(Boolean).join(", ")}
     oncontextmenu={contextMenu}
-    onclick={() => onSelect(task.id)}
+    onclick={onClick}
+    onmousedown={(event) => { if (event.button === 1 && beside) event.preventDefault(); }}
+    onauxclick={(event) => { if (event.button === 1) beside?.(); }}
   >
     <span class="task-status {task.status}">
       <TaskStatusIcon status={task.status} />
@@ -168,7 +181,7 @@
   </button>
   {#if !editing}{@render trailing?.()}{/if}
   {#if actions}
-    <TaskMenu bind:this={menu} bind:open={menuOpen} {editing} {task} onRename={startRename} {onDelete} />
+    <TaskMenu bind:this={menu} bind:open={menuOpen} {editing} {task} onRename={startRename} {onDelete} onBeside={beside} />
   {/if}
 </div>
 

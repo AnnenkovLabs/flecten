@@ -53,6 +53,13 @@ export const composerDrafts = $state<ComposerDrafts>({
   insertion: 0,
 });
 
+/** The draft of a task whose composer stands beside the one in front; returns its key. */
+export function openComposerDraft(task: string): string {
+  const key = composerTaskKey(task);
+  restore(key);
+  return key;
+}
+
 export function setComposerTask(task: string): void {
   storage.flush();
   const key = composerTaskKey(task);

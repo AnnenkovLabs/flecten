@@ -25,6 +25,7 @@ const SLASH_TARGETS = new Set<string>([
 const AGENT_SURFACES = new Set<string>([
   "thread",
   "changes",
+  "git",
   "history",
   "terminal",
   "browser",

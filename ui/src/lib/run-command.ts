@@ -24,4 +24,6 @@ export type RunCommand = {
   resumed?: boolean;
   continuation?: boolean;
   internal?: boolean;
+  /** Sent from a chat beside the main one: the core's focus stays where it is. */
+  background?: boolean;
 };

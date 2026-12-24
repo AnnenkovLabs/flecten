@@ -9,7 +9,7 @@ import type { QueuedMessage } from "../composer/types";
 import { ContextMeter } from "../context-meter.svelte";
 import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
-import { clearRetry, setRetry } from "../retry-status.svelte";
+import { clearRetry, type Retry, setRetry } from "../retry-status.svelte";
 import { retryLabel } from "../run-errors";
 import { nextId, nowIso, uniqueId } from "../run-helpers";
 import type { Phase } from "../run-machine";
@@ -75,14 +75,17 @@ export class TaskView {
   readonly subagents = new SubagentsView();
   lastPrompt = "";
   readonly #hooks: ViewHooks;
+  #ownRetry = $state<Retry>({ until: 0, kind: "" });
+  readonly retry: Retry;
   /** The run on screen was sent from this window: its state is already projected. */
   #localStart: { clientId: string; messageId?: string } | null = null;
   #retiredEpochs = new Set<string>();
   #deliveredQueueIds = new Set<string>();
   readonly #deltas: DeltaBatcher;
   generation = 0;
-  constructor(hooks: ViewHooks) {
+  constructor(hooks: ViewHooks, retry?: Retry) {
     this.#hooks = hooks;
+    this.retry = retry ?? this.#ownRetry;
     this.#deltas = createViewDeltaBatcher(this.thread, this.subagents, (ids) =>
       this.#syncSubagents(ids),
     );
@@ -239,7 +242,7 @@ export class TaskView {
       this.twin.apply(event.activity);
       return;
     }
-    if (event.type !== "provider.retry") clearRetry();
+    if (event.type !== "provider.retry") clearRetry(this.retry);
     const restoring = this.thread.restoring;
     if (!restoring) {
       if (event.type === "worker.event") {
@@ -350,7 +353,7 @@ export class TaskView {
       }
       case "provider.retry":
         if (restoring) return;
-        setRetry(event.until, event.kind);
+        setRetry(this.retry, event.until, event.kind);
         this.live = true;
         this.#retryKind = event.kind;
         return;

@@ -16,7 +16,7 @@
   );
 
   function open(id: number): void {
-    requests?.open();
+    requests?.open(sessionId);
     void requests?.store.take(sessionId, id);
   }
 </script>

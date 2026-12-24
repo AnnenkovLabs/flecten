@@ -10,7 +10,6 @@
   import TerminalTabsRail from "./TerminalTabsRail.svelte";
   import TerminalViewport from "./TerminalViewport.svelte";
   import "./terminal.css";
-  import "./terminal-viewport.css";
 
   interface Props {
     store: TerminalStore;

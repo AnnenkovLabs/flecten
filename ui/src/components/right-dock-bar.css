@@ -13,16 +13,32 @@
   user-select: none;
 }
 
-.dock-strip {
+/* The row holds the scrolling tabs and the "+", which stays in sight at their end. */
+.dock-row {
   display: flex;
   align-items: center;
   gap: 3px;
   flex: 1;
   min-width: 0;
   height: 100%;
+}
+
+.dock-strip {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start, 0px),
+    #000 calc(100% - var(--fade-end, 0px)),
+    transparent
+  );
 }
 
 .dock-strip::-webkit-scrollbar {
@@ -37,7 +53,6 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  max-width: 172px;
   height: var(--control-sm-h);
   border-radius: calc(7px * var(--round));
   color: var(--muted);
@@ -79,7 +94,20 @@
 }
 
 .dock-tab-label {
+  max-width: 180px;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-tab.is-preview .dock-tab-label {
+  font-style: italic;
+}
+
+.dock-tab-detail {
+  max-width: 90px;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 400;
   text-overflow: ellipsis;
 }
 
@@ -119,9 +147,23 @@
 }
 
 .dock-tab.is-active .dock-tab-close,
+.dock-tab.is-unsaved .dock-tab-close,
 .dock-tab:hover .dock-tab-close,
 .dock-tab:focus-within .dock-tab-close {
   opacity: 1;
+}
+
+/* Unsaved edits take the place of the close button until the tab is pointed at or focused. */
+.dock-tab-unsaved {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.dock-tab.is-unsaved:not(:hover, :focus-within) .dock-tab-close > :not(.dock-tab-unsaved),
+.dock-tab.is-unsaved:is(:hover, :focus-within) .dock-tab-unsaved {
+  display: none;
 }
 
 .dock-tab-close:hover {
@@ -129,20 +171,14 @@
   color: var(--text);
 }
 
-.dock-add-wrap {
-  position: relative;
-  flex: none;
-}
-
-.floating-menu.dock-add-menu:popover-open {
+.floating-menu.dock-tab-menu:popover-open {
   padding: 5px;
   gap: 2px;
 }
 
-.dock-add-item {
+.dock-tab-menu button {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
   min-height: 30px;
   padding: 0 9px;
@@ -150,27 +186,20 @@
   color: var(--text-2);
   font-size: 12.5px;
   text-align: left;
-  transition:
-    background var(--t-touch) var(--ease),
-    color var(--t-touch) var(--ease);
 }
 
-.dock-add-item:hover,
-.dock-add-item:focus-visible {
+.dock-tab-menu button:hover,
+.dock-tab-menu button:focus-visible {
   background: var(--raised-hover);
   color: var(--text);
+  outline-offset: -2px;
 }
 
-.dock-add-item.is-open {
-  color: var(--text);
-}
-
-.dock-add-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dock-tab-menu hr {
+  height: 1px;
+  margin: 3px 4px;
+  border: 0;
+  background: var(--line-strong);
 }
 
 .dock-actions {

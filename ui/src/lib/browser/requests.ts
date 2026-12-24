@@ -14,8 +14,9 @@ export interface BrowserRequests {
   store: BrowserStore;
   /** False where there is no browser pane, as on the phone. */
   canOpen(): boolean;
-  open(): void;
-  /** The chat on screen. */
+  /** A chat standing beside the main one takes its place first: the pane shows the main chat's browser. */
+  open(chat: string): void;
+  /** The main chat. */
   chat(): string;
   /** Keeps a drawing's picture; the returned call sends it as the person's next message. */
   keep(chat: string, drawn: BrowserDrawing, page: string): Promise<(marked: string) => void>;
@@ -39,9 +40,9 @@ const KINDS: Record<BrowserHandoff["kind"], { action: MessageKey; done: MessageK
 
 export const requestAction = (kind: BrowserHandoff["kind"]): string => t(KINDS[kind].action);
 
-/** The chat on screen has an open card, so the rest of its thread stays quiet about it. */
-export const requestOpen = (requests: BrowserRequests | undefined): boolean =>
-  Boolean(requests?.canOpen() && requests.store.states[requests.chat()]?.handoff);
+/** The chat has an open card, so the rest of its thread stays quiet about it. */
+export const requestOpen = (requests: BrowserRequests | undefined, chat?: string): boolean =>
+  Boolean(requests?.canOpen() && requests.store.states[chat ?? requests.chat()]?.handoff);
 
 const Outcomes = z.object({
   handoffs: z.array(

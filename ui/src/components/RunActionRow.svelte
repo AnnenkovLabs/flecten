@@ -10,6 +10,7 @@
   import { asksPerson, browserRequests, requestOpen } from "../lib/browser/requests";
   import { t } from "../lib/i18n.svelte";
   import { expandable } from "../lib/motion";
+  import { useChat } from "../lib/run/chat-scope";
   import { cancelToolCall, openSubagent } from "../lib/run/intents";
   import { subagentRole } from "../lib/subagent-presentation";
   import { textArg, toolArgs, toolState } from "../lib/tool-presentation";
@@ -40,6 +41,7 @@
 
   const uid = $props.id();
   const detailId = `tool-detail-${uid}`;
+  const side = useChat();
   const status = $derived(toolState(action));
   const call = $derived(mcpCall(action.tool ?? "", action.detail?.resultData));
   const chats = chatLinks();
@@ -72,7 +74,7 @@
     action.running === true &&
       action.tool === "browser_act" &&
       asksPerson(action.detail?.input) &&
-      requestOpen(requests),
+      requestOpen(requests, side?.id),
   );
   const label = $derived(held ? t("Waiting for you") : action.label);
   const summarySubject = $derived(
@@ -190,7 +192,7 @@
       aria-hidden={!action.running ? true : undefined}
       data-tooltip={t("Cancel call: the process will stop and the model will be notified of the cancellation")}
       aria-label={t("Cancel: {0}", [action.label])}
-      onclick={() => cancelToolCall(action.id)}
+      onclick={() => cancelToolCall(side?.id, action.id)}
     >
       <Icon name="stop" size={12} /><span>{t("Stop tool")}</span>
     </button>{/if}

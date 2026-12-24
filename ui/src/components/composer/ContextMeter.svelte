@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { type ContextView, shortTokens } from "../../lib/context-meter.svelte";
+  import { useChat } from "../../lib/run/chat-scope";
   import { controlCompaction } from "../../lib/run/intents";
   import { themeState } from "../../lib/theme.svelte";
   import FloatingMenu from "../FloatingMenu.svelte";
@@ -15,6 +16,7 @@
   }
 
   let { view, running, onCompact }: Props = $props();
+  const side = useChat();
 
   let open = $state(false);
   let focus = $state("");
@@ -35,7 +37,7 @@
 
   function toggle(): void {
     open = !open;
-    if (open && onCompact) controlCompaction("check");
+    if (open && onCompact) controlCompaction(side?.id, "check");
   }
 
   function compact(): void {
