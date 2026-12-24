@@ -7,7 +7,6 @@
   import { skillCards } from "../../lib/skill-cards.svelte";
   import Icon from "../Icon.svelte";
   import SkillCardsForm from "../skills/SkillCardsForm.svelte";
-  import ModelDefaultRow from "./ModelDefaultRow.svelte";
 
   const skills = $derived(settings.info?.skills);
   const config = $derived(settings.settings);
@@ -40,7 +39,7 @@
   <h2 id="settings-skills">{t("Skills")}</h2>
 
   {#if config}
-    <p class="st-hint">{t("Choose folders to load skills from. Your selection is saved in the current configuration.")}</p>
+    <p class="st-section-description">{t("Choose folders to load skills from. Your selection is saved in the current configuration.")}</p>
     <div class="st-group">
       <h3 class="st-group-title">{t("Built-in skills")}</h3>
       <div class="st-card">
@@ -105,11 +104,6 @@
             onchange={(event) => setScout({ ...scout, enabled: event.currentTarget.checked })} />
           <span class="st-switch-track" aria-hidden="true"></span>
         </label>
-        {#if scout.enabled}
-          <ModelDefaultRow title={t("Skill selection model")} {providers} choice={scout.model}
-            inherit={t("Use the fast chat model")} reasoningDefault="none" disabled={settings.saving}
-            onChange={(model) => setScout(model ? { enabled: true, model } : { enabled: true })} />
-        {/if}
       </div>
     </div>
     {#if cards && (cards.ready.length > 0 || cards.missing.length > 0)}
@@ -133,7 +127,6 @@
         <div class="st-details-body">
           <p class="st-hint">{skill.description}</p>
           <p class="st-hint">{t("Source: {0}. Trust: {1}.", [skill.source === "builtin" ? t("built-in") : skill.source === "project" ? t("project") : t("user"), skill.trust === "trusted" ? t("allowed") : t("requires approval")])}</p>
-          <p class="st-hint st-mono">{skill.location}</p>
           {#if config}
             <label class="st-switch st-row">
               <span class="st-switch-copy"><strong>{t("Trust skill")}</strong><span>{t("Allow instructions to be loaded. Tool restrictions still apply.")}</span></span>
@@ -146,7 +139,6 @@
               <span class="st-switch-track" aria-hidden="true"></span>
             </label>
           {/if}
-          <p class="st-hint">{t("Tools: {0}.", [skill.allowedTools?.join(", ") || t("shared session permissions")])}</p>
           {#if skill.resources.length > 0}
             <ul class="skill-resources">{#each skill.resources as resource (resource)}<li><button class="st-btn st-btn--quiet" type="button" onclick={() => extensions.previewSkill(skill.name, resource)}>{resource}</button></li>{/each}</ul>
           {:else}<p class="st-hint">{t("No additional files.")}</p>{/if}
@@ -184,5 +176,4 @@
   .skill-metadata { display: grid; gap: 10px; }
   .skill-resources { padding-left: 20px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .skill-preview pre { max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surface); font-size: 12px; }
-  .st-mono { overflow-wrap: anywhere; }
 </style>

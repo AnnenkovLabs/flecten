@@ -1,4 +1,4 @@
-import type { LinesJournalEntry, LinesTask, LinesWhen } from "../../../../shared/lines";
+import type { LinesTask, LinesWhen } from "../../../../shared/lines";
 import { i18n, t } from "../i18n.svelte";
 import { server } from "../server/store.svelte";
 
@@ -26,14 +26,6 @@ export const activity = {
   working: "Working",
   waiting: "Waiting for you",
   blocked: "Blocked",
-} as const;
-export const decisions = {
-  woke: "Woke",
-  spoke: "Spoke",
-  silent: "Stayed quiet",
-  held: "Held until you're back",
-  skipped: "Skipped",
-  failed: "Failed",
 } as const;
 export const results = {
   reported: "Reported",
@@ -92,22 +84,6 @@ export function schedule(when: LinesWhen) {
   const { minutes } = when.every;
   if (minutes % 60) return t("Every {0} minutes", [minutes]);
   return minutes === 60 ? t("Every hour") : t("Every {0} hours", [minutes / 60]);
-}
-export function source(entry: LinesJournalEntry) {
-  switch (entry.kind) {
-    case "task":
-      return t("Task finished in {0}", [entry.source]);
-    case "watch":
-      return t("Watch: {0}", [entry.source]);
-    case "digest":
-      return t("Digest");
-    case "thread":
-      return t("Checking on a thread");
-    case "github":
-      return t("GitHub: {0}", [entry.source]);
-    default:
-      return entry.source;
-  }
 }
 export function linkedTask(tasks: LinesTask[], link: Pick<LinesTask, "project" | "sessionId">) {
   return tasks.find((task) => task.sessionId === link.sessionId && task.project === link.project);

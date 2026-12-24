@@ -10,8 +10,6 @@ export default {
   "Added models": "Додані моделі",
   "Changed models": "Змінені моделі",
   "Removed models": "Видалені моделі",
-  "Structured output": "Структурована відповідь",
-  "Computer use": "Керування комп’ютером",
   "Pull requests": "Пул-реквести",
   "Default variant": "Типовий",
 } as const;

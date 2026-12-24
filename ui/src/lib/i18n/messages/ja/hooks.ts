@@ -1,11 +1,8 @@
 export default {
-  "A deny decision always stops this action. This setting controls unexpected failures only.":
-    "拒否の判断は必ずこの操作を停止します。この設定は予期しない障害だけに適用されます。",
   "A name you will recognize": "わかりやすい名前",
   Action: "アクション",
   "Action blocked": "アクションをブロックしました",
   "Add hook": "フックを追加",
-  "All events": "すべてのイベント",
   "Can block the action": "アクションをブロック可能",
   "Check a tool before it runs, add project context, or notify another service when work finishes. Choose an event above to create your first hook.":
     "ツール実行前の確認、プロジェクトのコンテキスト追加、作業完了時の外部サービスへの通知ができます。上のイベントを選んで最初のフックを作成してください。",
@@ -13,8 +10,6 @@ export default {
   "Conditions did not match": "条件が一致しませんでした",
   "Connect your workflow": "ワークフローを接続",
   "Context added": "追加されたコンテキスト",
-  "Continue without waiting. This hook cannot block an action or add context to the current step.":
-    "待たずに続行します。このフックはアクションをブロックしたり現在のステップにコンテキストを追加したりできません。",
   Duplicate: "複製",
   "Enable hook {0}": ["フック ", 0, " を有効化"],
   "Enter the full hook URL.": "フックの完全な URL を入力してください。",
@@ -22,8 +17,6 @@ export default {
   "Example command": "コマンドの例",
   "Example message": "メッセージの例",
   "Example path": "パスの例",
-  Execution: "実行",
-  Hook: "フック",
   "Hook failed": "フックが失敗しました",
   "Hook passed": "フックが成功しました",
   "Hook timeout must be between 0.1 and 60 seconds.":
@@ -44,8 +37,6 @@ export default {
   "Send an HTTP request": "HTTP リクエストを送信",
   "Sends a POST request containing the event data. Your endpoint can return a decision and additional context.":
     "イベントデータを含む POST リクエストを送信します。接続先は判断と追加コンテキストを返せます。",
-  "Stop the action if the hook crashes, times out, or returns an invalid response.":
-    "フックの異常終了、タイムアウト、無効な応答が発生した場合にアクションを停止します。",
   Success: "成功",
   "Test hook": "フックをテスト",
   "Test this draft without saving. The command or HTTP request really runs using the example below, even if the hook is disabled.":
@@ -57,9 +48,6 @@ export default {
     0,
     " 件に達しています。",
   ],
-  "This event observes an action that already happened. A deny decision has no effect.":
-    "このイベントは実行済みのアクションを監視します。拒否の判断は影響しません。",
-  "Timeout, seconds": "タイムアウト (秒)",
   "Tool name": "ツール名",
   "Tool result": "ツールの結果",
   "Untitled hook": "名前のないフック",
@@ -68,11 +56,7 @@ export default {
   When: "タイミング",
   "Your hooks": "フック一覧",
   "{0} conditions": ["条件 ", 0, " 件"],
-  "{0} copy": ["", 0, " のコピー"],
   "{0} enabled": ["", 0, " 件有効"],
-  "Inherited environment variables": "引き継ぐ環境変数",
-  "One variable name per line. Only these extra variables are passed from the app environment.":
-    "変数名を 1 行に 1 つ入力してください。アプリの環境からこれらの追加変数だけが渡されます。",
   "Before each run in this session.": "このセッションでの各実行の前。",
   "Before a user message reaches the model.": "ユーザーのメッセージがモデルに届く前。",
   "Before a tool runs. A denial prevents execution.": "ツールの実行前。拒否により実行を防ぎます。",
@@ -93,13 +77,6 @@ export default {
     "サブエージェントの開始時または終了時。ブロックできるのは開始のみです。",
   "Before a group of tools runs. Conditions match one tool in the group.":
     "ツールのグループを実行する前。すべての条件がグループ内の同じツールに一致する必要があります。",
-  "Response format": "応答形式",
-  "Text output": "テキスト出力",
-  "JSON decision and context": "JSON の判断とコンテキスト",
-  "Use ordinary scripts and formatters. Output is a log; exit code 2 can still block an action.":
-    "通常のスクリプトやフォーマッターに対応します。出力はログになり、終了コード 2 では引き続きアクションをブロックできます。",
-  "Return a JSON object with decision, reason, or additionalContext. Empty output is accepted.":
-    "decision、reason、additionalContext を含む JSON オブジェクトを返します。空の出力も受け付けます。",
   "Recent hook activity": "最近のフック実行",
   "Actual hook runs in the current task, newest first. Test runs appear in the editor only.":
     "現在のタスクでの実際の実行を新しい順に表示します。テストの実行はエディターにのみ表示されます。",

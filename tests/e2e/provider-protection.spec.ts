@@ -125,7 +125,6 @@ test("gateway consent requires a decision, scopes protection and persists its ad
     await editor
       .getByRole("textbox", { name: "Название провайдера", exact: true })
       .fill("Protected relay");
-    await editor.getByRole("tab", { name: "Дополнительно", exact: true }).click();
     const toggle = editor.getByRole("switch", {
       name: "Скрывать ключи и пароли от этого API",
       exact: true,
@@ -158,7 +157,7 @@ test("gateway consent requires a decision, scopes protection and persists its ad
       ).toBe(true);
       await hiddenScreenshot(
         h,
-        test.info().outputPath(`provider-protection-advanced-${width}x${height}.png`),
+        test.info().outputPath(`provider-protection-toggle-${width}x${height}.png`),
       );
     }
     await settings.getByRole("button", { name: "Сохранить", exact: true }).click();

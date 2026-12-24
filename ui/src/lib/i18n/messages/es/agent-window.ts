@@ -8,6 +8,7 @@ export default {
   "Showed in the file manager": "Mostró en el gestor de archivos",
   "Opened in the editor": "Abrió en el editor",
   "Sent a notification": "Envió una notificación",
+  "Wrote a draft for you": "Escribió un borrador para ti",
   "Looked at the appearance": "Miró la apariencia",
   "Changed the appearance": "Cambió la apariencia",
   "Read settings": "Leyó los ajustes",

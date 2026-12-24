@@ -4,7 +4,7 @@
   import { browser, remote } from "../../lib/remote/state.svelte";
   import { relativeTime } from "../../lib/ui-polish";
 
-  let { detail = false, connected = true }: {detail?:boolean; connected?:boolean} = $props();
+  let { detail = false, connected = true, quiet = false }: {detail?:boolean; connected?:boolean; quiet?:boolean} = $props();
   let now = $state(new Date());
   const phase = $derived(browser ? remote.phase : connected ? "live" : "reconnecting");
   const label = $derived(phase === "live" ? t("Live") : phase === "reconnecting" ? t("Reconnecting") : t("Computer offline"));
@@ -19,7 +19,7 @@
   {#if phase === "offline"}
     <div class="offline-note" role="alert">{label} · {t("Last seen {0}", [relativeTime(new Date(remote.lastSeen).toISOString(), now)])}</div>
   {/if}
-{:else}
+{:else if !quiet || phase !== "live"}
   <span class="connection {phase}" role="status" aria-label={label} data-tooltip={label}>
     <span class="dot"></span><span class="word">{label}</span>
   </span>

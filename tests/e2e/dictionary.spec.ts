@@ -19,7 +19,7 @@ test("public and local dictionary can be reviewed, customized and removed", asyn
     const search = dialog.getByLabel("Search dictionary", { exact: true });
     await search.fill("Oh My Pi");
     await expect(dialog.getByRole("heading", { name: "Oh My Pi", exact: true })).toBeVisible();
-    await expect(dialog.getByText("Terms found: 1", { exact: true })).toBeVisible();
+    await expect(dialog.locator(".dictionary-entry")).toHaveCount(1);
     for (const [width, height] of [
       [1480, 940],
       [1180, 640],

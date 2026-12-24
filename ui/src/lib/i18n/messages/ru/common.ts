@@ -35,7 +35,6 @@ export default {
   "the core returned no file": "содержимое файла недоступно",
   model: "модель",
   models: "модели",
-  "Catalog updated": "Каталог обновлён",
   "Added {0}: {1}": ["Добавлен ", 0, ": ", 1],
   "Enter a base URL": "Введите базовый URL",
   "Added {0}: {1}, {2} without a catalog": ["Добавлен ", 0, ": ", 1, ", ", 2, " без каталога"],

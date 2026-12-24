@@ -57,7 +57,6 @@
     padding: 0;
     border-radius: calc(4px * var(--round));
     color: var(--text-2);
-    font-family: var(--mono);
     font-size: 12px;
     text-align: start;
     overflow-wrap: anywhere;

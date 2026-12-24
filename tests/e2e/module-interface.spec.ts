@@ -27,11 +27,13 @@ test("a module supplies the entire harness, persists its feature, hot reloads an
     const dialog = page.locator("dialog.settings-dialog");
     await dialog.getByRole("button", { name: "Modules", exact: true }).click();
     await dialog.getByRole("button", { name: "Installed", exact: false }).click();
-    await dialog.getByText("Or enter a folder path", { exact: true }).click();
-    await dialog
-      .getByLabel("Module folder", { exact: true })
-      .fill(join(import.meta.dirname, "../fixtures/modules/studio-harness"));
-    await dialog.getByRole("button", { name: "Install", exact: true }).click();
+    await h.app.evaluate(
+      ({ dialog: nativeDialog }, folder) => {
+        nativeDialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      },
+      join(import.meta.dirname, "../fixtures/modules/studio-harness"),
+    );
+    await dialog.getByRole("button", { name: "Choose folder", exact: true }).click();
     const studioToggle = dialog.getByRole("checkbox", {
       name: "Enable module studio-harness",
       exact: true,

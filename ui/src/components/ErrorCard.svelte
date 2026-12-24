@@ -114,7 +114,6 @@
     border-radius: 999px;
     background: rgba(240, 239, 237, 0.06);
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 11px;
     line-height: 1.3;
   }
@@ -193,7 +192,6 @@
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     overflow: auto;
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
     line-height: 1.5;
     overflow-wrap: anywhere;

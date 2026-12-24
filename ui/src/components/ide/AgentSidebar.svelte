@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
-  import { userPrompts } from "../../lib/composer/prompt-history";
+  import { userPrompts } from "../../lib/composer/prompt-history.svelte";
   import { planReview } from "../../lib/plan-review.svelte";
   import ComputerAway from "../computers/ComputerAway.svelte";
   import type { RunStore } from "../../lib/run.svelte";
@@ -12,6 +12,9 @@
   import ApprovalDock from "../ApprovalDock.svelte";
   import Icon from "../Icon.svelte";
   import QuestionDock from "../QuestionDock.svelte";
+  import ElicitationDock from "../mcp/ElicitationDock.svelte";
+  import McpComposerNotes from "../mcp/McpComposerNotes.svelte";
+  import { extensions } from "../../lib/settings/extensions.svelte";
   import RunStrip from "../RunStrip.svelte";
   import TodoDock from "../TodoDock.svelte";
 
@@ -23,6 +26,7 @@
   const todos = $derived(latestTodosFromThread(run.view.thread.items));
   const hasBlockingDock = $derived(
     run.view.questions.items.length > 0 ||
+      (extensions.mcp?.elicitation.length ?? 0) > 0 ||
       run.view.thread.items.some((item) => item.kind === "approval" && item.state === "pending"),
   );
 </script>
@@ -42,8 +46,10 @@
       persistentSince={run.busy && run.difficulty === "persistent" ? run.view.progress.current?.startedAt : undefined} />
     <QuestionDock items={run.view.questions.items}
       planStart={{ providers: run.info?.providers ?? [], provider: run.provider, model: run.model, project: Boolean(run.info?.projectRoot) }} />
+    <ElicitationDock />
     <ApprovalDock items={run.view.thread.items} />
     <ComputerAway computer={run.front.away} />
+    <McpComposerNotes sessionId={run.activeTask} items={run.history.items} />
     <Composer offline={run.front.away && t("{0} is offline", [run.front.away.name])} running={run.busy} isTalker={run.view.isTalker} stopping={run.view.stopping} {focusToken} placeholder={planReview.waitingIn(run.activeTask) ? t("Say what should change in the plan…") : t("Message the agent…")} context={run.contextView}
       editing={run.history.editing} editBlocked={run.history.blocked} onCancelEdit={() => run.history.cancel()}
       onSaveEdit={(...args) => run.history.save(...args)}
@@ -69,7 +75,7 @@
   .agent-empty p { max-width: 32ch; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
   .agent-composer { flex: none; min-width: 0; }
   .agent-sidebar :global(.approval-dock),
-  .agent-sidebar :global(.q-dock),
+  .agent-sidebar :global(.q-dock), .agent-sidebar :global(.e-dock),
   .agent-sidebar :global(.todo-dock) { padding-inline: 10px; }
   .agent-sidebar :global(.away .line) { margin-inline: 10px; }
   .agent-sidebar :global(.thread-inner) { padding: 16px 14px 24px; }

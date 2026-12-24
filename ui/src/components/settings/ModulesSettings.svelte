@@ -22,7 +22,7 @@
 
 <section class="settings-section" aria-labelledby="settings-modules">
   <h2 id="settings-modules">{manager.tab === "marketplace" ? t("Module marketplace") : t("Modules")}</h2>
-  {#if manager.tab === "installed"}<p class="st-hint">{t("The agent activates tools, instructions, hooks and workspace surfaces for the current task. Other modules stay out of context.")}</p>{/if}
+  {#if manager.tab === "installed"}<p class="st-section-description">{t("The agent activates tools, instructions, hooks and workspace surfaces for the current task. Other modules stay out of context.")}</p>{/if}
   <div class="module-toolbar">
     <nav class="module-navigation" aria-label={t("Modules")}>
       <button class="st-btn st-btn--quiet" class:current={manager.tab === "marketplace"} aria-pressed={manager.tab === "marketplace"} type="button" onclick={() => manager.tab = "marketplace"}>{t("Marketplace")}</button>
@@ -43,7 +43,7 @@
 <style>
   .module-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .module-navigation { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .module-navigation .current { background: var(--raised); color: var(--text); box-shadow: inset 0 -2px var(--primary); }
+  .module-navigation .current { background: var(--raised); color: var(--text); }
   .module-add-folder { margin-inline-start: auto; }
   .module-count { font-variant-numeric: tabular-nums; color: var(--muted); }
   .module-notice:empty { display: none; }

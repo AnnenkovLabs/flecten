@@ -17,7 +17,6 @@ export default {
     "模块可以替换整个应用界面。按 Ctrl+Shift+F12 恢复原生界面。",
 
   Modules: "模块",
-  "Module folder": "模块文件夹",
   "On demand": "按需启用",
   "Could not load modules": "无法加载模块",
   "Could not update module": "无法更新模块",
@@ -39,7 +38,6 @@ export default {
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
     "选择包含 .flecten-module/module.json 的文件夹，或将其拖放到此处。新安装的模块默认关闭。",
   "Choose folder": "选择文件夹",
-  "Or enter a folder path": "或手动输入路径",
   Install: "安装",
   "Enable module {0}": ["启用模块 ", 0],
   "Open folder": "打开文件夹",

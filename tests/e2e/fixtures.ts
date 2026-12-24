@@ -267,7 +267,7 @@ export interface LaunchOptions {
   /** null leaves fresh storage untouched, proving the product default. */
   locale?: "en" | "zh-Hans" | "pt-BR" | "es" | "ja" | "uk" | "ru" | null;
   usage?: { input: number; output: number; cached: number; reasoning: number };
-  firstCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  firstCalls?: Array<{ name: string; arguments: Record<string, unknown>; after?: number }>;
   /** Chromium synthesizes a microphone; tests never capture the user's real mic. */
   fakeMicrophone?: boolean;
   fakeMicrophoneFile?: string;
@@ -279,6 +279,7 @@ export interface LaunchOptions {
   /** Background skill selection stays off unless a test covers it: the mock would answer it too. */
   skills?: Record<string, unknown>;
   images?: Record<string, unknown>;
+  mcp?: { servers: Record<string, unknown> };
   /** Isolated personal state instead of ~/.flecten. */
   stateDir?: string;
   delayMs?: number;
@@ -343,7 +344,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
       writeFileSync(join(cwd, "README.md"), `# Flecten E2E\n\n${README_MARKER}\n`);
       writeFileSync(
         configPath,
-        `${JSON.stringify({ ...(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired, options.skills) as object), images: options.images }, null, 2)}\n`,
+        `${JSON.stringify({ ...(configFor(mock.url, options.models, options.modules, options.conversation, options.permissionRules, options.onboardingRequired, options.skills) as object), images: options.images, mcp: options.mcp }, null, 2)}\n`,
       );
     }
     if (!options.projectless) setProjectTrust(userData, cwd, options.projectTrust ?? "trusted");
@@ -496,5 +497,4 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHarness
     throw error;
   }
 }
-
 export type { ElectronApplication, Page };

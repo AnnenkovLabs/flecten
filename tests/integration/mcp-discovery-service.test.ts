@@ -49,6 +49,7 @@ async function fixture() {
         if (!reply) throw new Error("Unexpected model request");
         return response(reply);
       }
+      if (request.method !== "POST") return new Response(null, { status: 405 });
       const message = (await request.json()) as {
         id?: number;
         method: string;
@@ -58,7 +59,7 @@ async function fixture() {
       switch (message.method) {
         case "initialize":
           return rpc({
-            protocolVersion: "2026-07-28",
+            protocolVersion: "2025-06-18",
             capabilities: { tools: {} },
             serverInfo: { name: "discovery", version: "1.0.0" },
           });

@@ -110,7 +110,7 @@ export function createPrismFieldRenderer(canvas: HTMLCanvasElement): PrismFieldR
     atlasCanvas.height = h;
     atlasCtx.setTransform(w / CELL_W, 0, 0, h / CELL_H, 0, 0);
     atlasCtx.clearRect(0, 0, CELL_W * GLYPHS.length, CELL_H);
-    atlasCtx.font = `${FONT_SIZE}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+    atlasCtx.font = `${FONT_SIZE}px Manrope, sans-serif`;
     atlasCtx.textBaseline = "middle";
     atlasCtx.textAlign = "center";
     atlasCtx.fillStyle = "#fff";

@@ -2,8 +2,6 @@
 export default {
   Appearance: "外観",
   "Reset all": "すべてリセット",
-  "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.":
-    "ウィンドウの倍率、本文サイズ、ワークスペースの文字サイズを調整します。変更はすぐに反映されます。",
   Interface: "インターフェース",
   "Interface scale": "インターフェースの倍率",
   "Resize the entire window, including controls, menus, and layout.":
@@ -15,9 +13,6 @@ export default {
   "Text scale": "テキストの倍率",
   "Scale messages, Markdown replies, reasoning, and the composer input.":
     "メッセージ、Markdown の回答、推論、入力欄の文字サイズを調整します。",
-  "HTML summary scale": "HTML サマリーの倍率",
-  "Scale interactive HTML summaries, tables, and diagrams in replies.":
-    "回答内のインタラクティブな HTML サマリー、表、図の倍率を調整します。",
   "Chat width": "チャット欄の幅",
   "Maximum width of the conversation column and composer.": "会話欄と入力欄の最大幅を調整します。",
   "Code and terminal": "コードとターミナル",
@@ -59,9 +54,6 @@ export default {
   "Specify a speech recognition model.": "音声認識モデルを指定してください。",
   "Specify Python for local speech recognition.":
     "ローカル音声認識に使う Python を指定してください。",
-  "{0}: MCP only supports http and https.": [0, ": MCP は http と https のみに対応しています。"],
-  "{0}: enter the full MCP URL.": [0, ": MCP の完全なアドレスを入力してください。"],
-  "{0}: enter an MCP command.": [0, ": MCP のコマンドを指定してください。"],
   Timeout: "タイムアウト",
   Tools: "ツール",
   Context: "コンテキスト",
@@ -94,7 +86,6 @@ export default {
   General: "一般",
   Sending: "送信",
   "Messages while working": "作業中のメッセージ",
-  "Task recovery": "タスクの復元",
   Translation: "翻訳",
   "Response language": "回答の言語",
   "Agent language": "エージェントの言語",
@@ -111,23 +102,13 @@ export default {
   "Allow all": "すべて許可",
   "Deny all": "すべて拒否",
   Sandbox: "サンドボックス",
-  "Blocked read paths": "読み取り禁止パス",
-  "Blocked write paths": "書き込み禁止パス",
-  "Environment variables": "環境変数",
   "Terminal and tools": "ターミナルとツール",
   "Background commands": "バックグラウンドコマンド",
-  "Output limit in bytes": "出力の上限（バイト）",
-  "Output line limit": "出力行数の上限",
-  "Read limit": "読み取り上限",
-  "History and rollback": "履歴と復元",
-  "File snapshots": "ファイルのスナップショット",
-  "Command snapshots": "コマンドのスナップショット",
   Servers: "サーバー",
   Command: "コマンド",
   Arguments: "引数",
   Hooks: "自動処理",
   Events: "イベント",
-  "Block on failure": "失敗時にブロック",
   Sources: "ソース",
   "Shared folders": "共有フォルダー",
   "Project folders": "プロジェクトのフォルダー",
@@ -136,5 +117,4 @@ export default {
   Trust: "信頼",
   Version: "バージョン",
   About: "このアプリについて",
-  Directory: "モデルカタログ",
 } as const;

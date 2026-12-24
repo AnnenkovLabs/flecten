@@ -61,7 +61,7 @@
     border-radius: calc(6px * var(--round)); text-align: start; font-size: 13px; color: var(--text); flex: none;
   }
   button span { flex: 1; min-width: 0; }
-  button small { color: var(--muted); font: 12px var(--mono); }
+  button small { color: var(--muted); font: 12px var(--font); }
   button:hover, button:focus-visible { background: var(--raised-hover); }
   button[aria-current] { color: var(--accent-text); }
   .look-h1 span { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }

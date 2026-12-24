@@ -21,8 +21,6 @@ export default {
   "Connection error": "连接错误",
   "· {0} ms": ["· ", 0, " 毫秒"],
   "{0}Tools were not tested.": [0, "未测试工具。"],
-  "Replay, reasoning, cache, strict tools.": "回放、推理、缓存、严格工具调用。",
-  "Preserve reasoning (Qwen)": "保留推理内容（Qwen）",
   available: "支持",
   visible: "可见",
 } as const;

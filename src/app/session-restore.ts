@@ -86,8 +86,11 @@ export async function openSession(
   const sessionId = line?.book.sessionId ?? id;
   if (sessionId) await models.load(sessionId);
   const base = app.sessionOptions(sessionId);
-  const options = { ...base, ...(await restoredSession(base.cwd, sessionId, logs)) };
   const events = sessionId ? await logs.read(sessionId) : [];
+  const options = {
+    ...base,
+    ...(await restoredSession(base.cwd, sessionId, { read: async () => events })),
+  };
   if (sessionId) restorePlanHold(sessionId, events);
   if (line) return line.voice.session(options, events);
   const guard = <T extends Pick<SessionHandle, "send">>(handle: T) =>

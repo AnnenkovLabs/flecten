@@ -10,6 +10,7 @@
   import Icon from "./Icon.svelte";
   import ModelGlyph from "./ModelGlyph.svelte";
   import { formatModelName } from "../lib/model-name";
+  import { type TaskCardInfo, taskCard } from "../lib/task-card.svelte";
   import { absoluteTime } from "../lib/ui-polish";
   import type { Task, TaskStatusKind } from "../lib/types";
   import TaskMenu from "./TaskMenu.svelte";
@@ -76,12 +77,20 @@
   }
 
   const statusLabel = $derived(labels[task.status]);
-  const rowTitle = $derived(
-    [task.title, [task.age, task.updatedAt ? absoluteTime(task.updatedAt) : ""].filter(Boolean).join(" · "),
-      task.moved ?? (place?.away ? place.tooltip : "")]
-      .filter(Boolean)
-      .join("\n"),
-  );
+  const where = $derived(task.moved ?? (place?.away || place?.tag ? place.tooltip : undefined));
+
+  function card(): TaskCardInfo {
+    return {
+      title: task.title,
+      meta: [task.age, statusLabel].filter(Boolean).join(" · "),
+      time: task.updatedAt ? absoluteTime(task.updatedAt) : "",
+      facts: [
+        ...(badge ? [{ icon: badge.icon, color: TONE_COLOR[badge.tone], text: badge.tooltip }] : []),
+        ...(model ? [{ text: formatModelName(model) }] : []),
+        ...(where ? [{ text: where }] : []),
+      ],
+    };
+  }
 
   function startRename(): void {
     draft = task.title;
@@ -116,6 +125,7 @@
   class:is-led={led}
   class:is-away={place?.away || task.moved !== undefined}
   data-task-active={active ? "true" : undefined}
+  {@attach taskCard.describe(card)}
 >
   {#if editing}
     <input
@@ -134,25 +144,24 @@
     type="button"
     aria-current={active ? "page" : undefined}
     aria-label={[task.title, task.moved ?? (place?.away ? place.tooltip : place?.tag), statusLabel, badge?.spoken, model && formatModelName(model)].filter(Boolean).join(", ")}
-    data-tooltip={menuOpen ? undefined : rowTitle}
     oncontextmenu={contextMenu}
     onclick={() => onSelect(task.id)}
   >
-    <span class="task-status {task.status}" data-tooltip={menuOpen ? undefined : statusLabel}>
+    <span class="task-status {task.status}">
       <TaskStatusIcon status={task.status} />
     </span>
     {#if owner}<Picture line={owner.line} size={16} />{/if}
     <span class="task-title">{shortLinks(task.title)}</span>
     {#if task.moved}<span class="task-place">{task.moved}</span>
-    {:else if place?.tag}<span class="task-place" data-tooltip={menuOpen ? undefined : place.tooltip}>{place.tag}</span>{/if}
+    {:else if place?.tag}<span class="task-place">{place.tag}</span>{/if}
     {#if badge}
-      <span class="task-pull" style:color={TONE_COLOR[badge.tone]} data-tooltip={menuOpen ? undefined : badge.tooltip}>
+      <span class="task-pull" style:color={TONE_COLOR[badge.tone]}>
         <Icon name={badge.icon} size={14} />
         {#if badge.watching}<span class="watch-dot"></span>{/if}
       </span>
     {/if}
     {#if model}
-      <span class="task-model" data-tooltip={menuOpen ? undefined : formatModelName(model)}>
+      <span class="task-model">
         <ModelGlyph modelId={model} size={14} />
       </span>
     {/if}

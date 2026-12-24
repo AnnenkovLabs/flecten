@@ -7,7 +7,6 @@
   import { apiKeyPrivacy } from "../lib/twin/privacy.svelte";
   import ChatGptAccounts from "./ChatGptAccounts.svelte";
   import Icon from "./Icon.svelte";
-  import ProviderHeaders from "./ProviderHeaders.svelte";
   import ProviderTest from "./ProviderTest.svelte";
   import Select from "./controls/Select.svelte";
 
@@ -54,19 +53,6 @@
       provider.baseUrl = cleanedUrl.baseUrl;
     }
   }
-
-  const envError = $derived.by(() => {
-    if (!envName) return "";
-    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)
-      ? ""
-      : t("Variable name: Latin letters, numbers, and underscores.");
-  });
-
-  const timeoutError = $derived.by(() => {
-    const value = provider?.transportTimeoutMs;
-    if (value === undefined) return "";
-    return value >= 1000 && value <= 600_000 ? "" : t("Between 1000 and 600000 ms.");
-  });
 
   const keySource = $derived.by(() => {
     if (!provider) return t("No key set.");
@@ -169,7 +155,7 @@
         </label>
       {/if}
 
-      <label class="st-field">
+      <label class="st-field wide">
         <span class="st-label">{t("Proxy")}</span>
         <input
           class="st-input"
@@ -185,30 +171,8 @@
         />
       </label>
 
-      <label class="st-field">
-        <span class="st-label">{t("Request timeout, ms")}</span>
-        <input
-          class="st-input"
-          type="number"
-          min="1000"
-          max="600000"
-          value={provider.transportTimeoutMs ?? ""}
-          placeholder="120000"
-          data-settings-field={t("Request timeout")}
-          aria-invalid={timeoutError ? "true" : undefined}
-          oninput={(event) => {
-            const value = Number(event.currentTarget.value);
-            if (Number.isFinite(value) && value > 0) provider.transportTimeoutMs = value;
-            else delete provider.transportTimeoutMs;
-          }}
-        />
-        {#if timeoutError}
-          <span class="st-error" role="alert">{timeoutError}</span>
-        {/if}
-      </label>
-
       {#if !provider.signIn}
-        <div class="st-field key-field">
+        <div class="st-field wide">
           <span class="st-label">{t("API key")}</span>
           <div class="key-row">
             <div class="st-secret-wrap" use:apiKeyPrivacy={showKey}>
@@ -278,23 +242,6 @@
             </div>
           {/if}
         </div>
-
-        <label class="st-field">
-          <span class="st-label">{t("Environment variable")}</span>
-          <input
-            class="st-input"
-            bind:value={provider.apiKeyEnv}
-            placeholder="PROVIDER_API_KEY"
-            spellcheck="false"
-            data-settings-field={t("Environment variable")}
-            aria-invalid={envError ? "true" : undefined}
-          />
-          {#if envError}
-            <span class="st-error" role="alert">{envError}</span>
-          {/if}
-        </label>
-
-        <ProviderHeaders {provider} {providerId} />
       {/if}
     </div>
 
@@ -316,7 +263,7 @@
     align-items: start;
   }
 
-  .key-field {
+  .wide {
     grid-column: 1 / -1;
   }
 
@@ -350,7 +297,7 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .key-field {
+    .wide {
       grid-column: auto;
     }
   }

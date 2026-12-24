@@ -4,8 +4,6 @@ export default {
   "No models returned. Enter a model ID below to continue.":
     "Список моделей пуст. Введите ID модели ниже, чтобы продолжить.",
   "Welcome to Flecten": "Добро пожаловать в Flecten",
-  Onboarding: "Онбординг",
-  "Show onboarding again": "Показать онбординг снова",
   "Setup progress": "Шаги настройки",
   API: "API",
   "Preparing setup…": "Подготовка…",
@@ -44,12 +42,6 @@ export default {
   "Feature usage": "Использование функций",
   "Views, modes, and built-in tools used": "Популярные режимы, панели и инструменты",
   "Start using Flecten": "Начать работу",
-  "Stability and error diagnostics": "Техническая телеметрия и ошибки",
-  "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.":
-    "Коды сбоев, повторы запросов к провайдерам, ошибки инструментов и время запуска. Помогает быстро чинить поломки после обновлений. Без ваших данных.",
-  "Feature usage metrics": "Анонимная статистика функций",
-  "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
-    "Какие режимы, панели и встроенные инструменты востребованы чаще, а также общие метрики кэша и токенов. Помогает развивать то, чем вы действительно пользуетесь.",
   Themes: "Темы",
   "Reset to default": "Сбросить по умолчанию",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
@@ -69,13 +61,7 @@ export default {
     "Плотная матовая среда, компактные панели, тонкие линии и выровненные по левому краю карточки запросов.",
   "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
     "Дымчатый обсидиан, пиксельные маскоты, жидкая колба контекста, звёздный ползунок размышлений и отполированные оптические шейдеры.",
-  Balanced: "Сбалансированная",
-  Graphite: "Графит",
-  Compact: "Компактная",
   "System sans": "Системный гротеск",
-  Neutral: "Нейтральная",
-  Airy: "Просторная",
-  "Smoked glass": "Дымчатое стекло",
   Cobalt: "Кобальт",
   "Obsidian Prism options": "Параметры Obsidian Prism",
   "Pixel companions": "Пиксельные маскоты",

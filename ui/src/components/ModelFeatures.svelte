@@ -8,30 +8,11 @@
     modelId: string;
   }
 
-  type FlagKey =
-    | "tools"
-    | "vision"
-    | "temperature"
-    | "structuredOutput"
-    | "audio"
-    | "pdf"
-    | "computerUse"
-    | "promptCache"
-    | "parallelToolCalls"
-    | "interleavedReasoning"
-    | "disabled";
+  type FlagKey = "tools" | "vision" | "disabled";
 
   const FLAGS: Array<{ key: FlagKey; label: string; hint: string }> = $derived([
     { key: "tools", label: t("Tools"), hint: "" },
     { key: "vision", label: t("Images"), hint: "" },
-    { key: "temperature", label: t("Temperature"), hint: "" },
-    { key: "structuredOutput", label: t("Structured output"), hint: "" },
-    { key: "audio", label: t("Audio"), hint: t("WAV and MP3 via Chat Completions, audio files via Gemini.") },
-    { key: "pdf", label: "PDF", hint: "" },
-    { key: "computerUse", label: t("Computer use"), hint: "" },
-    { key: "promptCache", label: t("Prompt cache"), hint: "" },
-    { key: "parallelToolCalls", label: t("Parallel calls"), hint: "" },
-    { key: "interleavedReasoning", label: t("Reasoning between calls"), hint: "" },
     {
       key: "disabled",
       label: t("Hide from selection"),
@@ -48,8 +29,7 @@
   function flagValue(key: FlagKey): boolean {
     const value = model?.[key];
     if (value !== undefined) return value === true;
-    const modality = key === "vision" ? "image" : key === "audio" ? "audio" : key === "pdf" ? "pdf" : null;
-    return modality !== null && model?.modalities?.input?.includes(modality) === true;
+    return key === "vision" && model?.modalities?.input?.includes("image") === true;
   }
 
   function setFlag(key: FlagKey, value: boolean): void {

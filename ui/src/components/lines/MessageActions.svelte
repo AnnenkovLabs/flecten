@@ -1,15 +1,15 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { LinesFeedback,LinesJournalEntry,LinesSnoozeUntil } from "../../../../shared/lines";
+  import { LINES_GATE_FAILED,type LinesFeedback,type LinesJournalEntry,type LinesSnoozeUntil } from "../../../../shared/lines";
   import { t } from "../../lib/i18n.svelte";
   import { date,money } from "../../lib/lines/labels";
   import { useLines,messageOrigin } from "../../lib/lines/store.svelte";
+  import { story } from "../../lib/lines/story";
   import FloatingMenu from "../FloatingMenu.svelte";
   import Icon from "../Icon.svelte";
 
   let {lineId,id,entry,proactive,initial}:{lineId:string;id:string;entry:LinesJournalEntry|undefined;proactive:boolean;initial:LinesFeedback|undefined}=$props();
   const lines=useLines();
-  const kinds={task:"Task",watch:"Watch",message:"Message",thread:"Thread",first_run:"First run",plugin:"Plugin",incident:"Incident",digest:"Digest",stale:"Stale threads",reconcile:"Reconciliation",github:"GitHub",snooze:"Reminder",action:"Actions"} as const;
   let anchor=$state<HTMLElement>();
   let menu=$state<"actions"|"why"|"remind"|"pick"|"reason">();
   let at=$state("");
@@ -50,12 +50,18 @@
 {#if anchor && menu}
   <FloatingMenu {anchor} label={menu==="why"?t("Why?"):menu==="actions"?t("Message"):t("Remind me later")} width={menu==="why"?344:272} maxHeight={420} onClose={close}>
     {#if menu==="why" && entry}
+      {@const said=story(entry)}
       <div class="lines ln-stack detail">
-        <strong class="ln-label">{t(kinds[entry.kind])} · {entry.source}</strong>
-        {#if entry.excerpt}<span class="ln-meta">{entry.excerpt}</span>{/if}
-        <span>{entry.gateReason??t("No check: a thread was waiting on this")}</span>
-        <div class="ln-row ln-between"><span>{entry.reason}</span><span class="ln-meta">{money(entry.costUsd??0)}</span></div>
-        <button class="ln-link" onclick={()=>{lines.showActivity(lineId,entry);close()}}>{t("Open in Activity")}</button>
+        <div class="ln-copy">
+          <strong class="ln-label">{said.title}</strong>
+          <span class="ln-meta">{said.what}</span>
+        </div>
+        <span>{entry.gateReason===LINES_GATE_FAILED?t("It could not tell whether this matters, so it told you to be safe."):entry.gateReason??t("Open work was waiting for this.")}</span>
+        {#if entry.excerpt}<details><summary>{t("Details")}</summary><span class="ln-meta">{entry.excerpt}</span></details>{/if}
+        <div class="ln-row ln-between">
+          <button class="ln-link" onclick={()=>{lines.showActivity(lineId,entry);close()}}>{t("Open in Activity")}</button>
+          <span class="ln-meta">{money(entry.costUsd??0)}</span>
+        </div>
       </div>
     {:else if menu==="reason"}
       <form class="lines ln-row detail" onsubmit={e=>{e.preventDefault();void react("dislike",reason.trim())}}>

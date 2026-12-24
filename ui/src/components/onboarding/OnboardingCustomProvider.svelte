@@ -36,7 +36,7 @@
       spellcheck="false"
     />
     {#if cleanedCustomUrl.ok && cleanedCustomUrl.changed}
-      <span class="field-hint st-mono">{t("Will use {0}", [cleanedCustomUrl.baseUrl])}</span>
+      <span class="field-hint">{t("Will use {0}", [cleanedCustomUrl.baseUrl])}</span>
     {/if}
   </div>
 

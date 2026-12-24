@@ -35,13 +35,6 @@ export function newHook(): HookCommandSettings {
     async: false,
   };
 }
-export function copyHook(hook: HookCommandSettings): HookCommandSettings {
-  return {
-    ...JSON.parse(JSON.stringify(hook)),
-    id: crypto.randomUUID(),
-    name: t("{0} copy", [hook.name || t("Hook")]),
-  };
-}
 export function normalizedMatcher(matcher: HookCommandSettings["matcher"]): HookMatcher {
   if (typeof matcher !== "string") return { ...matcher };
   return matcher && matcher !== "*" ? { tool: matcher } : {};

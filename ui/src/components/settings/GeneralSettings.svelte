@@ -4,7 +4,6 @@
   import { locales } from "../../lib/i18n/locales";
   import { shortcutLabel } from "../../lib/platform";
   import { settings } from "../../lib/settings.svelte";
-  import SettingsNumber from "./SettingsNumber.svelte";
   import SettingsRow from "./SettingsRow.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
 
@@ -51,25 +50,5 @@
     </div>
 
     <VoiceSettings />
-
-    {#if config.sessions}
-      <div class="st-group">
-        <h3 class="st-group-title">{t("Tasks")}</h3>
-        <div class="st-card">
-          <label class="st-switch st-row">
-            <span class="st-switch-copy">
-              <strong>{t("Resume after a crash")}</strong>
-              <span>{t("Restore tasks when the app starts.")}</span>
-            </span>
-            <input type="checkbox" bind:checked={config.sessions.autoResume} />
-            <span class="st-switch-track" aria-hidden="true"></span>
-          </label>
-          <SettingsNumber title={t("Concurrent tasks")}
-            value={config.sessions.maxConcurrent} max={16}
-            oninput={(value) => { if (config.sessions) config.sessions.maxConcurrent = value!; }} />
-        </div>
-      </div>
-    {/if}
-
   </section>
 {/if}

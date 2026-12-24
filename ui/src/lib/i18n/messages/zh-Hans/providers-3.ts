@@ -46,7 +46,6 @@ export default {
     "完整 URL，例如 https://api.example.com/v1。",
   "Variable name: Latin letters, numbers, and underscores.":
     "变量名只能包含英文字母、数字和下划线。",
-  "Between 1000 and 600000 ms.": "1000 至 600000 毫秒。",
   "No key set.": "未设置密钥。",
   "Source: variable {0}. It takes priority over the saved key.": [
     "来源：变量 ",
@@ -65,7 +64,6 @@ export default {
   "Base URL API address": "Base URL API 地址",
   Proxy: "代理",
   "Request timeout, ms": "请求超时 (ms)",
-  "Request timeout": "请求超时",
   "API key for provider {0}": ["服务商 ", 0, " 的 API 密钥"],
   "API key Key": "API 密钥",
   "key will be deleted": "密钥将被删除",
@@ -90,13 +88,8 @@ export default {
   "The key will be removed when you save.": "保存后密钥将被移除。",
   "Delete key": "删除密钥",
   "Environment variable": "环境变量",
-  "Enter a header name or clear the value.": "请输入请求头名称或清空其值。",
   "API headers": "API 请求头",
-  "Header name": "请求头名称",
   value: "值",
-  "Header value": "请求头值",
-  "Delete header": "删除请求头",
-  "Add header": "添加请求头",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     "测试 ",
     0,

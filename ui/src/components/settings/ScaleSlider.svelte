@@ -88,13 +88,19 @@
     text-align: end;
     white-space: nowrap;
   }
+  /* Its place is kept, so the slider does not jump while it is dragged off the default. */
   button {
+    order: -1;
     flex: none;
     width: var(--control-h);
     padding: 0;
   }
+  button:disabled { visibility: hidden; }
   @media (max-width: 720px) {
     .st-row-copy, .scale-control { flex-basis: auto; }
     .scale-control { width: 100%; }
+    /* The slider takes the whole width, so the reset moves up to the title. */
+    .scale-row { position: relative; }
+    button { position: absolute; top: 2px; right: 6px; }
   }
 </style>

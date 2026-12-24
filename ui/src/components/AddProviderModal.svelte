@@ -108,13 +108,13 @@
                 <ProviderGlyph id={provider.id} baseUrl={provider.baseUrl} title={provider.name} size={24} />
                 <span class="provider-main">
                   <span class="provider-name">{provider.name}</span>
-                  <span class="provider-url st-mono" data-tooltip={provider.baseUrl}>{provider.baseUrl}</span>
+                  <span class="provider-url" data-tooltip={provider.baseUrl}>{provider.baseUrl}</span>
                 </span>
                 <span class="provider-meta">
                   <span class="st-badge">{protocolShort(provider.protocol)}</span>
                   <span class="st-badge">{modelsCount(provider.modelCount)}</span>
                   {#if provider.apiKeyEnv}
-                    <span class="st-badge st-mono">{provider.apiKeyEnv}</span>
+                    <span class="st-badge">{provider.apiKeyEnv}</span>
                   {/if}
                 </span>
                 <span class="add-icon"><Icon name="plus" size={15} /></span>
@@ -141,7 +141,7 @@
               spellcheck="false"
             />
             {#if cleanedUrl.ok && cleanedUrl.changed}
-              <span class="st-hint st-mono">{t("Will use {0}", [cleanedUrl.baseUrl])}</span>
+              <span class="st-hint">{t("Will use {0}", [cleanedUrl.baseUrl])}</span>
             {:else}
               <span class="st-hint">{t("Paste a domain, base URL, endpoint, or curl command.")}</span>
             {/if}
@@ -487,7 +487,7 @@
   }
 
   @media (max-width: 720px) {
-    .provider-meta .st-badge.st-mono {
+    .provider-meta .st-badge {
       display: none;
     }
 

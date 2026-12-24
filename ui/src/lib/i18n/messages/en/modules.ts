@@ -17,7 +17,6 @@ export default {
     "Interface changes can replace the entire app. Ctrl+Shift+F12 restores the native interface.",
 
   Modules: "Modules",
-  "Module folder": "Module folder",
   "On demand": "On demand",
   "Could not load modules": "Could not load modules",
   "Could not update module": "Could not update module",
@@ -40,7 +39,6 @@ export default {
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
     "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.",
   "Choose folder": "Choose folder",
-  "Or enter a folder path": "Or enter a folder path",
   Install: "Install",
   "Enable module {0}": ["Enable module ", 0],
   "Open folder": "Open folder",

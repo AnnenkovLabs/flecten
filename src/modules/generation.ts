@@ -14,7 +14,7 @@ export interface ModuleRuntimeOptions extends McpSessionOptions {
   services?(sessionId?: string): Services;
   sessionId?: string;
   reportPlatformError?(owner: string, error: unknown): void;
-  registerRuntime?(runtime: McpSessionRuntime): () => void;
+  registerRuntime?(runtime: McpSessionRuntime, module: string): () => void;
 }
 
 export class ModuleGeneration {
@@ -104,12 +104,13 @@ export class ModuleGeneration {
           server,
         ]),
       );
-      mcp = await connectMcpServers(scoped, cwd, options);
+      // Activation needs to know whether every server of the module started.
+      mcp = await connectMcpServers(scoped, cwd, { ...options, wait: true });
       signal.throwIfAborted();
       const failed = mcp.statuses.filter((status) => status.state !== "ready" && !status.oauth);
       if (failed.length)
         throw new Error(failed.map((s) => `${s.id}: ${s.error ?? s.state}`).join("; "));
-      const unregister = options.registerRuntime?.(mcp);
+      const unregister = options.registerRuntime?.(mcp, module.manifest.name);
       return new ModuleGeneration(
         module,
         source.root,

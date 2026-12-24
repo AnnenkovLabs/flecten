@@ -136,7 +136,6 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-family: var(--mono);
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;

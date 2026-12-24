@@ -19,7 +19,6 @@ export default {
   "Term category": "用語のカテゴリ",
   "All categories": "すべてのカテゴリ",
   "Loading dictionary…": "辞書を読み込み中…",
-  "Terms found: {0}": ["見つかった用語：", 0, ""],
   "Locally overridden": "ローカルの意味を使用",
   "Common confusion": "よくある混同",
   "Customize locally": "ローカルで変更",

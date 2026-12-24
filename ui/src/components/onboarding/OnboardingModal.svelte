@@ -79,13 +79,7 @@
         <span translate="no">Flecten</span>
       </span>
 
-      {#if store.hasMultipleSteps}
-        <span class="ob-index" aria-hidden="true">
-          {String(store.stepIndex + 1).padStart(2, "0")} <span>/ {String(store.steps.length).padStart(2, "0")}</span>
-        </span>
-      {:else}
-        <span></span>
-      {/if}
+      <span></span>
 
       <div class="ob-chrome-right">
         <div class="ob-locale">
@@ -243,19 +237,6 @@
 
   .ob-brand span {
     color: rgba(244, 243, 239, 0.86);
-  }
-
-  .ob-index {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    letter-spacing: 0.14em;
-    color: rgba(244, 243, 239, 0.72);
-    font-variant-numeric: tabular-nums;
-    user-select: none;
-  }
-
-  .ob-index span {
-    color: rgba(244, 243, 239, 0.62);
   }
 
   .ob-chrome-right {
@@ -453,10 +434,6 @@
     .ob-chrome {
       grid-template-columns: auto 1fr;
       padding-inline: 0;
-    }
-
-    .ob-index {
-      display: none;
     }
   }
 </style>

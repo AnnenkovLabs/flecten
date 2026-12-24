@@ -1,0 +1,12 @@
+{
+  "sign_in": "sign-in needed",
+  "client_id": "sign-in needed",
+  "key_rejected": "key refused",
+  "runtime_missing": "program missing",
+  "not_mcp": "no answer",
+  "unreachable": "no answer",
+  "timeout": "no answer",
+  "exited": "no answer",
+  "invalid_config": "settings are invalid",
+  "other": "no answer"
+}

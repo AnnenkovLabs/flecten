@@ -4,6 +4,7 @@ import { realpath, rename, stat, utimes } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { REMOTE_UPLOAD_MAX_BYTES } from "../../../shared/remote";
+import { handleMcpAppProtocol } from "../../../shell/mcp-app-protocol.mjs";
 import { handleSummaryProtocol } from "../../../shell/summary-protocol.mjs";
 import { handleWorkspaceMedia } from "../../../shell/workspace-media.mjs";
 import { resolveStateRoot } from "../../store/paths";
@@ -41,10 +42,14 @@ export function protocol(
   scheme: string | undefined,
   rest: string[],
 ) {
-  if ((scheme !== "flecten-summary" && scheme !== "flecten-media") || !rest[0]) throw notFound();
+  const known =
+    scheme === "flecten-summary" || scheme === "flecten-media" || scheme === "flecten-app";
+  if (!known || !rest[0]) throw notFound();
   const target = new Request(`${scheme}://${rest.join("/")}${new URL(request.url).search}`, {
     headers: request.headers,
   });
+  // Here a widget would share the origin of the app, so its frame stays without one.
+  if (scheme === "flecten-app") return handleMcpAppProtocol(target, { sameOrigin: false });
   return scheme === "flecten-summary"
     ? handleSummaryProtocol(target, join(root, "shell"))
     : handleWorkspaceMedia(target, cwd);

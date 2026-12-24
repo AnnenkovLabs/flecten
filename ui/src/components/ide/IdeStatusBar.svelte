@@ -2,7 +2,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { type IdeDocument, isDirty } from "../../lib/ide-document";
   import type { CommandId } from "../../lib/ide/commands";
-  import { detectEol, editorLanguage } from "../../lib/ide/editor";
+  import { editorLanguage } from "../../lib/ide/editor";
   import {
     formatFileSize,
     isRichBinaryKind,
@@ -21,7 +21,6 @@
     cursors,
     tabSize,
     wrap,
-    minimap,
     onOpenGit,
     onToggleTabSize,
     onExecute,
@@ -36,7 +35,6 @@
     cursors: number;
     tabSize: 2 | 4;
     wrap: boolean;
-    minimap: boolean;
     onOpenGit: () => void;
     onToggleTabSize: () => void;
     onExecute: (id: CommandId) => void;
@@ -76,15 +74,6 @@
       </button>
       <button data-tooltip={t("Change indent size")} onclick={onToggleTabSize}>
         {t("Spaces: {0}", [tabSize])}
-      </button>
-      <span class="encoding">UTF-8 · {detectEol(target.text)}</span>
-      <button
-        class="status-minimap"
-        data-tooltip={t("Toggle minimap")}
-        aria-pressed={minimap}
-        onclick={() => onExecute("minimap")}
-      >
-        {t("Minimap")}
       </button>
       <button
         data-tooltip={t("Wrap long lines")}

@@ -149,7 +149,7 @@
           <ul class="review-files">
             {#each run.coverage.unreviewed as path, index (index)}
               <li>
-                <button type="button" class="review-link st-mono" onclick={() => review.openFile(path)}>
+                <button type="button" class="review-link" onclick={() => review.openFile(path)}>
                   {path}
                 </button>
               </li>
@@ -161,7 +161,7 @@
           <ul class="review-files">
             {#each run.coverage.skipped as item, index (index)}
               <li>
-                <span class="st-mono">{item.path}</span>
+                <span>{item.path}</span>
                 <span class="st-hint">{item.detail ?? skipLabel(item.reason)}</span>
               </li>
             {/each}

@@ -73,3 +73,24 @@ test("links queue for the listening renderer, then select sessions without runni
   expect(prevented).toBe(true);
   expect(events[2]).toEqual({ type: "session.open", id: "s_third" });
 });
+
+test("an MCP link only offers a server to the window", () => {
+  const { parseMcpLink } = require("../../shell/deep-links.mjs") as {
+    parseMcpLink(value: string): unknown;
+  };
+  for (const link of [
+    "flecten://mcp/add?url=https%3A%2F%2Fmcp.example.com&name=Example",
+    "flecten://mcp/add?config=eyJ1cmwiOiJodHRwczovL2EuZXhhbXBsZSJ9",
+  ])
+    expect(parseMcpLink(link)).toEqual({ type: "mcp.link", text: link });
+  for (const link of [
+    "flecten://mcp/add",
+    "flecten://mcp/add?url=https%3A%2F%2Fa.example&config=eyJ9",
+    "flecten://mcp/add?url=https%3A%2F%2Fa.example&run=1",
+    "flecten://mcp/add?url=file%3A%2F%2F%2Fetc",
+    "flecten://mcp/add?config=a%20b",
+    "liquid-harness://mcp/add?url=https%3A%2F%2Fa.example",
+    `flecten://mcp/add?config=${"a".repeat(9000)}`,
+  ])
+    expect(parseMcpLink(link)).toBeNull();
+});

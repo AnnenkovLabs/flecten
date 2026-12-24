@@ -132,7 +132,6 @@
 
   .git-target {
     overflow: hidden;
-    font-family: var(--mono);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;

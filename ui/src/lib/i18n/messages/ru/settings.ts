@@ -2,8 +2,6 @@
 export default {
   Appearance: "Внешний вид",
   "Reset all": "Сбросить всё",
-  "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.":
-    "Настройка масштаба окна, размера текста и рабочего пространства. Изменения применяются сразу.",
   Interface: "Интерфейс",
   "Interface scale": "Масштаб интерфейса",
   "Resize the entire window, including controls, menus, and layout.":
@@ -15,9 +13,6 @@ export default {
   "Text scale": "Масштаб текста",
   "Scale messages, Markdown replies, reasoning, and the composer input.":
     "Размер сообщений, Markdown-ответов, рассуждений и поля ввода.",
-  "HTML summary scale": "Масштаб HTML-саммари",
-  "Scale interactive HTML summaries, tables, and diagrams in replies.":
-    "Масштаб интерактивных HTML-саммари, таблиц и диаграмм в ответах.",
   "Chat width": "Ширина чата",
   "Maximum width of the conversation column and composer.":
     "Максимальная ширина колонки переписки и поля ввода.",
@@ -59,9 +54,6 @@ export default {
     "Укажите язык ответа: auto, ru, uk, en или другой код языка.",
   "Specify a speech recognition model.": "Укажите модель распознавания речи.",
   "Specify Python for local speech recognition.": "Укажите Python для локального распознавания.",
-  "{0}: MCP only supports http and https.": [0, ": MCP поддерживает только http и https."],
-  "{0}: enter the full MCP URL.": [0, ": укажите полный адрес MCP."],
-  "{0}: enter an MCP command.": [0, ": укажите команду MCP."],
   Timeout: "Время ожидания",
   Tools: "Инструменты",
   Context: "Контекст",
@@ -94,7 +86,6 @@ export default {
   General: "Общее",
   Sending: "Отправка",
   "Messages while working": "Сообщения во время работы",
-  "Task recovery": "Восстановление задач",
   Translation: "Перевод",
   "Response language": "Язык ответа",
   "Agent language": "Язык агента",
@@ -111,23 +102,13 @@ export default {
   "Allow all": "Разрешить всё",
   "Deny all": "Запретить всё",
   Sandbox: "Песочница",
-  "Blocked read paths": "Пути, запрещённые для чтения",
-  "Blocked write paths": "Пути, запрещённые для записи",
-  "Environment variables": "Переменные окружения",
   "Terminal and tools": "Терминал и инструменты",
   "Background commands": "Фоновые команды",
-  "Output limit in bytes": "Лимит вывода в байтах",
-  "Output line limit": "Лимит строк вывода",
-  "Read limit": "Лимит чтения",
-  "History and rollback": "История и откат",
-  "File snapshots": "Снимки файлов",
-  "Command snapshots": "Снимки команд",
   Servers: "Серверы",
   Command: "Команда",
   Arguments: "Аргументы",
   Hooks: "Автоматические действия",
   Events: "События",
-  "Block on failure": "Блокировать при сбое",
   Sources: "Источники",
   "Shared folders": "Общие папки",
   "Project folders": "Папки проекта",
@@ -136,5 +117,4 @@ export default {
   Trust: "Доверие",
   Version: "Версия",
   About: "О программе",
-  Directory: "Каталог моделей",
 } as const;

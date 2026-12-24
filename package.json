@@ -67,6 +67,7 @@
     "@lezer/javascript": "^1.5.8",
     "@lezer/markdown": "^1.8.3",
     "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/pm": "^3.35.3",

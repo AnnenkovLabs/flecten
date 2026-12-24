@@ -45,7 +45,12 @@ function context(cwd: string): ToolContext {
 function startServer(
   fetch: (request: Request) => Response | Promise<Response>,
 ): ReturnType<typeof Bun.serve> {
-  const server = Bun.serve({ port: 0, fetch });
+  const server = Bun.serve({
+    port: 0,
+    // No server-sent stream: the client's GET is refused, as the protocol allows.
+    fetch: (request) =>
+      request.method === "POST" ? fetch(request) : new Response(null, { status: 405 }),
+  });
   servers.push(server);
   return server;
 }
@@ -86,8 +91,8 @@ function initializeResult(message: RpcRequest, instructions = "Use echo remotely
   return jsonResult(
     message.id,
     {
-      protocolVersion: "2026-07-28",
-      capabilities: { tools: {}, resources: {}, prompts: {} },
+      protocolVersion: "2025-06-18",
+      capabilities: { tools: {}, resources: { listChanged: true }, prompts: {} },
       serverInfo: { name: "fake-http", version: "1.0.0" },
       instructions,
     },
@@ -207,7 +212,7 @@ describe("MCP session over Streamable HTTP", () => {
           state: "ready",
           tools: 3,
           available: 1,
-          protocol: "2026-07-28",
+          protocol: "2025-06-18",
           resources: 1,
           prompts: 1,
         },

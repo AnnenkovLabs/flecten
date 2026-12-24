@@ -19,7 +19,6 @@
       name: string;
       subtitle: string;
       description: string;
-      traits: string[];
     }>
   >([
     {
@@ -27,21 +26,18 @@
       name: t("Default"),
       subtitle: "Flecten",
       description: t("Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues."),
-      traits: [t("Balanced"), "Manrope", t("Graphite")],
     },
     {
       id: "minimalism",
       name: t("Minimalism"),
       subtitle: "Cursor · Grok Build",
       description: t("Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks."),
-      traits: [t("Compact"), "4px", t("Neutral")],
     },
     {
       id: "obsidian-prism",
       name: "Obsidian Prism",
       subtitle: t("Optical dark"),
       description: t("Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders."),
-      traits: [t("Airy"), t("Smoked glass"), t("Cobalt")],
     },
   ]);
 
@@ -110,11 +106,6 @@
           </span>
         </div>
         <p class="card-desc">{item.description}</p>
-        <div class="card-traits">
-          {#each item.traits as trait (trait)}
-            <span class="trait">{trait}</span>
-          {/each}
-        </div>
       </div>
     </button>
   {/each}

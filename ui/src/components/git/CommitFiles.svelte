@@ -124,7 +124,6 @@
   .git-state {
     width: 10px;
     flex: none;
-    font-family: var(--mono);
     font-size: 11px;
     text-align: center;
   }

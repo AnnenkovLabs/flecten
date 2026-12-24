@@ -1,11 +1,8 @@
 export default {
-  "A deny decision always stops this action. This setting controls unexpected failures only.":
-    "Явный запрет всегда останавливает действие. Эта настройка относится только к сбоям.",
   "A name you will recognize": "Понятное вам название",
   Action: "Действие",
   "Action blocked": "Действие заблокировано",
   "Add hook": "Добавить хук",
-  "All events": "Все события",
   "Can block the action": "Может остановить действие",
   "Check a tool before it runs, add project context, or notify another service when work finishes. Choose an event above to create your first hook.":
     "Проверяйте инструмент перед запуском, добавляйте контекст проекта или уведомляйте другой сервис о завершении работы. Выберите событие выше, чтобы создать первый хук.",
@@ -13,8 +10,6 @@ export default {
   "Conditions did not match": "Условия не совпали",
   "Connect your workflow": "Подключите свой рабочий процесс",
   "Context added": "Добавленный контекст",
-  "Continue without waiting. This hook cannot block an action or add context to the current step.":
-    "Продолжать без ожидания. Этот хук не может остановить действие или добавить контекст в текущий шаг.",
   Duplicate: "Дублировать",
   "Enable hook {0}": ["Включить хук ", 0, ""],
   "Enter the full hook URL.": "Введите полный URL хука.",
@@ -22,8 +17,6 @@ export default {
   "Example command": "Пример команды",
   "Example message": "Пример сообщения",
   "Example path": "Пример пути",
-  Execution: "Выполнение",
-  Hook: "Хук",
   "Hook failed": "Сбой хука",
   "Hook passed": "Хук выполнен",
   "Hook timeout must be between 0.1 and 60 seconds.":
@@ -44,8 +37,6 @@ export default {
   "Send an HTTP request": "Отправить HTTP-запрос",
   "Sends a POST request containing the event data. Your endpoint can return a decision and additional context.":
     "Отправляет POST-запрос с данными события. Ваш сервис может вернуть решение и дополнительный контекст.",
-  "Stop the action if the hook crashes, times out, or returns an invalid response.":
-    "Останавливать действие, если хук завершился с ошибкой, превысил таймаут или вернул некорректный ответ.",
   Success: "Успех",
   "Test hook": "Проверить хук",
   "Test this draft without saving. The command or HTTP request really runs using the example below, even if the hook is disabled.":
@@ -57,9 +48,6 @@ export default {
     0,
     " хуков.",
   ],
-  "This event observes an action that already happened. A deny decision has no effect.":
-    "Это событие наблюдает за уже выполненным действием. Решение о запрете ни на что не влияет.",
-  "Timeout, seconds": "Таймаут, с",
   "Tool name": "Имя инструмента",
   "Tool result": "Результат инструмента",
   "Untitled hook": "Хук без названия",
@@ -68,11 +56,7 @@ export default {
   When: "Когда",
   "Your hooks": "Ваши хуки",
   "{0} conditions": ["Условий: ", 0, ""],
-  "{0} copy": ["", 0, ", копия"],
   "{0} enabled": ["Включено: ", 0, ""],
-  "Inherited environment variables": "Переменные из окружения приложения",
-  "One variable name per line. Only these extra variables are passed from the app environment.":
-    "По одному имени переменной на строку. Из окружения приложения передаются только эти дополнительные переменные.",
   "Before each run in this session.": "Перед каждым запуском в этой сессии.",
   "Before a user message reaches the model.": "Перед передачей сообщения пользователя модели.",
   "Before a tool runs. A denial prevents execution.":
@@ -95,13 +79,6 @@ export default {
     "При запуске или завершении субагента. Заблокировать можно только запуск.",
   "Before a group of tools runs. Conditions match one tool in the group.":
     "Перед запуском группы инструментов. Все условия должны совпасть у одного инструмента группы.",
-  "Response format": "Формат ответа",
-  "Text output": "Текстовый вывод",
-  "JSON decision and context": "Решение и контекст в JSON",
-  "Use ordinary scripts and formatters. Output is a log; exit code 2 can still block an action.":
-    "Подходит для обычных скриптов и форматтеров. Вывод попадает в журнал; код 2 по-прежнему может остановить действие.",
-  "Return a JSON object with decision, reason, or additionalContext. Empty output is accepted.":
-    "Верните объект JSON с полями decision, reason или additionalContext. Пустой вывод допустим.",
   "Recent hook activity": "Последние запуски хуков",
   "Actual hook runs in the current task, newest first. Test runs appear in the editor only.":
     "Реальные запуски хуков в текущей задаче, сначала новые. Проверки черновиков видны только в редакторе.",

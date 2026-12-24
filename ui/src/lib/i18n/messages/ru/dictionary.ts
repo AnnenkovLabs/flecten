@@ -19,7 +19,6 @@ export default {
   "Term category": "Категория термина",
   "All categories": "Все категории",
   "Loading dictionary…": "Загрузка словаря…",
-  "Terms found: {0}": ["Найдено терминов: ", 0, ""],
   "Locally overridden": "Есть локальное значение",
   "Common confusion": "Частая путаница",
   "Customize locally": "Задать локальное значение",

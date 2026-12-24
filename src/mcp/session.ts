@@ -1,15 +1,12 @@
 import type { Tool } from "../tools/types";
-import { callerFor } from "./caller";
-import { createMcpCatalogTools } from "./catalog-tools";
+import type { McpServerConfig } from "./config";
 import {
-  connectServer,
   type McpConnection,
   type McpServerCatalogs,
   type McpServerState,
   type McpServerStatus,
   type McpSessionOptions,
   parseSessionConfig,
-  updateCatalogStatus,
 } from "./connection";
 import {
   DEFAULT_MCP_CONTEXT_TOKENS,
@@ -18,8 +15,10 @@ import {
   renderResourceContext,
 } from "./context";
 import { McpElicitationBroker } from "./elicitation";
+import { exposeConnections } from "./exposure";
 import type { McpHealthCounters } from "./health";
-import { createMcpTool, distinctToolName, mcpToolName } from "./tools";
+import { invalidConfigProblem } from "./problem";
+import { closeConnection, connectServer } from "./sdk-connection";
 
 export type {
   McpServerCatalogs,
@@ -58,6 +57,11 @@ export interface McpSessionRuntime extends McpRuntime {
   elicitation: McpElicitationBroker;
   health(serverId?: string): McpServerHealthView[];
   reconnect(serverId?: string): Promise<McpServerStatus[]>;
+  /** Takes a new server list; only the servers whose connection settings changed reconnect. */
+  apply(servers: Record<string, unknown>, options?: { wait?: boolean }): Promise<void>;
+  /** Resolves when every first connection attempt that is running now has ended. */
+  settled(): Promise<void>;
+  connections(): McpConnection[];
   attachResource(
     serverId: string,
     uri: string,
@@ -74,15 +78,17 @@ export interface McpSessionRuntime extends McpRuntime {
 
 interface ServerEntry {
   id: string;
-  config: ReturnType<typeof parseSessionConfig>;
+  /** The settings the entry was made from, to see whether they changed. */
+  key: string;
+  config?: McpServerConfig | undefined;
+  status: McpServerStatus;
   connection?: McpConnection | undefined;
 }
 
-function replaceStatus(target: McpServerStatus, source: McpServerStatus): void {
-  for (const key of Object.keys(target)) {
-    delete (target as unknown as Record<string, unknown>)[key];
-  }
-  Object.assign(target, source);
+/** These change what the model sees, not the connection. */
+function connectionKey(config: McpServerConfig): string {
+  const { allowTools, offTools, readOnly, contextTokens, name, ...connection } = config;
+  return JSON.stringify(connection);
 }
 
 function boundedSignal(config: { timeoutMs: number }, signal?: AbortSignal): AbortSignal {
@@ -94,152 +100,97 @@ function contextBudget(connection: McpConnection, requested?: number): number {
   return requested ?? connection.config.contextTokens ?? DEFAULT_MCP_CONTEXT_TOKENS;
 }
 
-async function closeConnection(connection: McpConnection): Promise<void> {
-  connection.health?.close();
-  connection.catalogs?.resources.close();
-  connection.catalogs?.prompts.close();
-  await connection.httpClient?.close().catch(() => undefined);
-  await connection.sdk?.close().catch(() => undefined);
-  connection.status.state = "closed";
-}
-
 export async function connectMcpServers(
   servers: Record<string, unknown>,
   cwd: string,
   options: McpSessionOptions = {},
 ): Promise<McpSessionRuntime> {
-  const parsed: Array<{ id: string; config: ReturnType<typeof parseSessionConfig> }> = [];
-  const statuses: McpServerStatus[] = [];
-
-  for (const [id, input] of Object.entries(servers)) {
-    try {
-      const config = parseSessionConfig(input);
-      if (config.enabled) parsed.push({ id, config });
-    } catch (error) {
-      statuses.push({
-        id,
-        state: "failed",
-        tools: 0,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
   const ownsBroker = options.elicitation === undefined;
   const broker = options.elicitation ?? new McpElicitationBroker();
   const connectOptions: McpSessionOptions = { ...options, elicitation: broker };
   let open = true;
-  let notify = (): void => undefined;
-
-  const connected = await Promise.all(
-    parsed.map(async (entry) => {
-      const result = await connectServer(entry.id, entry.config, cwd, connectOptions, () =>
-        notify(),
-      );
-      return { ...entry, ...result };
-    }),
-  );
-
-  const entries: ServerEntry[] = connected.map((entry) => ({
-    id: entry.id,
-    config: entry.config,
-    ...(entry.connection === undefined ? {} : { connection: entry.connection }),
-  }));
-  for (const entry of connected) statuses.push(entry.status);
-
+  let entries: ServerEntry[] = [];
+  const statuses: McpServerStatus[] = [];
   const tools: Tool[] = [];
   const instructions: Array<{ server: string; text: string }> = [];
   const catalogs: McpServerCatalogs[] = [];
-
-  const rebuild = (): void => {
-    tools.length = 0;
-    instructions.length = 0;
-    catalogs.length = 0;
-    const names = new Set<string>();
-
-    for (const entry of entries) {
-      const connection = entry.connection;
-      if (connection === undefined) continue;
-      const diagnostics: string[] = [];
-      const allow = connection.config.allowTools ?? [];
-      const allowSet = allow.length > 0 ? new Set(allow) : undefined;
-      let exposed = 0;
-      let filtered = 0;
-
-      for (const loaded of connection.tools) {
-        if (allowSet !== undefined && !allowSet.has(loaded.definition.name)) {
-          filtered += 1;
-          continue;
-        }
-        const usual = mcpToolName(connection.id, loaded.definition.name);
-        const name = names.has(usual)
-          ? distinctToolName(usual, connection.id, loaded.definition.name)
-          : usual;
-        const tool = createMcpTool(
-          connection.id,
-          connection.config,
-          callerFor(connection, loaded),
-          loaded.definition,
-          name,
-          { readOnly: connection.config.readOnly === true },
-        );
-        if (tool === undefined) {
-          diagnostics.push(
-            `tool "${loaded.definition.name}" has an invalid or oversized inputSchema; skipped`,
-          );
-          continue;
-        }
-        tools.push(tool);
-        names.add(name);
-        exposed += 1;
-      }
-
-      if (filtered > 0) {
-        diagnostics.push(`allowTools excluded ${filtered} server tools`);
-      }
-
-      if (connection.catalogs !== undefined) {
-        const extra = createMcpCatalogTools(connection.id, connection.config, {
-          resources: connection.catalogs.resources,
-          prompts: connection.catalogs.prompts,
-          resourceItems: connection.catalogs.resourceItems,
-          promptItems: connection.catalogs.promptItems,
-        });
-        for (const tool of extra) {
-          if (names.has(tool.name)) {
-            diagnostics.push(`tool name collision for "${tool.name}"; skipped`);
-            continue;
-          }
-          tools.push(tool);
-          names.add(tool.name);
-          exposed += 1;
-        }
-        catalogs.push({
-          server: connection.id,
-          resources: connection.catalogs.resources,
-          prompts: connection.catalogs.prompts,
-          resourceItems: connection.catalogs.resourceItems,
-          resourceTemplates: connection.catalogs.resourceTemplates,
-          promptItems: connection.catalogs.promptItems,
-        });
-        updateCatalogStatus(connection);
-      }
-
-      connection.status.tools = exposed;
-      if (connection.available !== undefined) connection.status.available = connection.available;
-      if (connection.protocol !== undefined) connection.status.protocol = connection.protocol;
-      if (connection.config.readOnly === true) connection.status.readOnly = true;
-      else delete connection.status.readOnly;
-      if (diagnostics.length > 0) connection.status.diagnostics = diagnostics;
-      else delete connection.status.diagnostics;
-      if (connection.instructions !== undefined) {
-        instructions.push({ server: connection.id, text: connection.instructions });
-      }
-    }
+  // `apply` and `reconnect` change the same entries, so they take turns.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.then(task);
+    queue = run.catch(() => undefined);
+    return run;
   };
 
-  notify = () => {
-    if (open) rebuild();
+  const starting = new Set<Promise<void>>();
+
+  const connections = (): McpConnection[] =>
+    entries.flatMap((entry) => (entry.connection ? [entry.connection] : []));
+
+  const rebuild = (): void => {
+    if (!open) return;
+    statuses.splice(0, statuses.length, ...entries.map((entry) => entry.status));
+    exposeConnections(connections(), broker, options.interactive !== false, {
+      tools,
+      instructions,
+      catalogs,
+    });
+  };
+
+  const remove = async (entry: ServerEntry): Promise<void> => {
+    broker.cancelServer(entry.id);
+    if (entry.connection) await closeConnection(entry.connection);
+  };
+
+  /** Brings the entries in line with `servers` and returns the first attempts it started. */
+  const sync = async (next: Record<string, unknown>): Promise<Promise<void>[]> => {
+    const previous = new Map(entries.map((entry) => [entry.id, entry]));
+    const started: Promise<void>[] = [];
+    const closing: Promise<void>[] = [];
+    const list: ServerEntry[] = [];
+    for (const [id, input] of Object.entries(next)) {
+      const old = previous.get(id);
+      let config: McpServerConfig | undefined;
+      let failure: unknown;
+      try {
+        config = parseSessionConfig(input);
+      } catch (error) {
+        failure = error;
+      }
+      if (config?.enabled === false) continue;
+      const key = config ? connectionKey(config) : JSON.stringify(input);
+      if (old && old.key === key) {
+        previous.delete(id);
+        old.config = config;
+        if (old.connection && config) old.connection.config = config;
+        list.push(old);
+        continue;
+      }
+      if (!config) {
+        const problem = invalidConfigProblem(failure);
+        const status = { id, state: "failed" as const, tools: 0, error: problem.detail, problem };
+        list.push({ id, key, status });
+        continue;
+      }
+      if (old) {
+        previous.delete(id);
+        closing.push(remove(old));
+      }
+      const { connection, ready } = connectServer(id, config, cwd, connectOptions, () => {
+        rebuild();
+        options.onChange?.();
+      });
+      list.push({ id, key, config, connection, status: connection.status });
+      const first = ready.then(rebuild);
+      starting.add(first);
+      void first.finally(() => starting.delete(first));
+      started.push(first);
+    }
+    closing.push(...[...previous.values()].map(remove));
+    entries = list;
+    rebuild();
+    await Promise.all(closing);
+    return started;
   };
 
   const findEntry = (serverId: string): ServerEntry | undefined =>
@@ -257,6 +208,7 @@ export async function connectMcpServers(
     instructions,
     catalogs,
     elicitation: broker,
+    connections,
     health(serverId?: string): McpServerHealthView[] {
       return statuses
         .filter((status) => serverId === undefined || status.id === serverId)
@@ -274,45 +226,27 @@ export async function connectMcpServers(
         });
     },
     async reconnect(serverId?: string): Promise<McpServerStatus[]> {
-      const targets =
-        serverId === undefined ? entries : entries.filter((entry) => entry.id === serverId);
+      // Only the choice takes its turn: a server that hangs must not hold up `apply`.
+      const targets = await inTurn(async () =>
+        serverId === undefined ? [...entries] : entries.filter((entry) => entry.id === serverId),
+      );
       if (serverId !== undefined && targets.length === 0) {
         throw new Error(`Unknown MCP server "${serverId}"`);
       }
       const results: McpServerStatus[] = [];
       for (const entry of targets) {
-        const existing = entry.connection;
-        if (existing?.health !== undefined) {
-          await existing.health.reconnect();
-          results.push(existing.status);
-          notify();
-          continue;
-        }
-        if (existing !== undefined) {
-          broker.cancelServer(entry.id);
-          await closeConnection(existing);
-        }
-        const result = await connectServer(entry.id, entry.config, cwd, connectOptions, () =>
-          notify(),
-        );
-        const current = statuses.find((status) => status.id === entry.id);
-        if (result.connection !== undefined) {
-          entry.connection = result.connection;
-          if (current !== undefined) {
-            replaceStatus(current, result.status);
-            result.connection.status = current;
-          } else {
-            statuses.push(result.status);
-          }
-        } else if (current !== undefined) {
-          replaceStatus(current, result.status);
-        } else {
-          statuses.push(result.status);
-        }
-        results.push(current ?? result.status);
-        notify();
+        await entry.connection?.health?.reconnect();
+        results.push(entry.status);
+        rebuild();
       }
       return results;
+    },
+    async apply(next, applying = {}) {
+      const started = await inTurn(async () => (open ? sync(next) : []));
+      if (applying.wait !== false) await Promise.all(started);
+    },
+    async settled() {
+      await Promise.all(starting);
     },
     async attachResource(serverId, uri, contextOptions = {}): Promise<McpContextResult> {
       const connection = requireEntry(serverId).connection;
@@ -356,15 +290,12 @@ export async function connectMcpServers(
     },
     async close(): Promise<void> {
       open = false;
-      for (const entry of entries) {
-        broker.cancelServer(entry.id);
-        if (entry.connection === undefined) continue;
-        await closeConnection(entry.connection);
-      }
+      for (const entry of entries) await remove(entry);
       if (ownsBroker) broker.close();
     },
   };
 
-  rebuild();
+  const started = await sync(servers);
+  if (options.wait !== false) await Promise.all(started);
   return runtime;
 }

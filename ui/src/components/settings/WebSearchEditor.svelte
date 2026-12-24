@@ -20,7 +20,6 @@
     webSearchUrlError,
   } from "../../lib/settings/web-search";
   import Icon from "../Icon.svelte";
-  import ProviderHeaders from "../ProviderHeaders.svelte";
   import WebSearchGlyph from "./WebSearchGlyph.svelte";
   import WebSearchProviderFields from "./WebSearchProviderFields.svelte";
   import WebSearchSettingsTab from "./WebSearchSettingsTab.svelte";
@@ -266,7 +265,6 @@
           <Icon name="chevron-down" size={15} class="st-chevron" />
         </summary>
         <div class="st-details-body">
-          <ProviderHeaders provider={entry} providerId={`ws:${id}`} />
         </div>
       </details>
 

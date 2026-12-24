@@ -14,8 +14,9 @@ export async function action(
   source: string,
   reason: string,
   undo: LinesJournalEntry["undo"],
+  shown: Pick<LinesJournalEntry, "act" | "title" | "note" | "project">,
 ) {
-  book.entry({ kind: "action", source, reason, decision: "silent", undo });
+  book.entry({ kind: "action", source, reason, decision: "silent", undo, ...shown });
   await book.save("journal");
 }
 
@@ -71,6 +72,7 @@ export function undo(line: Line, entryId: string) {
     entry.undone = true;
     book.entry({
       kind: "action",
+      act: "undone",
       decision: "silent",
       source: entry.source,
       background: false,

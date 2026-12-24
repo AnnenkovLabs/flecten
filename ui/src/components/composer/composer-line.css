@@ -18,7 +18,8 @@
 .composer-wrap.is-line .composer::before { display: none; }
 .composer-wrap.is-line .composer > * { flex: none; }
 .composer-wrap.is-line .composer > .prompt-stage { flex: 1 1 0; min-width: 0; order: 1; }
-.composer-wrap.is-line .composer > :is(.lh-attachments, .st-btn, .composer-edit-header) { flex-basis: 100%; order: -1; }
+.composer-wrap.is-line .composer > :is(.lh-attachments, .st-btn, .composer-edit-header, .composer-history) { flex-basis: 100%; order: -1; }
+.composer-wrap.is-line .composer-history { padding: 4px 10px 0; }
 .composer-wrap.is-line .composer-bar { display: contents; --action-size: 36px; }
 .composer-wrap.is-line .composer-left { order: 0; flex: none; }
 .composer-wrap.is-line .composer-right { order: 2; margin: 0; }

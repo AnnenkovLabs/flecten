@@ -41,7 +41,7 @@
     <h1>{title || t("New task")}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
   {/if}
   {#if run.front.computer}<ComputerChip computer={run.front.computer} />{/if}
-  <Connection connected={run.connection === "ready"} />
+  <Connection connected={run.connection === "ready"} quiet />
   {#if !sheet}
     <button type="button" bind:this={anchor} aria-label={t("Actions")} aria-expanded={menu} aria-haspopup="menu" onclick={() => menu = !menu}>
       <Icon name="more" size={20} />

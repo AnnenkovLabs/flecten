@@ -180,7 +180,7 @@
   .note { margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
   .folder { display: grid; gap: 4px; min-width: 0; }
   .ignored { display: grid; justify-items: start; gap: 6px; min-width: 0; }
-  .file { display: flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; cursor: pointer; }
+  .file { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; cursor: pointer; }
   .file input { flex: none; accent-color: var(--primary); }
   .busy { display: flex; align-items: center; gap: 8px; }
   form { min-width: 0; }

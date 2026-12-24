@@ -46,7 +46,6 @@ export default {
     "URL completa, por ejemplo https://api.example.com/v1.",
   "Variable name: Latin letters, numbers, and underscores.":
     "Nombre de variable: letras latinas, números y guion bajo.",
-  "Between 1000 and 600000 ms.": "Entre 1000 y 600000 ms.",
   "No key set.": "No se ha definido la clave.",
   "Source: variable {0}. It takes priority over the saved key.": [
     "Origen: variable ",
@@ -71,7 +70,6 @@ export default {
   "Base URL API address": "URL base de la API",
   Proxy: "Proxy",
   "Request timeout, ms": "Tiempo límite de solicitud (ms)",
-  "Request timeout": "Tiempo de espera de la solicitud",
   "API key for provider {0}": ["Clave API del proveedor ", 0],
   "API key Key": "Clave API",
   "key will be deleted": "la clave se eliminará",
@@ -100,13 +98,8 @@ export default {
   "The key will be removed when you save.": "La clave se eliminará al guardar.",
   "Delete key": "Eliminar clave",
   "Environment variable": "Variable de entorno",
-  "Enter a header name or clear the value.": "Introduce el nombre de la cabecera o borra el valor.",
   "API headers": "Cabeceras de la API",
-  "Header name": "Nombre de la cabecera",
   value: "valor",
-  "Header value": "Valor de la cabecera",
-  "Delete header": "Eliminar cabecera",
-  "Add header": "Añadir cabecera",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     "Comprobación de ",
     0,

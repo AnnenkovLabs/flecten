@@ -14,7 +14,3 @@
   <h2 id="settings-server">{t("Server")}</h2>
   {#if server.linked}<ServerLinked />{:else}<ServerConnect />{/if}
 </section>
-
-<style>
-  .settings-section { gap: var(--space-4); }
-</style>

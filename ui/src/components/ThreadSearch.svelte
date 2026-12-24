@@ -198,7 +198,6 @@
   }
 
   .search-btn.is-case {
-    font-family: var(--mono);
     font-size: 12px;
     font-weight: 500;
     letter-spacing: -0.02em;

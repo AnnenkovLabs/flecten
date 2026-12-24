@@ -208,12 +208,26 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `skills.cards.write` | no | `model`, `all?` | `skillCards`: status after starting the job; `all` also rewrites existing cards |
 | `skills.cards.cancel` | no | none | `skillCards`: status after stopping; finished cards stay |
 | `skills.resource` | no | `name`, `path` | bounded UTF-8 text of a skill resource file |
-| `mcp.status` | no | none | `mcp`: health, logs, catalogs, and pending auth requests |
-| `mcp.reconnect` | no | `id?` | `mcp`: reconnected server catalog |
+| `mcp.status` | no | none | `mcp`: servers with tools and problems, logs, catalogs, pending questions and sign-ins |
+| `mcp.detect` | no | `text` or `path` (`.mcpb`, `.dxt`) | `mcpDrafts`: servers recognized, empty when none |
+| `mcp.search` | no | `query` | `mcpCatalog`: popular servers for an empty query, else registry results |
+| `mcp.found` | no | none | `mcpFound`: servers other apps have, without values |
+| `mcp.import` | no | `app`, `ids` | `mcp`, `ids`, `mcpDrafts`: chosen servers that wait for a required value |
+| `mcp.add` | no | `draft`, `values` | `mcp`, `id`; answers while the server is still connecting |
+| `mcp.edit` | no | `id`, `edit` | `mcp`; `null` removes a value |
+| `mcp.detail` | no | `id` | `mcpDetail`: editable connection data without secret values |
+| `mcp.remove` | no | `id` | `mcp` |
+| `mcp.access` | no | `id`, `tools`, `access` | `mcp` |
+| `mcp.reconnect` | no | `id?` | `mcp` |
 | `mcp.resource` | no | `server`, `uri` | `attachedContext`: bounded resource text and budget metadata |
 | `mcp.prompt` | no | `server`, `name`, `args?` | `attachedContext`: rendered MCP server prompt |
 | `mcp.oauth.start` | no | `id` | `authorization`: consent URL (tokens remain in sidecar) |
 | `mcp.oauth.cancel` | no | `id` | cancels pending OAuth flow |
+| `mcp.oauth.signout` | no | `id` | `mcp`; tokens and registration deleted |
+| `mcp.app.open` | no | `server`, `uri` | `mcpApp`: widget page and its declared needs, `saved` when from the stored copy |
+| `mcp.app.call` | no | `server`, `tool`, `args?` | `mcpResult`: tool result for the widget, not recorded in the chat |
+| `mcp.app.read` | no | `server`, `uri` | `mcpResource` of that server |
+| `mcp.app.context` | yes | `callId`, `server`, `text` | goes with the next message; empty text removes it |
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` and, while something is scheduled, `scheduled` in the response, without a broadcast. |
@@ -519,6 +533,8 @@ Before a device secret goes to an address the computer told by itself, that addr
 Breaking protocol changes bump both sidecar and app versions; mismatched clients must surface an explicit error rather than hanging silently. The daemon API carries its own `protocolVersion` in `GET /v1/hello`, in the discovery record and in `stream.hello`: a client that finds a daemon with another version reports it instead of talking to it or replacing it.
 
 ## Deep Links
+
+Installed builds handle `flecten://mcp/add` with `url` and `name`, or `config` (base64url) and `name`, up to 8192 characters. The shell emits `mcp.link` with the original link; it never adds or connects a server.
 
 Installed builds handle `flecten://session/<id>?project=<absolute-path>` via the OS protocol handler. The shell validates URL scheme, session `id`, existing absolute project directory, and absence of extra query parameters, then emits `session.open` once the window connects. Opening a deep link selects the saved session without invoking the model or altering workspace trust; dev and test runs never mutate OS protocol registrations.
 

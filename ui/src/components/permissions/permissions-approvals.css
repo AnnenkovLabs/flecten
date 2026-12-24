@@ -65,7 +65,6 @@
 
 .perm-tool {
   color: var(--text);
-  font-family: var(--mono);
   font-size: 12px;
   font-weight: 500;
 }

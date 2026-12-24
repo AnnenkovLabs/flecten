@@ -37,6 +37,9 @@
   .app .dock :is(.approval-dock, .q-dock) { padding-inline: 16px; }
   .app .dock:not(.is-edge) { display: flex; flex-direction: column; max-height: 100%; }
   .app .dock :is(.approval-dock, .q-dock) { min-height: 0; overflow-y: auto; }
+  /* The answer already carries its own Working line. */
+  .app .thread-inner:has(.run.is-live) .live-run:not(.is-retrying) { display: none; }
+  .app .action-item .action-label { max-width: 75%; }
   .app .q-hint { display: none; }
   .app .q-actions { flex-wrap: wrap; }
   .app .composer-wrap {
@@ -135,10 +138,30 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .settings-dialog .rail .section-nav { flex: none; flex-direction: row; overflow-x: auto; }
+  .settings-dialog .rail .section-nav {
+    flex: none;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Fades the right edge while more sections wait there. Without overflow the timeline is idle and nothing fades.
+       Longhands on purpose: the minifier folds the shorthand and the timeline into a form browsers reject. */
+    animation-name: more-sections;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self x);
+  }
   .settings-dialog .rail .section-main { white-space: nowrap; }
   .settings-dialog .section-main .icon { display: none; }
   .settings-dialog .main-scroll { padding-inline: 16px; }
+  /* A scrollbar track on one side would push the column off the middle. */
+  :is(.settings-dialog .main-scroll, .app .review-body, .app .review-start, .twin-content, dialog.tool-sheet .body) {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+  }
+  .app .tracking { padding-inline: 16px; }
+  .app .msg .message-actions { margin-inline-end: -14px; }
+  .tool-sheet .detail { padding: 0; }
+  .app .twin-content { padding-inline-end: var(--twin-gutter); }
   .settings-dialog .st-row-title { overflow-wrap: anywhere; }
 
   .app .review-body {
@@ -179,4 +202,44 @@
   .kb-pager button { display: grid; place-items: center; }
   .kb-pager span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
   .kb-pager [aria-current="true"] span { background: var(--primary); width: 8px; height: 8px; }
+}
+
+/* Boxed controls stay flat on touch: 36px to look at, 44px to tap. Bare icons keep the full 44px. */
+@media (pointer: coarse), (width < 720px) {
+  :is(#app, dialog, [role="menu"]) :is(.st-btn, .st-chip, .st-select, .st-search, .st-input, [role="combobox"].st-input, .st-search input, .review-key, .review-tune-toggle):not(textarea) {
+    height: auto;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  :is(#app, dialog, [role="menu"]) :is(.ws-segmented, .style-switch, .rv-segmented, .ie-segmented, .segments, .cp-formats) button {
+    position: relative;
+    min-width: 0;
+    min-height: 30px;
+  }
+
+  .st-btn:not(.st-btn--sm)::after,
+  .st-btn--sm::before,
+  [role="combobox"].st-input::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  :is(.ws-segmented, .style-switch, .rv-segmented, .ie-segmented, .segments, .cp-formats) button::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;
+  }
+
+  .st-row .st-switch::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+}
+
+@keyframes more-sections {
+  0%, 90% { mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+  100% { mask-image: none; }
 }

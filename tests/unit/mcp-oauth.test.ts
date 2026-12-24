@@ -45,7 +45,12 @@ afterEach(async () => {
 function startServer(
   fetch: (request: Request) => Response | Promise<Response>,
 ): ReturnType<typeof Bun.serve> {
-  const server = Bun.serve({ port: 0, fetch });
+  const server = Bun.serve({
+    port: 0,
+    // No server-sent stream: the client's GET is refused, as the protocol allows.
+    fetch: (request) =>
+      request.method === "POST" ? fetch(request) : new Response(null, { status: 405 }),
+  });
   servers.push(server);
   return server;
 }
@@ -141,7 +146,7 @@ describe("MCP OAuth token storage", () => {
       };
       if (message.method === "initialize") {
         return jsonResult(message.id, {
-          protocolVersion: "2026-07-28",
+          protocolVersion: "2025-06-18",
           capabilities: { tools: {} },
           serverInfo: { name: "oauth", version: "1.0.0" },
         });

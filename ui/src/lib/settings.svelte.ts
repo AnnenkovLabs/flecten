@@ -3,7 +3,6 @@ import type { WebSearchProviderId } from "../../../shared/web-search";
 import { onAgentEvent, requestAgent, sendAgent } from "./desktop";
 import { modelsCount } from "./format";
 import { t } from "./i18n.svelte";
-import { formatModelName } from "./model-name";
 import type { ApprovalDecision, ApprovalView } from "./permissions";
 import { applyPreferences } from "./preferences.svelte";
 import { browser } from "./remote/state.svelte";
@@ -27,7 +26,6 @@ import {
 import type {
   AgentEvent,
   AgentInfo,
-  CatalogStatus,
   CatalogSummary,
   DiscoverResult,
   HarnessSettings,
@@ -78,8 +76,6 @@ export class SettingsStore {
   testing = $state(false);
   testResult = $state<ProviderTestResult | null>(null);
   probeResults = $state<Record<string, ProbeResult | "loading">>({});
-  catalogStatus = $state<CatalogStatus | null>(null);
-  syncing = $state(false);
   actualizing = $state(false);
   actualizeResult = $state<ProviderActualizeResult | null>(null);
   clearApiKeys = $state<string[]>([]);
@@ -188,12 +184,6 @@ export class SettingsStore {
     this.providerSearch = "";
   }
 
-  reopenOnboarding(): void {
-    if (this.protection.pending) return;
-    this.close();
-    this.onboardingOpen = true;
-  }
-
   discard(): void {
     if (this.protection.pending) return;
     if (this.baseline) this.settings = clone(this.baseline);
@@ -242,32 +232,6 @@ export class SettingsStore {
       this.error = error instanceof Error ? error.message : String(error);
     } finally {
       this.loading = false;
-    }
-  }
-
-  async loadCatalogStatus(): Promise<void> {
-    try {
-      const response = await requestAgent<Response>({ type: "catalog.status" }, 60_000);
-      this.catalogStatus = response.status ?? null;
-    } catch {
-      this.catalogStatus = null;
-    }
-  }
-
-  async syncCatalog(): Promise<void> {
-    if (this.syncing) return;
-    this.syncing = true;
-    this.error = "";
-    try {
-      const response = await requestAgent<Response>({ type: "catalog.sync" }, 90_000);
-      this.catalogStatus = response.status ?? null;
-      this.catalog = [];
-      await this.loadCatalog();
-      this.notice = t("Catalog updated");
-    } catch (error) {
-      this.error = error instanceof Error ? error.message : String(error);
-    } finally {
-      this.syncing = false;
     }
   }
 
@@ -472,11 +436,6 @@ export class SettingsStore {
     if (this.settings?.provider === providerId && this.settings.model === modelId) {
       this.settings.model = Object.keys(provider.models)[0] ?? "";
     }
-  }
-
-  applyName(providerId: string, modelId: string): void {
-    const model = this.settings?.providers[providerId]?.models[modelId];
-    if (model) model.name = formatModelName(modelId);
   }
 
   test(providerId: string, modelId?: string): Promise<void> {

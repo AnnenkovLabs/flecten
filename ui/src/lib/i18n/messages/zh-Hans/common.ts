@@ -33,7 +33,6 @@ export default {
   "the core returned no file": "文件内容不可用",
   model: "模型",
   models: "模型",
-  "Catalog updated": "目录已更新",
   "Added {0}: {1}": ["已添加 ", 0, "：", 1],
   "Enter a base URL": "请输入基础 URL",
   "Added {0}: {1}, {2} without a catalog": ["已添加 ", 0, "：", 1, "，", 2, " 不在目录中"],

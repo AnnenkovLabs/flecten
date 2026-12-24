@@ -272,13 +272,13 @@
   .patch-files { display: grid; gap: 8px; }
   .patch-card { display: grid; gap: 4px; min-width: 0; }
   .patch-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
-  .state-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 600; background: rgba(240, 239, 237, 0.06); color: var(--text-2); }
+  .state-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 600; background: rgba(240, 239, 237, 0.06); color: var(--text-2); }
   .state-a { color: var(--add); background: rgba(151, 206, 166, 0.12); }
   .state-d { color: var(--del); background: rgba(226, 162, 162, 0.12); }
   .state-r { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
-  .file-btn { color: var(--text-2); font-family: var(--mono); font-size: 12px; text-align: left; text-decoration: underline; text-decoration-color: rgba(240, 239, 237, 0.2); text-underline-offset: 3px; }
+  .file-btn { color: var(--text-2); font-size: 12px; text-align: left; text-decoration: underline; text-decoration-color: rgba(240, 239, 237, 0.2); text-underline-offset: 3px; }
   .file-btn:hover { color: var(--text); text-decoration-color: currentColor; }
-  .file-deleted { color: var(--muted); font-family: var(--mono); font-size: 12px; text-decoration: line-through; }
+  .file-deleted { color: var(--muted); font-size: 12px; text-decoration: line-through; }
   .patch-stats { display: inline-flex; gap: 4px; margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; }
   .add { color: var(--add); }
   .del { color: var(--del); }
@@ -311,7 +311,7 @@
   .web-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
   .web-link { color: var(--text); font-size: 12.5px; font-weight: 500; text-decoration: none; }
   .web-link:hover { text-decoration: underline; }
-  .web-host { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .web-host { color: var(--muted); font-size: 11px; }
   .web-snippet { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
 
   .loc-list { display: grid; gap: 3px; margin: 0; padding: 6px 10px; border-radius: calc(8px * var(--round)); background: rgba(240, 239, 237, 0.03); list-style: none; }
@@ -320,9 +320,9 @@
   .sym-pos { margin-left: 6px; color: var(--muted); font-size: 11px; }
 
   .glob-list { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-radius: calc(8px * var(--round)); background: rgba(240, 239, 237, 0.03); }
-  .glob-chip { padding: 2px 7px; border-radius: calc(5px * var(--round)); background: rgba(240, 239, 237, 0.05); color: var(--text-2); font-family: var(--mono); font-size: 11.5px; }
+  .glob-chip { padding: 2px 7px; border-radius: calc(5px * var(--round)); background: rgba(240, 239, 237, 0.05); color: var(--text-2); font-size: 11.5px; }
   .glob-chip:hover { background: rgba(240, 239, 237, 0.1); color: var(--text); }
-  .glob-dir { padding: 2px 7px; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+  .glob-dir { padding: 2px 7px; color: var(--muted); font-size: 11.5px; }
 
   .done-box { display: grid; gap: 6px; padding: 8px 10px; border-radius: calc(8px * var(--round)); background: rgba(240, 239, 237, 0.03); font-size: 12.5px; }
   .done-summary { margin: 0; color: var(--text); line-height: 1.5; }
@@ -330,7 +330,7 @@
 
   .diag-list { display: grid; gap: 4px; padding: 6px 10px; border-radius: calc(8px * var(--round)); background: rgba(226, 162, 162, 0.06); box-shadow: 0 0 0 1px rgba(226, 162, 162, 0.14); font-size: 12px; }
   .diag-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--text-2); }
-  .diag-sev { font-family: var(--mono); font-size: 11px; text-transform: uppercase; color: var(--error); }
+  .diag-sev { font-size: 11px; text-transform: uppercase; color: var(--error); }
   .diag-row.is-warn .diag-sev { color: var(--warning); }
   .diag-msg { color: var(--text-body); }
 </style>

@@ -204,7 +204,7 @@
       ctx.stroke();
 
       // Right-hand graduated scale ticks.
-      ctx.font = '500 9.5px ui-monospace, "SF Mono", monospace';
+      ctx.font = '500 9.5px Manrope, sans-serif';
       ctx.fillStyle = "rgba(182, 192, 218, 0.68)";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";

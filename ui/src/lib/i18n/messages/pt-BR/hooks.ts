@@ -1,11 +1,8 @@
 export default {
-  "A deny decision always stops this action. This setting controls unexpected failures only.":
-    "Uma decisão de negação sempre interrompe esta ação. Esta opção só controla falhas inesperadas.",
   "A name you will recognize": "Um nome fácil de reconhecer",
   Action: "Ação",
   "Action blocked": "Ação bloqueada",
   "Add hook": "Adicionar hook",
-  "All events": "Todos os eventos",
   "Can block the action": "Pode bloquear a ação",
   "Check a tool before it runs, add project context, or notify another service when work finishes. Choose an event above to create your first hook.":
     "Verifique uma ferramenta antes de executá-la, adicione contexto do projeto ou avise outro serviço ao concluir. Escolha um evento para criar seu primeiro hook.",
@@ -13,8 +10,6 @@ export default {
   "Conditions did not match": "As condições não correspondem",
   "Connect your workflow": "Conecte seu fluxo de trabalho",
   "Context added": "Contexto adicionado",
-  "Continue without waiting. This hook cannot block an action or add context to the current step.":
-    "Continua sem esperar. Este hook não pode bloquear ações nem adicionar contexto à etapa atual.",
   Duplicate: "Duplicar",
   "Enable hook {0}": ["Ativar hook ", 0, ""],
   "Enter the full hook URL.": "Digite a URL completa do hook.",
@@ -22,8 +17,6 @@ export default {
   "Example command": "Exemplo de comando",
   "Example message": "Exemplo de mensagem",
   "Example path": "Exemplo de caminho",
-  Execution: "Execução",
-  Hook: "Hook",
   "Hook failed": "Falha no hook",
   "Hook passed": "Hook aprovado",
   "Hook timeout must be between 0.1 and 60 seconds.":
@@ -44,8 +37,6 @@ export default {
   "Send an HTTP request": "Enviar solicitação HTTP",
   "Sends a POST request containing the event data. Your endpoint can return a decision and additional context.":
     "Envia uma solicitação POST com os dados do evento. Seu serviço pode retornar uma decisão e contexto adicional.",
-  "Stop the action if the hook crashes, times out, or returns an invalid response.":
-    "Interrompe a ação se o hook falhar, exceder o tempo limite ou retornar uma resposta inválida.",
   Success: "Sucesso",
   "Test hook": "Testar hook",
   "Test this draft without saving. The command or HTTP request really runs using the example below, even if the hook is disabled.":
@@ -57,9 +48,6 @@ export default {
     0,
     " hooks.",
   ],
-  "This event observes an action that already happened. A deny decision has no effect.":
-    "Este evento observa uma ação já realizada. Uma decisão de negação não tem efeito.",
-  "Timeout, seconds": "Tempo limite (s)",
   "Tool name": "Nome da ferramenta",
   "Tool result": "Resultado da ferramenta",
   "Untitled hook": "Hook sem nome",
@@ -68,11 +56,7 @@ export default {
   When: "Quando",
   "Your hooks": "Seus hooks",
   "{0} conditions": ["", 0, " condições"],
-  "{0} copy": ["Cópia de ", 0, ""],
   "{0} enabled": ["", 0, " ativos"],
-  "Inherited environment variables": "Variáveis de ambiente herdadas",
-  "One variable name per line. Only these extra variables are passed from the app environment.":
-    "Um nome por linha. Somente estas variáveis extras são herdadas do ambiente do aplicativo.",
   "Before each run in this session.": "Antes de cada execução nesta sessão.",
   "Before a user message reaches the model.": "Antes de uma mensagem do usuário chegar ao modelo.",
   "Before a tool runs. A denial prevents execution.":
@@ -95,13 +79,6 @@ export default {
     "Quando um subagente inicia ou termina. Apenas o início pode ser bloqueado.",
   "Before a group of tools runs. Conditions match one tool in the group.":
     "Antes de executar um grupo de ferramentas. As condições devem corresponder à mesma ferramenta do grupo.",
-  "Response format": "Formato da resposta",
-  "Text output": "Saída de texto",
-  "JSON decision and context": "Decisão e contexto em JSON",
-  "Use ordinary scripts and formatters. Output is a log; exit code 2 can still block an action.":
-    "Use scripts e formatadores comuns. A saída é um registro; o código 2 ainda pode bloquear uma ação.",
-  "Return a JSON object with decision, reason, or additionalContext. Empty output is accepted.":
-    "Retorne um objeto JSON com decision, reason ou additionalContext. Saída vazia é aceita.",
   "Recent hook activity": "Atividade recente dos hooks",
   "Actual hook runs in the current task, newest first. Test runs appear in the editor only.":
     "Execuções reais na tarefa atual, das mais recentes às mais antigas. Os testes aparecem apenas no editor.",

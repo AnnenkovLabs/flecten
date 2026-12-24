@@ -116,7 +116,7 @@
     <button class="st-icon-btn" type="button" aria-label={t("Up")} data-tooltip={t("Up")} disabled={!listing?.parent || loading} onclick={up}>
       <Icon name="arrow-up" size={15} />
     </button>
-    <span class="path st-mono" role="status">{listing?.path ?? ""}</span>
+    <span class="path" role="status">{listing?.path ?? ""}</span>
   </div>
   <input class="st-input" bind:this={input} bind:value={filter} autocomplete="off" spellcheck="false" aria-label={t("Filter folders")} placeholder={t("Filter folders")} onkeydown={filterKey} />
   <div class="list" class:is-stale={loading} aria-busy={loading} role="group" aria-label={t("Folders")} bind:this={list}>

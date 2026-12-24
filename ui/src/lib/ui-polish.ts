@@ -1,5 +1,5 @@
 import { i18n } from "./i18n.svelte";
-import { taskAge } from "./new-session";
+import { dateFormat, taskAge } from "./new-session";
 import type { AgentRunResult, TaskStatusKind, ThreadItem } from "./types";
 
 export const COMPOSER_FOCUS_EVENT = "flecten:composer-focus";
@@ -121,7 +121,7 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
 export function absoluteTime(iso: string): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return "";
-  return new Intl.DateTimeFormat(i18n.locale, {
+  return dateFormat({
     dateStyle: "long",
     timeStyle: "medium",
   }).format(new Date(time));

@@ -1,7 +1,11 @@
 import type { ModelProvider } from "../../providers/types";
 import { markdownData } from "../../util/markdown";
 import { withAttachmentBlocks } from "../attachments";
-import { type ContextReference, contextReferenceBlock } from "../context-reference";
+import {
+  type ContextReference,
+  contextReferenceBlock,
+  withRuntimeContexts,
+} from "../context-reference";
 import { deliverDifficulty } from "../difficulty";
 import type { Message, SessionId } from "../types";
 import { connectorNotice } from "./connector-notice";
@@ -61,11 +65,13 @@ export async function prepareSessionInput(
       inlineSource: extras.inlineImages ? { text: prompt, images: extras.inlineImages } : undefined,
     },
   );
-  const summary =
-    !extras.internal && !extras.resumed && !extras.continuation && options.role !== "worker"
-      ? options.takeSummaryContext?.(sessionId)
-      : undefined;
-  const contexts = summary ? [...(extras.contexts ?? []), summary] : (extras.contexts ?? []);
+  const fromPerson =
+    !extras.internal && !extras.resumed && !extras.continuation && options.role !== "worker";
+  const summary = fromPerson ? options.takeSummaryContext?.(sessionId) : undefined;
+  const contexts = withRuntimeContexts(extras.contexts ?? [], [
+    summary,
+    ...((fromPerson ? options.takeAppContexts?.(sessionId) : undefined) ?? []),
+  ]);
   const delivered = deliverDifficulty(extras.difficulty, history, options.role);
   const task = withRunContext(expanded, attached.blocks, contexts);
   const connectors = extras.summaryWake ? undefined : connectorNotice(options, sessionId);

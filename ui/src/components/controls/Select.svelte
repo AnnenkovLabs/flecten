@@ -6,7 +6,7 @@
 
   interface Props extends Omit<HTMLButtonAttributes, "value" | "onchange" | "onclick" | "onkeydown" | "children"> {
     value: Value;
-    options: readonly { value: Value; label: string; detail?: string; mono?: boolean; disabled?: boolean; lang?: string }[];
+    options: readonly { value: Value; label: string; detail?: string; disabled?: boolean; lang?: string }[];
     placeholder?: string;
     onchange?: (value: Value) => void;
   }
@@ -125,7 +125,7 @@
           {#if option.detail}
             <span class="custom-select-copy">
               <span>{option.label}</span>
-              <span class="custom-select-detail" class:st-mono={option.mono}>{option.detail}</span>
+              <span class="custom-select-detail">{option.detail}</span>
             </span>
           {:else}
             <span>{option.label}</span>

@@ -147,6 +147,18 @@ export function recentSessionProjects(
   }
   return filterRecentProjects(mapped, currentId, now);
 }
+const dates = new Map<string, Intl.DateTimeFormat>();
+/** Building a formatter is slow, and the task list formats one date per row on every change. */
+export function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${i18n.locale} ${JSON.stringify(options)}`;
+  let format = dates.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(i18n.locale, options);
+    dates.set(key, format);
+  }
+  return format;
+}
+
 export function taskAge(iso: string, now: Date = new Date()): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return "";
@@ -158,7 +170,7 @@ export function taskAge(iso: string, now: Date = new Date()): string {
   if (delta < 7 * DAY) return t("{0} d", [Math.floor(delta / DAY)]);
 
   const date = new Date(time);
-  return new Intl.DateTimeFormat(i18n.locale, {
+  return dateFormat({
     day: "numeric",
     month: "short",
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const }),

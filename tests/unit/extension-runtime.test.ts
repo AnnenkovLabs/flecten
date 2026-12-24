@@ -26,12 +26,14 @@ async function setup() {
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
+      if (request.method !== "POST") return new Response(null, { status: 405 });
       const message = (await request.json()) as { id?: number; method: string };
       switch (message.method) {
         case "initialize":
           return rpc(message.id, {
-            protocolVersion: "2026-07-28",
+            protocolVersion: "2025-06-18",
             capabilities: { tools: {}, resources: {}, prompts: {} },
+            serverInfo: { name: "docs", version: "1.0.0" },
           });
         case "notifications/initialized":
           return new Response(null, { status: 202 });
@@ -74,8 +76,9 @@ async function setup() {
 test("runtime commands expose MCP health, catalogs, reconnect and safe context through the real service", async () => {
   const { service } = await setup();
   try {
-    expect(service.extensions.status().servers).toEqual([]);
+    expect(service.extensions.status().servers).toMatchObject([{ id: "docs", state: "closed" }]);
     await service.acceptTrust();
+    await service.extensions.settled();
     const handlers = createHandlers(service, () => undefined);
     const status = await handlers["mcp.status"]({ type: "mcp.status" });
     expect(status).toMatchObject({
@@ -105,7 +108,9 @@ test("runtime commands expose MCP health, catalogs, reconnect and safe context t
     if (!docs) throw new Error("missing docs server");
     docs.enabled = false;
     await service.saveSettings({ config: draft });
-    expect(service.extensions.status().servers).toEqual([]);
+    expect(service.extensions.status().servers).toMatchObject([
+      { id: "docs", enabled: false, state: "closed", tools: [] },
+    ]);
   } finally {
     await service.dispose();
   }
@@ -203,7 +208,7 @@ test("SDK OAuth provides PKCE consent and a state-checked loopback callback with
     expect(tokenRequests).toBe(0);
     callback.searchParams.set("state", url.searchParams.get("state") ?? "");
     const done = await fetch(callback);
-    expect(await done.text()).toContain("Authorization complete");
+    expect(await done.text()).toContain("Signed in");
     expect(connected).toBe(1);
     expect(await client.getToken()).toBe("test-access-token");
     expect(tokenRequests).toBe(1);
@@ -219,9 +224,14 @@ test("HTTP server elicitation reaches UI commands and validates the answer befor
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
+      if (request.method !== "POST") return new Response(null, { status: 405 });
       const message = (await request.json()) as { id?: unknown; method?: string; result?: unknown };
       if (message.method === "initialize")
-        return rpc(message.id, { protocolVersion: "2026-07-28", capabilities: { tools: {} } });
+        return rpc(message.id, {
+          protocolVersion: "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "ask", version: "1.0.0" },
+        });
       if (message.method === "notifications/initialized")
         return new Response(null, { status: 202 });
       if (message.method === "tools/list")

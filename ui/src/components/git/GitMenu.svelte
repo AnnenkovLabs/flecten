@@ -129,7 +129,6 @@
 
 <style>
   .git-branch {
-    font-family: var(--mono);
     font-size: 12px;
   }
 

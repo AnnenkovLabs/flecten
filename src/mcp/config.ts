@@ -7,6 +7,7 @@ const HeadersSchema = z
 
 export const McpOAuthConfigSchema = z.object({
   clientId: z.string().min(1).max(512).optional(),
+  clientSecret: z.string().min(1).max(8192).optional(),
   scopes: z.array(z.string().min(1).max(256)).max(32).default([]),
 });
 
@@ -25,6 +26,14 @@ const McpAccessSchema = {
   maxTools: z.unknown().optional(),
   readOnly: z.boolean().optional(),
   contextTokens: z.number().int().min(64).max(100_000).optional(),
+  name: z.string().trim().min(1).max(256).optional(),
+  offTools: z.array(ToolNameSchema).max(2000).optional(),
+  /** Stored only: which saved values are secret. */
+  secrets: z.array(z.string().min(1).max(128)).max(64).optional(),
+  website: z.string().max(2048).optional(),
+  /** Picture for a server that sends none: an `https:` address or an absolute path. */
+  icon: z.string().max(2048).optional(),
+  description: z.string().max(2000).optional(),
 };
 
 export const McpHttpServerConfigSchema = z

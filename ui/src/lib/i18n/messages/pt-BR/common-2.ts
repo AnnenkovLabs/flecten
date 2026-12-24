@@ -26,7 +26,6 @@ export default {
   History: "Histórico",
   "Conversation and panel side by side": "Conversa e painel lado a lado",
   "Show only the selected panel": "Mostrar apenas o painel selecionado",
-  "Side by side": "Lado a lado",
   "Copy response": "Copiar resposta",
   Retry: "Tentar novamente",
   "{0} min {1} s": [0, " min ", 1, " s"],
@@ -43,15 +42,6 @@ export default {
   "Always allow": "Permitir sempre",
   "Updating…": "Atualizando…",
   Update: "Atualizar",
-  "Outdated · update": "Desatualizado · atualizar",
-  "Update model catalog": "Atualizar catálogo de modelos",
-  "Updated {0}. Fallback: {1}. Click to update.": [
-    "Atualizado em ",
-    0,
-    ". Reserva: ",
-    1,
-    ". Clique para atualizar.",
-  ],
   Added: "Adicionado",
   Deleted: "Excluído",
   Renamed: "Renomeado",
@@ -81,7 +71,6 @@ export default {
     1,
     ".",
   ],
-  "Shell commands are also rolled back": "Comandos do shell também são revertidos",
   "Preparing shell command snapshots…":
     "Preparando cópias do estado dos arquivos para comandos do shell…",
   "Shell command snapshots are off":

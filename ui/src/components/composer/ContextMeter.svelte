@@ -23,7 +23,7 @@
   const RADIUS = 7;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   const dash = $derived(`${(Math.min(100, view.percent) / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`);
-  const label = $derived(view.used > 0 ? `${view.percent}%` : "0%");
+  const label = $derived(`${view.percent}%`);
   const short = $derived(view.used === 0 || view.compactable === false);
   const title = $derived(
     view.compacting

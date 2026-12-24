@@ -28,7 +28,6 @@ export const AGENT_UI_SETTINGS_PAGES = [
   "providers",
   "permissions",
   "tools",
-  "history",
   "schedule",
   "dictionary",
   "mcp",
@@ -66,6 +65,7 @@ export const AgentUiActionSchema = z.discriminatedUnion("kind", [
     scale: z.number().optional(),
   }),
   z.object({ kind: z.literal("notify"), title: z.string(), message: z.string() }),
+  z.object({ kind: z.literal("draft"), text: z.string() }),
   z.object({ kind: z.literal("reveal"), path: z.string() }),
   z.object({
     kind: z.literal("editor"),

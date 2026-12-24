@@ -3,7 +3,7 @@ import type { ContextReference } from "../composer/context-types";
 import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import type { ReasoningEffort } from "../types";
-import type { AgentReplay } from "./attach";
+import { type AgentReplay, attachedEvents } from "./attach";
 
 export type HistoryCommand =
   | {
@@ -71,13 +71,13 @@ async function collect<T extends HistoryPage>(
   return { ...rest, events } as T;
 }
 
-export async function loadHistory(id: string, current: () => boolean) {
+async function loadHistory(id: string, current: () => boolean) {
   const read = (pageToken?: string) =>
     requestAgent({ type: "sessions.get", id, paged: true, ...(pageToken ? { pageToken } : {}) });
   return collect(await read(), read, current);
 }
 
-export async function loadReplay(
+async function loadReplay(
   sessionId: string,
   current: () => boolean,
 ): Promise<AgentReplay | undefined> {
@@ -92,4 +92,12 @@ export async function loadReplay(
     ).replay;
   const first = await read();
   return first && collect(first, read, current);
+}
+
+/** Everything needed to show a chat. The replay is read second, so it is never behind the log. */
+export async function loadChat(id: string, current: () => boolean) {
+  const stored = await loadHistory(id, current);
+  const replay = current() ? await loadReplay(id, current).catch(() => undefined) : undefined;
+  const events = attachedEvents(stored.events ?? [], replay);
+  return { events, replay, messageVersions: stored.messageVersions };
 }

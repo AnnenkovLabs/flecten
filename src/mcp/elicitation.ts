@@ -3,6 +3,9 @@ import { z } from "zod";
 
 const formValidator = new AjvJsonSchemaValidator();
 
+/** How long a server waits for a person, separate from the timeout of its requests. */
+export const ELICITATION_WAIT_MS = 10 * 60_000;
+
 const RequestedSchemaSchema = z
   .object({
     type: z.literal("object"),
@@ -50,7 +53,8 @@ export interface McpElicitationRequest {
   id: string;
   server: string;
   createdAt: number;
-  mode: "form" | "url";
+  /** `sign_in`: a tool call waits for the person to sign in to the server. */
+  mode: "form" | "url" | "sign_in";
   message: string;
   requestedSchema?: z.infer<typeof RequestedSchemaSchema>;
   url?: string;
@@ -106,10 +110,12 @@ export class McpElicitationBroker {
     };
   }
 
+  /** A tool call that waits for a sign-in; the message is the title of the tool. */
+  signIn(server: string, message: string, signal: AbortSignal): Promise<McpElicitationResponse> {
+    return this.#ask({ server, mode: "sign_in", message }, signal);
+  }
+
   request(server: string, params: unknown, signal?: AbortSignal): Promise<McpElicitationResponse> {
-    if (this.#closed) {
-      return Promise.reject(new McpElicitationError("closed", "MCP elicitation is closed"));
-    }
     const parsed = ElicitationParamsSchema.safeParse(params);
     if (!parsed.success) {
       return Promise.reject(
@@ -119,31 +125,37 @@ export class McpElicitationBroker {
         ),
       );
     }
-    if (this.#pending.size >= this.#maxPending) {
-      return Promise.reject(
-        new McpElicitationError(
-          "too_many_pending",
-          `MCP elicitation already has ${this.#maxPending} pending requests`,
-        ),
-      );
-    }
-    if (signal?.aborted) return Promise.resolve({ action: "cancel" });
-
     const value = parsed.data;
     const requestedSchema = (value as { requestedSchema?: z.infer<typeof RequestedSchemaSchema> })
       .requestedSchema;
     const url = (value as { url?: string }).url;
     const elicitationId = (value as { elicitationId?: string }).elicitationId;
-    const request: McpElicitationRequest = {
-      id: `elicit_${this.#nextId}`,
+    const request: Omit<McpElicitationRequest, "id" | "createdAt"> = {
       server,
-      createdAt: this.#now(),
       mode: url === undefined ? "form" : "url",
       message: value.message,
       ...(requestedSchema === undefined ? {} : { requestedSchema }),
       ...(url === undefined ? {} : { url }),
       ...(elicitationId === undefined ? {} : { elicitationId }),
     };
+    return this.#ask(request, signal);
+  }
+
+  #ask(
+    asked: Omit<McpElicitationRequest, "id" | "createdAt">,
+    signal?: AbortSignal,
+  ): Promise<McpElicitationResponse> {
+    if (this.#closed)
+      return Promise.reject(new McpElicitationError("closed", "MCP elicitation is closed"));
+    if (this.#pending.size >= this.#maxPending)
+      return Promise.reject(
+        new McpElicitationError(
+          "too_many_pending",
+          `MCP elicitation already has ${this.#maxPending} pending requests`,
+        ),
+      );
+    if (signal?.aborted) return Promise.resolve({ action: "cancel" });
+    const request = { id: `elicit_${this.#nextId}`, createdAt: this.#now(), ...asked };
     this.#nextId += 1;
 
     return new Promise<McpElicitationResponse>((resolve) => {

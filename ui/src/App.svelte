@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from "./lib/remote/state.svelte";
+  import { watchExtensions } from "./lib/settings/extensions.svelte";
   import { phone, phoneViewport, swipeClose } from "./lib/phone.svelte";
   import PhoneHeader from "./components/remote/PhoneHeader.svelte";
   import Connection from "./components/remote/Connection.svelte";
@@ -14,7 +15,6 @@
   import InspectorPanel from "./components/InspectorPanel.svelte";
   import MainPane from "./components/MainPane.svelte";
   import RestoreDialog from "./components/RestoreDialog.svelte";
-  import ExtensionRequests from "./components/settings/ExtensionRequests.svelte";
   import ProjectNavigation from "./components/ProjectNavigation.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toast from "./components/Toast.svelte";
@@ -277,6 +277,7 @@
     selectSurface, openPull: (number) => git.openPull(number), phone: () => phone.current,
     blocked: () => (run.migration.snapshot || showOnboarding ? "Flecten is being set up on screen." : null),
   };
+  onMount(watchExtensions);
   onMount(() => {
     const detachAgent = connectAgentWindow({ run, workspace, atlas, shell: agentShell, settings, files: fileViewer, desktop: getDesktop, focused: () => document.hasFocus() });
     viewportWidth = window.innerWidth;
@@ -445,7 +446,6 @@
 {/if}
 {#if fileViewerView.current}<fileViewerView.current />{/if}
 {#if settingsModalView.current}<settingsModalView.current hookRuns={run.view.hookRuns} dictionary={run.dictionary} location={run.front.location} />{/if}
-<ExtensionRequests />
 <SkillCardsWindow {run} />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
 {#if !settings.open}<ServiceRecovery />{/if}
@@ -459,7 +459,7 @@
   @property --project-sidebar-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
   .atlas-head {display:flex; align-items:center; gap:8px; padding:env(safe-area-inset-top) 8px 0; color:var(--atlas); font-weight:600}
   .atlas-head button {display:grid;place-items:center;min-width:44px;height:44px;color:var(--text)}
-  .atlas-head button:last-child {margin-left:auto}
+  .atlas-head button:last-child {margin-left:auto;padding-inline:8px}
   .app { --titlebar-h: 50px; --shell-frame: var(--custom-shell-frame, #121212); display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); height: 100dvh; background: var(--shell-frame); }
   .body { display: grid; grid-template-columns: calc(var(--sidebar-w) * var(--project-sidebar-reveal)) minmax(0, 1fr); min-height: 0; background: var(--shell-frame); }
   .body.sidebar-hidden { --project-sidebar-reveal: 0; }
@@ -481,8 +481,9 @@
   .sidebar-hidden .workspace { margin-left: 8px; }
   .workspace-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   .task-workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-  .workspace-content[inert] { opacity: 0.45; }
-  .task-loading:not(.sr-only) { position: absolute; z-index: 10; inset: 14px 16px auto auto; max-width: calc(100% - 32px); padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: calc(8px * var(--round)); background: var(--raised); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+  /* A chat opens faster than this: only a slow connection ever dims the page and says so. */
+  .workspace-content[inert] { opacity: 0.45; transition: opacity 0s 0.6s; } @keyframes opening { from { visibility: hidden; } }
+  .task-loading:not(.sr-only) { animation: opening 0s 0.6s backwards; position: absolute; z-index: 10; inset: 14px 16px auto auto; max-width: calc(100% - 32px); padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: calc(8px * var(--round)); background: var(--raised); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
   .work-area { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 0; min-height: 0; min-width: 0; }
   .work-area.is-split { grid-template-columns: minmax(0, 1fr) var(--panel-w); }
   .work-area.panel-only { grid-template-columns: 0 minmax(0, 1fr); }

@@ -8,7 +8,6 @@ export default {
   "{0}, {1} ms {2}": [0, "、", 1, "ミリ秒 ", 2],
   "The conditions did not match the example, or the hook is disabled.":
     "条件がテスト例と一致しないか、自動処理が無効になっています。",
-  "Run in background": "バックグラウンドで実行",
   Type: "種類",
   "HTTP URL": "HTTPアドレス",
   "Hook command": "自動処理のコマンド",
@@ -76,9 +75,7 @@ export default {
     "プラグイン変換と Flecten 本体の設定ガイド。",
   allowed: "許可済み",
   "requires approval": "確認が必要",
-  "shared session permissions": "セッション共通の権限",
   "determined by the server at sign-in": "ログイン時にサーバーが決定",
-  Legacy: "旧方式",
   "Response without output": "出力なしの応答",
   "English 简体中文 Português Español 日本語 Українська Русский":
     "English 简体中文 Português Español 日本語 Українська Русский",

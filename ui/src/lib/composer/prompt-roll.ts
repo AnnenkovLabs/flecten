@@ -1,5 +1,5 @@
 import { prefersReducedMotion } from "../motion";
-import type { HistoryDirection } from "./prompt-history";
+import type { HistoryDirection } from "./prompt-history.svelte";
 
 export interface RollMotionFrame {
   y: number;

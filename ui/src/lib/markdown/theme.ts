@@ -93,8 +93,8 @@ export const themeCss = `
   border-radius: 4px;
   background: var(--raised);
   color: var(--text);
-  font-family: var(--mono);
-  font-size: 0.88em;
+  font-family: var(--font);
+  font-size: 0.94em;
 }
 .markdown pre {
   max-width: 100%;
@@ -104,7 +104,7 @@ export const themeCss = `
   background: var(--surface);
   line-height: 1.5;
 }
-.markdown pre code { padding: 0; background: none; font-size: var(--code-font-size, 13px); white-space: pre; }
+.markdown pre code { padding: 0; background: none; font-family: var(--mono); font-size: var(--code-font-size, 13px); white-space: pre; }
 
 .markdown .code-block {
   min-width: 0;
@@ -123,7 +123,7 @@ export const themeCss = `
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
-.markdown .code-lang { color: var(--muted); font: 500 12px/1.3 var(--mono); }
+.markdown .code-lang { color: var(--muted); font: 500 12px/1.3 var(--font); }
 .markdown .code-head .code-copy {
   display: inline-flex;
   align-items: center;

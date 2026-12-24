@@ -81,6 +81,8 @@ Hooks, MCP servers and module trust are changed only by the user: open the page 
 
 Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot-reloads connections with no app restart.
 
+The user adds servers in **Settings > MCP**: pick a popular one, search, paste an address, command, config snippet or install link, open a `.mcpb` or `.dxt` bundle, or import what other apps have. Keys typed there are kept in the secret store, not in the config file. Each tool can be allowed, asked about or turned off there. A server without its own `Authorization` header is signed in to in the browser; GitHub and Slack also need a client id and secret of an app the user creates there, with redirect address `http://127.0.0.1:47823/oauth/callback`. Tools with a `ui://` page show a widget in the chat.
+
 ### Stdio Server
 ```json
 {
@@ -119,7 +121,7 @@ Up to 32 servers; server IDs must match `^[a-z0-9][a-z0-9_-]{0,31}$`. Saving hot
 }
 ```
 - **Lazy loading (`tool_search`):** External MCP tool schemas stay out of the prompt until the model loads them with `tool_search` by name or by words (up to 80 at once, then the oldest goes back to waiting; they stay loaded across compaction and reopen).
-- **Security:** `readOnlyHint` from upstream servers NEVER bypasses permissions. Setting `readOnly: true` blocks all server tools while keeping resources and prompts usable. Never put plaintext auth tokens into `headers` in `flecten.config.json`; configure OAuth or enter secret headers in **Settings > MCP**.
+- **Security:** `readOnlyHint` from upstream servers NEVER bypasses permissions. Setting `readOnly: true` blocks all server tools while keeping resources and prompts usable. Never put plaintext auth tokens into `flecten.config.json`; sign in or enter keys in **Settings > MCP**.
 - **Resources & Prompts:** Attach MCP resources via `@` or `read_resource`; invoke MCP prompts via `/` or `use_prompt`. UI elicitation forms work over both `stdio` and HTTP.
 
 ## 5. Hooks (`hooks`, `flecten://settings/hooks`)

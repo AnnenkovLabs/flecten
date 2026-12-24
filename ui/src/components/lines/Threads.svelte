@@ -33,7 +33,7 @@
     <span class="ln-copy">
       <span class="ln-label">{thread?.title ?? task?.title}</span>
       {#if thread?.handedFrom}<span class="ln-meta">{t("From {0}",[thread.handedFrom])}</span>{/if}
-      {#if thread}<span class="description">{thread.description}</span>
+      {#if thread?.description}<span class="description">{thread.description}</span>
       {:else if task}<span class="ln-meta">{baseName(task.project)}</span>{/if}
       {#if thread?.due}<span class="ln-meta">{due(thread.due)}</span>{/if}
     </span>
@@ -55,7 +55,7 @@
 {#if selected}
   {@const task=selected.task}
   <Sheet side title={selected.title} {close}>
-    <div>{selected.description}</div>
+    {#if selected.description}<div>{selected.description}</div>{/if}
     {#if selected.notes}<Markdown text={selected.notes}/>{/if}
     <div class="ln-copy">
       <strong class="ln-label">{t(kinds[selected.source.kind])}</strong>

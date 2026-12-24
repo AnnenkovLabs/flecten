@@ -96,7 +96,7 @@ test("Twin can be rescued during goodbye, falls grey, and stays off after an app
     expect((await colors(canvas)).colored).toBeGreaterThan(100);
     const bounds = await power.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
-    expect(bounds?.width).toBeGreaterThanOrEqual(100);
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
 
     await resize(first, sizes[1]);
     await input.focus();

@@ -24,9 +24,4 @@ export default {
   checks: "проверки",
   changes: "изменения",
   "Quote in message": "Процитировать в сообщении",
-  "Tag icons": "Значки тегов",
-  "How files, links, and commands look in messages and replies.":
-    "Как выглядят файлы, ссылки и команды в сообщениях и ответах.",
-  "Filled, in color": "Залитые, цветные",
-  "Outline only": "Контурные",
 } as const;

@@ -64,7 +64,6 @@ export default {
   Patch: "补丁",
   "Copy patch": "复制补丁",
   "Work mode": "工作模式",
-  "Copying…": "正在复制…",
   "Save or close modified files in the IDE before switching projects":
     "切换项目前，请先在 IDE 中保存或关闭已修改的文件",
   "Folder selection is available in the app": "仅桌面版支持选择文件夹",

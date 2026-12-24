@@ -43,6 +43,14 @@ const QUOTED = new RegExp(
   "gi",
 );
 const ASSIGN = new RegExp(String.raw`(${KEY}\s*[:=]\s*)([^\r\n"']+)`, "gi");
+// Every pattern above needs one of these fragments: text without them skips the slow full pass.
+const NAMED = /authorization|api[_-]?key|token|secret|password|passwd|cookie/i;
+const CANDIDATE = new RegExp(
+  `${NAMED.source}|-----BEGIN|eyJ|gh[pousr]_|github_pat_|AIza|AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA|sk-|Bearer`,
+  "i",
+);
+const MAX_KEYS = 2_000;
+const keys = new Map<string, { name: string; sensitive: boolean }>();
 
 const SENSITIVE_STEMS = [
   "authorization",
@@ -88,24 +96,42 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 export function redact(text: string): string {
-  let output = replaceKnown(text, allSecrets([])).replace(PEM, "[redacted:pem]");
+  return redactPatterns(replaceKnown(text, allSecrets([])));
+}
+
+function redactPatterns(text: string): string {
+  if (!CANDIDATE.test(text)) return text;
+  let output = text.replace(PEM, "[redacted:pem]");
   for (const pattern of [JWT, GITHUB, GOOGLE, AWS, OPENAI]) {
     output = output.replace(pattern, (token: string) => maskToken(token));
   }
-  output = output.replace(
-    QUOTED,
-    (_match: string, prefix: string, _keyQuote: string, quote: string, value: string) =>
-      `${prefix}${quote}${maskValue(value)}${quote}`,
-  );
-  output = output.replace(
-    ASSIGN,
-    (_match: string, prefix: string, value: string) => `${prefix}${maskValue(value)}`,
-  );
+  if (NAMED.test(output)) {
+    output = output.replace(
+      QUOTED,
+      (_match: string, prefix: string, _keyQuote: string, quote: string, value: string) =>
+        `${prefix}${quote}${maskValue(value)}${quote}`,
+    );
+    output = output.replace(
+      ASSIGN,
+      (_match: string, prefix: string, value: string) => `${prefix}${maskValue(value)}`,
+    );
+  }
   output = output.replace(
     BEARER,
     (_match: string, prefix: string, token: string) => `${prefix}${maskToken(token)}`,
   );
   return output;
+}
+
+/** A log repeats the same few names on every line. */
+function redactKey(key: string): { name: string; sensitive: boolean } {
+  let known = keys.get(key);
+  if (!known) {
+    known = { name: redactPatterns(key), sensitive: isSensitiveKey(key) };
+    if (keys.size >= MAX_KEYS) keys.clear();
+    keys.set(key, known);
+  }
+  return known;
 }
 
 function isPlainObject(value: object): value is Record<string, unknown> {
@@ -138,7 +164,7 @@ function redactString(text: string, depth: number, secrets: readonly string[]): 
       }
     }
   }
-  return redact(replaceKnown(text, secrets));
+  return redactPatterns(replaceKnown(text, secrets));
 }
 
 function walk<T>(value: T, depth: number, secrets: readonly string[]): T {
@@ -150,9 +176,8 @@ function walk<T>(value: T, depth: number, secrets: readonly string[]): T {
   if (typeof value === "object" && value !== null && isPlainObject(value)) {
     const output: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
-      output[redact(replaceKnown(key, secrets))] = isSensitiveKey(key)
-        ? maskSecret(entry)
-        : walk(entry, depth + 1, secrets);
+      const { name } = redactKey(replaceKnown(key, secrets));
+      output[name] = redactKey(key).sensitive ? maskSecret(entry) : walk(entry, depth + 1, secrets);
     }
     return output as unknown as T;
   }

@@ -80,7 +80,6 @@
     min-width: 0;
     overflow: hidden;
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;

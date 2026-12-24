@@ -58,7 +58,7 @@
     <div class="market-filters">
       <label class="st-search"><Icon name="search" size={16} /><input type="search" bind:value={manager.query} aria-label={t("Search modules")} placeholder={t("Search modules")} /></label>
       <div class="category-field"><label class="sr-only" for="module-category">{t("Module category")}</label><Select id="module-category" class="st-input" bind:value={manager.category} options={categories.map((category) => ({ value: category.id, label: category.label }))} /></div>
-      <button class="st-icon-btn market-refresh" type="button" aria-label={t("Refresh marketplace")} data-tooltip={t("Refresh marketplace")} disabled={manager.busy} onclick={() => manager.marketplace({ action: "list", refresh: true })}><Icon name="refresh" size={17} /></button>
+      <button class="st-icon-btn" type="button" aria-label={t("Refresh marketplace")} data-tooltip={t("Refresh marketplace")} disabled={manager.busy} onclick={() => manager.marketplace({ action: "list", refresh: true })}><Icon name="refresh" size={17} /></button>
     </div>
     <p class="sr-only" role="status">{manager.loading ? t("Loading marketplace…") : t("Modules found: {0}", [manager.filtered.length])}</p>
     <div class="market-list">
@@ -85,25 +85,22 @@
   .detail-title { display: flex; align-items: center; gap: var(--space-4); }
   h3, p { margin: 0; text-wrap: pretty; }
   h3 { font-size: 18px; font-weight: 600; text-wrap: balance; }
-  .market-refresh { min-width: 40px; min-height: 40px; }
   .market-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; }
   .category-field { min-width: 0; }
-  .market-filters input, .category-field :global(.st-input) { min-height: 40px; }
   .market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: var(--space-8) var(--space-4); }
   .market-list > .st-empty { grid-column: 1 / -1; }
   .module-glyph { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; border-radius: calc(8px * var(--round)); background: var(--raised); color: var(--text-2); }
   .module-detail { display: grid; gap: var(--space-6); min-width: 0; }
   .module-detail > p { max-width: 65ch; color: var(--text-2); }
-  .back { justify-self: start; min-height: 40px; }
+  .back { justify-self: start; }
   :global(.back-icon) { transform: rotate(180deg); }
   .module-facts { display: grid; gap: var(--space-3); margin: 0; font-size: 13px; }
   .module-facts > div { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr); gap: var(--space-4); }
   dt { color: var(--muted); } dd { margin: 0; }
   .review-note { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: calc(10px * var(--round)); background: var(--surface); font-size: 13px; }
   .package-hash { font-size: 12px; font-variant-numeric: tabular-nums; }
-  .detail-toggle { min-height: 40px; gap: var(--space-3); }
+  .detail-toggle { gap: var(--space-3); }
   .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
-  .detail-actions button, .catalog-add button, .catalog-source button { min-height: 40px; }
   .catalog-sources { margin-top: var(--space-4); }
   .catalog-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-size: 13px; }
   .catalog-source > div { flex: 1; min-width: 0; }

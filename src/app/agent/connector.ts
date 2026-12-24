@@ -11,8 +11,8 @@ import connectorSignIn from "../../../prompts/agent-tools/connector_sign_in.md" 
 import connectorStatus from "../../../prompts/agent-tools/connector_status.md" with {
   type: "text",
 };
+import type { McpServerView } from "../../../shared/mcp";
 import type { ToolResult } from "../../core/types";
-import type { McpServerStatus } from "../../mcp/connection";
 import type { McpAuthorization } from "../../mcp/oauth-client";
 import type { McpResource } from "../../mcp/resources";
 import { mcpToolName } from "../../mcp/tools";
@@ -26,9 +26,9 @@ const RESOURCE_LIMIT = 100;
 const Id = z.string().min(1).max(256).describe("Server id from connector_status.");
 
 interface View {
-  servers: McpServerStatus[];
+  servers: McpServerView[];
   authorizations: McpAuthorization[];
-  catalogs: { server: string; resources: readonly McpResource[] }[];
+  catalogs: { server: string; resources: readonly McpResource[]; prompts: readonly unknown[] }[];
 }
 
 const view = async (host: AgentHost, command: "mcp.status" | "mcp.reconnect", id?: string) =>
@@ -40,27 +40,37 @@ const clean = (text: string) => redact(text).replaceAll("\n", " ").slice(0, 400)
 const NONE =
   "No MCP servers are active. The user adds them in Settings > MCP; in a folder that is not trusted yet they stay off.";
 
-function describe(server: McpServerStatus, all: View): string {
+function toDo(server: McpServerView, signIn: McpAuthorization | undefined): string {
+  if (signIn?.state === "pending")
+    return "- to do: the sign-in is open; the user finishes it in their browser";
+  switch (server.problem?.kind) {
+    case "sign_in":
+      return "- to do: the user signs in; start it with connector_sign_in, or they use Settings > MCP";
+    case "key_rejected":
+      return "- to do: the server refused the key; the user replaces it in Settings > MCP";
+    case "client_id":
+      return "- to do: the user enters a client id for this server in Settings > MCP";
+    case "runtime_missing":
+      return `- to do: ${markdownValue(server.problem.command ?? "its program")} has to be installed on this computer`;
+    default:
+      return "";
+  }
+}
+
+function describe(server: McpServerView, all: View): string {
   const signIn = all.authorizations.find((entry) => entry.server === server.id);
-  const offered = server.available === undefined ? "" : ` of ${server.available} offered`;
+  const catalog = all.catalogs.find((entry) => entry.server === server.id);
+  const usable = server.tools.filter((tool) => tool.access !== "off" && !tool.appOnly).length;
+  const state = !server.enabled ? "turned off" : server.state;
   return [
     `## ${markdownValue(server.id)}`,
-    `- state: ${server.state === "ready" ? "connected" : server.state}`,
-    `- tools: ${server.tools}${offered}`,
-    server.resources ? `- resources: ${server.resources}` : "",
-    server.prompts ? `- prompts: ${server.prompts}` : "",
-    server.state !== "ready" && (server.error ?? server.lastError)
-      ? `- reason: ${clean(server.error ?? server.lastError ?? "")}`
-      : "",
-    server.nextRetryAt ? `- next retry: ${new Date(server.nextRetryAt).toISOString()}` : "",
-    signIn?.state === "pending"
-      ? "- to do: the sign-in is open; the user finishes it in their browser"
-      : signIn?.state === "error"
-        ? `- sign-in failed: ${clean(signIn.error ?? "unknown reason")}`
-        : "",
-    server.oauth && server.state !== "ready" && signIn?.state !== "pending"
-      ? "- to do: the user signs in; start it with connector_sign_in, or they use Settings > MCP"
-      : "",
+    `- state: ${state === "ready" ? "connected" : state}`,
+    `- tools: ${usable}${usable === server.tools.length ? "" : ` of ${server.tools.length} offered`}`,
+    catalog?.resources.length ? `- resources: ${catalog.resources.length}` : "",
+    catalog?.prompts.length ? `- prompts: ${catalog.prompts.length}` : "",
+    server.problem ? `- reason: ${clean(server.problem.detail)}` : "",
+    signIn?.state === "error" ? `- sign-in failed: ${clean(signIn.error ?? "unknown reason")}` : "",
+    toDo(server, signIn),
   ]
     .filter(Boolean)
     .join("\n");
@@ -75,7 +85,7 @@ function report(all: View, servers = all.servers): ToolResult {
 }
 
 /** The server with this id, or an error naming the ones that exist. */
-function one(all: View, id: string): McpServerStatus {
+function one(all: View, id: string): McpServerView {
   const found = all.servers.find((server) => server.id === id);
   if (found) return found;
   const known = all.servers.map((server) => server.id).join(", ");

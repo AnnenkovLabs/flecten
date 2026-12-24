@@ -34,9 +34,6 @@ export default {
   "Show right panel": "Show right panel",
   "Switch to tabbed view": "Switch to tabbed view",
   Tabs: "Tabs",
-  "Workspace panels": "Workspace panels",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.",
   "Twin details": "Twin details",
   "Twin model settings": "Twin model settings",
   "Open Twin": "Open Twin",

@@ -125,12 +125,12 @@ describe("link tags", () => {
     expect(named).toContain(">the fix</a>");
     expect(named).toContain('<a href="https://example.com" class="link-mark link-mark-web"');
     expect(renderMarkdown("`https://example.com`")).not.toContain("link-tag");
-    const [outline = "", filled = ""] = linkMarkCss().split(':root[data-tag-icons="filled"]{');
-    expect(outline).toContain(".link-mark-github{");
+    const css = linkMarkCss();
+    expect(css).toContain(".link-mark-github{");
     // The black GitHub logo keeps the colour of the text; the others get their own colours.
-    expect(filled).not.toContain(".link-mark-github{");
-    expect(filled).toContain(`.link-mark-slack{--link-mark:url("data:image/svg+xml,`);
-    expect(filled).not.toContain("undefined");
+    expect(css).toContain(":not(.link-mark-github,.link-mark-vercel)::before{");
+    expect(css).toContain(`.link-mark-slack{--link-mark:url("data:image/svg+xml,`);
+    expect(css).not.toContain("undefined");
   });
 
   test("the composer tags a finished address and sends it unchanged", () => {

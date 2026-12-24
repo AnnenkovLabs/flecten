@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  Secrets: "シークレット",
   Report: "レポート",
   "The server returned no context": "サーバーから空のリソースが返されました",
   "Fill in “{0}”.": ["「", 0, "」を入力してください。"],
@@ -18,8 +17,6 @@ export default {
   "Shift+Enter always adds a new line.": "Shift+Enterでは常に改行します。",
   "After the current task": "完了後にキュー送信",
   "Guide the current task": "実行中のタスクを軌道修正",
-  "Resume after a crash": "異常終了後に再開",
-  "Restore tasks when the app starts.": "アプリの起動時にタスクを復元します。",
   Shell: "シェル",
   "System default": "システム標準",
   "Custom path": "カスタムパス",
@@ -27,37 +24,15 @@ export default {
   "Enter a shell name on PATH or a full executable path.":
     "PATH にあるシェル名または実行ファイルのフルパスを入力してください。",
   "Uses {0}": ["使用中: ", 0],
-  "Command wait time, s": "バックグラウンド移行までの秒数",
-  "After this, the command continues in the background.":
-    "この時間を超えて実行中のコマンドはバックグラウンドジョブに移行します。",
   "Notify when background commands finish": "バックグラウンドコマンドの完了を通知",
-  "Advanced settings": "詳細設定",
-  "Background processes": "バックグラウンドプロセス",
-  "Background command time limit, min": "バックグラウンド制限時間 (分)",
-  "Leave blank to let the command run until it finishes or is stopped.":
-    "空欄にすると、コマンドは完了または停止するまで実行されます。",
-  "Concurrent processes": "同時実行プロセス数",
-  "Process memory, MiB": "プロセスメモリ上限 (MiB)",
-  "Tool results": "ツールの実行結果",
-  "Output, bytes": "最大出力 (バイト)",
-  "Output, lines": "最大出力 (行)",
-  "Lines read per call": "1回の呼び出しで読み込む行数",
-  "bash wait time, s": "bash タイムアウト (秒)",
-  "The agent receives shortened output. The full result is saved in the tool log.":
-    "エージェントには短縮した出力を渡し、結果全体はツールのログに保存します。",
   Enabled: "有効",
-  "One prefix per line. Use absolute paths or paths relative to the project root.":
-    "1行に1つのプレフィックスを入力します。絶対パスまたはプロジェクトルートからの相対パスを指定できます。",
   Environment: "環境",
-  "Only these variables are available to commands and extensions. Provider keys are not passed on.":
-    "コマンドと拡張機能が利用できるのは、これらの変数のみです。プロバイダーのキーは渡されません。",
   unknown: "不明",
   "Could not collect diagnostics. Try again.":
     "診断情報を収集できませんでした。もう一度お試しください。",
   "Working directory": "作業ディレクトリ",
   Configuration: "設定ファイル",
   "Copy report": "レポートをコピー",
-  "Collecting report": "レポートを作成中",
   "Saved: {0}": ["保存先: ", 0],
   Telemetry: "テレメトリー",
   "Send anonymous telemetry": "匿名テレメトリーを送信",
@@ -65,21 +40,9 @@ export default {
     "PostHog 経由で匿名の利用状況・エラー・パフォーマンス指標を送信します。プロンプト、コード、ファイルパス、キーは含まれません。",
   "Paused by DO_NOT_TRACK or FLECTEN_TELEMETRY=0.":
     "DO_NOT_TRACK または FLECTEN_TELEMETRY=0 により一時停止中です。",
-  "Telemetry details": "テレメトリーの詳細",
   Status: "状態",
   Active: "有効",
-  "Disabled in settings": "設定で無効",
-  "Paused by environment": "環境変数により停止",
-  "Not configured in this build": "このビルドでは未設定",
-  "Anonymous ID": "匿名 ID",
-  "Rotate ID": "ID を変更",
-  "Could not rotate the ID": "ID を変更できませんでした",
-  "PostHog host": "PostHog ホスト",
-  "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
-    "すべてのワークスペースでテレメトリーを無効にするには DO_NOT_TRACK=1 または FLECTEN_TELEMETRY=0 を設定してください。",
   "Could not send": "送信できませんでした",
-  "Send test event": "テストイベントを送信",
-  "Test event sent": "テストイベントを送信しました",
   Updates: "アップデート",
   "This build does not include an update feed.":
     "このビルドにはアップデートフィードが含まれていません。",
@@ -88,15 +51,6 @@ export default {
   "Update channel": "アップデートチャンネル",
   Stable: "安定版",
   Beta: "ベータ",
-  "Check for updates automatically": "アップデートを自動で確認",
-  "Download updates automatically": "アップデートを自動でダウンロード",
-  "Install updates when quitting": "終了時にアップデートをインストール",
-  "Update source": "アップデートソース",
-  "GitHub owner": "GitHubオーナー",
-  "GitHub repository": "GitHubリポジトリ",
-  "Update feed URL": "アップデートフィードのURL",
-  "In packaged builds, empty GitHub fields use the product releases. A feed URL takes priority.":
-    "パッケージ版では、GitHubの空欄は製品リリースを使用します。フィードURLが優先されます。",
   "Version {0} is ready to install.": ["バージョン ", 0, " をインストールできます。"],
   "Session start": "セッション開始",
   "Before tool use": "ツール実行前",
@@ -111,23 +65,6 @@ export default {
   Subagent: "サブエージェント",
   "Tool batch": "ツールの一括実行",
   Add: "追加",
-  "No limit": "無制限",
-  "Terminal command snapshots": "ターミナルコマンドのスナップショット",
-  "Save changes made by commands so they can be undone and reapplied.":
-    "コマンドによる変更を保存し、取り消しや再適用ができるようにします。",
-  "Keep snapshots for (days)": "スナップショットの保存日数",
-  "Clearing snapshots does not delete conversations.":
-    "スナップショットを削除しても、会話は削除されません。",
-  "Task retention": "タスクの保存",
-  "Keep tasks for (days)": "タスクの保存日数",
-  "Number of tasks": "タスク数",
-  "Keep deleted tasks for (days)": "削除したタスクの保存日数",
-  "Old completed tasks move to the trash. Active tasks and queued messages are kept. Export is available in the task menu.":
-    "古い完了済みタスクはゴミ箱に移動します。進行中のタスクと送信待ちのメッセージは保持されます。タスクのメニューからエクスポートできます。",
-  "Command snapshot size": "コマンドのスナップショットサイズ",
-  "Snapshot size (MiB)": "スナップショットサイズ（MiB）",
-  "Files over the limit will not be included in the snapshot. History will show what was skipped.":
-    "上限を超えるファイルはスナップショットに含まれません。除外されたファイルは履歴で確認できます。",
   "Voice input": "音声入力",
   "Speech recognition": "音声認識",
   "Recognition engine": "音声認識エンジン",

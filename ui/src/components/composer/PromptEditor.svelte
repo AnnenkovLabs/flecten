@@ -6,7 +6,7 @@
   import { EditorState, Selection, TextSelection } from "@tiptap/pm/state";
   import { onMount, untrack } from "svelte";
   import type { Attachment, MentionItem, SkillCommand } from "../../lib/composer/types";
-  import type { HistoryDirection } from "../../lib/composer/prompt-history";
+  import type { HistoryDirection } from "../../lib/composer/prompt-history.svelte";
   import { PromptRoller } from "../../lib/composer/prompt-roll";
   import { SmoothCaretController } from "../../lib/composer/smooth-caret";
   import { type MentionSpan, type PromptSnapshot, promptDoc, promptSnapshot } from "../../lib/composer/prompt-document";

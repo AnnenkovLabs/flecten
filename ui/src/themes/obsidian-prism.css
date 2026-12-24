@@ -381,7 +381,6 @@ html:root[data-theme="obsidian-prism"] .st-search {
 }
 
 html:root[data-theme="obsidian-prism"] .st-card,
-html:root[data-theme="obsidian-prism"] .server-card,
 html:root[data-theme="obsidian-prism"] .st-details {
   background: light-dark(var(--surface), #131620);
   box-shadow:

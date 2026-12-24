@@ -320,7 +320,6 @@ html:root[data-theme="minimalism"] {
   }
 
   .rv-segmented-stop {
-    min-height: max(24px, var(--control-sm-h));
     font-size: 12px;
     font-weight: 400;
   }

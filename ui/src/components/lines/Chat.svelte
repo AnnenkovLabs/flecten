@@ -6,7 +6,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { server } from "../../lib/server/store.svelte";
   import { pickAttachments,pasteImage } from "../../lib/desktop";
-  import { userPrompts } from "../../lib/composer/prompt-history";
+  import { userPrompts } from "../../lib/composer/prompt-history.svelte";
   import Toast from "../Toast.svelte";
   import Composer from "../Composer.svelte";
   import QuestionDock from "../QuestionDock.svelte";

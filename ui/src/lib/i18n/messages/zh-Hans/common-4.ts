@@ -33,9 +33,6 @@ export default {
   "Show right panel": "显示右侧面板",
   "Switch to tabbed view": "切换到标签页视图",
   Tabs: "标签页",
-  "Workspace panels": "工作区面板",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "将终端、更改和历史记录作为标签页打开，或在右侧并排停靠显示。",
   "Twin details": "Twin 详情",
   "Twin model settings": "Twin 模型设置",
   "Open Twin": "打开 Twin",

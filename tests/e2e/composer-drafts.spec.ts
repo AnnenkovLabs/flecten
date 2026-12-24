@@ -121,6 +121,34 @@ test("new-task and chat drafts retain exact text through navigation, reload and 
   }
 });
 
+test("an agent finds the draft tool and leaves an unsent message in the field", async () => {
+  const problem = environmentProblem();
+  test.skip(Boolean(problem), problem);
+  const text = "Check the release notes.\n\nThen list what is missing.";
+  const h = await launchApp({
+    locale: "en",
+    firstCalls: [
+      { name: "tool_search", arguments: { names: ["write_draft_in_prompt_input"] } },
+      { name: "write_draft_in_prompt_input", arguments: { text }, after: 1 },
+    ],
+    reply: REPLY,
+  });
+  try {
+    const { page } = h;
+    await fillDraft(page, "Prepare my next message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.locator(".thread").first()).toContainText(REPLY);
+    await expectDraft(page, text);
+    await expect(page.locator(".msg.user")).toHaveCount(1);
+    await screenshots(h);
+    await page.reload();
+    await expectDraft(page, text);
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("new-task drafts belong to their project, including work without a project", async () => {
   const problem = environmentProblem();
   test.skip(Boolean(problem), problem);

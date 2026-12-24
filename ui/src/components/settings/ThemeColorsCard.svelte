@@ -89,15 +89,16 @@
         {t("Customize the palette for the active theme. Applies immediately.")}
       </p>
     </div>
-    <button
-      class="st-btn st-btn--quiet st-btn--sm"
-      type="button"
-      disabled={!hasCustom}
-      onclick={() => resetThemeColors()}
-    >
-      <Icon name="refresh" size={13} />
-      {t("Reset colors")}
-    </button>
+    {#if hasCustom}
+      <button
+        class="st-btn st-btn--quiet st-btn--sm"
+        type="button"
+        onclick={() => resetThemeColors()}
+      >
+        <Icon name="refresh" size={13} />
+        {t("Reset colors")}
+      </button>
+    {/if}
   </div>
 
   <div class="palette-strip" role="group" aria-label={t("Quick palettes")}>

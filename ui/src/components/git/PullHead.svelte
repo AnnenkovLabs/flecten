@@ -96,7 +96,7 @@
   <h2 data-tooltip={pull.title}>{pull.title}</h2>
   <p class="pr-muted facts">
     <span>{pull.repo} #{pull.number}</span><span>{pull.author}</span>
-    <span class="pr-mono">{pull.head} → {pull.base}</span>
+    <span class="pr-ref">{pull.head} → {pull.base}</span>
     <span><span class="add">+{pull.insertions}</span> <span class="del">−{pull.deletions}</span></span>
   </p>
 

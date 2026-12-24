@@ -10,8 +10,6 @@ export default {
   "Added models": "Added models",
   "Changed models": "Changed models",
   "Removed models": "Removed models",
-  "Structured output": "Structured output",
-  "Computer use": "Computer use",
   "Pull requests": "Pull requests",
   "Default variant": "Default",
 } as const;

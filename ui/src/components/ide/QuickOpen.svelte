@@ -325,7 +325,7 @@
   .results button.text-hit { flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 10px; }
   .hit-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
   .hit-file { color: var(--text); font-weight: 500; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-  .hit-loc { color: var(--primary); font-family: var(--mono); font-size: 11px; flex: none; }
+  .hit-loc { color: var(--primary); font-size: 11px; flex: none; }
   .hit-code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); padding-inline-start: 19px; }
   .hit-code mark { background: color-mix(in srgb, var(--primary) 30%, transparent); color: var(--text); border-radius: 2px; padding: 0 1px; }
   .file-tint { display: inline-flex; align-items: center; flex: none; }

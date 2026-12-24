@@ -37,7 +37,7 @@
   const meta = $derived(countdown || elapsed);
 </script>
 
-<div class="live-run" role="status">
+<div class="live-run" class:is-retrying={Boolean(countdown)} role="status">
   {#if showGlow}
     <LiveGlow />
   {/if}
@@ -141,7 +141,6 @@
   .live-meta {
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;

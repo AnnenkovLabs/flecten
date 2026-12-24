@@ -10,6 +10,7 @@
   import Icon from "./Icon.svelte";
   import ProjectGroup from "./ProjectGroup.svelte";
   import SidebarChatDrawer from "./SidebarChatDrawer.svelte";
+  import TaskCard from "./TaskCard.svelte";
   import TaskFamily from "./TaskFamily.svelte";
   import { familyWaits, taskFamilies } from "../lib/task-families";
 
@@ -243,6 +244,7 @@
   </div>
 </div>
 </div>
+<TaskCard />
 
 <style>
   .side-scope {

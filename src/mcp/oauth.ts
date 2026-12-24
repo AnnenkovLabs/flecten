@@ -4,6 +4,8 @@ import type { McpHttpServerConfig } from "./config";
 export interface TokenProvider {
   getToken(): string | undefined | Promise<string | undefined>;
   refresh?(): string | undefined | Promise<string | undefined>;
+  /** The scope a 401 or 403 asked for, to include in the next sign-in. */
+  challenge?(scope: string | undefined): void;
 }
 
 export function authorizationHeaders(token: string | undefined): Record<string, string> {
@@ -58,6 +60,8 @@ export interface McpSecureStore {
   set(key: string, value: string): void | Promise<void>;
   setMany?(entries: Record<string, string>): void | Promise<void>;
   delete(key: string): void | Promise<void>;
+  /** The person signed out: copies of the sign-in kept elsewhere must not come back. */
+  signedOut?(): void | Promise<void>;
 }
 
 export type McpOAuthRefresh = (context: {

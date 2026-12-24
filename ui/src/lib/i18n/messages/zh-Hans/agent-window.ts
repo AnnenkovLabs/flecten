@@ -8,6 +8,7 @@ export default {
   "Showed in the file manager": "在文件管理器中显示",
   "Opened in the editor": "在编辑器中打开",
   "Sent a notification": "发送了通知",
+  "Wrote a draft for you": "在输入框中写了草稿",
   "Looked at the appearance": "查看了外观",
   "Changed the appearance": "更改了外观",
   "Read settings": "读取了设置",

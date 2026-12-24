@@ -33,6 +33,13 @@ export const WatchTool = z.strictObject({
     .strict()
     .optional(),
 });
+/** What each change to a watch is called in the activity list. */
+const ACTS = {
+  update: "watch.updated",
+  pause: "watch.paused",
+  resume: "watch.resumed",
+  delete: "watch.deleted",
+} as const;
 async function check(input: NonNullable<WatchRecord["check"]>, signal: AbortSignal) {
   const command =
     process.platform === "win32"
@@ -110,7 +117,13 @@ export class Watches {
         throw new Error("Watch already exists. Use update.");
       const key = await this.save({ ...input.watch, id });
       const title = this.get(key).title;
-      await action(this.book, title, "Created watch: " + title, { op: "watch", data: { id: key } });
+      await action(
+        this.book,
+        title,
+        "Created watch: " + title,
+        { op: "watch", data: { id: key } },
+        { act: "watch.created" },
+      );
       return key;
     }
     const watch = this.get(id);
@@ -125,10 +138,13 @@ export class Watches {
       await this.book.save("watches");
     }
     if (operation !== "run_now")
-      await action(this.book, watch.title, "Watch " + operation + ": " + watch.title, {
-        op: "watch",
-        data: { id: watch.id, previous },
-      });
+      await action(
+        this.book,
+        watch.title,
+        "Watch " + operation + ": " + watch.title,
+        { op: "watch", data: { id: watch.id, previous } },
+        { act: ACTS[operation] },
+      );
     return operation === "update" ? watch.id : watch.title;
   }
 
@@ -140,12 +156,18 @@ export class Watches {
         const reason = "Paused after 14 days without news";
         this.book.entry({
           kind: "watch",
+          act: "watch.expired",
           watchId: watch.id,
           decision: "skipped",
           reason,
           source: watch.title,
         });
-        this.book.digest.push({ at: iso(), source: watch.title, text: reason });
+        this.book.digest.push({
+          at: iso(),
+          source: watch.title,
+          text: reason,
+          act: "watch.expired",
+        });
         await this.book.save("journal", "watches", "digest");
         continue;
       }

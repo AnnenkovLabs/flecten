@@ -19,7 +19,6 @@
   let { checkpoints, status, shell, onRestore, onRefresh }: Props = $props();
 
   const SHELL_STATE = $derived({
-    ready: t("Shell commands are also rolled back"),
     indexing: t("Preparing shell command snapshots…"),
     off: t("Shell command snapshots are off"),
     unavailable: t("Shell command snapshots are unavailable"),
@@ -42,24 +41,15 @@
 </script>
 
 <div class="history">
-  <div class="history-head">
-    {#if shell}
-      <span class="shell-state" data-tooltip={shell.reason}>
-        <Icon name={shell.state === "ready" ? "check" : "terminal"} size={15} />
-        {SHELL_STATE[shell.state]}
-      </span>
-    {/if}
-    <button class="st-icon-btn" type="button"
-      aria-label={t("Refresh history")} data-tooltip={t("Refresh history")}
-      aria-disabled={status === "loading"}
-      onclick={() => { if (status !== "loading") onRefresh(); }}
-    >
-      <Icon name="refresh" size={15} />
-    </button>
-  </div>
+  {#if shell && shell.state !== "ready"}
+    <p class="shell-state" data-tooltip={shell.reason}><Icon name="terminal" size={15} />{SHELL_STATE[shell.state]}</p>
+  {/if}
 
   {#if status === "error"}
-    <p class="history-status is-error" role="alert">{t("Could not load snapshots. Refresh history to try again.")}</p>
+    <div class="history-failed">
+      <p class="history-status is-error" role="alert">{t("Could not load snapshots. Refresh history to try again.")}</p>
+      <button class="st-btn st-btn--quiet" type="button" onclick={onRefresh}><Icon name="refresh" size={14} />{t("Refresh history")}</button>
+    </div>
   {:else if status === "loading"}
     <p class="history-status" class:sr-only={checkpoints.length > 0} role="status">{t("Loading snapshots…")}</p>
   {/if}
@@ -80,7 +70,7 @@
             {/if}
             <span class="checkpoint-meta">
               <time datetime={checkpoint.createdAt}>{timeOf(checkpoint.createdAt)}</time> ·
-              {countLabel(checkpoint.files.length, "file")} · {formatBytes(checkpoint.bytes)} · {checkpoint.tool}
+              {countLabel(checkpoint.files.length, "file")}
             </span>
             {#if checkpoint.gap}
               <span class="checkpoint-gap" data-tooltip={checkpoint.gap.reason}>
@@ -134,7 +124,7 @@
     container: history / inline-size;
   }
 
-  .history-head,
+  .history-failed,
   .shell-state,
   .checkpoint-actions {
     display: flex;
@@ -142,12 +132,7 @@
     gap: 8px;
   }
 
-  .history-head {
-    justify-content: flex-end;
-    min-height: 44px;
-  }
-
-  .history-head [aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+  .history-failed { flex-wrap: wrap; }
   .shell-state, .history-status, .checkpoint-meta, .checkpoint-gap {
     overflow-wrap: anywhere;
     color: var(--muted);
@@ -155,7 +140,7 @@
     line-height: 1.5;
   }
 
-  .shell-state { flex: 1; min-width: 0; }
+  .shell-state { margin: 0; padding-block: 12px; }
   .history-status:not(.sr-only) { margin: 0; padding: 16px 0; font-size: 14px; }
   .history-status.is-error { color: var(--error); }
 
@@ -186,7 +171,6 @@
   .checkpoint-command {
     white-space: pre-wrap;
     color: var(--text-body);
-    font-family: var(--mono);
     font-size: 12px;
     line-height: 1.5;
   }

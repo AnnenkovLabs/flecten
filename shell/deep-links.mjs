@@ -44,9 +44,29 @@ export function parseLineLink(value) {
   } catch { return null; }
 }
 
+const BASE64URL = `${NAME.replace(".", "")}=`;
+
+/** `flecten://mcp/add` offers a server in the window; it never adds or connects anything. */
+export function parseMcpLink(value) {
+  if (typeof value !== "string" || value.length > 8192) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "flecten:" || url.hostname !== "mcp" || url.pathname !== "/add" || url.username || url.password || url.port || url.hash) return null;
+    const keys = [...url.searchParams.keys()];
+    if (keys.some((key) => !["config", "url", "name"].includes(key)) || new Set(keys).size !== keys.length) return null;
+    const config = url.searchParams.get("config");
+    const address = url.searchParams.get("url");
+    if ((config === null) === (address === null)) return null;
+    if (config !== null && (!config || [...config].some((char) => !BASE64URL.includes(char)))) return null;
+    if (address !== null && !["http:", "https:"].includes(new URL(address).protocol)) return null;
+    return { type: "mcp.link", text: value };
+  } catch { return null; }
+}
+
 export function installSessionLinks({ app, automated, openProject, emit, focus, argv = process.argv }) {
   let pending = null;
   let pendingLine = null;
+  let pendingMcp = null;
   let listening = false;
   const existing = (value) => {
     const link = parseSessionLink(value);
@@ -54,6 +74,13 @@ export function installSessionLinks({ app, automated, openProject, emit, focus, 
     try { return statSync(link.project).isDirectory() ? link : null; } catch { return null; }
   };
   const receive = (value) => {
+    const mcp = parseMcpLink(value);
+    if (mcp) {
+      focus();
+      if (listening) emit(mcp);
+      else pendingMcp = mcp;
+      return true;
+    }
     const line = parseLineLink(value);
     if (line) {
       focus();
@@ -77,6 +104,8 @@ export function installSessionLinks({ app, automated, openProject, emit, focus, 
     app.setAsDefaultProtocolClient("liquid-harness");
   }
   for (const value of argv) {
+    pendingMcp = parseMcpLink(value);
+    if (pendingMcp) break;
     const line = parseLineLink(value);
     if (line) { pendingLine = line; break; }
     const link = existing(value);
@@ -85,6 +114,10 @@ export function installSessionLinks({ app, automated, openProject, emit, focus, 
   return {
     listening() { listening = true; },
     status() {
+      if (listening && pendingMcp) {
+        emit(pendingMcp);
+        pendingMcp = null;
+      }
       if (listening && pendingLine) {
         emit({ type: "line.open", ...pendingLine });
         pendingLine = null;

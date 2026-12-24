@@ -488,5 +488,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    scrollbar-gutter: auto;
   }
 </style>

@@ -92,7 +92,7 @@
   .brand { display:flex; align-items:center; gap:12px; font-size:26px; font-weight:600; margin-bottom:8px; color:var(--primary); }
   .brand span { color:var(--text); }
   label { font-size:15px; line-height:1.6; color:var(--text-body); }
-  input.st-input { font: 22px var(--mono); height:56px; text-align:center; width:100%; }
+  input.st-input { font: 22px var(--font); height:56px; text-align:center; width:100%; }
   button.st-btn { min-height:46px; font-size:15px; }
   p { margin:0; color:var(--error); }
 </style>

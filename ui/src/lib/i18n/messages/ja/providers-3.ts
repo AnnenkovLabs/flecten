@@ -47,7 +47,6 @@ export default {
     "https://api.example.com/v1 のような完全なURLを入力してください。",
   "Variable name: Latin letters, numbers, and underscores.":
     "変数名には半角英数字とアンダースコアを使えます。",
-  "Between 1000 and 600000 ms.": "1000〜600000ミリ秒で指定してください。",
   "No key set.": "キーが設定されていません。",
   "Source: variable {0}. It takes priority over the saved key.": [
     "取得元：環境変数 ",
@@ -72,7 +71,6 @@ export default {
   "Base URL API address": "Base URL APIアドレス",
   Proxy: "プロキシ",
   "Request timeout, ms": "リクエストタイムアウト (ms)",
-  "Request timeout": "リクエストのタイムアウト",
   "API key for provider {0}": ["プロバイダー ", 0, " のAPIキー"],
   "API key Key": "APIキー キー",
   "key will be deleted": "キーは削除されます",
@@ -101,13 +99,8 @@ export default {
   "The key will be removed when you save.": "保存するとキーが削除されます。",
   "Delete key": "キーを削除",
   "Environment variable": "環境変数",
-  "Enter a header name or clear the value.": "ヘッダー名を入力するか、値を空にしてください。",
   "API headers": "APIヘッダー",
-  "Header name": "ヘッダー名",
   value: "値",
-  "Header value": "ヘッダーの値",
-  "Delete header": "ヘッダーを削除",
-  "Add header": "ヘッダーを追加",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     0,
     "の確認結果：テキスト ",

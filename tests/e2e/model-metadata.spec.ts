@@ -107,7 +107,6 @@ test("model settings import current metadata and leave unknown limits blank", as
     await page.getByRole("button", { name: "Add model", exact: true }).click();
     await expect(sheet.getByLabel("Context (tokens)", { exact: true })).toHaveValue("");
     await expect(sheet.getByLabel("Response limit (tokens)", { exact: true })).toHaveValue("");
-    await expect(sheet.getByRole("combobox", { name: "Mode", exact: true })).toHaveText("Auto");
     await expect(sheet.locator(".st-chip.is-on")).toHaveCount(0);
     await expect(sheet.getByRole("checkbox").first()).not.toBeChecked();
     await expect(

@@ -1,5 +1,5 @@
+import type { Client } from "@modelcontextprotocol/client";
 import { z } from "zod";
-import type { McpNotification, McpRequestClient, McpRequestOptions } from "./http";
 
 const AnnotationsSchema = z.record(z.string(), z.unknown());
 
@@ -60,14 +60,10 @@ export function resourceContent(data: McpResourceData): McpResourceContent {
 
 const McpResourceContentSchema = McpResourceDataSchema.transform(resourceContent);
 
-const ListResourcesResultSchema = z.object({
-  resources: z.array(McpResourceSchema),
-  nextCursor: z.string().min(1).optional(),
-});
+const ListResourcesResultSchema = z.object({ resources: z.array(McpResourceSchema) });
 
 const ListResourceTemplatesResultSchema = z.object({
   resourceTemplates: z.array(McpResourceTemplateSchema),
-  nextCursor: z.string().min(1).optional(),
 });
 
 const ReadResourceResultSchema = z.object({
@@ -77,161 +73,68 @@ const ReadResourceResultSchema = z.object({
 export type McpResource = z.infer<typeof McpResourceSchema>;
 export type McpResourceTemplate = z.infer<typeof McpResourceTemplateSchema>;
 
-export interface McpResourcePage {
-  resources: McpResource[];
-  nextCursor?: string | undefined;
-}
-
-export interface McpResourceTemplatePage {
-  resourceTemplates: McpResourceTemplate[];
-  nextCursor?: string | undefined;
-}
-
-export interface McpResourceCatalogOptions {
-  maxPages?: number;
-}
-
 function invalid(method: string, error: z.ZodError): Error {
   return new Error(`MCP ${method} returned invalid data: ${error.message}`);
 }
 
-function options(signal: AbortSignal | undefined): McpRequestOptions {
-  return signal === undefined ? {} : { signal };
-}
-
+/** Cached lists of one server. The SDK walks the pages. */
 export class McpResourceCatalog {
-  readonly #client: McpRequestClient;
-  readonly #maxPages: number;
-  readonly #listeners = new Set<() => void>();
-  #unsubscribe: (() => void) | undefined;
+  readonly #client: () => Client | undefined;
+  readonly #timeoutMs: number;
   #resources: McpResource[] | undefined;
   #templates: McpResourceTemplate[] | undefined;
   #generation = 0;
-  #closed = false;
 
-  constructor(client: McpRequestClient, catalogOptions: McpResourceCatalogOptions = {}) {
+  constructor(client: () => Client | undefined, timeoutMs: number) {
     this.#client = client;
-    this.#maxPages = Math.max(1, catalogOptions.maxPages ?? 16);
-    this.#unsubscribe = client.onNotification((notification) => {
-      this.handleNotification(notification);
-    });
-  }
-
-  async listResources(
-    params: { cursor?: string } = {},
-    signal?: AbortSignal,
-  ): Promise<McpResourcePage> {
-    const result = await this.#client.request(
-      "resources/list",
-      params.cursor === undefined ? undefined : { cursor: params.cursor },
-      options(signal),
-    );
-    const parsed = ListResourcesResultSchema.safeParse(result);
-    if (!parsed.success) throw invalid("resources/list", parsed.error);
-    return parsed.data;
+    this.#timeoutMs = timeoutMs;
   }
 
   async listAllResources(signal?: AbortSignal): Promise<McpResource[]> {
     if (this.#resources !== undefined) return this.#resources;
     const generation = this.#generation;
-    const collected: McpResource[] = [];
-    const seen = new Set<string>();
-    let cursor: string | undefined;
-
-    for (let page = 0; page < this.#maxPages; page += 1) {
-      const result = await this.listResources(cursor === undefined ? {} : { cursor }, signal);
-      collected.push(...result.resources);
-      if (result.nextCursor === undefined) {
-        if (generation === this.#generation) this.#resources = collected;
-        return collected;
-      }
-      if (seen.has(result.nextCursor)) {
-        throw new Error(`MCP resources/list repeated cursor "${result.nextCursor}"`);
-      }
-      seen.add(result.nextCursor);
-      cursor = result.nextCursor;
-    }
-
-    throw new Error(`MCP resources/list exceeded ${this.#maxPages} pages`);
-  }
-
-  async listResourceTemplates(
-    params: { cursor?: string } = {},
-    signal?: AbortSignal,
-  ): Promise<McpResourceTemplatePage> {
-    const result = await this.#client.request(
-      "resources/templates/list",
-      params.cursor === undefined ? undefined : { cursor: params.cursor },
-      options(signal),
-    );
-    const parsed = ListResourceTemplatesResultSchema.safeParse(result);
-    if (!parsed.success) throw invalid("resources/templates/list", parsed.error);
-    return parsed.data;
+    const result = await this.#connected().listResources(undefined, this.#options(signal));
+    const parsed = ListResourcesResultSchema.safeParse(result);
+    if (!parsed.success) throw invalid("resources/list", parsed.error);
+    if (generation === this.#generation) this.#resources = parsed.data.resources;
+    return parsed.data.resources;
   }
 
   async listAllResourceTemplates(signal?: AbortSignal): Promise<McpResourceTemplate[]> {
     if (this.#templates !== undefined) return this.#templates;
     const generation = this.#generation;
-    const collected: McpResourceTemplate[] = [];
-    const seen = new Set<string>();
-    let cursor: string | undefined;
-
-    for (let page = 0; page < this.#maxPages; page += 1) {
-      const result = await this.listResourceTemplates(
-        cursor === undefined ? {} : { cursor },
-        signal,
-      );
-      collected.push(...result.resourceTemplates);
-      if (result.nextCursor === undefined) {
-        if (generation === this.#generation) this.#templates = collected;
-        return collected;
-      }
-      if (seen.has(result.nextCursor)) {
-        throw new Error(`MCP resources/templates/list repeated cursor "${result.nextCursor}"`);
-      }
-      seen.add(result.nextCursor);
-      cursor = result.nextCursor;
-    }
-
-    throw new Error(`MCP resources/templates/list exceeded ${this.#maxPages} pages`);
+    const result = await this.#connected().listResourceTemplates(undefined, this.#options(signal));
+    const parsed = ListResourceTemplatesResultSchema.safeParse(result);
+    if (!parsed.success) throw invalid("resources/templates/list", parsed.error);
+    if (generation === this.#generation) this.#templates = parsed.data.resourceTemplates;
+    return parsed.data.resourceTemplates;
   }
 
   async readResource(uri: string, signal?: AbortSignal): Promise<McpResourceContent[]> {
     if (uri.trim().length === 0) throw new Error("MCP resource uri is required");
-    const result = await this.#client.request("resources/read", { uri }, options(signal));
+    const result = await this.#connected().readResource({ uri }, this.#options(signal));
     const parsed = ReadResourceResultSchema.safeParse(result);
     if (!parsed.success) throw invalid("resources/read", parsed.error);
     return parsed.data.contents;
   }
 
-  handleNotification(notification: McpNotification): boolean {
-    if (notification.method !== "notifications/resources/list_changed") return false;
-    this.invalidate();
-    return true;
-  }
-
   invalidate(): void {
-    if (this.#closed) return;
     this.#generation += 1;
     this.#resources = undefined;
     this.#templates = undefined;
-    for (const listener of this.#listeners) listener();
   }
 
-  onChange(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
+  #connected(): Client {
+    const client = this.#client();
+    if (!client) throw new Error("MCP server is not connected");
+    return client;
+  }
+
+  #options(signal: AbortSignal | undefined) {
+    return {
+      timeout: this.#timeoutMs,
+      cacheMode: "refresh" as const,
+      ...(signal === undefined ? {} : { signal }),
     };
-  }
-
-  close(): void {
-    if (this.#closed) return;
-    this.#closed = true;
-    this.#unsubscribe?.();
-    this.#unsubscribe = undefined;
-    this.#listeners.clear();
-    this.#resources = undefined;
-    this.#templates = undefined;
   }
 }

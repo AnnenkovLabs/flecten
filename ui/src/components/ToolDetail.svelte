@@ -1,6 +1,9 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import { phone } from "../lib/phone.svelte";
   import { fileViewer } from "../lib/file-viewer.svelte";
+  import { mcpCall } from "../lib/mcp/app-names";
+  import McpDetail from "./mcp/McpDetail.svelte";
   import type { DiffHunk, RunAction } from "../lib/types";
   import { textArg, toolArgs } from "../lib/tool-presentation";
   import CopyButton from "./CopyButton.svelte";
@@ -32,7 +35,9 @@
       ? (detail.resultData as { kind?: unknown }).kind
       : undefined,
   );
+  const mcp = $derived(mcpCall(action.tool ?? "", detail?.resultData) !== undefined);
   const hasStructuredView = $derived(
+    mcp ||
     (detail?.patchFiles?.length ?? 0) > 0 ||
       dataKind === "question" ||
       dataKind === "todo" ||
@@ -42,6 +47,7 @@
         ((detail?.resultData as { op?: unknown })?.op !== "hover")) ||
       (action.tool === "glob" && output.length > 0 && !output.startsWith("No files")),
   );
+  const structured = $derived(formatValue((detail?.resultData as { structuredContent?: unknown } | undefined)?.structuredContent));
   const showRawOutput = $derived(
     Boolean(output) && action.tool !== "task" && !hasStructuredView && patch.length === 0,
   );
@@ -127,11 +133,13 @@
 
     {#if action.tool === "task"}
       <SubagentDetail {action} />
-    {:else if showFullSubject && action.subject}
+    {:else if showFullSubject && action.subject && !mcp}
       <p class="detail-subject">{action.subject}</p>
     {/if}
 
-    {#if action.tool !== "task"}
+    {#if mcp}
+      <McpDetail {action} />
+    {:else if action.tool !== "task"}
       <ToolDetailBody {action} />
     {/if}
 
@@ -152,15 +160,18 @@
       </section>
     {/if}
 
-    {#if input || action.tool}
+    {#if (input || action.tool) && (!phone.current || technicalOpen)}
       <details class="technical" bind:open={technicalOpen}>
         <summary>{t("Technical details")}</summary>
         {#if action.tool}<p class="tool-name">{t("Tool: {0}", [action.tool])}</p>{/if}
         {#if input}
           <section class="detail-section"><span class="detail-label">{t("Arguments")}</span><pre class="code scroll">{input}</pre></section>
         {/if}
-        {#if output && action.tool === "task"}
+        {#if output && (action.tool === "task" || mcp)}
           <section class="detail-section"><span class="detail-label">{t("Full response")}</span><pre class="code scroll">{output}</pre></section>
+        {/if}
+        {#if mcp && structured}
+          <section class="detail-section"><span class="detail-label">{t("Structured data")}</span><pre class="code scroll">{structured}</pre></section>
         {/if}
       </details>
     {/if}
@@ -228,7 +239,6 @@
   .tool-name {
     margin: 2px 0 6px;
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 11.5px;
     overflow-wrap: anywhere;
   }

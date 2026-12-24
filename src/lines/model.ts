@@ -1,6 +1,7 @@
 import { z } from "zod";
 import gate from "../../prompts/lines/gate.md" with { type: "text" };
 import sentFrom from "../../prompts/lines/sent-from.md" with { type: "text" };
+import { LINES_GATE_FAILED } from "../../shared/lines-acts";
 import type { ModelChoice } from "../../shared/model-choice";
 import { sessionModelOptions } from "../app/session-model-options";
 import { withModelChoice } from "../app/session-models";
@@ -78,7 +79,7 @@ export async function checkGate(line: Line, event: Journal, body: string) {
     return Gate.parse(parseModelJson(text));
   } catch {
     // A skipped event is lost for a day through its dedupe key, so a failed gate wakes the line.
-    return { act: !line.signal.aborted, reason: "gate failed" };
+    return { act: !line.signal.aborted, reason: LINES_GATE_FAILED };
   }
 }
 

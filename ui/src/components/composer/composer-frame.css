@@ -146,6 +146,15 @@
 .composer-edit-cancel:disabled { opacity: 0.45; }
 .composer-edit-error { margin: 0 0 var(--space-2); color: var(--error); font-size: 12px; line-height: 1.5; }
 
+/* One caption line, inset like the editor text; the editor's own top padding adds to the gap below. */
+.composer-history {
+  padding: 0 var(--space-1) var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
 .composer.is-dropping {
   box-shadow:
     inset 0 0 0 1px var(--line),

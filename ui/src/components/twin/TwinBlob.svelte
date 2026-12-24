@@ -16,24 +16,17 @@
 
   onMount(() => {
     let renderer: ReturnType<typeof createTwinBlobRenderer> | null = null;
-    try {
-      renderer = createTwinBlobRenderer(canvas);
-    } catch {
-      fallback = true;
-      return;
-    }
-
     let destroyed = false;
     let width = 320;
     let height = 72;
     let raf = 0;
-    let visible = true;
+    let visible = typeof IntersectionObserver !== "function";
     let pageVisible = typeof document === "undefined" ? true : !document.hidden;
     const started = performance.now();
     const reduceMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 
     const shouldAnimate = () =>
-      !destroyed && !reduceMotion && renderer !== null && visible && pageVisible;
+      !destroyed && !fallback && !reduceMotion && visible && pageVisible;
 
     const stopLoop = () => {
       if (raf !== 0) {
@@ -43,7 +36,14 @@
     };
 
     const renderFrame = (now: number) => {
-      if (destroyed || !renderer) return;
+      if (destroyed || fallback) return;
+      // Compiling shaders is slow: wait until the message is on screen.
+      try {
+        renderer ??= createTwinBlobRenderer(canvas);
+      } catch {
+        fallback = true;
+        return;
+      }
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       const bleed = FUR_bleed_PX * dpr;
       const boxW = Math.max(24, width * dpr);

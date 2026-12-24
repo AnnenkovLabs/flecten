@@ -3,7 +3,7 @@
   import type { SummaryInteraction } from "../../../shared/summary-interaction";
   import { t } from "../lib/i18n.svelte";
   import type { PickedFile } from "../lib/composer/attachments";
-  import { userPrompts } from "../lib/composer/prompt-history";
+  import { userPrompts } from "../lib/composer/prompt-history.svelte";
   import { planReview } from "../lib/plan-review.svelte";
   import type { MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { type ComponentProps, setContext } from "svelte";
@@ -29,6 +29,9 @@
   import ApprovalDock from "./ApprovalDock.svelte";
   import ChatMove from "./computers/ChatMove.svelte";
   import ComputerAway from "./computers/ComputerAway.svelte";
+  import ElicitationDock from "./mcp/ElicitationDock.svelte";
+  import McpComposerNotes from "./mcp/McpComposerNotes.svelte";
+  import { extensions } from "../lib/settings/extensions.svelte";
   import NewSession from "./new-session/NewSession.svelte";
   import QuestionDock from "./QuestionDock.svelte";
   import RunStrip from "./RunStrip.svelte";
@@ -185,11 +188,14 @@
   const unread = $derived(Boolean(away) && !cwd && items.length === 0 && !live);
   const todos = $derived(latestTodosFromThread(items));
   const hasBlockingDock = $derived(
-    questions.length > 0 || items.some((item) => item.kind === "approval" && item.state === "pending"),
+    questions.length > 0 ||
+      (extensions.mcp?.elicitation.length ?? 0) > 0 ||
+      items.some((item) => item.kind === "approval" && item.state === "pending"),
   );
 </script>
 
 {#snippet heroComposer()}
+  <ElicitationDock />
   <ComputerAway computer={away} {live} />
   {@render composerView("hero")}
 {/snippet}
@@ -250,7 +256,7 @@
   aria-labelledby={items.length > 0 || live ? "tab-thread" : undefined}>
   {#if unread}
     <ComputerAway computer={away} centred />
-    <div class="dock"><Toast />{@render composerView("dock")}</div>
+    <div class="dock"><Toast /><ElicitationDock />{@render composerView("dock")}</div>
   {:else if items.length === 0 && !live}
     <NewSession
       project={project ? { id: placeKey(cwd || "current", location), name: project, path: cwd, ...(location ? { location } : {}) } : null}
@@ -290,8 +296,10 @@
         persistentSince={busy && composer.difficulty === "persistent" ? progress.current?.startedAt : undefined} />
       <QuestionDock items={questions}
         planStart={{ providers: composer.providers, provider: composer.provider, model: composer.model, project: Boolean(project) }} />
+      <ElicitationDock />
       <ApprovalDock {items} />
       <ComputerAway computer={away} {live} />
+      <McpComposerNotes sessionId={taskId} {items} />
       <ChatMove {taskId} at={{ location, cwd }}>{@render composerView("dock")}</ChatMove>
     </div>
   {/if}

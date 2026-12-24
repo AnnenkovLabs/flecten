@@ -10,9 +10,7 @@
   import { modelIssues } from "../lib/settings/validation";
   import type { ReasoningEffort } from "../lib/types";
   import Icon from "./Icon.svelte";
-  import ModelAdvanced from "./ModelAdvanced.svelte";
   import ModelFeatures from "./ModelFeatures.svelte";
-  import Select from "./controls/Select.svelte";
 
   interface Props {
     providerId: string;
@@ -95,7 +93,7 @@
     <header class="sheet-head">
       <div class="sheet-title">
         <h2 id="model-sheet-title" data-tooltip={model.name || formatModelName(modelId)}>{model.name || formatModelName(modelId)}</h2>
-        <span class="sheet-id st-mono" data-tooltip={modelId}>{modelId}</span>
+        <span class="sheet-id" data-tooltip={modelId}>{modelId}</span>
       </div>
       <div class="sheet-actions">
         {#if active}
@@ -136,19 +134,11 @@
         <div class="st-grid">
           <label class="st-field span-2">
             <span class="st-label">{t("Name")}</span>
-            <div class="inline">
-              <input
-                class="st-input"
-                bind:value={model.name}
-                placeholder={formatModelName(modelId)}
-              />
-              <button
-                class="st-btn st-btn--quiet st-btn--sm"
-                type="button"
-                data-tooltip={t("Generate name from ID")}
-                onclick={() => settings.applyName(providerId, modelId)}
-              > {t("From ID")} </button>
-            </div>
+            <input
+              class="st-input"
+              bind:value={model.name}
+              placeholder={formatModelName(modelId)}
+            />
           </label>
           <label class="st-field">
             <span class="st-label">{t("Context (tokens)")}</span>
@@ -165,19 +155,19 @@
 
       <section class="sheet-section">
         <h3 class="st-title">{t("Reasoning")}</h3>
-        <div class="st-grid">
-          <label class="st-field">
-            <span class="st-label">{t("Mode")}</span>
-            <Select class="st-select" bind:value={model.reasoningMode} aria-label={t("Mode")}
-              options={[{ value: undefined, label: t("Auto") }, { value: "effort", label: t("Effort") }, { value: "budget", label: t("Token budget") }, { value: "toggle", label: t("On/off") }, { value: "none", label: t("None") }]} />
-          </label>
-          <label class="st-field">
-            <span class="st-label">{t("Budget (tokens)")}</span>
-            <input class="st-input" type="number" min="1" bind:value={model.reasoningBudget} aria-invalid={issues.reasoningBudget ? "true" : undefined} />
-            {#if issues.reasoningBudget}<span class="st-error" role="alert">{issues.reasoningBudget}</span>{/if}
-            <span class="st-hint">{t("Used in Token budget mode.")}</span>
-          </label>
-          <div class="st-field span-2">
+        <label class="st-switch">
+          <span class="st-switch-copy">
+            <strong>{t("Reasoning")}</strong>
+          </span>
+          <input
+            type="checkbox"
+            checked={Boolean(model.reasoning)}
+            onchange={(event) => (model.reasoning = event.currentTarget.checked)}
+          />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
+        {#if model.reasoning}
+          <div class="st-field">
             <span class="st-label">{t("Reasoning levels")}</span>
             <div class="chips">
               {#each ALL_EFFORTS as level}
@@ -193,37 +183,10 @@
             </div>
             <span class="st-hint">{t("Selected levels will appear in the selector next to the model.")}</span>
           </div>
-        </div>
-        <label class="st-switch">
-          <span class="st-switch-copy">
-            <strong>{t("Reasoning")}</strong>
-          </span>
-          <input
-            type="checkbox"
-            checked={Boolean(model.reasoning)}
-            onchange={(event) => (model.reasoning = event.currentTarget.checked)}
-          />
-          <span class="st-switch-track" aria-hidden="true"></span>
-        </label>
-        <label class="st-switch">
-          <span class="st-switch-copy">
-            <strong>{t("Reasoning toggle")}</strong>
-            <span>{t("Show a reasoning toggle in the model selector.")}</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={Boolean(model.reasoningToggle)}
-            onchange={(event) => (model.reasoningToggle = event.currentTarget.checked)}
-          />
-          <span class="st-switch-track" aria-hidden="true"></span>
-        </label>
+        {/if}
       </section>
 
       <ModelFeatures {providerId} {modelId} />
-
-      <section class="sheet-section">
-        <ModelAdvanced {providerId} {modelId} />
-      </section>
     </div>
 
     <footer class="sheet-foot">
@@ -345,17 +308,6 @@
 
   .span-2 {
     grid-column: 1 / -1;
-  }
-
-  .inline {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .inline .st-input {
-    flex: 1;
-    min-width: 0;
   }
 
   .chips {

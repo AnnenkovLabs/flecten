@@ -17,7 +17,6 @@ class ExtensionStore {
   skills = $state<SkillMetadata[]>([]);
   busy = $state(false);
   error = $state("");
-  consent = $state<string | null>(null);
   resource = $state<{ name: string; path: string; text: string; truncated: boolean } | null>(null);
   async previewSkill(name: string, path: string): Promise<void> {
     this.error = "";
@@ -28,26 +27,57 @@ class ExtensionStore {
       this.error = error instanceof Error ? error.message : String(error);
     }
   }
+  /** Counts changes, so a status asked before one never overwrites what came after it. */
+  #revision = 0;
+  /** Servers the person just connected: the sign-in page opens as soon as one asks for it. */
+  #signInOnAsk = new Set<string>();
+
+  get mcpPending(): boolean {
+    return Boolean(
+      this.mcp?.servers.some((server) => server.state === "connecting") ||
+        this.mcp?.authorizations.some((entry) => entry.state === "pending"),
+    );
+  }
+
+  signInWhenAsked(id: string): void {
+    this.#signInOnAsk.add(id);
+    if (this.mcp) this.#apply(this.mcp);
+  }
+
+  #apply(mcp: McpStatus): void {
+    this.mcp = mcp;
+    for (const id of this.#signInOnAsk) {
+      const server = mcp.servers.find((entry) => entry.id === id);
+      if (server?.problem?.kind === "sign_in") {
+        this.#signInOnAsk.delete(id);
+        void this.authorize(id);
+      } else if (server?.state === "ready") this.#signInOnAsk.delete(id);
+    }
+  }
+
   async refresh(): Promise<void> {
+    const revision = this.#revision;
     try {
       const response = await requestAgent<Response>({ type: "mcp.status" });
-      if (response.mcp) this.mcp = response.mcp;
+      if (response.mcp && revision === this.#revision) this.#apply(response.mcp);
     } catch (error) {
       this.error = String(error instanceof Error ? error.message : error);
     }
   }
-  async reconnect(id: string): Promise<void> {
-    this.busy = true;
-    this.error = "";
-    try {
-      const response = await requestAgent<Response>({ type: "mcp.reconnect", id }, 180_000);
-      if (response.mcp) this.mcp = response.mcp;
-    } catch (error) {
-      this.error = String(error instanceof Error ? error.message : error);
-    } finally {
-      this.busy = false;
+
+  async mcpRequest(
+    command: Parameters<typeof requestAgent>[0],
+    timeoutMs?: number,
+  ): Promise<Response> {
+    this.#revision += 1;
+    const response = await requestAgent<Response>(command, timeoutMs);
+    if (response.mcp) {
+      this.#revision += 1;
+      this.#apply(response.mcp);
     }
+    return response;
   }
+
   async loadSkills(reload = false): Promise<void> {
     this.busy = true;
     this.error = "";
@@ -65,9 +95,9 @@ class ExtensionStore {
   async authorize(id: string): Promise<void> {
     this.error = "";
     try {
-      const response = await requestAgent<Response>({ type: "mcp.oauth.start", id });
+      const response = await this.mcpRequest({ type: "mcp.oauth.start", id });
+      if (response.authorization?.error) this.error = response.authorization.error;
       if (response.authorization?.url) await openExternal(response.authorization.url);
-      this.consent = null;
       await this.refresh();
     } catch (error) {
       this.error = String(error instanceof Error ? error.message : error);
@@ -120,16 +150,23 @@ export const extensions = new ExtensionStore();
 export function watchExtensions(): () => void {
   let pending = false;
   let disposed = false;
+  let last = 0;
   const refresh = async () => {
     if (pending || disposed || document.hidden) return;
     pending = true;
+    last = Date.now();
     await extensions.refresh();
     pending = false;
   };
   const stop = onAgentEvent((event) => {
     if (event.type === "status" || event.type === "session.started") void refresh();
+    if (event.type === "mcp.link")
+      void import("../mcp/servers.svelte").then(({ openMcpAdd }) => openMcpAdd(event.text));
   });
-  const timer = setInterval(() => void refresh(), 2000);
+  // Every half second while something is connecting or signing in, else every two seconds.
+  const timer = setInterval(() => {
+    if (Date.now() - last >= (extensions.mcpPending ? 450 : 1950)) void refresh();
+  }, 500);
   void refresh();
   return () => {
     disposed = true;

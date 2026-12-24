@@ -8,7 +8,6 @@ export default {
   "{0}, {1} ms {2}": [0, ", ", 1, " мс ", 2],
   "The conditions did not match the example, or the hook is disabled.":
     "Условия не совпали с примером или автоматическое действие выключено.",
-  "Run in background": "Выполнять в фоне",
   Type: "Тип",
   "HTTP URL": "Адрес HTTP",
   "Hook command": "Команда автоматического действия",
@@ -76,9 +75,7 @@ export default {
     "Конвертация плагинов и настройка самого Flecten.",
   allowed: "разрешён",
   "requires approval": "требует подтверждения",
-  "shared session permissions": "общие разрешения сеанса",
   "determined by the server at sign-in": "сервер определит при входе",
-  Legacy: "Устаревший",
   "Response without output": "Ответ без вывода",
   "English 简体中文 Português Español 日本語 Українська Русский":
     "English 简体中文 Português Español 日本語 Українська Русский",

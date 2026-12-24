@@ -38,8 +38,11 @@ import kanban from "./kanban";
 import lines from "./lines";
 import linesAwareness from "./lines-awareness";
 import linesGithub from "./lines-github";
+import linesRisks from "./lines-risks";
 import linkTags from "./link-tags";
 import marketplace from "./marketplace";
+import mcp from "./mcp";
+import mcpChat from "./mcp-chat";
 import messageHistory from "./message-history";
 import modelDefaults from "./model-defaults";
 import modelPopup from "./model-popup";
@@ -89,6 +92,7 @@ export default {
   ...atlasEditor,
   ...lines,
   ...linesGithub,
+  ...linesRisks,
   ...linesAwareness,
   ...remote,
   ...server,
@@ -118,6 +122,8 @@ export default {
   ...modelPopup,
   ...modules,
   ...marketplace,
+  ...mcp,
+  ...mcpChat,
   ...messageHistory,
   ...toolDocks,
   ...tools,

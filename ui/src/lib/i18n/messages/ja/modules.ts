@@ -17,7 +17,6 @@ export default {
     "モジュールはアプリ全体の画面を置き換えられます。Ctrl+Shift+F12 で標準の画面に戻せます。",
 
   Modules: "モジュール",
-  "Module folder": "モジュールフォルダー",
   "On demand": "必要時に有効化",
   "Could not load modules": "モジュールを読み込めませんでした",
   "Could not update module": "モジュールを更新できませんでした",
@@ -41,7 +40,6 @@ export default {
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
     ".flecten-module/module.json を含むフォルダーを選択するか、ここにドロップしてください。インストール直後はオフになっています。",
   "Choose folder": "フォルダーを選択",
-  "Or enter a folder path": "またはパスを直接入力",
   Install: "インストール",
   "Enable module {0}": ["モジュール ", 0, " を有効化"],
   "Open folder": "フォルダーを開く",

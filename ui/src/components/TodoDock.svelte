@@ -299,7 +299,6 @@
 
   .glyph-cancel {
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
   }
 

@@ -18,7 +18,7 @@ Configure under **Settings > General > Voice Input > Speech Recognition**:
 
 ## Installing a Local Engine
 
-1. Install Python `3.9+` with `venv` and `pip`, and set the executable name (`python3`, `python` on Windows, or an absolute path).
+1. Install Python `3.9+` with `venv` and `pip`, reachable as `python3` (`python` on Windows). Another executable goes to `voice.local.python` in the config file.
 2. Pick an engine (`faster-whisper` or `Vosk`), model size, and device (`CPU` or `CUDA`; CUDA requires an NVIDIA GPU with CUDA 12, cuBLAS, and cuDNN 9 visible to Python; use `CPU` on macOS).
 3. Click **Install engine and model** to provision an isolated app virtualenv and download model weights (cancellable; previously downloaded models are reused on retry).
 4. Click **Check installation** (verifies Python package + model files on disk; CUDA runtime libraries are verified during actual transcription) and then **Save**.

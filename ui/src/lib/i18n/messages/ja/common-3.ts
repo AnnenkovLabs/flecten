@@ -65,7 +65,6 @@ export default {
   Patch: "パッチ",
   "Copy patch": "パッチをコピー",
   "Work mode": "作業モード",
-  "Copying…": "コピー中…",
   "Save or close modified files in the IDE before switching projects":
     "プロジェクトを切り替える前に、IDEで変更したファイルを保存するか閉じてください",
   "Folder selection is available in the app": "フォルダ選択はデスクトップアプリでのみ利用できます",

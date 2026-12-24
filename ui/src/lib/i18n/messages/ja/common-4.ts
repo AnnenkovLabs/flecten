@@ -34,9 +34,6 @@ export default {
   "Show right panel": "右パネルを表示",
   "Switch to tabbed view": "タブ表示に切り替え",
   Tabs: "タブ",
-  "Workspace panels": "ワークスペースパネル",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "ターミナル・変更・履歴をタブまたは右側の並列ドックで開きます。",
   "Twin details": "Twinの詳細",
   "Twin model settings": "Twinモデル設定",
   "Open Twin": "Twinを開く",

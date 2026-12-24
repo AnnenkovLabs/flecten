@@ -7,12 +7,14 @@
   import { expandable } from "../lib/motion";
   import { buildRunEntries } from "../lib/run/action-groups";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
+  import { widgetUri } from "../lib/mcp/app-names";
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
   import AgentCards from "./agent-cards/AgentCards.svelte";
   import FileChangeChip from "./FileChangeChip.svelte";
   import GeneratedImages from "./GeneratedImages.svelte";
   import Icon from "./Icon.svelte";
+  import McpWidget from "./mcp/McpWidget.svelte";
   import PlanCard from "./PlanCard.svelte";
   import ReasoningBlock from "./ReasoningBlock.svelte";
   import RunActionGroup from "./RunActionGroup.svelte";
@@ -72,6 +74,7 @@
   // Pictures have their own card below, so they are not repeated as a preview row.
   const pictures = $derived(summary.list.filter((action) => action.tool === "generate_image"));
   const plans = $derived(summary.list.filter((action) => action.tool === "plan_submit"));
+  const widgets = $derived(sessionId ? summary.list.filter((action) => widgetUri(action)) : []);
   const preview = $derived(
     summary.list.filter(
       (action) =>
@@ -198,6 +201,7 @@
   </div>
 
   {#each pictures as action (action.id)}<GeneratedImages {action} {sessionId} {onOpenImage} />{/each}
+  {#if sessionId}{#each widgets as action (action.id)}<McpWidget {action} {sessionId} />{/each}{/if}
   {#each plans as action (action.id)}<PlanCard {action} />{/each}
 
   {#if summary.text}

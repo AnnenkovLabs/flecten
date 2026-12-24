@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseSelect } from "./custom-select";
 import { launchApp } from "./fixtures";
 
 test("settings search, provider tabs and confirmations keep a keyboard path", async () => {
@@ -74,7 +75,10 @@ test("settings search, provider tabs and confirmations keep a keyboard path", as
     await expect(models).toBeFocused();
 
     await general.click();
-    await settings.getByLabel("Concurrent tasks", { exact: true }).fill("7");
+    await chooseSelect(
+      settings.getByRole("combobox", { name: "Send message", exact: true }),
+      "modifier-enter",
+    );
     const close = settings.getByRole("button", { name: "Close", exact: true });
     await close.click();
     await expect(settings.getByRole("button", { name: "Stay" })).toBeFocused();

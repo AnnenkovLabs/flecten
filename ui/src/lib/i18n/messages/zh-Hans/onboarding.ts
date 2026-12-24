@@ -4,8 +4,6 @@ export default {
   "No models returned. Enter a model ID below to continue.":
     "未返回模型列表。请在下方输入模型 ID 以继续。",
   "Welcome to Flecten": "欢迎使用 Flecten",
-  Onboarding: "初始引导",
-  "Show onboarding again": "再次显示初始引导",
   "Setup progress": "设置步骤",
   API: "API",
   "Preparing setup…": "正在准备…",
@@ -43,12 +41,6 @@ export default {
   "Feature usage": "功能使用情况",
   "Views, modes, and built-in tools used": "常用视图、模式与内置工具",
   "Start using Flecten": "开始使用 Flecten",
-  "Stability and error diagnostics": "稳定性与错误诊断",
-  "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.":
-    "崩溃代码、服务商重试、工具调用失败与启动耗时，帮助尽早发现更新异常和接口变动，绝不包含你的数据。",
-  "Feature usage metrics": "匿名功能使用统计",
-  "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
-    "常用视图、模式与内置工具的汇总频次，以及整体令牌与缓存命中率，帮助我们把精力放在你真正使用的功能上。",
   Themes: "主题",
   "Reset to default": "恢复默认",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
@@ -68,13 +60,7 @@ export default {
     "紧凑哑光工作区、精简顶栏与侧栏、利落细线以及左对齐的框选提示块。",
   "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
     "烟熏黑曜石质感、像素伙伴、液体上下文试管、星场推理滑块以及打磨过的光学着色器。",
-  Balanced: "均衡",
-  Graphite: "石墨",
-  Compact: "紧凑",
   "System sans": "系统无衬线",
-  Neutral: "中性",
-  Airy: "舒展",
-  "Smoked glass": "烟熏玻璃",
   Cobalt: "钴蓝",
   "Obsidian Prism options": "Obsidian Prism 选项",
   "Pixel companions": "像素伙伴",

@@ -1,6 +1,7 @@
 import { FRESH_LOOK_AGENT } from "../../../shared/fresh-look";
 import type { MessageKey } from "./i18n/catalogs";
 import { t } from "./i18n.svelte";
+import { mcpCall, mcpLabel } from "./mcp/app-names";
 import type { AgentToolCall, IconName, RunAction, ThreadItem } from "./types";
 
 const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string }> = {
@@ -21,6 +22,7 @@ const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string 
   show_in_file_manager: { label: "Showed in the file manager", icon: "folder-open", field: "path" },
   open_in_external_editor: { label: "Opened in the editor", icon: "edit", field: "path" },
   notify_user: { label: "Sent a notification", icon: "bell", field: "message" },
+  write_draft_in_prompt_input: { label: "Wrote a draft for you", icon: "edit", field: "text" },
   appearance_read: { label: "Looked at the appearance", icon: "appearance" },
   appearance_change: { label: "Changed the appearance", icon: "appearance" },
   settings_read: { label: "Read settings", icon: "settings", field: "section" },
@@ -246,7 +248,9 @@ function patchPathsFromArg(patch: string): string[] {
   return paths;
 }
 
-export function toolName(name: string, args: unknown = {}): string {
+export function toolName(name: string, args: unknown = {}, resultData?: unknown): string {
+  const mcp = own(TOOLS, name) ? undefined : mcpCall(name, resultData);
+  if (mcp) return mcpLabel(mcp);
   const input = toolArgs(args);
   if (name === "task") {
     const agent = textArg(input, "agent");
@@ -274,7 +278,8 @@ export function toolName(name: string, args: unknown = {}): string {
   return label ? t(label) : name ? t("Tool: {0}", [name]) : t("Preparing action");
 }
 
-export function presentationIcon(name: string, args: unknown = {}): IconName {
+export function presentationIcon(name: string, args: unknown = {}, resultData?: unknown): IconName {
+  if (!own(TOOLS, name) && mcpCall(name, resultData)) return "attachment";
   if (name === "github" && own(GITHUB, textArg(toolArgs(args), "operation"))) return "pull";
   return own(TOOLS, name)?.icon ?? "server";
 }

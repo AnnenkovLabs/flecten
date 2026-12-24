@@ -46,7 +46,6 @@ export default {
     "Полный URL, например https://api.example.com/v1.",
   "Variable name: Latin letters, numbers, and underscores.":
     "Имя переменной: латинские буквы, цифры и подчёркивание.",
-  "Between 1000 and 600000 ms.": "От 1000 до 600000 мс.",
   "No key set.": "Ключ не задан.",
   "Source: variable {0}. It takes priority over the saved key.": [
     "Источник: переменная ",
@@ -71,7 +70,6 @@ export default {
   "Base URL API address": "Адрес API",
   Proxy: "Прокси",
   "Request timeout, ms": "Таймаут запроса, мс",
-  "Request timeout": "Время ожидания запроса",
   "API key for provider {0}": ["Ключ API провайдера ", 0],
   "API key Key": "Ключ API",
   "key will be deleted": "ключ будет удалён",
@@ -96,13 +94,8 @@ export default {
   "The key will be removed when you save.": "Ключ будет удалён после сохранения.",
   "Delete key": "Удалить ключ",
   "Environment variable": "Переменная окружения",
-  "Enter a header name or clear the value.": "Укажите имя заголовка или очистите значение.",
   "API headers": "Заголовки API",
-  "Header name": "Имя заголовка",
   value: "значение",
-  "Header value": "Значение заголовка",
-  "Delete header": "Удалить заголовок",
-  "Add header": "Добавить заголовок",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     "Проверка ",
     0,

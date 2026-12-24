@@ -16,11 +16,11 @@ import { ModuleStore } from "./modules/store.svelte";
 import { applyPreferences, preferences } from "./preferences.svelte";
 import { rejectInvalidPrompt } from "./prompt-limit";
 import { TaskActivity } from "./run/activity.svelte";
-import { afterReplay, attachedEvents, isSessionEvent } from "./run/attach";
+import { afterReplay, isSessionEvent } from "./run/attach";
 import { backgroundEvent } from "./run/background";
 import { Checkpoints } from "./run/checkpoints.svelte";
 import { RunControls } from "./run/controls.svelte";
-import { loadHistory, loadReplay } from "./run/history-requests";
+import { loadChat } from "./run/history-requests";
 import { listenIntents } from "./run/intents";
 import { MessageHistory } from "./run/message-history.svelte";
 import { type ModelHost, RunModels } from "./run/model";
@@ -189,6 +189,7 @@ export class RunStore implements TaskHost, ModelHost {
           void (this.directories.switching ? this.directories.refresh() : this.refreshSessions());
         return;
       case "session.open":
+        if (event.id === this.openingTask) return;
         void this.selectTask(event.id).catch((error: unknown) =>
           toast.error(t("Could not open task: {0}", [message(error)])),
         );
@@ -323,8 +324,7 @@ export class RunStore implements TaskHost, ModelHost {
     this.#buffer = null;
     this.openingTask = null;
   }
-  selectTask = async (id: string): Promise<void> =>
-    id === this.activeTask ? this.#cancelOpen() : this.#open(id);
+  selectTask = async (id: string) => (id === this.activeTask ? this.#cancelOpen() : this.#open(id));
   async refreshSessions(): Promise<void> {
     if (this.connection !== "ready" || this.migration.snapshot) return;
     const project = this.#projectSequence;
@@ -378,23 +378,23 @@ export class RunStore implements TaskHost, ModelHost {
     this.openingTask = id;
     try {
       const current = () => ticket === this.#loadSequence;
-      const stored = await loadHistory(id, current);
-      if (ticket !== this.#loadSequence) return;
-      const [replay, status] = await Promise.all([
-        loadReplay(id, current).catch(() => undefined),
-        requestAgent({ type: "status", sessionId: id }),
-      ]);
-      if (ticket !== this.#loadSequence) return;
-      const buffered = this.#buffer?.id === id ? this.#buffer.events : [];
+      const chat = await loadChat(id, current);
+      if (!current()) return;
+      const buffered = this.#buffer?.events ?? [];
       this.#buffer = null;
-      const events = attachedEvents(stored.events ?? [], replay);
-      this.#models.restore(id, [...events, ...buffered], status.info, modelRevision);
+      this.#models.restore(id, [...chat.events, ...buffered], undefined, modelRevision);
+      const shownRevision = this.#models.revision(id);
       this.#show(id);
-      this.history.set(stored.messageVersions);
-      this.view.restore(events);
-      this.view.attach(status.state);
-      for (const event of afterReplay(buffered, replay)) this.view.apply(event);
+      this.history.set(chat.messageVersions);
+      this.view.restore(chat.events);
+      for (const event of afterReplay(buffered, chat.replay)) this.view.apply(event);
+      this.openingTask = null;
       focusComposer();
+      // The history is enough to read the chat; the core wakes the session behind it.
+      const status = await requestAgent({ type: "status", sessionId: id });
+      if (this.#sessionId !== id) return;
+      this.#models.restore(id, [], status.info, shownRevision);
+      this.view.attach(status.state);
     } catch (error) {
       if (ticket === this.#loadSequence) {
         this.#buffer = null;

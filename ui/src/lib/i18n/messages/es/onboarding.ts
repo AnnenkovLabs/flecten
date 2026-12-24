@@ -4,8 +4,6 @@ export default {
   "No models returned. Enter a model ID below to continue.":
     "No se devolvieron modelos. Escribe un ID de modelo abajo para continuar.",
   "Welcome to Flecten": "Te damos la bienvenida a Flecten",
-  Onboarding: "Configuración inicial",
-  "Show onboarding again": "Mostrar configuración inicial de nuevo",
   "Setup progress": "Progreso de configuración",
   API: "API",
   "Preparing setup…": "Preparando…",
@@ -44,12 +42,6 @@ export default {
   "Feature usage": "Uso de funciones",
   "Views, modes, and built-in tools used": "Vistas, modos y herramientas integradas",
   "Start using Flecten": "Empezar a usar Flecten",
-  "Stability and error diagnostics": "Diagnóstico técnico y errores",
-  "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.":
-    "Códigos de fallos, reintentos de proveedores, errores de herramientas y tiempo de inicio. Ayuda a detectar fallos tras actualizaciones cuanto antes. Nunca incluye tus datos.",
-  "Feature usage metrics": "Métricas anónimas de uso de funciones",
-  "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
-    "Qué vistas, modos y herramientas integradas se usan más, además de métricas agregadas de caché y tokens. Ayuda a priorizar lo que realmente usas.",
   Themes: "Temas",
   "Reset to default": "Restablecer predeterminado",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
@@ -69,13 +61,7 @@ export default {
     "Espacio mate y denso, barras compactas, bordes finos y bloques de mensajes alineados a la izquierda.",
   "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
     "Superficies de obsidiana ahumada, mascotas pixel, probeta líquida de contexto, deslizador estelar y shaders ópticos pulidos.",
-  Balanced: "Equilibrado",
-  Graphite: "Grafito",
-  Compact: "Compacto",
   "System sans": "Sans del sistema",
-  Neutral: "Neutro",
-  Airy: "Amplio",
-  "Smoked glass": "Vidrio ahumado",
   Cobalt: "Cobalto",
   "Obsidian Prism options": "Opciones de Obsidian Prism",
   "Pixel companions": "Mascotas pixel",

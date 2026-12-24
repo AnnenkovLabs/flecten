@@ -129,7 +129,7 @@
       {/if}
       {#if access === "signed_out" || access === "no_gh"}
         <div class="pr-row">
-          <code class="pr-mono">gh auth login</code>
+          <code class="pr-ref">gh auth login</code>
           <CopyButton text="gh auth login" label={t("Copy command")} />
         </div>
       {/if}

@@ -130,6 +130,7 @@ export class Ledger {
       id: crypto.randomUUID(),
       at: iso(),
       reason: input.reason.slice(0, 300),
+      ...(input.note ? { note: input.note.slice(0, 300) } : {}),
     });
     this.journal.push(entry);
     this.changed();

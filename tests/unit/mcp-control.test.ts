@@ -176,6 +176,7 @@ describe("MCP health and reconnect over Streamable HTTP", () => {
     const server = Bun.serve({
       port: 0,
       fetch: async (request) => {
+        if (request.method !== "POST") return new Response(null, { status: 405 });
         const message = (await request.json()) as { id?: number; method: string };
         if (message.method === "initialize") {
           attempts += 1;
@@ -185,7 +186,7 @@ describe("MCP health and reconnect over Streamable HTTP", () => {
               jsonrpc: "2.0",
               id: message.id,
               result: {
-                protocolVersion: "2026-07-28",
+                protocolVersion: "2025-06-18",
                 capabilities: { tools: {} },
                 serverInfo: { name: "health", version: "1.0.0" },
               },

@@ -88,24 +88,6 @@ export function settingsIssue(config: HarnessSettings): string {
   if (searchIssue) return searchIssue;
   const pictureIssue = imageIssue(config);
   if (pictureIssue) return pictureIssue;
-  for (const [id, server] of Object.entries(config.mcp?.servers ?? {})) {
-    if ("url" in server) {
-      try {
-        const url = new URL(server.url);
-        if (url.protocol !== "http:" && url.protocol !== "https:")
-          return t("{0}: MCP only supports http and https.", [id]);
-      } catch {
-        return t("{0}: enter the full MCP URL.", [id]);
-      }
-    } else if (!server.command.trim()) return t("{0}: enter an MCP command.", [id]);
-    for (const [label, value, min, max] of [
-      [t("Timeout"), server.timeoutMs, 1000, 300_000],
-      [t("Context"), server.contextTokens, 64, 100_000],
-    ] as const) {
-      const issue = numberIssue(value, min, max);
-      if (issue) return `${id}, ${label}: ${issue}`;
-    }
-  }
   for (const event of HOOK_NAMES) {
     for (const hook of config.hooks?.[event] ?? []) {
       const issue = hookIssue(hook);

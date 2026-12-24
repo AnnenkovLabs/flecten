@@ -6,7 +6,7 @@ Subagents and led chats serve different needs. A `task` subagent is a quick piec
 
 ## Model notes
 
-`prompts/models.yaml` is a list written by the makers of Flecten from real use. It says what a model is good at, where it is weak, how to write a task for it and what to check in its result. It holds no benchmarks and no API features.
+`prompts/models.yaml` is a list written by the makers of Flecten from real use. It says what a model is good at, where it is weak, how to write a task for it and what to check in its result. It holds no benchmarks and no API features. Where several models can do the same work, the entries say which one comes first.
 
 The agent sees the notes of the connected models in the description of the `chats` tool. When a chat finishes, the `check` text of its model arrives together with the result, so the weak side is in view at the moment of judging.
 

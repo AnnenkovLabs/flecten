@@ -1,6 +1,5 @@
 // Plain interface copy. Keep runtime values as numeric parts.
 export default {
-  Secrets: "Secretos",
   Report: "Informe",
   "The server returned no context": "El servidor devolvió un recurso vacío",
   "Fill in “{0}”.": ["Completa «", 0, "»."],
@@ -22,8 +21,6 @@ export default {
   "Shift+Enter always adds a new line.": "Shift+Enter siempre añade una nueva línea.",
   "After the current task": "Poner en cola",
   "Guide the current task": "Redirigir la tarea activa",
-  "Resume after a crash": "Continuar tras un fallo",
-  "Restore tasks when the app starts.": "Restaurar las tareas al iniciar la aplicación.",
   Shell: "Intérprete de comandos",
   "System default": "Del sistema",
   "Custom path": "Ruta personalizada",
@@ -31,37 +28,15 @@ export default {
   "Enter a shell name on PATH or a full executable path.":
     "Introduce el nombre de un intérprete en PATH o la ruta completa del ejecutable.",
   "Uses {0}": ["Usa ", 0],
-  "Command wait time, s": "Pasar a segundo plano tras (s)",
-  "After this, the command continues in the background.":
-    "Los comandos que superen este tiempo continúan como tareas en segundo plano.",
   "Notify when background commands finish": "Notificar al finalizar los comandos en segundo plano",
-  "Advanced settings": "Opciones avanzadas",
-  "Background processes": "Procesos en segundo plano",
-  "Background command time limit, min": "Límite de comando en segundo plano (min)",
-  "Leave blank to let the command run until it finishes or is stopped.":
-    "Deja el campo vacío para que el comando se ejecute hasta que termine o se detenga.",
-  "Concurrent processes": "Procesos simultáneos",
-  "Process memory, MiB": "Límite de memoria (MiB)",
-  "Tool results": "Resultados de las herramientas",
-  "Output, bytes": "Salida máx. (bytes)",
-  "Output, lines": "Salida máx. (líneas)",
-  "Lines read per call": "Lectura por llamada, líneas",
-  "bash wait time, s": "Tiempo límite de bash (s)",
-  "The agent receives shortened output. The full result is saved in the tool log.":
-    "El agente recibe una salida abreviada. El resultado completo se guarda en el registro de la herramienta.",
   Enabled: "Activado",
-  "One prefix per line. Use absolute paths or paths relative to the project root.":
-    "Un prefijo por línea. Rutas absolutas o relativas a la raíz del proyecto.",
   Environment: "Entorno",
-  "Only these variables are available to commands and extensions. Provider keys are not passed on.":
-    "Solo estas variables están disponibles para los comandos y las extensiones. No se transmiten las claves del proveedor.",
   unknown: "desconocida",
   "Could not collect diagnostics. Try again.":
     "No se pudieron recopilar los datos de diagnóstico. Inténtalo de nuevo.",
   "Working directory": "Directorio de trabajo",
   Configuration: "Configuración",
   "Copy report": "Copiar informe",
-  "Collecting report": "Recopilando datos para el informe",
   "Saved: {0}": ["Guardado en: ", 0, ""],
   Telemetry: "Telemetría",
   "Send anonymous telemetry": "Enviar telemetría anónima",
@@ -69,21 +44,9 @@ export default {
     "Métricas anónimas de uso, errores y rendimiento mediante PostHog. Sin mensajes, código, rutas ni claves.",
   "Paused by DO_NOT_TRACK or FLECTEN_TELEMETRY=0.":
     "Pausada por DO_NOT_TRACK o FLECTEN_TELEMETRY=0.",
-  "Telemetry details": "Detalles de telemetría",
   Status: "Estado",
   Active: "Activa",
-  "Disabled in settings": "Desactivada en los ajustes",
-  "Paused by environment": "Pausada por el entorno",
-  "Not configured in this build": "No configurada en esta compilación",
-  "Anonymous ID": "ID anónimo",
-  "Rotate ID": "Cambiar ID",
-  "Could not rotate the ID": "No se pudo cambiar el ID",
-  "PostHog host": "Servidor de PostHog",
-  "Set DO_NOT_TRACK=1 or FLECTEN_TELEMETRY=0 to disable telemetry in any workspace.":
-    "Define DO_NOT_TRACK=1 o FLECTEN_TELEMETRY=0 para desactivar la telemetría en cualquier proyecto.",
   "Could not send": "No se pudo enviar",
-  "Send test event": "Enviar evento de prueba",
-  "Test event sent": "Evento de prueba enviado",
   Updates: "Actualizaciones",
   "This build does not include an update feed.":
     "Esta compilación no incluye una fuente de actualizaciones.",
@@ -92,15 +55,6 @@ export default {
   "Update channel": "Canal de actualizaciones",
   Stable: "Estable",
   Beta: "Beta",
-  "Check for updates automatically": "Buscar actualizaciones automáticamente",
-  "Download updates automatically": "Descargar actualizaciones automáticamente",
-  "Install updates when quitting": "Instalar actualizaciones al salir",
-  "Update source": "Fuente de actualizaciones",
-  "GitHub owner": "Propietario en GitHub",
-  "GitHub repository": "Repositorio de GitHub",
-  "Update feed URL": "URL de la fuente de actualizaciones",
-  "In packaged builds, empty GitHub fields use the product releases. A feed URL takes priority.":
-    "En las compilaciones empaquetadas, los campos de GitHub vacíos usan los lanzamientos del producto. La URL del feed tiene prioridad.",
   "Version {0} is ready to install.": ["La versión ", 0, " está lista para instalarse."],
   "Session start": "Inicio de sesión",
   "Before tool use": "Antes de usar una herramienta",
@@ -115,23 +69,6 @@ export default {
   Subagent: "Subagente",
   "Tool batch": "Lote de herramientas",
   Add: "Añadir",
-  "No limit": "Sin límite",
-  "Terminal command snapshots": "Instantáneas de comandos del terminal",
-  "Save changes made by commands so they can be undone and reapplied.":
-    "Guardar los cambios de los comandos para poder deshacerlos y volver a aplicarlos.",
-  "Keep snapshots for (days)": "Días de conservación de instantáneas",
-  "Clearing snapshots does not delete conversations.":
-    "Eliminar las instantáneas no borra las conversaciones.",
-  "Task retention": "Conservación de tareas",
-  "Keep tasks for (days)": "Días de conservación de tareas",
-  "Number of tasks": "Número de tareas",
-  "Keep deleted tasks for (days)": "Días de conservación de tareas eliminadas",
-  "Old completed tasks move to the trash. Active tasks and queued messages are kept. Export is available in the task menu.":
-    "Las tareas completadas antiguas se mueven a la papelera. Se conservan las tareas en curso y los mensajes en cola. Puedes exportar desde el menú de la tarea.",
-  "Command snapshot size": "Tamaño de la instantánea del comando",
-  "Snapshot size (MiB)": "Tamaño de la instantánea, MiB",
-  "Files over the limit will not be included in the snapshot. History will show what was skipped.":
-    "Los archivos que superen el límite no se incluirán en la instantánea. El historial mostrará las omisiones.",
   "Voice input": "Entrada por voz",
   "Speech recognition": "Reconocimiento de voz",
   "Recognition engine": "Motor de reconocimiento",

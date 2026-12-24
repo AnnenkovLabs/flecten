@@ -97,7 +97,7 @@
   p { display: flex; flex: 1 1 220px; flex-wrap: wrap; column-gap: 8px; min-width: 0; margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-inline-start: auto; }
   .phase { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .detail { flex-basis: 100%; max-height: 8em; overflow: auto; color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .detail { flex-basis: 100%; max-height: 8em; overflow: auto; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
   .progress { position: absolute; inset-block-end: 0; inset-inline-start: 0; height: 2px; background: var(--primary); transition: width var(--t-touch) var(--ease); }
   @media (prefers-reduced-motion: reduce) { .progress { transition: none; } }
   .hold { display: contents; }

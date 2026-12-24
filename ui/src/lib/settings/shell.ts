@@ -8,7 +8,6 @@ export interface ShellSelectOption {
   value: string;
   label: string;
   detail?: string;
-  mono?: boolean;
 }
 
 function sameShellPath(left: string, right: string): boolean {
@@ -61,13 +60,12 @@ export function shellSelectOptions(profiles: readonly TerminalProfile[]): ShellS
     {
       value: SYSTEM_DEFAULT_SHELL,
       label: t("System default"),
-      ...(fallback ? { detail: fallback.shell, mono: true } : {}),
+      ...(fallback ? { detail: fallback.shell } : {}),
     },
     ...profiles.map((profile) => ({
       value: profile.shell,
       label: profile.label,
       detail: profile.shell,
-      mono: true,
     })),
     {
       value: CUSTOM_SHELL,

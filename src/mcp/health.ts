@@ -1,4 +1,4 @@
-export type McpHealthState = "connecting" | "ready" | "degraded" | "closed";
+export type McpHealthState = "connecting" | "ready" | "degraded" | "failed" | "closed";
 
 export interface McpHealthCounters {
   attempts: number;
@@ -12,6 +12,8 @@ export interface McpHealthSnapshot {
   lastError?: string;
   nextRetryAt?: number;
   counters: McpHealthCounters;
+  /** The last error itself, for its class and code. */
+  failure?: unknown;
 }
 
 export interface McpHealthOptions {
@@ -21,6 +23,8 @@ export interface McpHealthOptions {
   maxAttempts?: number;
   now?: () => number;
   onChange?: (snapshot: McpHealthSnapshot) => void;
+  /** False stops the timer and leaves the server `failed` until someone reconnects it. */
+  shouldRetry?: (error: unknown, connectedBefore: boolean) => boolean;
 }
 
 function errorMessage(error: unknown): string {
@@ -34,6 +38,8 @@ export class McpHealth {
   readonly #maxAttempts: number;
   readonly #now: () => number;
   readonly #onChange: ((snapshot: McpHealthSnapshot) => void) | undefined;
+  readonly #shouldRetry: McpHealthOptions["shouldRetry"];
+  #failure: unknown;
   readonly #counters: McpHealthCounters = {
     attempts: 0,
     successes: 0,
@@ -58,6 +64,7 @@ export class McpHealth {
     this.#maxAttempts = Math.max(1, options.maxAttempts ?? 5);
     this.#now = options.now ?? Date.now;
     this.#onChange = options.onChange;
+    this.#shouldRetry = options.shouldRetry;
   }
 
   get state(): McpHealthState {
@@ -70,6 +77,7 @@ export class McpHealth {
       ...(this.#lastError === undefined ? {} : { lastError: this.#lastError }),
       ...(this.#nextRetryAt === undefined ? {} : { nextRetryAt: this.#nextRetryAt }),
       counters: { ...this.#counters },
+      ...(this.#failure === undefined ? {} : { failure: this.#failure }),
     };
   }
 
@@ -85,6 +93,7 @@ export class McpHealth {
     this.#clearTimer();
     this.#consecutiveFailures = 0;
     this.#lastError = undefined;
+    this.#failure = undefined;
     this.#nextRetryAt = undefined;
     this.#counters.attempts += 1;
     this.#counters.successes += 1;
@@ -105,11 +114,7 @@ export class McpHealth {
 
   markDegraded(error: unknown): void {
     if (this.#closed() || this.#running) return;
-    this.#lastError = errorMessage(error);
-    this.#counters.failures += 1;
-    this.#consecutiveFailures += 1;
-    this.#scheduleRetry();
-    this.#setState("degraded");
+    this.#fail(error);
   }
 
   close(): void {
@@ -150,18 +155,30 @@ export class McpHealth {
       this.#counters.successes += 1;
       this.#consecutiveFailures = 0;
       this.#lastError = undefined;
+      this.#failure = undefined;
       this.#setState("ready");
     } catch (error) {
       if (this.#closed()) return;
-      this.#counters.failures += 1;
-      this.#consecutiveFailures += 1;
-      this.#lastError = errorMessage(error);
-      this.#scheduleRetry();
-      this.#setState("degraded");
+      this.#fail(error);
     } finally {
       this.#controller = undefined;
       this.#running = false;
     }
+  }
+
+  #fail(error: unknown): void {
+    this.#lastError = errorMessage(error);
+    this.#failure = error;
+    this.#counters.failures += 1;
+    this.#consecutiveFailures += 1;
+    if (this.#shouldRetry?.(error, this.#counters.successes > 0) === false) {
+      this.#clearTimer();
+      this.#nextRetryAt = undefined;
+      this.#setState("failed");
+      return;
+    }
+    this.#scheduleRetry();
+    this.#setState("degraded");
   }
 
   #scheduleRetry(): void {

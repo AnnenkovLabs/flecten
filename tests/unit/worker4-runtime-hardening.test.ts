@@ -138,7 +138,7 @@ describe("D5 & D10: Secret merging, atomic OAuth persistence, and settings 3-way
     const config = await loadConfig(cwd);
     const openai = config.providers.openai;
     if (!openai) throw new Error("Expected default openai provider");
-    const oauthStore = mcpSecretStore(cwd, "https://mcp.example.com");
+    const oauthStore = mcpSecretStore(cwd, "docs", "https://mcp.example.com");
     await Promise.all([
       saveConfig(cwd, {
         ...config,

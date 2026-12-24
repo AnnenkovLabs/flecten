@@ -1,37 +1,45 @@
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { z } from "zod";
+import type { McpResultData } from "../../shared/mcp";
 import type { ToolResult } from "../core/types";
 import type { Tool } from "../tools/types";
 import { isObject } from "../util/json";
 import { redact } from "../util/redact";
-import type { McpHttpServerConfig, McpServerConfig } from "./config";
-import type { StreamableHttpClient } from "./http";
+import { mcpAppMeta } from "./app-meta";
+import type { McpServerConfig } from "./config";
+import { ELICITATION_WAIT_MS } from "./elicitation";
 import { mcpMedia } from "./media";
 
 const MAX_DESCRIPTION = 2000;
 /** Schemas load one by one on demand, so only a broken one is this large. */
 const MAX_SCHEMA_CHARS = 100_000;
 const MAX_OUTPUT_CHARS = 2_000_000;
+/** A larger result is not kept for the widget: it would weigh down every saved chat. */
+const MAX_APP_RESULT_CHARS = 1_000_000;
 
 export interface McpToolDefinition {
   name: string;
   title?: string | undefined;
   description?: string | undefined;
   inputSchema: Record<string, unknown>;
-  annotations?: { readOnlyHint?: boolean | undefined } | undefined;
+  annotations?:
+    | {
+        title?: string | undefined;
+        readOnlyHint?: boolean | undefined;
+        destructiveHint?: boolean | undefined;
+        openWorldHint?: boolean | undefined;
+      }
+    | undefined;
+  icons?: Array<{ src: string; theme?: string | undefined }> | undefined;
+  _meta?: Record<string, unknown> | undefined;
 }
 
 export interface McpCallToolResult {
   content?: unknown;
   structuredContent?: unknown;
   isError?: boolean | undefined;
+  _meta?: unknown;
 }
-
-export const McpCallToolResultSchema = z.object({
-  content: z.array(z.unknown()).optional(),
-  structuredContent: z.unknown().optional(),
-  isError: z.boolean().optional(),
-});
 
 export interface McpToolCallOptions {
   signal: AbortSignal;
@@ -51,80 +59,8 @@ export interface McpToolCaller {
 
 export const MAX_TOOL_PAGES = 100;
 
-const HttpToolSchema = z.object({
-  name: z.string().min(1),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  inputSchema: z.record(z.string(), z.unknown()),
-  annotations: z.object({ readOnlyHint: z.boolean().optional() }).optional().catch(undefined),
-});
-
-const HttpToolListSchema = z.object({
-  tools: z.array(z.unknown()),
-  nextCursor: z.string().min(1).optional(),
-});
-
-export async function listHttpTools(
-  client: StreamableHttpClient,
-  config: McpHttpServerConfig,
-  signal: AbortSignal,
-): Promise<McpToolDefinition[]> {
-  const tools: McpToolDefinition[] = [];
-  const seen = new Set<string>();
-  let cursor: string | undefined;
-
-  for (let page = 0; page < MAX_TOOL_PAGES; page += 1) {
-    const result = await client.request(
-      "tools/list",
-      cursor === undefined ? undefined : { cursor },
-      { signal, timeoutMs: config.timeoutMs },
-    );
-    const listed = HttpToolListSchema.safeParse(result);
-    if (!listed.success) {
-      throw new Error(`MCP tools/list returned invalid data: ${listed.error.message}`);
-    }
-    for (const item of listed.data.tools) {
-      const tool = HttpToolSchema.safeParse(item);
-      if (tool.success) tools.push(tool.data);
-    }
-    const next = listed.data.nextCursor;
-    if (next === undefined) return tools;
-    if (seen.has(next)) throw new Error(`MCP tools/list repeated cursor "${next}"`);
-    seen.add(next);
-    cursor = next;
-  }
-
-  throw new Error(`MCP tools/list did not end after ${MAX_TOOL_PAGES} pages`);
-}
-
-let nextProgressToken = 1;
-
-export function httpToolCaller(client: StreamableHttpClient): McpToolCaller {
-  return {
-    async callTool(name, args, options) {
-      const progressToken = `mcp-progress-${nextProgressToken++}`;
-      const meta = { ...(options.meta ?? {}), progressToken };
-      const result = await client.request(
-        "tools/call",
-        { name, arguments: args, _meta: meta },
-        {
-          signal: options.signal,
-          timeoutMs: options.timeoutMs,
-          resetTimeoutOnProgress: true,
-          progressToken,
-          ...(options.maxTotalTimeoutMs === undefined
-            ? {}
-            : { maxTotalTimeoutMs: options.maxTotalTimeoutMs }),
-          ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-        },
-      );
-      const parsed = McpCallToolResultSchema.safeParse(result);
-      if (!parsed.success) {
-        throw new Error(`MCP tools/call returned invalid data: ${parsed.error.message}`);
-      }
-      return parsed.data;
-    },
-  };
+export function mcpToolTitle(tool: McpToolDefinition): string {
+  return tool.title ?? tool.annotations?.title ?? tool.name;
 }
 
 function shortHash(value: string): string {
@@ -181,10 +117,59 @@ export function mcpBlockText(block: unknown): string {
   }
 }
 
+export interface McpResultInfo {
+  serverName?: string | undefined;
+  title?: string | undefined;
+  /** `ui://` address of the tool's widget. */
+  app?: string | undefined;
+}
+
+/** The structured value is already in the model's text when one block spells it out. */
+function repeatsText(content: unknown[], structured: unknown): boolean {
+  return content.some((block) => {
+    if (!isObject(block) || block.type !== "text" || typeof block.text !== "string") return false;
+    try {
+      return Bun.deepEquals(JSON.parse(block.text), structured);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function resultData(
+  result: McpCallToolResult,
+  server: string,
+  tool: string,
+  info: McpResultInfo,
+): McpResultData {
+  const app =
+    info.app === undefined
+      ? undefined
+      : {
+          uri: info.app,
+          ...(JSON.stringify(result).length > MAX_APP_RESULT_CHARS
+            ? {}
+            : { result: result as Record<string, unknown> }),
+        };
+  return {
+    kind: "mcp",
+    server,
+    ...(info.serverName === undefined ? {} : { serverName: info.serverName }),
+    tool,
+    ...(info.title === undefined ? {} : { title: info.title }),
+    // A widget reads it from `app.result`.
+    ...(app || result.structuredContent === undefined
+      ? {}
+      : { structuredContent: result.structuredContent }),
+    ...(app ? { app } : {}),
+  };
+}
+
 export function mcpResult(
   result: McpCallToolResult,
   serverId: string,
   toolName: string,
+  info: McpResultInfo = {},
 ): ToolResult {
   const content = Array.isArray(result.content) ? result.content : [];
   let output = "";
@@ -202,44 +187,29 @@ export function mcpResult(
   };
   for (const block of content) append(mcpBlockText(block));
   const message = output;
-  if (result.structuredContent !== undefined) {
-    append(`Structured result:\n${JSON.stringify(result.structuredContent, null, 2)}`);
+  const hasText = content.some(
+    (block) => isObject(block) && block.type === "text" && Boolean(block.text),
+  );
+  const structured = result.structuredContent;
+  if (
+    structured !== undefined &&
+    (!hasText || (info.app === undefined && !repeatsText(content, structured)))
+  ) {
+    append(`Structured result:\n${JSON.stringify(structured, null, 2)}`);
   }
   if (truncated) output += "\n\n[MCP output truncated at 2MB]";
+  const data = resultData(result, serverId, toolName, info);
 
   if (result.isError) {
     const error = redact(message || `MCP tool ${serverId}/${toolName} failed without a message`);
-    return {
-      ok: false,
-      output,
-      error: error.slice(0, 8000),
-      data: {
-        kind: "mcp",
-        server: serverId,
-        tool: toolName,
-        ...(result.structuredContent !== undefined
-          ? { structuredContent: result.structuredContent }
-          : {}),
-      },
-    };
+    return { ok: false, output, error: error.slice(0, 8000), data };
   }
-
-  return {
-    ok: true,
-    output: output || "(no output)",
-    data: {
-      kind: "mcp",
-      server: serverId,
-      tool: toolName,
-      ...(result.structuredContent !== undefined
-        ? { structuredContent: result.structuredContent }
-        : {}),
-    },
-  };
+  return { ok: true, output: output || "(no output)", data };
 }
 
 function toolDescription(serverId: string, tool: McpToolDefinition): string {
-  const title = tool.title ? `${tool.title}. ` : "";
+  const given = tool.title ?? tool.annotations?.title;
+  const title = given ? `${given}. ` : "";
   const text = `${title}MCP server "${serverId}". ${tool.description ?? ""}`.trim();
   return text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION - 3)}...` : text;
 }
@@ -256,11 +226,13 @@ function parametersOf(tool: McpToolDefinition): Record<string, unknown> | undefi
 
 export interface McpToolAccess {
   readOnly?: boolean;
+  serverName?: string | undefined;
 }
 
 const inputValidator = new AjvJsonSchemaValidator();
 
-function invalidInput(tool: McpToolDefinition, args: unknown): string | undefined {
+/** Why the arguments do not fit the tool's schema, or nothing. */
+export function invalidInput(tool: McpToolDefinition, args: unknown): string | undefined {
   if (!isObject(args)) return `MCP tool ${tool.name} arguments must be a JSON object`;
   try {
     const validator = inputValidator.getValidator(tool.inputSchema);
@@ -295,7 +267,8 @@ export function createMcpTool(
     group: serverId,
     mutating: true,
     ...(tool.annotations?.readOnlyHint ? { readOnlyHint: true } : {}),
-    timeoutMs: () => config.timeoutMs,
+    // The caller ends a silent call after `timeoutMs`; this budget also covers a person answering.
+    timeoutMs: () => maxTotalTimeoutMs + ELICITATION_WAIT_MS,
     provenance: () => ({ source: "mcp", ref: `${serverId}/${tool.name}` }),
     async execute(args, context): Promise<ToolResult> {
       if (readOnly) {
@@ -322,7 +295,11 @@ export function createMcpTool(
             ? { meta: { "flecten.dev/invocation-origin": context.invocationOrigin } }
             : {}),
         });
-        const output = mcpResult(result, serverId, tool.name);
+        const output = mcpResult(result, serverId, tool.name, {
+          serverName: access.serverName,
+          title: mcpToolTitle(tool),
+          app: mcpAppMeta(tool._meta).uri,
+        });
         const media = mcpMedia(result.content);
         if (media.length > 0) {
           if (!context.saveMedia) throw new Error("MCP media requires session attachment storage");

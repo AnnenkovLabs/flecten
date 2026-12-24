@@ -24,9 +24,4 @@ export default {
   checks: "チェック",
   changes: "変更",
   "Quote in message": "メッセージに引用",
-  "Tag icons": "タグのアイコン",
-  "How files, links, and commands look in messages and replies.":
-    "メッセージと回答でのファイル、リンク、コマンドの見た目です。",
-  "Filled, in color": "塗りつぶし、カラー",
-  "Outline only": "アウトライン",
 } as const;

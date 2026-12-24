@@ -32,17 +32,18 @@
 </script>
 
 <section class="settings-section themes-settings" aria-labelledby="settings-themes">
-  <div class="themes-head">
+  <div class="st-section-head">
     <h2 id="settings-themes">{t("Themes")}</h2>
-    <button
-      class="st-btn st-btn--quiet st-btn--sm"
-      type="button"
-      disabled={!isCustom}
-      onclick={(event) => resetToDefault(event.currentTarget)}
-    >
-      <Icon name="refresh" size={14} />
-      {t("Reset to default")}
-    </button>
+    {#if isCustom}
+      <button
+        class="st-btn st-btn--quiet st-btn--sm"
+        type="button"
+        onclick={(event) => resetToDefault(event.currentTarget)}
+      >
+        <Icon name="refresh" size={14} />
+        {t("Reset to default")}
+      </button>
+    {/if}
   </div>
   <p class="st-section-description">
     {t("Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.")}
@@ -109,19 +110,4 @@
 </section>
 
 <style>
-  .themes-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .themes-head h2 {
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
-    text-wrap: balance;
-  }
 </style>

@@ -77,6 +77,7 @@ Tools an agent uses on Flecten itself (`src/app/agent`).
 | `show_in_file_manager` | `path` | Rare. File manager, paths inside the project. Desktop only. |
 | `open_in_external_editor` | `path`, `line?` | Rare. VS Code, Cursor, Windsurf or Zed, started by argument array; says which one. Desktop only. |
 | `notify_user` | `message` | Common. One line under 200 characters; desktop notification and phone push. Skipped when the person is on this chat. |
+| `write_draft_in_prompt_input` | `text` | Rare. Puts an unsent draft into the message field of this chat, below what is already there. Works while the person reads another chat of the project; refused while they type in this one. |
 | `appearance_read`, `appearance_change` | `theme?`, `language?`, `scale?` | Common. Only existing values; an error lists them. |
 | `settings_read` | `section?` | Common. Permission `read`. Settable values with their meaning; no secrets. |
 | `settings_change` | `setting`, `currentValue`, `value?`, `provider?`, `model?` | Common. Permission `write`, always confirmed. One key of a closed list (`src/app/agent/view/settable.ts`); access mode, permissions, sandbox, trust, hooks, MCP, modules and provider keys or addresses are not on it. |

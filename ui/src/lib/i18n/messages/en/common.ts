@@ -35,7 +35,6 @@ export default {
   "the core returned no file": "file content unavailable",
   model: "model",
   models: "models",
-  "Catalog updated": "Catalog updated",
   "Added {0}: {1}": ["Added ", 0, ": ", 1],
   "Enter a base URL": "Enter a base URL",
   "Added {0}: {1}, {2} without a catalog": ["Added ", 0, ": ", 1, ", ", 2, " without a catalog"],

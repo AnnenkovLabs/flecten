@@ -14,6 +14,7 @@ import { resolveAgentLaunch } from "./agent-process.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
 import { computerFiles } from "./computer-files.mjs";
 import { handleSummaryProtocol } from "./summary-protocol.mjs";
+import { handleMcpAppProtocol } from "./mcp-app-protocol.mjs";
 import { remoteBridge } from "./remote-bridge.mjs";
 import { captureWhenLoaded } from "./screenshot.mjs";
 import { installSessionLinks } from "./deep-links.mjs";
@@ -70,6 +71,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "liquid", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "flecten", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "flecten-summary", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "flecten-app", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "flecten-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
 
@@ -288,14 +290,18 @@ function createWindow() {
   const trustedMedia = (contents, details) =>
     contents === win.webContents && details.isMainFrame &&
     isTrustedSenderUrl(details.requestingUrl ?? contents.getURL(), devOrigin);
+  // A widget may write to the clipboard only when its frame was given `allow="clipboard-write"`.
+  const widgetCopy = (permission, details) =>
+    permission === "clipboard-sanitized-write" && (details.requestingUrl ?? "").startsWith("flecten-app://");
   win.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details) =>
-    trustedMedia(contents, details) &&
-    ((permission === "media" && details.mediaType === "audio") || permission === "clipboard-sanitized-write"),
+    widgetCopy(permission, details) ||
+    (trustedMedia(contents, details) &&
+    ((permission === "media" && details.mediaType === "audio") || permission === "clipboard-sanitized-write")),
   );
   win.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => {
     const audioOnly = details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio";
-    callback(trustedMedia(contents, details) &&
-      ((permission === "media" && audioOnly) || permission === "clipboard-sanitized-write"));
+    callback(widgetCopy(permission, details) || (trustedMedia(contents, details) &&
+      ((permission === "media" && audioOnly) || permission === "clipboard-sanitized-write")));
   });
   if (!automated) rememberBounds(win, boundsFile);
   win.once("ready-to-show", () => {
@@ -339,6 +345,10 @@ function createWindow() {
       allowed = false;
     }
     if (!allowed) event.preventDefault();
+  });
+  // A widget never navigates its frame: an address it builds could carry data past its CSP.
+  win.webContents.on("will-frame-navigate", (event) => {
+    if ((event.frame?.url ?? "").startsWith("flecten-app://")) event.preventDefault();
   });
 
   const loadMainWindow = (target) => {
@@ -447,6 +457,7 @@ app.whenReady().then(async () => {
   protocol.handle("flecten", handleProtocol);
   protocol.handle("flecten-summary", (request) => handleSummaryProtocol(request, shellDir));
   protocol.handle("flecten-media", files.media);
+  protocol.handle("flecten-app", (request) => handleMcpAppProtocol(request));
   protocol.handle("liquid", preferenceMigrationDocument);
   await migrateRendererPreferences(WebContentsView, app.getPath("userData")).catch((error) => {
     console.error("[profile] Could not migrate renderer preferences:", error);

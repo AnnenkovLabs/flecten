@@ -1,13 +1,29 @@
 import { z } from "zod";
+import { MCP_APPS, McpAccessSchema, McpDraftSchema, McpEditSchema } from "../../shared/mcp";
 import { McpElicitationResponseSchema } from "../mcp/elicitation";
+import { mcpService } from "./mcp-service";
 import type { Handler } from "./server-session-handlers";
 import type { AppService } from "./service-types";
 
 export const EXTENSION_COMMANDS = [
   "mcp.status",
+  "mcp.detect",
+  "mcp.search",
+  "mcp.found",
+  "mcp.import",
+  "mcp.add",
+  "mcp.edit",
+  "mcp.detail",
+  "mcp.remove",
+  "mcp.access",
   "mcp.reconnect",
   "mcp.oauth.start",
   "mcp.oauth.cancel",
+  "mcp.oauth.signout",
+  "mcp.app.open",
+  "mcp.app.call",
+  "mcp.app.read",
+  "mcp.app.context",
   "mcp.elicitation.respond",
   "mcp.resource",
   "mcp.prompt",
@@ -22,18 +38,84 @@ export type ExtensionCommandType = (typeof EXTENSION_COMMANDS)[number];
 
 const Id = z.string().min(1).max(256);
 const Args = z.record(z.string().min(1).max(128), z.string().max(8192));
+const Values = z.record(z.string().min(1).max(256), z.string().max(8192));
+
+const Uri = z.string().min(1).max(4096);
+const DetectSchema = z.union([
+  z.object({ path: z.string().min(1).max(4096) }),
+  z.object({ text: z.string().max(200_000) }),
+]);
 
 export function extensionHandlers(app: AppService): Record<ExtensionCommandType, Handler> {
+  const mcp = () => mcpService({ ...app.extensions.host, extensions: app.extensions });
   return {
-    "mcp.status": () => ({ mcp: app.extensions.status() }),
+    "mcp.status": async () => ({ mcp: await mcp().status() }),
+    "mcp.detect": async (command) => ({
+      mcpDrafts: await mcp().detect(DetectSchema.parse(command)),
+    }),
+    "mcp.search": async (command) => ({
+      mcpCatalog: await mcp().search(z.string().max(256).parse(command.query)),
+    }),
+    "mcp.found": async () => ({ mcpFound: await mcp().found() }),
+    "mcp.import": async (command) => {
+      const service = mcp();
+      const { ids, drafts } = await service.import(
+        z.enum(MCP_APPS).parse(command.app),
+        z.array(Id).max(64).parse(command.ids),
+      );
+      return { mcp: await service.status(), ids, mcpDrafts: drafts };
+    },
+    "mcp.add": async (command) => {
+      const service = mcp();
+      const id = await service.add(
+        McpDraftSchema.parse(command.draft),
+        Values.parse(command.values ?? {}),
+      );
+      return { mcp: await service.status(), id };
+    },
+    "mcp.edit": async (command) => ({
+      mcp: await mcp().edit(Id.parse(command.id), McpEditSchema.parse(command.edit)),
+    }),
+    "mcp.detail": (command) => ({ mcpDetail: mcp().detail(Id.parse(command.id)) }),
+    "mcp.remove": async (command) => ({ mcp: await mcp().remove(Id.parse(command.id)) }),
+    "mcp.access": async (command) => ({
+      mcp: await mcp().access(
+        Id.parse(command.id),
+        z.array(Id).min(1).max(2000).parse(command.tools),
+        McpAccessSchema.parse(command.access),
+      ),
+    }),
     "mcp.reconnect": async (command) => ({
-      mcp: await app.extensions.reconnect(Id.optional().parse(command.id)),
+      mcp: await mcp().reconnect(Id.optional().parse(command.id)),
     }),
     "mcp.oauth.start": async (command) => ({
-      authorization: await app.extensions.authorize(Id.parse(command.id)),
+      authorization: await mcp().startSignIn(Id.parse(command.id)),
     }),
     "mcp.oauth.cancel": (command) => {
-      app.extensions.cancelAuthorization(Id.parse(command.id));
+      mcp().cancelSignIn(Id.parse(command.id));
+      return {};
+    },
+    "mcp.oauth.signout": async (command) => ({ mcp: await mcp().signOut(Id.parse(command.id)) }),
+    "mcp.app.open": async (command) => ({
+      mcpApp: await mcp().app.open(Id.parse(command.server), Uri.parse(command.uri)),
+    }),
+    "mcp.app.call": async (command) => ({
+      mcpResult: await mcp().app.call(
+        Id.parse(command.server),
+        Id.parse(command.tool),
+        command.args ?? {},
+      ),
+    }),
+    "mcp.app.read": async (command) => ({
+      mcpResource: await mcp().app.read(Id.parse(command.server), Uri.parse(command.uri)),
+    }),
+    "mcp.app.context": (command) => {
+      mcp().app.context(
+        Id.parse(command.sessionId),
+        Id.parse(command.callId),
+        Id.parse(command.server),
+        z.string().max(200_000).parse(command.text),
+      );
       return {};
     },
     "mcp.elicitation.respond": (command) => ({

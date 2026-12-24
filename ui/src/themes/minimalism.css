@@ -70,7 +70,7 @@ html:root[data-theme="minimalism"] {
     font-variant-numeric: normal;
   }
 
-  /* Monospace is reserved for code, paths, and commands. Labels, badges, and counters use the UI face. */
+  /* Labels, badges, and counters are set tight, without tracking. */
   .q-num,
   .ft,
   .state-badge,
@@ -81,8 +81,7 @@ html:root[data-theme="minimalism"] {
   .explorer .git-badge,
   .term-active-title,
   .tool-name,
-  .ns-workplace-name,
-  dialog.onboarding .ob-index {
+  .ns-workplace-name {
     font-family: var(--font);
     letter-spacing: 0;
   }

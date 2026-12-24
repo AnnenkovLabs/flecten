@@ -175,7 +175,7 @@
     {/if}
   </div>
   <div class="composer-right">
-    {#if !lineChat}<ContextMeter view={context} {running} {onCompact} />{/if}
+    {#if !lineChat && (context.used > 0 || context.compacting)}<ContextMeter view={context} {running} {onCompact} />{/if}
     <div class="composer-voice-cancel" class:is-revealed={voiceActive} inert={!voiceActive} aria-hidden={!voiceActive ? true : undefined}>
       <button class="voice-cancel" type="button" aria-label={t("Cancel")}
         data-tooltip={t("Cancel voice input (Escape)")} onclick={onVoiceCancel}>

@@ -48,11 +48,12 @@ Existing Liquid Harness installations migrate safely without data loss:
 - Supported branch: `main`. Expected maintainer response: within **7 days**, with coordinated fix and disclosure.
 - High-priority security areas: `flecten://` path traversal, `preload.cjs` IPC bridge, Electron `contextIsolation`/`sandbox`/`nodeIntegration`, CSP in summary/module iframes, secret redaction in logs/`events.jsonl`, `bash` sandbox escape, MCP/hook execution & env allowlists, and `SKILL.md`/MCP prompt injection.
 
-## 6. Privacy and Opt-In Telemetry
+## 6. Privacy and Telemetry
 
 - **Local-first by default:** Session logs (`.flecten/sessions/<id>/events.jsonl`), tool logs, attachments (mode `0600`), checkpoints, pages, memory, Twin persona, and diagnostics stay strictly on the user's machine.
-- **Telemetry is OFF by default (`telemetry.enabled: false`).**
-  - Even when explicitly enabled with an HTTPS `telemetry.endpoint` (or loopback HTTP for local testing; redirects blocked) and triggered via **Send metrics** in **Settings > About**, it sends ONLY `schemaVersion`, app version, OS platform, and event counters - never prompts, messages, file paths, code, keys, or tool outputs.
+- **Telemetry is ON by default (`telemetry.enabled: true`)** and anonymous. Turn it off with **Settings > About > Send anonymous telemetry**, `DO_NOT_TRACK=1`, or `FLECTEN_TELEMETRY=0`.
+  - `telemetry.diagnostics` and `telemetry.usage` in the config file switch the two categories separately.
+  - It sends app version, OS, timings, counters, classified failure codes, and feature usage - never prompts, messages, file paths, code, keys, or tool outputs. Full list: `docs/PRIVACY.md`.
 - **External network connections occur only on explicit actions/configured features:** configured LLM providers, MCP servers, `web_fetch`/`web_search`, public GitHub PR `@` context, model catalog sync (`models.dev` / `agent-one`), public term dictionary sync (`AnnenkovLabs/flecten`), signed update feed checks, and voice model downloads during explicit local engine installation.
 
 ## 7. Signed Auto-Updates (`update`)

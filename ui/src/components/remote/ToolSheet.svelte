@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { modal } from "../../lib/modal";
+  import { cancelToolCall } from "../../lib/run/intents";
   import type { RunAction } from "../../lib/types";
   import Icon from "../Icon.svelte";
   import ToolDetail from "../ToolDetail.svelte";
@@ -11,11 +12,13 @@
   oncancel={event => { event.preventDefault(); close(); }}>
   <header><button aria-label={t("Back")} onclick={close}><Icon name="back" size={20} /></button>
     <span>{action.label}</span>
+    {#if action.running}<button class="st-btn st-btn--quiet stop" type="button" onclick={() => cancelToolCall(action.id)}><Icon name="stop" size={14} />{t("Stop tool")}</button>{/if}
   </header>
   <div class="body"><ToolDetail {action} /></div>
 </dialog>
 <style>
   header { display:flex; align-items:center; gap:8px; min-height:52px; }
-  button { display:grid; place-items:center; }
+  header > button:first-child { display:grid; place-items:center; }
+  .stop { margin-inline:auto 16px; }
   .body { overflow:auto; padding:16px; }
 </style>

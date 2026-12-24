@@ -1,3 +1,4 @@
+import { withRuntimeContexts } from "../context-reference";
 import type { SteeringMessage } from "../loop/types";
 import type { QueueItem } from "../queue/types";
 import { sessionAttachments } from "./media";
@@ -41,11 +42,12 @@ async function prepareSteering(
         options,
         item.attachmentSnapshot,
       );
-      const summary =
-        index === 0 && options.role !== "worker"
-          ? options.takeSummaryContext?.(sessionId)
-          : undefined;
-      const contexts = summary ? [...(item.contexts ?? []), summary] : (item.contexts ?? []);
+      const first = index === 0 && options.role !== "worker";
+      const summary = first ? options.takeSummaryContext?.(sessionId) : undefined;
+      const contexts = withRuntimeContexts(item.contexts ?? [], [
+        summary,
+        ...((first ? options.takeAppContexts?.(sessionId) : undefined) ?? []),
+      ]);
       return {
         text: withRunContext(item.text, loaded.blocks, contexts),
         display: item.text,

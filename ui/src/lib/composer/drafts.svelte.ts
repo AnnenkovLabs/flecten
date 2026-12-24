@@ -188,17 +188,30 @@ export function moveComposerDraft(from: string, to: string): void {
   storage.flush();
 }
 
+/** Puts text into a task's draft from outside the editor, below what is already there. */
+export function addComposerText(
+  text: string,
+  task = composerDrafts.task,
+): "written" | "added below their text" {
+  restore(task);
+  const saved = composerDrafts.documents[task];
+  writeComposerDraft(
+    saved ? `${saved.text}\n\n${text}` : text,
+    saved?.mentions,
+    task,
+    saved && joinDocs(saved, { text, mentions: [] }),
+  );
+  composerDrafts.insertion++;
+  return saved ? "added below their text" : "written";
+}
+
 /** Unsent text follows a chat into the draft now on screen. Attachments are files of the old place and stay. */
 export function carryComposerText(from: string, to = composerDrafts.task): void {
   restore(from);
-  restore(to);
   const moved = composerDrafts.documents[from];
   if (from === to || !moved) return;
-  const saved = composerDrafts.documents[to];
-  const text = saved ? `${saved.text}\n\n${moved.text}` : moved.text;
-  writeComposerDraft(text, saved?.mentions ?? [], to);
+  addComposerText(moved.text, to);
   writeComposerDraft("", [], from);
-  composerDrafts.insertion++;
 }
 
 export function clearComposerDraft(task: string): void {

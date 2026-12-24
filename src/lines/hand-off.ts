@@ -55,9 +55,11 @@ export async function handOff(line: Line, thread: LinesThread, to: string, note:
   }
   const entry = book.entry({
     kind: "thread",
+    act: "thread.handed",
+    note: next.line.name,
     source: thread.title,
     threadId: id,
-    reason: `Handed over to ${next.line.name}: ${note}`,
+    reason: `Handed over to ${next.line.name}`,
     decision: "silent",
   });
   await Promise.all([

@@ -8,7 +8,6 @@ export default {
   "{0}, {1} ms {2}": [0, ", ", 1, " ms ", 2],
   "The conditions did not match the example, or the hook is disabled.":
     "O filtro não corresponde ao exemplo ou a ação automática está desativada.",
-  "Run in background": "Executar em segundo plano",
   Type: "Tipo",
   "HTTP URL": "Endereço HTTP",
   "Hook command": "Comando da ação automática",
@@ -76,9 +75,7 @@ export default {
     "Guias de conversão de plugins e configuração do próprio Flecten.",
   allowed: "permitido",
   "requires approval": "exige confirmação",
-  "shared session permissions": "permissões gerais da sessão",
   "determined by the server at sign-in": "o servidor definirá ao entrar",
-  Legacy: "Legado",
   "Response without output": "Resposta sem saída",
   "English 简体中文 Português Español 日本語 Українська Русский":
     "English 简体中文 Português Español 日本語 Українська Русский",

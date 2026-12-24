@@ -140,11 +140,11 @@
   .learning-agent-trace summary::-webkit-details-marker { display: none; }
   .learning-agent-trace[open] summary { background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-2); }
   .trace-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); flex: none; opacity: 0.85; }
-  .trace-detail { color: var(--muted); font-family: var(--mono); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trace-detail { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .trace-list { position: absolute; top: 100%; left: 0; width: min(440px, 75vw); max-height: 210px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; list-style: none; display: grid; gap: 5px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: inset 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / 45%); backdrop-filter: blur(8px); }
   .trace-list li { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; color: var(--text-2); }
   .trace-list li[data-status="error"] { color: var(--error); }
-  .trace-kind { flex: none; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; color: var(--muted); font-family: var(--mono); }
+  .trace-kind { flex: none; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; color: var(--muted); }
   .trace-label { flex: none; color: var(--text-2); }
   .learning-error { position: absolute; z-index: 1; bottom: 52px; inset-inline: 20px; margin: 0; color: var(--error); font-size: 13px; overflow-wrap: anywhere; }
   [data-paused="true"] progress { animation-play-state: paused; }

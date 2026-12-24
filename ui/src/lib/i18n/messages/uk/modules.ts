@@ -17,7 +17,6 @@ export default {
     "Модуль може замінити весь інтерфейс застосунку. Ctrl+Shift+F12 повертає стандартний інтерфейс.",
 
   Modules: "Модулі",
-  "Module folder": "Тека модуля",
   "On demand": "За запитом",
   "Could not load modules": "Не вдалося завантажити модулі",
   "Could not update module": "Не вдалося оновити модуль",
@@ -40,7 +39,6 @@ export default {
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
     "Виберіть теку з .flecten-module/module.json або перетягніть її сюди. Нові модулі встановлюються вимкненими.",
   "Choose folder": "Вибрати теку",
-  "Or enter a folder path": "Або ввести шлях вручну",
   Install: "Встановити",
   "Enable module {0}": ["Увімкнути модуль ", 0],
   "Open folder": "Відкрити теку",

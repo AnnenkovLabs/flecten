@@ -39,6 +39,10 @@ test("only a visible, selected task can undo or redo freshly listed files", asyn
     // Fail the real sidecar's directory read in this disposable project only.
     await rename(manifests, `${manifests}.saved`);
     await writeFile(manifests, "Not a directory");
+    await thread.click();
+    await thread.press("ControlOrMeta+z");
+    await expect(page.locator(".toast.is-error")).toContainText("Could not load snapshots");
+    await page.locator("#tab-history").click();
     await page.getByRole("button", { name: "Refresh history" }).click();
     await expect(page.locator(".history-status.is-error")).toBeVisible();
     await expect(rollback).toBeDisabled();
@@ -51,8 +55,6 @@ test("only a visible, selected task can undo or redo freshly listed files", asyn
       await hiddenScreenshot(h, test.info().outputPath(`history-error-${size.width}.png`));
     }
     await thread.click();
-    await thread.press("ControlOrMeta+z");
-    await expect(page.locator(".toast.is-error")).toContainText("Could not load snapshots");
     expect(await readFile(note, "utf8")).toBe("fixture notes");
     await unlink(manifests);
     await rename(`${manifests}.saved`, manifests);

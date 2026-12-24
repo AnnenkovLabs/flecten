@@ -197,43 +197,35 @@ function shapes(icon: IconSvgElement, width: number): string {
     .join("");
 }
 
-const svg = (icon: IconSvgElement) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" color="#000">${shapes(icon, 1.8)}</svg>`;
-
 const inline = (source: string) => `data:image/svg+xml,${encodeURIComponent(source)}`;
 
 const rule = ([name, url]: [string, string]) => `.link-mark-${name}{--link-mark:url("${url}")}`;
 
 /**
- * An outline logo is a mask, so it takes the colour of the link; a filled one is a picture with
- * its own colours. Both work wherever a class name does, and `data-tag-icons` picks the style.
+ * An ink logo is a mask, so it takes the colour of the text; the others are pictures with their
+ * own colours. Both work wherever a class name does.
  */
 export function linkMarkCss(): string {
   const github = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 18 18"><path d="${GITHUB}"/></svg>`;
   const images: [string, string][] = [
     ["github", inline(github)],
-    ...Object.entries(ICONS).map(([name, icon]): [string, string] => [name, inline(svg(icon))]),
     // An address inside a variable is read from the stylesheet that uses it, so it must be whole.
     ...Object.entries(FILES).map(([name, path]): [string, string] => [
       name,
       URL.parse(path, globalThis.document?.baseURI)?.href ?? path,
     ]),
-  ];
-  const filled = [
     ...Object.entries(ICONS).map(([name, icon]): [string, string] => [
       name,
       inline(filledMark(name as keyof typeof ICONS, shapes(icon, 2.3))),
     ]),
-    ["huggingface", inline(filledMark("huggingface", ""))] satisfies [string, string],
+    // The drawn badge replaces the file above.
+    ["huggingface", inline(filledMark("huggingface", ""))],
   ];
   const picture = `:not(${INK_MARKS.map((name) => `.link-mark-${name}`).join()})`;
   return [
     ...images.map(rule),
-    `:root[data-tag-icons="filled"]{`,
-    ...filled.map(rule),
-    ".link-mark::before{width:1.12em;height:1.12em;vertical-align:-.18em;background:var(--text)}",
-    `.link-mark${picture}::before{background:var(--link-mark) center/contain no-repeat;mask:none}`,
-    "}",
+    ":root .link-mark::before{width:1.12em;height:1.12em;vertical-align:-.18em;background:var(--text)}",
+    `:root .link-mark${picture}::before{background:var(--link-mark) center/contain no-repeat;mask:none}`,
   ].join("\n");
 }
 

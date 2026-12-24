@@ -188,15 +188,18 @@ const server = Bun.serve({
       return sse(`${event(delta, conversation.calls ? "tool_calls" : "stop")}data: [DONE]\n\n`);
     }
 
-    if (!hasToolResult(body.messages)) {
+    const results = (body.messages ?? []).filter((message) => message?.role === "tool").length;
+    // A call with `after` waits for that many tool results, like a tool that has to load first.
+    const calls = firstCalls.filter((call) => (call.after ?? 0) === results);
+    if (!hasToolResult(body.messages) || calls.length) {
       return sse(
         [
           event({ role: "assistant", content: "Проверяю README. " }),
           event(
             {
-              tool_calls: firstCalls.map((call, index) => ({
+              tool_calls: calls.map((call, index) => ({
                 index,
-                id: call.id ?? `call_preview_${index}`,
+                id: call.id ?? `call_preview_${results + index}`,
                 type: "function",
                 function: { name: call.name, arguments: JSON.stringify(call.arguments) },
               })),

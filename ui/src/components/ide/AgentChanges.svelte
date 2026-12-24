@@ -36,7 +36,7 @@
   .change { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 54px; padding: 8px 14px; text-align: left; color: var(--text-2); }
   .change.active { background: var(--raised); color: var(--text); }
   .path { display: flex; flex: 1; flex-direction: column; min-width: 0; } strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; } small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
-  .stat { display: flex; gap: 5px; font-family: var(--mono); font-size: 12px; } .state { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .stat { display: flex; gap: 5px; font-size: 12px; } .state { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
   .hint { padding: 16px; font-size: 12px; color: var(--muted); }
   .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 20px; color: var(--muted); text-align: center; } h3 { color: var(--text-2); font-size: 13px; font-weight: 500; } .empty p { font-size: 13px; }
 </style>

@@ -22,7 +22,7 @@
 <style>
   .review { display: flex; flex-direction: column; min-height: 0; height: 100%; }
   header { display: flex; align-items: center; flex: none; gap: 12px; min-height: 42px; padding: 0 8px 0 18px; border-bottom: 1px solid var(--line); font-size: 12px; }
-  .path { display: flex; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-2); font-family: var(--mono); }
+  .path { display: flex; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-2); }
   .dir { overflow: hidden; text-overflow: ellipsis; }
   .name { flex: none; max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
   button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 8px; border-radius: calc(5px * var(--round)); color: var(--text-2); white-space: nowrap; } button:hover { background: var(--raised); color: var(--text); }

@@ -1,11 +1,8 @@
 export default {
-  "A deny decision always stops this action. This setting controls unexpected failures only.":
-    "Явна заборона завжди зупиняє дію. Це налаштування стосується лише збоїв.",
   "A name you will recognize": "Зрозуміла вам назва",
   Action: "Дія",
   "Action blocked": "Дію заблоковано",
   "Add hook": "Додати хук",
-  "All events": "Усі події",
   "Can block the action": "Може зупинити дію",
   "Check a tool before it runs, add project context, or notify another service when work finishes. Choose an event above to create your first hook.":
     "Перевіряйте інструмент перед запуском, додавайте контекст проєкту або сповіщайте інший сервіс про завершення роботи. Виберіть подію вище, щоб створити перший хук.",
@@ -13,8 +10,6 @@ export default {
   "Conditions did not match": "Умови не збіглися",
   "Connect your workflow": "Підключіть свій робочий процес",
   "Context added": "Доданий контекст",
-  "Continue without waiting. This hook cannot block an action or add context to the current step.":
-    "Продовжувати без очікування. Цей хук не може зупинити дію або додати контекст до поточного кроку.",
   Duplicate: "Дублювати",
   "Enable hook {0}": ["Увімкнути хук ", 0, ""],
   "Enter the full hook URL.": "Введіть повний URL хука.",
@@ -22,8 +17,6 @@ export default {
   "Example command": "Приклад команди",
   "Example message": "Приклад повідомлення",
   "Example path": "Приклад шляху",
-  Execution: "Виконання",
-  Hook: "Хук",
   "Hook failed": "Збій хука",
   "Hook passed": "Хук виконано",
   "Hook timeout must be between 0.1 and 60 seconds.": "Таймаут хука має бути від 0,1 до 60 секунд.",
@@ -43,8 +36,6 @@ export default {
   "Send an HTTP request": "Надіслати HTTP-запит",
   "Sends a POST request containing the event data. Your endpoint can return a decision and additional context.":
     "Надсилає POST-запит із даними події. Ваш сервіс може повернути рішення й додатковий контекст.",
-  "Stop the action if the hook crashes, times out, or returns an invalid response.":
-    "Зупиняти дію, якщо хук завершився з помилкою, перевищив таймаут або повернув некоректну відповідь.",
   Success: "Успіх",
   "Test hook": "Перевірити хук",
   "Test this draft without saving. The command or HTTP request really runs using the example below, even if the hook is disabled.":
@@ -56,9 +47,6 @@ export default {
     0,
     " хуків.",
   ],
-  "This event observes an action that already happened. A deny decision has no effect.":
-    "Ця подія спостерігає за вже виконаною дією. Рішення про заборону ні на що не впливає.",
-  "Timeout, seconds": "Таймаут, с",
   "Tool name": "Назва інструмента",
   "Tool result": "Результат інструмента",
   "Untitled hook": "Хук без назви",
@@ -67,11 +55,7 @@ export default {
   When: "Коли",
   "Your hooks": "Ваші хуки",
   "{0} conditions": ["Умов: ", 0, ""],
-  "{0} copy": ["", 0, ", копія"],
   "{0} enabled": ["Увімкнено: ", 0, ""],
-  "Inherited environment variables": "Змінні з оточення застосунку",
-  "One variable name per line. Only these extra variables are passed from the app environment.":
-    "По одній назві змінної на рядок. З оточення застосунку передаються лише ці додаткові змінні.",
   "Before each run in this session.": "Перед кожним запуском у цій сесії.",
   "Before a user message reaches the model.": "Перед передаванням повідомлення користувача моделі.",
   "Before a tool runs. A denial prevents execution.":
@@ -94,13 +78,6 @@ export default {
     "Під час запуску або завершення субагента. Заблокувати можна лише запуск.",
   "Before a group of tools runs. Conditions match one tool in the group.":
     "Перед запуском групи інструментів. Усі умови мають збігтися для одного інструмента групи.",
-  "Response format": "Формат відповіді",
-  "Text output": "Текстовий вивід",
-  "JSON decision and context": "Рішення й контекст у JSON",
-  "Use ordinary scripts and formatters. Output is a log; exit code 2 can still block an action.":
-    "Підходить для звичайних скриптів і форматерів. Вивід потрапляє до журналу; код 2 усе ще може зупинити дію.",
-  "Return a JSON object with decision, reason, or additionalContext. Empty output is accepted.":
-    "Поверніть об’єкт JSON із полями decision, reason або additionalContext. Порожній вивід допустимий.",
   "Recent hook activity": "Останні запуски хуків",
   "Actual hook runs in the current task, newest first. Test runs appear in the editor only.":
     "Справжні запуски хуків у поточному завданні, спочатку нові. Перевірки чернеток видно лише в редакторі.",

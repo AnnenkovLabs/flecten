@@ -106,7 +106,7 @@ describe("searchSettingsSections", () => {
     expect(searchSettingsSections("sendShortcut").map((entry) => entry.id)).toEqual(["general"]);
     expect(searchSettingsSections("maxCostUsd")).toEqual([]);
     expect(searchSettingsSections("модели")[0]?.id).toBe("models");
-    expect(searchSettingsSections("bashTimeoutMs").map((entry) => entry.id)).toEqual(["tools"]);
+    expect(searchSettingsSections("notifyOnExit").map((entry) => entry.id)).toEqual(["tools"]);
     expect(searchSettingsSections("разрешения").map((entry) => entry.id)).toEqual(["permissions"]);
     expect(searchSettingsSections("песочница").map((entry) => entry.id)).toEqual(["permissions"]);
     expect(SETTINGS_SECTIONS.some((entry) => entry.id === ("sandbox" as string))).toBe(false);

@@ -19,7 +19,6 @@ export default {
   "Term category": "术语分类",
   "All categories": "全部分类",
   "Loading dictionary…": "正在加载词典…",
-  "Terms found: {0}": ["找到的术语：", 0, ""],
   "Locally overridden": "已使用本地释义",
   "Common confusion": "常见混淆",
   "Customize locally": "自定义本地释义",

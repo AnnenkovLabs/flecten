@@ -457,9 +457,12 @@
     text-align: end;
     white-space: nowrap;
   }
+  /* Its place is kept, so the slider does not jump while it is dragged off the default. */
   .scale-control button {
+    order: -1;
     flex: none;
     width: var(--control-h);
     padding: 0;
   }
+  .scale-control button:disabled { visibility: hidden; }
 </style>

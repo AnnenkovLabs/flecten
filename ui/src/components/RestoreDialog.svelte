@@ -86,7 +86,6 @@
   .label {
     overflow: hidden;
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -131,7 +130,6 @@
     display: block;
     overflow: hidden;
     color: var(--text-body);
-    font-family: var(--mono);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;

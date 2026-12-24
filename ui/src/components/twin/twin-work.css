@@ -222,7 +222,6 @@
 
 .twin-popover article.is-error blockquote {
   color: var(--error);
-  font-family: var(--mono);
   font-size: 12px;
 }
 

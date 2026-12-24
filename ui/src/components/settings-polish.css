@@ -1,6 +1,7 @@
 /* Shared settings groups, controls and responsive layout. */
 
-.settings-section > h2 {
+.settings-section > h2,
+.st-section-head > h2 {
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -15,7 +16,6 @@
 }
 
 .st-group-title {
-  padding-left: 2px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
@@ -107,6 +107,9 @@
   padding: 8px 12px;
 }
 
+/* The row already has its height; the switch inside must not stretch it. */
+.st-row .st-switch { min-height: 0; }
+
 .st-switch.st-row .st-switch-copy strong {
   color: var(--text);
   font-size: 13.5px;
@@ -118,7 +121,6 @@
 }
 
 .st-group-note {
-  padding: 0 2px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
@@ -130,7 +132,7 @@
   align-items: center;
   gap: 24px;
   min-height: 44px;
-  padding: 8px 16px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 
@@ -147,16 +149,12 @@
   overflow-wrap: anywhere;
 }
 
-.st-about-row .st-mono {
-  white-space: normal;
-}
-
 .st-empty-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 16px;
+  padding: 12px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -173,25 +171,14 @@
   gap: 12px;
 }
 
-.server-card {
-  padding: 16px;
-  border-radius: calc(12px * var(--round));
-  background: var(--surface);
-}
-
-.st-card .st-input,
-.server-card .st-input {
+.st-card .st-input {
   border-radius: calc(8px * var(--round));
-}
-
-.server-list {
-  gap: 10px;
 }
 
 .diagnostic {
   background: transparent;
   border-radius: 0;
-  padding: 10px 16px;
+  padding: 10px 12px;
 }
 
 .settings-foot {
@@ -218,7 +205,6 @@
 
   /* The active mode already labels this rail. Leave room for the action. */
   .rail .rail-title { display: none; }
-  .rail .rail-head { padding: 0; }
   .rail-head > .st-btn { width: 100%; }
 
   .main-scroll > * {
@@ -232,6 +218,17 @@
     padding-top: 18px;
   }
 }
+
+/* A page title keeps its place whether or not it has a button next to it. */
+.st-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.st-section-head > .st-btn { margin-block: -10px; }
 
 .st-section-description {
   max-width: 60ch;
@@ -263,17 +260,21 @@
   .settings-foot, .discard-bar { flex-wrap: wrap; gap: 8px; }
   .settings-foot { padding-inline: 12px; }
   .foot-actions, .discard-actions { margin-inline-start: auto; }
-  .st-row:not(.st-switch) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+  /* A switch or a button keeps its place on the right; only a control too wide for the line moves under the text. */
+  .st-row:not(.st-switch, .st-row--stacked) {
+    flex-wrap: wrap;
+    gap: 8px 16px;
   }
+
+  .st-row:not(.st-switch, .st-row--stacked) .st-row-copy { flex-basis: 160px; }
 
   .st-row:not(.st-switch) .st-row-control {
     flex-wrap: wrap;
-    width: 100%;
     min-width: 0;
+    max-width: 100%;
   }
+
+  .st-row:not(.st-switch) .st-row-control:has(> :is([role="combobox"], .st-input:not(.st-input--number))) { width: 100%; }
 
   .st-row:not(.st-row--stacked) .st-row-control > [role="combobox"].st-input,
   .st-row:not(.st-row--stacked) .st-row-control > input.st-input:not(.st-input--number) {

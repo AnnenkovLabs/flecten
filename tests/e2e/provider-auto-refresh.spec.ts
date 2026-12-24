@@ -27,14 +27,14 @@ test("provider auto refresh preserves its settings and reveals manual overwrite 
       exact: true,
     });
 
-    async function openAdvanced(): Promise<void> {
+    async function openConnection(): Promise<void> {
       await page.getByRole("button", { name: "Настройки", exact: true }).click();
       await expect(settings).toHaveAttribute("aria-busy", "false");
       await page.getByRole("button", { name: "Провайдеры", exact: true }).click();
       await page.locator('[data-provider-id="e2e"]').click();
       await page.getByRole("tab", { name: "Модели", exact: true }).click();
       await expect(toggle).toHaveCount(0);
-      await page.getByRole("tab", { name: "Дополнительно", exact: true }).click();
+      await page.getByRole("tab", { name: "Подключение", exact: true }).click();
     }
 
     async function save(): Promise<void> {
@@ -44,10 +44,10 @@ test("provider auto refresh preserves its settings and reveals manual overwrite 
 
     async function reopen(): Promise<void> {
       await settings.getByRole("button", { name: "Закрыть настройки", exact: true }).click();
-      await openAdvanced();
+      await openConnection();
     }
 
-    await openAdvanced();
+    await openConnection();
     await expect(toggle).not.toBeChecked();
     await expect(overwrite).toHaveCount(0);
 

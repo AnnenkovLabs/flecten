@@ -3,7 +3,6 @@ export default {
   "That line does not exist any more.": "Esa línea ya no existe.",
   "Could not load that GitHub comment.": "No se pudo cargar ese comentario de GitHub.",
   "Fix this": "Arregla esto",
-  "GitHub: {0}": ["GitHub: ", 0],
   "Replied on {0}": ["Respondió en ", 0],
   "Change labels on GitHub?": "¿Cambiar etiquetas en GitHub?",
   "Rewrite a pull request description on GitHub?":
@@ -12,7 +11,6 @@ export default {
     "¿Subir cambios a la rama de un pull request en GitHub?",
   "Open a pull request on GitHub?": "¿Abrir un pull request en GitHub?",
   "Change something on GitHub?": "¿Cambiar algo en GitHub?",
-  "A change on GitHub": "Un cambio en GitHub",
   "Lets your lines answer when someone mentions them on GitHub, and tell you when a check on your pull requests fails.":
     "Tus líneas podrán responder cuando alguien las mencione en GitHub y avisarte si falla una comprobación de tus pull requests.",
   "Waiting for GitHub": "Esperando a GitHub",

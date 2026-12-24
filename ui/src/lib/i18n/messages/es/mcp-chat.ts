@@ -1,0 +1,38 @@
+export default {
+  Result: "Resultado",
+  "The full result is in the technical details":
+    "El resultado completo está en los detalles técnicos",
+  "The service says this only reads": "El servicio indica que esto solo lee",
+  "This can change data in {0}": ["Esto puede cambiar datos en ", 0],
+  "{0} wants to run: {1}": [0, " quiere ejecutar: ", 1],
+  "{0} wants to: {1}": [0, " quiere: ", 1],
+  "Open {0}?": ["¿Abrir ", 0, "?"],
+  "Allow for this chat": "Permitir en este chat",
+  "Always open {0}": ["Abrir siempre ", 0],
+  Refuse: "Rechazar",
+  "Widget from {0}: {1}": ["Widget de ", 0, ": ", 1],
+  Expand: "Ampliar",
+  "Saved copy, the service is not connected": "Copia guardada, el servicio no está conectado",
+  "The widget did not open": "El widget no se abrió",
+  "{0} asks you to open a page": [0, " te pide abrir una página"],
+  "{0} needs you to sign in to continue": [0, " necesita que inicies sesión para continuar"],
+  "This address uses special characters that can imitate another site. Check it carefully.":
+    "Esta dirección usa caracteres especiales que pueden imitar otro sitio. Revísala con atención.",
+  "This address cannot be opened: only encrypted pages are allowed.":
+    "No se puede abrir esta dirección: solo se permiten páginas cifradas.",
+  "Finish in the browser…": "Termina en el navegador…",
+  "This request has a field that cannot be shown here. Decline it.":
+    "La solicitud tiene un campo que no se puede mostrar aquí. Recházala.",
+  Skip: "Omitir",
+  "I am done": "Ya terminé",
+  "Added by {0}": ["Añadido por ", 0],
+  "{0}: context from the widget": [0, ": contexto del widget"],
+  "Remove context from {0}": ["Quitar el contexto de ", 0],
+  "Enter an email address": "Introduce una dirección de correo",
+  "Enter a full web address": "Introduce una dirección web completa",
+  "Enter a date": "Introduce una fecha",
+  "Choose at least {0}": ["Elige al menos ", 0],
+  "Choose at most {0}": ["Elige como máximo ", 0],
+  "Always allow this tool": "Permitir siempre esta herramienta",
+  "Structured data": "Datos estructurados",
+} as const;

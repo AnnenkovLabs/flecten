@@ -31,7 +31,7 @@
   @media(width < 720px) {
     dialog,dialog.side {width:100%;height:100dvh;max-height:none;max-width:none;border:none;border-radius:0}
     header {padding:calc(4px + env(safe-area-inset-top)) 8px 4px}
-    .body {padding:16px;flex:1}
+    .body {padding:16px;flex:1;scrollbar-width:none}
     footer {padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
   }
 </style>

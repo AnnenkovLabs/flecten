@@ -255,7 +255,7 @@
       </div>
     </section>
     {#if active}<div class="ide-toast-dock"><Toast /></div>{/if}
-    <IdeStatusBar branch={run.branch} project={run.project} {target} {reviewing} {line} {column} {selectedChars} {cursors} tabSize={prefs.tabSize} wrap={prefs.wrap} minimap={prefs.minimap} onOpenGit={() => selectLeft("git")} onToggleTabSize={() => ide.layout.set({ tabSize: prefs.tabSize === 2 ? 4 : 2 })} onExecute={execute} />
+    <IdeStatusBar branch={run.branch} project={run.project} {target} {reviewing} {line} {column} {selectedChars} {cursors} tabSize={prefs.tabSize} wrap={prefs.wrap} onOpenGit={() => selectLeft("git")} onToggleTabSize={() => ide.layout.set({ tabSize: prefs.tabSize === 2 ? 4 : 2 })} onExecute={execute} />
   </div>
   {#if agentOpen && active}
     <div class="ide-agent" in:revealDockFromRight>

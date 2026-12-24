@@ -40,6 +40,7 @@ export function sanitize(config: HarnessConfig): HarnessConfig {
     maskValues(server.env);
     if ("headers" in server) {
       for (const key of Object.keys(server.headers)) server.headers[key] = SECRET_MASK;
+      if (server.oauth?.clientSecret) server.oauth.clientSecret = SECRET_MASK;
     }
   }
   for (const hooks of Object.values(next.hooks)) {
@@ -218,6 +219,11 @@ export function mergeSecrets(
         next.headers,
         same && saved && "headers" in saved ? saved.headers : undefined,
       );
+      if (next.oauth?.clientSecret === SECRET_MASK) {
+        const kept = same && saved && "url" in saved ? saved.oauth?.clientSecret : undefined;
+        if (!kept) throw new Error(`mcp server "${id}": enter the client secret again`);
+        next.oauth = { ...next.oauth, clientSecret: kept };
+      }
     }
     servers[id] = next;
   }
@@ -371,6 +377,7 @@ export function configSecrets(config: HarnessConfig): string[] {
     for (const value of Object.values(server.env ?? {})) values.add(value);
     if ("headers" in server) {
       for (const value of Object.values(server.headers)) values.add(value);
+      if (server.oauth?.clientSecret) values.add(server.oauth.clientSecret);
     }
   }
   for (const hooks of Object.values(config.hooks)) {

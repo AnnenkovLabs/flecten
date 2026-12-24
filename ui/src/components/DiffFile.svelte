@@ -196,7 +196,6 @@
     min-width: 0;
     overflow: hidden;
     color: var(--text-2);
-    font-family: var(--mono);
     font-size: 12px;
     white-space: nowrap;
     user-select: text;
@@ -221,7 +220,6 @@
     height: 17px;
     flex: none;
     border-radius: 4px;
-    font-family: var(--mono);
     font-size: 12px;
     font-weight: 700;
   }
@@ -300,7 +298,6 @@
     padding: 4px 14px 4px 10px;
     background: var(--surface);
     color: var(--text-2);
-    font-family: var(--mono);
     font-size: 12px;
     text-align: left;
     transition: background-color var(--t-touch) var(--ease);

@@ -47,7 +47,7 @@
   .edit-example > summary { padding: var(--space-1) 0; color: var(--text-2); cursor: pointer; }
   .edit-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
   .edit-pair span { color: var(--muted); }
-  pre { margin: var(--space-1) 0 0; padding: var(--space-2); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 11px; line-height: 1.5; max-height: 160px; overflow: auto; }
+  pre { margin: var(--space-1) 0 0; padding: var(--space-2); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; max-height: 160px; overflow: auto; }
   .correction-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   form > .correction-error { color: var(--error); overflow-wrap: anywhere; }
   .twin-saved { display: flex; align-items: center; gap: var(--space-2); flex: none; margin: 0; padding: var(--space-2) var(--space-3); min-height: 40px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 12px; }

@@ -10,6 +10,12 @@ import { strictSchema } from "../../src/providers/schema";
 import type { ToolContext } from "../../src/tools/types";
 import { answerAgentEvent } from "../../ui/src/lib/agent-ui/connect";
 import type { AgentWindow } from "../../ui/src/lib/agent-ui/window";
+import {
+  clearComposerDraft,
+  composerDrafts,
+  composerTaskKey,
+  writeComposerDraft,
+} from "../../ui/src/lib/composer/drafts.svelte";
 
 const config = HarnessConfigSchema.parse({
   context: {},
@@ -28,7 +34,12 @@ function fakeWindow(options: { dirtySettings?: boolean; typing?: boolean; view?:
   const log: string[] = [];
   let view: "agent" | "atlas" = options.view ?? "agent";
   const win = {
-    run: { activeTask: "s", ide: { tabs: [] }, view: { subagents: { items: [] } } },
+    run: {
+      activeTask: "s",
+      sessions: [{ id: "s" }, { id: "t" }],
+      ide: { tabs: [] },
+      view: { subagents: { items: [] } },
+    },
     workspace: { dockOpen: false, surface: "thread" },
     atlas: { doc: { dirty: true, flush: async () => false } },
     shell: {
@@ -98,6 +109,26 @@ describe("window actions", () => {
     const other = fakeWindow();
     expect((await answerAgentEvent(other.win, event(open, "t")))?.error).toContain("another chat");
     expect([...typing.log, ...other.log]).toEqual([]);
+  });
+
+  test("a draft goes below their text, into its own chat, and never into another project", async () => {
+    const draft = (text: string) => ({ kind: "draft", text }) as const;
+    const { win } = fakeWindow();
+    const [mine, other] = [composerTaskKey("s"), composerTaskKey("t")];
+    writeComposerDraft("Their words", [], mine);
+    try {
+      expect((await answerAgentEvent(win, event(draft("Mine"))))?.ok).toBe(true);
+      expect(composerDrafts.values[mine]).toBe("Their words\n\nMine");
+      expect((await answerAgentEvent(win, event(draft("Next"), "t")))?.ok).toBe(true);
+      expect(composerDrafts.values[other]).toBe("Next");
+      expect(await answerAgentEvent(win, event(draft("Lost"), "elsewhere"))).toBeNull();
+      const typing = fakeWindow({ typing: true });
+      expect((await answerAgentEvent(typing.win, event(draft("No"))))?.error).toContain("typing");
+      expect(composerDrafts.values[mine]).toBe("Their words\n\nMine");
+    } finally {
+      clearComposerDraft(mine);
+      clearComposerDraft(other);
+    }
   });
 
   test("a replayed action is left alone, and a window without a desktop stays silent", async () => {

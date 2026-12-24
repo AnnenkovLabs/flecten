@@ -168,7 +168,7 @@ export class LinesRuntime {
   private async rebuildInbox() {
     for (const line of this.lines)
       for (const { task, request } of await line.tasks.pending(AbortSignal.timeout(60_000)))
-        this.inbox.add(line, request, task.project, task.sessionId);
+        this.inbox.add(line, request, task);
   }
 
   start() {
@@ -337,6 +337,10 @@ export class LinesRuntime {
       if (!line) return;
       const task = owns(line);
       if (!task) return;
+      if (event.explained) {
+        this.inbox.explain(task.sessionId, event.explained);
+        return;
+      }
       // A routine approval goes to the line itself; the person sees it only if the line does not settle it.
       asked = event.pending && "approval" in event.pending ? event.pending.approval : undefined;
       routine =
@@ -352,6 +356,7 @@ export class LinesRuntime {
       if (event.resolved && !event.state) return;
       event.threadId = task.threadId;
       event.source = task.project + ": " + task.title;
+      event.title = task.title;
       if (event.state) {
         task.state = event.state;
         task.updatedAt = iso();
@@ -387,7 +392,7 @@ export class LinesRuntime {
 
   /** A request that waits on the person: the inbox, and a push for an approval. */
   private ask(line: Line, pending: z.infer<typeof Pending>, task: LinesTask) {
-    this.inbox.add(line, pending, task.project, task.sessionId);
+    this.inbox.add(line, pending, task);
     if ("approval" in pending)
       this.push(line.book.line, "Waiting for your approval: " + task.title);
   }

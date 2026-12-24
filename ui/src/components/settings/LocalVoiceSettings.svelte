@@ -5,7 +5,6 @@
   import { requestAgent } from "../../lib/desktop";
   import type { AgentEvent } from "../../lib/types";
   import { type LocalVoiceOptions, VOSK_MODELS, WHISPER_MODELS } from "../../lib/voice-settings";
-  import Icon from "../Icon.svelte";
   import SettingsRow from "./SettingsRow.svelte";
 
   let { engine, options }: { engine: "faster-whisper" | "vosk"; options: LocalVoiceOptions } = $props();
@@ -71,23 +70,14 @@
     {#if busy}<button type="button" class="st-btn st-btn--quiet" onclick={cancel}>{t("Cancel")}</button>{/if}
   </div>
   {#if message}<p class:failed role="status">{message}</p>{/if}
-  <details class="st-details">
-    <summary>{t("Installation options")}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
-    <div class="st-details-body">
-      <SettingsRow title={t("Python for installation")} description={t("Python 3.9+ with the venv module.")} stacked>
-        <input class="st-input" aria-label={t("Python for voice input")} bind:value={options.python} disabled={!!busy} placeholder={t("python3 or full path")} oninput={clearResult} />
-      </SettingsRow>
-      {#if engine === "faster-whisper" && options.device === "cuda"}
-        <p>{t("NVIDIA requires CUDA 12 and cuDNN 9.")}</p>
-      {/if}
-    </div>
-  </details>
+  {#if engine === "faster-whisper" && options.device === "cuda"}
+    <p>{t("NVIDIA requires CUDA 12 and cuDNN 9.")}</p>
+  {/if}
 </div>
 
 <style>
-  .local-voice-setup { padding: 12px 16px 16px; display: grid; gap: 12px; }
+  .local-voice-setup { padding: 12px; display: grid; gap: 12px; }
   p { color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
   .local-voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .local-voice-actions button { min-height: 40px; }
   .failed { color: var(--error); }
 </style>

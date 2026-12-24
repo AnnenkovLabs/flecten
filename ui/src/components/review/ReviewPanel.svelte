@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phone } from "../../lib/phone.svelte";
   import { onMount } from "svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { ReviewStore } from "../../lib/review/store.svelte";
@@ -23,7 +24,7 @@
 </script>
 
 <section class="review-panel" aria-label={t("Code review")}>
-  <header class="review-head">
+  {#if !phone.current}<header class="review-head">
     <div class="review-head-title">
       <Icon name="review" size={16} />
       <h2>{t("Code review")}</h2>
@@ -55,7 +56,7 @@
         <Icon name="x" size={15} />
       </button>
     </div>
-  </header>
+  </header>{/if}
 
   {#if review.error}
     <p class="review-error" role="alert">{review.error}</p>

@@ -55,6 +55,8 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/session-history.ts`, `session-export.ts` | Retention policy, trash, and portable session export |
 | `shared/message-branches.ts`, `src/store/events/branches.ts`, `src/app/message-branches.ts`, `message-attachments.ts`, `session-pages.ts` | Typed message revisions, reused stored attachments, append-only branch selection, branched continuations, and branch-scoped page archives |
 | `src/app/extensions.ts`, `extension-runtime.ts`, `extension-handlers.ts` | MCP/skill lifecycle and UI elicitation requests |
+| `src/app/mcp-service.ts`, `mcp-edit.ts` | The MCP commands of the window: add, import, edit, access, remove, sign-in |
+| `src/app/mcp-widgets.ts`, `mcp-app-context.ts` | MCP widgets: open, call, read, and the note for the next message |
 | `src/app/provider-state.ts`, `provider-ops.ts`, `provider-secrets.ts` | Provider status projection, connectivity probes, catalog sync, and secret redaction |
 | `src/app/provider-auto-refresh.ts`, `src/providers/actualize.ts`, `shared/model-draft.ts`, `ui/src/components/ProviderModelRefresh.svelte` | Hourly model metadata refresh, baseline-preserving manual overrides, open-draft reconciliation, and per-provider settings |
 | `src/config/` | Schema versions, migrations, Zod schemas, defaults, unified global desktop profile, scoped secrets, destination binding, and atomic writes |
@@ -84,7 +86,10 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/core/skills/` | Port and step-boundary delivery of background-selected skills |
 | `src/app/skill-scout.ts`, `skill-conversation.ts`, `skill-service.ts` | Background selection lifecycle, the conversation it reads, and service wiring |
 | `src/app/skill-cards.ts`, `src/store/skill-cards.ts` | User-started metadata job and its per-user card file |
-| `src/mcp/` | SDK transports, OAuth PKCE, health checks, tool/resource/prompt catalogs, and elicitation |
+| `src/mcp/` | SDK transports, OAuth PKCE, health checks, tool/resource/prompt catalogs, elicitation, server views and widget pages |
+| `src/mcp/setup/` | Recognizing, finding and searching servers to add, and MCP bundles |
+| `src/config/mcp-secrets.ts` | Keys of MCP servers in the secret store |
+| `scripts/sync-mcp-logos.mjs` | Downloads the service logos in `ui/public/mcp-logos` and writes `ui/src/lib/mcp/logos.generated.ts` |
 | `src/modules/`, `src/core/modules/`, `src/app/modules.ts` | SDK/MCP module bundles, session/project platform services, hot-loading, dependency graph, trust, and append-only context |
 | `src/modules/marketplace.ts`, `marketplace-download.ts`, `shared/module-marketplace.ts` | Built-in and HTTPS module catalogs, package verification, dependency resolution, and marketplace IPC |
 | `src/marketplace/index.json` | Empty built-in catalog compiled into the binary with no implicit remote seeding |
@@ -139,6 +144,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `shell/update-policy.mjs`, `shared/update-settings.cjs` | Channel/feed/backoff policy and shared update settings normalization across sidecar and shell |
 | `ui/src/App.svelte` | Top-level screen composition and global keyboard shortcuts |
 | `ui/src/components/ProjectNavigation.svelte`, `ProjectTrust.svelte`, `ProjectGroup.svelte`, `ui/src/lib/run/projects.svelte.ts` | Sidebar project/session tree, folder context menu, and workspace trust prompt |
+| `ui/src/components/TaskCard.svelte`, `ui/src/lib/task-card.svelte.ts` | The one card beside the sidebar that follows the hovered or focused chat row |
 | `ui/src/app.css` | Single source of design tokens, font declarations, and base styles |
 | `ui/src/lib/interface-scale.svelte.ts`, `ui/src/lib/appearance.svelte.ts`, `components/settings/AppearanceSettings.svelte`, `ScaleSlider.svelte` | Window-persisted interface zoom (75-125% via `webFrame`), reading text scale, HTML summary scale, chat width, and code/terminal font sizes |
 | `ui/src/controls.css` | Shared button, input, and toggle primitives across surfaces |

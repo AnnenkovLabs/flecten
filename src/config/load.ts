@@ -13,6 +13,7 @@ import { HarnessError } from "../errors";
 import { atomicWrite } from "../util/atomic";
 import { migrateDataDirectory } from "./data-directory";
 import { defaultConfig } from "./defaults";
+import { hasMcpSecrets, mcpSecretName, restoreMcpSecrets, takeMcpSecrets } from "./mcp-secrets";
 import { migrateConfig } from "./migrate";
 import { profilePath } from "./profile";
 import {
@@ -208,6 +209,9 @@ async function loadConfigFile(
     ...Object.keys(config.providers),
     ...WEB_SEARCH_PROVIDER_IDS.map(webSearchSecretKey),
     ...Object.keys(config.images?.services ?? {}).map(imageSecretKey),
+    ...Object.entries(config.mcp.servers)
+      .filter(([, server]) => hasMcpSecrets(server))
+      .map(([id]) => mcpSecretName(id)),
   ];
   const secrets = await loadSecrets(cwd, secretNames);
   for (const [id, provider] of Object.entries(config.providers)) {
@@ -251,6 +255,9 @@ async function loadConfigFile(
     );
     if (key && !entry.apiKey) entry.apiKey = key;
   }
+
+  for (const [id, server] of Object.entries(config.mcp.servers))
+    restoreMcpSecrets(server, secrets[mcpSecretName(id)]);
 
   if (!config.providers[config.provider]) {
     throw new HarnessError(
@@ -338,6 +345,10 @@ async function saveConfigFileUnlocked(
         entry.apiKey,
       );
     delete entry.apiKey;
+  }
+  for (const [id, server] of Object.entries(parsed.mcp.servers)) {
+    const stored = takeMcpSecrets(server);
+    if (stored) secrets[mcpSecretName(id)] = stored;
   }
   await saveSecrets(cwd, secrets, { deletes: [...cleared] });
   // A symlinked config (dotfiles) keeps its link: the target file is replaced, not the link.

@@ -24,9 +24,4 @@ export default {
   checks: "перевірки",
   changes: "зміни",
   "Quote in message": "Процитувати в повідомленні",
-  "Tag icons": "Значки тегів",
-  "How files, links, and commands look in messages and replies.":
-    "Який вигляд мають файли, посилання й команди в повідомленнях і відповідях.",
-  "Filled, in color": "Залиті, кольорові",
-  "Outline only": "Контурні",
 } as const;

@@ -193,7 +193,6 @@
     flex: none;
     padding: 0 8px 0 16px;
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
   }
 
@@ -212,7 +211,6 @@
     height: 40px;
     border-radius: calc(7px * var(--round));
     color: var(--muted);
-    font-family: var(--mono);
     font-size: 12px;
     transition:
       background var(--t-touch) var(--ease),

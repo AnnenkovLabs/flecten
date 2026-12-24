@@ -34,7 +34,6 @@ export default {
   "Replace {0} matches": ["Замінити збіги: ", 0],
   "Diff text": "Текст змін",
   "Toggle minimap": "Перемкнути мінікарту",
-  Minimap: "Мінікарта",
   "{0} selected": ["виділено: ", 0],
   "{0} cursors": ["курсорів: ", 0],
   "Search in code": "Пошук у коді",

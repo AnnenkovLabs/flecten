@@ -10,21 +10,8 @@
 
   let { dictionary }: { dictionary: DictionaryStore } = $props();
   let expandedIds = $state<Record<string, boolean>>({});
-  let showAllCategories = $state(false);
   const publicCount = $derived(dictionary.snapshot?.entries.filter((entry) => entry.source === "public").length ?? 0);
   const localCount = $derived(dictionary.snapshot?.entries.filter((entry) => entry.source === "local").length ?? 0);
-  const scopeCategories = $derived(
-    [...new Set((dictionary.snapshot?.entries ?? []).filter((entry) => entry.source === dictionary.scope).map((entry) => entry.category))].sort(),
-  );
-  const visibleCategories = $derived.by(() => {
-    if (showAllCategories || scopeCategories.length <= 7) return scopeCategories;
-    const base = scopeCategories.slice(0, 6);
-    if (dictionary.category && !base.includes(dictionary.category) && scopeCategories.includes(dictionary.category)) {
-      return [...base.slice(0, 5), dictionary.category];
-    }
-    return base;
-  });
-  const hiddenCategoryCount = $derived(Math.max(0, scopeCategories.length - visibleCategories.length));
   const singleResult = $derived(dictionary.entries.length === 1);
 
   function isOpen(key: string): boolean {
@@ -107,36 +94,11 @@
         <Select class="st-select" bind:value={dictionary.category} aria-label={t("Term category")}
           options={[{ value: "", label: t("All categories") }, ...dictionary.categories.map((category) => ({ value: category, label: category }))]} />
       </div>
-
-      {#if dictionary.snapshot && scopeCategories.length > 1}
-        <div class="dictionary-category-pills">
-          <button class="dictionary-pill" class:is-active={dictionary.category === ""} type="button" onclick={() => (dictionary.category = "")}>
-            {t("All categories")}
-          </button>
-          {#each visibleCategories as category (category)}
-            <button class="dictionary-pill" class:is-active={dictionary.category === category} type="button" onclick={() => (dictionary.category = dictionary.category === category ? "" : category)}>
-              {category}
-            </button>
-          {/each}
-          {#if hiddenCategoryCount > 0}
-            <button class="dictionary-pill dictionary-pill--more" type="button" onclick={() => (showAllCategories = true)}>
-              +{hiddenCategoryCount}
-            </button>
-          {:else if showAllCategories && scopeCategories.length > 7}
-            <button class="dictionary-pill dictionary-pill--more" type="button" onclick={() => (showAllCategories = false)}>
-              {t("Show Less")}
-            </button>
-          {/if}
-        </div>
-      {/if}
     </div>
 
     {#if dictionary.loading}
       <p class="st-hint" role="status">{t("Loading dictionary…")}</p>
     {:else if dictionary.snapshot}
-      <div class="dictionary-meta-bar">
-        <p class="st-hint dictionary-count" role="status">{t("Terms found: {0}", [dictionary.entries.length])}</p>
-      </div>
       <div class="dictionary-list">
         {#each dictionary.entries as entry (`${entry.source}:${entry.id}`)}
           {@const key = `${entry.source}:${entry.id}`}

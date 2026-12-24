@@ -8,11 +8,10 @@
     text: string | (() => string | Promise<string>);
     label: string;
     caption?: string;
-    pendingLabel?: string;
     disabled?: boolean;
   }
 
-  let { text, label, caption, pendingLabel = t("Copying…"), disabled = false }: Props = $props();
+  let { text, label, caption, disabled = false }: Props = $props();
   const feedback = new CopyFeedback();
   const title = $derived(feedback.copied ? t("Copied") : label);
   onDestroy(() => feedback.dispose());
@@ -31,8 +30,7 @@
   <MorphIcon name={feedback.copied ? "check" : "copy"} size={14} stroke={feedback.copied ? 2.2 : 1.7} />
   {#if caption}
     <span class="copy-caption" aria-hidden="true">
-      <span class:is-visible={!feedback.pending && !feedback.copied}>{caption}</span>
-      <span class:is-visible={feedback.pending}>{pendingLabel}</span>
+      <span class:is-visible={!feedback.copied}>{caption}</span>
       <span class:is-visible={feedback.copied}>{t("Copied")}</span>
     </span>
   {/if}
@@ -41,7 +39,7 @@
 <style>
   .copy-button.is-copied { color: var(--success); }
   .copy-button:disabled { opacity: 0.45; }
-  .copy-caption { display: grid; }
+  .copy-caption { display: grid; text-align: start; }
   .copy-caption > span { grid-area: 1 / 1; visibility: hidden; }
   .copy-caption > .is-visible { visibility: visible; }
 </style>

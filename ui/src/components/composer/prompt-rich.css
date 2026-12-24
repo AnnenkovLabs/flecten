@@ -15,7 +15,6 @@
   padding: 0.05em 0.3em;
   border-radius: 4px;
   background: color-mix(in srgb, currentColor 10%, transparent);
-  font-family: var(--mono);
   font-size: 0.9em;
 }
 .prompt-rich pre {
@@ -31,7 +30,7 @@
 .prompt-rich pre[data-language]::before {
   display: block;
   content: attr(data-language);
-  font: 500 11px/1.6 var(--mono);
+  font: 500 11px/1.6 var(--font);
   opacity: 0.65;
   user-select: none;
 }

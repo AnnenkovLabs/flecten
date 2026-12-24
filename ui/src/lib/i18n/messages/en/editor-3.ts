@@ -34,7 +34,6 @@ export default {
   "Replace {0} matches": ["Replace ", 0, " matches"],
   "Diff text": "Diff text",
   "Toggle minimap": "Toggle minimap",
-  Minimap: "Minimap",
   "{0} selected": [0, " selected"],
   "{0} cursors": [0, " cursors"],
   "Search in code": "Search in code",

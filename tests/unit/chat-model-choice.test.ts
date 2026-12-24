@@ -292,7 +292,7 @@ test("a model event received while opening wins over an older status snapshot", 
   const h = harness();
   h.delayStatus();
   const opening = h.store.selectTask("existing");
-  await flush();
+  while (h.statusReplies.length === 0) await flush();
   h.store.handle({
     type: "model.selected",
     sessionId: "existing",
@@ -302,6 +302,39 @@ test("a model event received while opening wins over an older status snapshot", 
   for (const reply of h.statusReplies) reply();
   await opening;
   expect(h.store.model).toBe("first");
+});
+
+test("a chat is shown from its history while the core still wakes the session", async () => {
+  const h = harness();
+  h.events.set("existing", [
+    {
+      type: "session.started",
+      sessionId: "existing",
+      prompt: "Hi",
+      provider: "relay",
+      model: "first",
+    },
+  ]);
+  h.saved.set("existing", { provider: "relay", model: "second" });
+  h.delayStatus();
+  const opening = h.store.selectTask("existing");
+  while (h.statusReplies.length === 0) await flush();
+  expect(h.store.openingTask).toBeNull();
+  expect(h.store.activeTask).toBe("existing");
+  expect(h.store.model).toBe("first");
+  expect(h.store.view.thread.items.length).toBeGreaterThan(0);
+  for (const reply of h.statusReplies) reply();
+  await opening;
+  expect(h.store.model).toBe("second");
+});
+
+test("a shell request for the chat that is already opening does not load it twice", async () => {
+  const { store, calls } = harness();
+  const opening = store.selectTask("existing");
+  store.handle({ type: "session.open", id: "existing" });
+  await opening;
+  expect(calls.filter((command) => command.type === "sessions.get")).toHaveLength(1);
+  expect(store.activeTask).toBe("existing");
 });
 
 test("each chat keeps its difficulty, a new one starts in Standard and sending carries the choice", async () => {

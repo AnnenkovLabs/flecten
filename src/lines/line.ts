@@ -7,8 +7,10 @@ import githubTriage from "../../prompts/lines/github-triage.md" with { type: "te
 import stale from "../../prompts/lines/stale.md" with { type: "text" };
 import wake from "../../prompts/lines/wake.md" with { type: "text" };
 import {
+  type LinesJournalEntry,
   LinesJournalKindSchema,
   type LinesLine,
+  type LinesTask,
   LinesTaskSchema,
   LinesTrustSchema,
 } from "../../shared/lines";
@@ -29,6 +31,10 @@ export const WakeEvent = z.object({
   kind: LinesJournalKindSchema,
   pending: Pending.optional(),
   resolved: z.string().optional(),
+  /** A plain sentence on what a command waiting for approval does. */
+  explained: z.object({ callId: z.string(), text: z.string() }).optional(),
+  /** The task's own title, for the person. */
+  title: z.string().optional(),
   source: z.string(),
   threadId: z.string().optional(),
   trust: LinesTrustSchema,
@@ -45,6 +51,14 @@ export const WakeEvent = z.object({
   gate: z.boolean().optional(),
 });
 type Wake = z.infer<typeof WakeEvent>;
+/** The task states that wake a line, as the person reads them in the activity. */
+const TASK_ACTS: Partial<Record<LinesTask["state"], LinesJournalEntry["act"]>> = {
+  finished: "task.finished",
+  failed: "task.failed",
+  interrupted: "task.interrupted",
+  waiting_approval: "task.asked",
+  waiting_answer: "task.asked",
+};
 
 export class Line {
   readonly book;
@@ -120,6 +134,9 @@ export class Line {
     const record =
       entry ?? book.entry({ kind, source, reason: event.reason ?? kind, decision: "woke" });
     Object.assign(record, { dedupeKey, threadId, excerpt: body.slice(0, 300) });
+    if (event.state) record.act = TASK_ACTS[event.state];
+    if (event.title) record.title = event.title;
+    if (event.state || kind === "incident") record.project = event.project;
     if (event.reason === "thread due") record.due = thread?.due;
     const bypass = !!thread || kind === "reconcile" || event.gate === false;
     const skip = this.paused ? "paused" : null;

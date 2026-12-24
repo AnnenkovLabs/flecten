@@ -31,6 +31,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "chrome130",
+    // The MCP Apps bridge logs every message with console.debug.
+    rolldownOptions: { treeshake: { manualPureFunctions: ["console.debug"] } },
   },
   server: {
     port: 5173,

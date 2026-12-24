@@ -23,7 +23,7 @@
 .editor .at-italic { font-style: italic; }
 .editor .at-strike { text-decoration: line-through; }
 .editor .at-inline,
-.editor code { font: 14px/1.5 var(--mono); background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: calc(6px * var(--round)); padding: 2px 5px; color: var(--text); }
+.editor code { font: 14px/1.5 var(--font); background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: calc(6px * var(--round)); padding: 2px 5px; color: var(--text); }
 .editor .at-quote { border-left: 3px solid var(--line-strong); padding-left: 16px; color: var(--text-2); }
 
 /* Lists: one step of 24px per level, the marker hangs in it. */
@@ -140,7 +140,7 @@
 .editor .cm-tooltip.at-menu > ul > li[aria-selected="true"] { background: var(--raised-hover); color: var(--text); }
 .editor .at-menu-icon { display: grid; place-items: center; width: 18px; color: var(--text-2); flex: none; }
 .editor .at-menu .cm-completionLabel { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.editor .at-menu .cm-completionDetail { font: 12px var(--mono); color: var(--muted); margin: 0; }
+.editor .at-menu .cm-completionDetail { font: 12px var(--font); color: var(--muted); margin: 0; }
 .editor .at-menu .cm-completionMatchedText { text-decoration: none; }
 
 @media (pointer: coarse) {

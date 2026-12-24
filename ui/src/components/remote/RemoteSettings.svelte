@@ -103,8 +103,7 @@
 </section>
 
 <style>
-  .settings-section { gap: var(--space-4); }
-  .hero { padding:20px 16px 12px; }
+  .hero { padding:20px 12px 12px; }
   .hero > * + * { border-top:0; }
   .link { display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:12px; color:var(--muted); }
   .wire { width:120px; border-top:2px dashed var(--line-strong); }

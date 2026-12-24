@@ -8,7 +8,6 @@ export default {
   "{0}, {1} ms {2}": ["", 0, "，", 1, " 毫秒 ", 2, ""],
   "The conditions did not match the example, or the hook is disabled.":
     "匹配条件与示例不符，或自动操作已停用。",
-  "Run in background": "在后台运行",
   Type: "类型",
   "HTTP URL": "HTTP 地址",
   "Hook command": "自动操作命令",
@@ -71,9 +70,7 @@ export default {
   "Plugin conversion and harness self-configuration guides.": "插件迁移与 Flecten 自身配置指南。",
   allowed: "已允许",
   "requires approval": "需要确认",
-  "shared session permissions": "会话通用权限",
   "determined by the server at sign-in": "由服务器在登录时确定",
-  Legacy: "旧版",
   "Response without output": "无输出的回复",
   "English 简体中文 Português Español 日本語 Українська Русский":
     "English 简体中文 Português Español 日本語 Українська Русский",

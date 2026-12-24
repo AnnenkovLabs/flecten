@@ -19,7 +19,6 @@ export default {
   "Term category": "Категорія терміна",
   "All categories": "Усі категорії",
   "Loading dictionary…": "Завантаження словника…",
-  "Terms found: {0}": ["Знайдено термінів: ", 0, ""],
   "Locally overridden": "Є локальне значення",
   "Common confusion": "Поширена плутанина",
   "Customize locally": "Задати локальне значення",

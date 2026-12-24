@@ -120,11 +120,13 @@ test("install a module, let the agent activate it, and use its custom UI with th
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await dialog.getByRole("button", { name: "Modules", exact: true }).click();
     await dialog.getByRole("button", { name: "Installed", exact: false }).click();
-    await dialog.getByText("Or enter a folder path", { exact: true }).click();
-    await dialog
-      .getByLabel("Module folder", { exact: true })
-      .fill(join(import.meta.dirname, "../fixtures/modules/sqlite-journal"));
-    await dialog.getByRole("button", { name: "Install", exact: true }).click();
+    await h.app.evaluate(
+      ({ dialog: nativeDialog }, folder) => {
+        nativeDialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      },
+      join(import.meta.dirname, "../fixtures/modules/sqlite-journal"),
+    );
+    await dialog.getByRole("button", { name: "Choose folder", exact: true }).click();
     const journal = dialog
       .locator("article")
       .filter({ has: page.getByRole("heading", { name: "sqlite-journal", exact: true }) });
@@ -141,7 +143,6 @@ test("install a module, let the agent activate it, and use its custom UI with th
     await journalToggle.click({ force: true });
     await expect(journal.getByText("Project service", { exact: true })).toBeVisible();
     await journal.getByText("Contents and location", { exact: true }).click();
-    await expect(journal.getByText("replace: harness.storage@1", { exact: true })).toBeVisible();
     for (const [width, height] of [
       [1480, 940],
       [1180, 640],

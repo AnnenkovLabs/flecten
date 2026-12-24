@@ -18,7 +18,6 @@
     place-items: center;
     flex: none;
     border-radius: 4px;
-    font-family: var(--mono);
     font-size: 8.5px;
     font-weight: 700;
     letter-spacing: -0.02em;

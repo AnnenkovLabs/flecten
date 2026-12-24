@@ -247,9 +247,30 @@ export function sendAgent(command: AgentCommand): boolean {
   return bridge.send(JSON.parse(JSON.stringify(command)) as AgentCommand) !== false;
 }
 
-export function onAgentEvent(listener: (event: AgentEvent) => void): () => void {
-  const unsubscribe = getDesktop()?.agent?.onEvent(listener);
-  return typeof unsubscribe === "function" ? unsubscribe : () => undefined;
+type AgentListener = (event: AgentEvent) => void;
+type AgentBridge = NonNullable<DesktopBridge["agent"]>;
+const agentListeners = new WeakMap<AgentBridge, Set<AgentListener>>();
+const detachers = new WeakMap<Set<AgentListener>, () => void>();
+
+/** Electron deep-copies an event for every bridge subscriber, so the window holds only one. */
+export function onAgentEvent(listener: AgentListener): () => void {
+  const bridge = getDesktop()?.agent;
+  if (!bridge) return () => undefined;
+  const shared = agentListeners.get(bridge);
+  const listeners = shared ?? new Set<AgentListener>();
+  listeners.add(listener);
+  if (!shared) {
+    agentListeners.set(bridge, listeners);
+    const detach = bridge.onEvent((event) => {
+      for (const each of [...listeners]) each(event);
+    });
+    detachers.set(listeners, detach);
+  }
+  return () => {
+    if (!listeners.delete(listener) || listeners.size > 0) return;
+    agentListeners.delete(bridge);
+    detachers.get(listeners)?.();
+  };
 }
 
 export async function getUpdaterState(): Promise<UpdaterStatus | null> {

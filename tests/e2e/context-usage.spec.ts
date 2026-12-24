@@ -24,17 +24,9 @@ test("context details show real usage, fit both viewports and survive reopening"
     await page.setViewportSize({ width: 1480, height: 940 });
     await expect(page.locator(".model-button")).toContainText("E2E Mock");
     const button = page.locator(".lh-context-button");
-    await expect(button).toBeVisible();
-    await button.click({ force: true });
     const popup = page.locator(".lh-context-pop");
-    await expect(popup).toContainText("Чат сожмётся сам");
-    await expect(popup).not.toContainText("запросов в этой задаче ещё не было");
-    await expect(popup.locator(".lh-context-compact")).toBeDisabled();
-    await hiddenScreenshot(harness, test.info().outputPath("context-empty.png"));
-    const buttonBox = await button.boundingBox();
-    expect(buttonBox?.width).toBeLessThan(62);
-    await page.keyboard.press("Escape");
-    await expect(button).toBeFocused();
+    // An empty chat has nothing to show yet.
+    await expect(button).toHaveCount(0);
     await page.locator("#prompt").fill("Проверь README");
     await page.locator("#prompt").press("Enter");
     await expect(page.locator(".answer").last()).toBeVisible();
@@ -70,6 +62,8 @@ test("context details show real usage, fit both viewports and survive reopening"
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width - 7);
       await hiddenScreenshot(harness, test.info().outputPath(`context-${width}.png`));
       await page.keyboard.press("Escape");
+      await expect(button).toBeFocused();
+      expect((await button.boundingBox())?.width).toBeLessThan(62);
     }
     await page.reload();
     await task.click({ force: true });

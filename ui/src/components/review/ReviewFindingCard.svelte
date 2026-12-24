@@ -28,7 +28,7 @@
   </header>
   <button
     type="button"
-    class="review-link st-mono"
+    class="review-link"
     onclick={() => review.openFile(finding.file, finding.startLine)}
   >
     {finding.file}:{lines}

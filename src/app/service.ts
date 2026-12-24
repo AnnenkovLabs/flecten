@@ -104,10 +104,10 @@ export async function createAppService(
     activeSkills(skills, trusted),
   );
   const extensionQueue = createSerializer();
-  const extensionControl = extensionRuntime(cwd, () => extensions, refreshExtensions);
+  const settings = () => config;
+  const extensionControl = extensionRuntime(cwd, () => extensions, refreshExtensions, settings);
   const connectExtensions = () =>
     createExtensions(cwd, config, extensionControl.options, skillAccess, projectRoot);
-  let mcpConfiguration = trusted ? JSON.stringify(config.mcp) : undefined;
   const modules = moduleService(
     cwd,
     () => config,
@@ -199,11 +199,9 @@ export async function createAppService(
   async function refreshExtensionState(explicit = false, target?: string): Promise<void> {
     repoMapReady = true;
     await modules.runtime.project.prepare(new AbortController().signal);
-    const nextMcp = JSON.stringify(config.mcp);
-    if (trusted && nextMcp !== mcpConfiguration) {
+    if (trusted && !(await extensionControl.apply())) {
       await extensions.dispose();
       extensions = await connectExtensions();
-      mcpConfiguration = nextMcp;
     }
     const discovery = await discoverAppSkills(cwd, config, projectRoot);
     extensions = withSkills(extensions, activeSkills(discovery, trusted));
@@ -258,6 +256,7 @@ export async function createAppService(
       dictionary: { list: async () => (await dictionary.list()).entries },
       ...(config.webSearch ? { webSearch: config.webSearch } : {}),
       ...caps.options(current, sessionId),
+      ...extensionControl.sessionOptions,
     } satisfies Partial<SessionOptions>;
   };
 
@@ -274,6 +273,7 @@ export async function createAppService(
     maxActive: () => config.sessions?.maxConcurrent ?? 4,
     onEvict: (id) => logs.close(id),
     beforeRun: async (sessionId) => {
+      await extensionControl.settled();
       if (lines) return;
       await refreshExtensions(false, sessionId);
       void dictionary.refresh();
@@ -389,7 +389,6 @@ export async function createAppService(
     if (!trusted) {
       await extensions.dispose();
       extensions = deferredExtensions(extensions.skills, skillAccess);
-      mcpConfiguration = undefined;
     }
     await refreshExtensions();
     return info();
@@ -425,6 +424,7 @@ export async function createAppService(
       git,
       caps,
     });
+  extensionControl.listen(commit);
   return {
     agentHost,
     lines,

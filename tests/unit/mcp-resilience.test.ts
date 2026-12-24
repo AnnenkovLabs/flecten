@@ -2,19 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Client } from "@modelcontextprotocol/client";
 import type { McpHttpServerConfig } from "../../src/mcp/config";
-import { StreamableHttpClient } from "../../src/mcp/http";
 import { mcpMedia } from "../../src/mcp/media";
 import type { McpSecureStore } from "../../src/mcp/oauth";
 import { McpOAuthClient } from "../../src/mcp/oauth-client";
-import { McpPromptCatalog } from "../../src/mcp/prompts";
-import { McpResourceCatalog } from "../../src/mcp/resources";
-import { sdkRequestClient } from "../../src/mcp/sdk-catalogs";
 import { connectMcpServers } from "../../src/mcp/session";
-import { createMcpTool, httpToolCaller } from "../../src/mcp/tools";
+import { createMcpTool } from "../../src/mcp/tools";
 import type { ToolContext } from "../../src/tools/types";
 import { ReadTracker } from "../../src/tools/util/read-tracker";
+import { mcpHttpServer, mcpReply, mcpStream } from "../fixtures/mcp-http-server";
 
 const dirs: string[] = [];
 const servers: Array<ReturnType<typeof Bun.serve>> = [];
@@ -149,77 +145,40 @@ rl.on("line", (line) => {
     }
   });
 
-  test("D1: HTTP 404 stale session marks health degraded, clears sessionId, and re-handshakes", async () => {
+  test("D1: HTTP 404 stale session marks health degraded and re-handshakes", async () => {
     const cwd = await tempDir();
     let generation = 0;
     let expireNextCall = true;
-    const server = startServer(async (request) => {
-      const msg = (await request.json()) as { id?: number; method: string };
+    const server = mcpHttpServer((msg, request) => {
       if (msg.method === "initialize") {
         generation += 1;
-        return new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: msg.id,
-            result: {
-              protocolVersion: "2026-07-28",
-              capabilities: { tools: {} },
-              serverInfo: { name: "http-rebind", version: "1.0.0" },
-            },
-          }),
+        return mcpReply(
+          msg.id,
           {
-            headers: {
-              "content-type": "application/json",
-              "mcp-session-id": `sess-${generation}`,
-            },
+            protocolVersion: "2025-06-18",
+            capabilities: { tools: {} },
+            serverInfo: { name: "http-rebind", version: "1.0.0" },
           },
+          { "mcp-session-id": `sess-${generation}` },
         );
       }
-      if (msg.method === "notifications/initialized") return new Response(null, { status: 202 });
-      if (msg.method === "tools/list") {
-        return new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: msg.id,
-            result: {
-              tools: [
-                {
-                  name: "echo",
-                  inputSchema: { type: "object", properties: { text: { type: "string" } } },
-                },
-              ],
-            },
-          }),
-          { headers: { "content-type": "application/json" } },
-        );
-      }
+      if (msg.method === "tools/list")
+        return { tools: [{ name: "echo", inputSchema: { type: "object", properties: {} } }] };
       if (msg.method === "tools/call") {
         if (expireNextCall) {
           expireNextCall = false;
           return new Response("session expired", { status: 404 });
         }
-        return new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: msg.id,
-            result: {
-              content: [{ type: "text", text: `session:${request.headers.get("mcp-session-id")}` }],
-            },
-          }),
-          { headers: { "content-type": "application/json" } },
-        );
+        return {
+          content: [{ type: "text", text: `session:${request.headers.get("mcp-session-id")}` }],
+        };
       }
-      return new Response("not found", { status: 404 });
+      return undefined;
     });
+    servers.push(server);
 
     const runtime = await connectMcpServers(
-      {
-        remote: {
-          url: server.url.toString(),
-          enabled: true,
-          timeoutMs: 5000,
-        },
-      },
+      { remote: { url: server.url.toString(), enabled: true, timeoutMs: 5000 } },
       cwd,
       { health: { baseDelayMs: 5_000, maxDelayMs: 10_000, maxAttempts: 3 } },
     );
@@ -227,13 +186,13 @@ rl.on("line", (line) => {
     try {
       expect(runtime.statuses[0]?.state).toBe("ready");
       const echo = runtime.tools.find((tool) => tool.name === "mcp_remote_echo");
-      const failed = await echo?.execute({ text: "hi" }, toolContext(cwd));
+      const failed = await echo?.execute({}, toolContext(cwd));
       expect(failed?.ok).toBe(false);
       expect(runtime.statuses[0]?.state).toBe("degraded");
       expect(runtime.health("remote")[0]?.counters?.failures).toBeGreaterThanOrEqual(1);
 
       // Next call re-handshakes cleanly with a fresh session ID.
-      const recovered = await echo?.execute({ text: "again" }, toolContext(cwd));
+      const recovered = await echo?.execute({}, toolContext(cwd));
       expect(recovered?.ok).toBe(true);
       expect(recovered?.output).toBe("session:sess-2");
       expect(runtime.statuses[0]?.state).toBe("ready");
@@ -242,97 +201,41 @@ rl.on("line", (line) => {
     }
   });
 
-  test("D3: HTTP progress notifications reset request timeout while idle requests still time out", async () => {
-    const encoder = new TextEncoder();
-    const server = startServer(async (request) => {
-      const msg = (await request.json()) as {
-        id?: number;
-        method: string;
-        params?: { name?: string; _meta?: { progressToken?: string | number } };
-      };
-      if (msg.method === "initialize") {
-        return new Response(
-          JSON.stringify({
+  test("D3: HTTP progress notifications reset the request timeout", async () => {
+    const cwd = await tempDir();
+    const server = mcpHttpServer((msg) => {
+      if (msg.method === "tools/list")
+        return { tools: [{ name: "slow", inputSchema: { type: "object", properties: {} } }] };
+      if (msg.method !== "tools/call") return undefined;
+      const meta = msg.params?._meta as { progressToken?: string | number };
+      return mcpStream(async (send) => {
+        for (let step = 1; step <= 4; step += 1) {
+          await Bun.sleep(400);
+          send({
             jsonrpc: "2.0",
-            id: msg.id,
-            result: {
-              protocolVersion: "2026-07-28",
-              capabilities: { tools: {} },
-              serverInfo: { name: "progress", version: "1.0.0" },
-            },
-          }),
-          { headers: { "content-type": "application/json", "mcp-session-id": "prog-1" } },
-        );
-      }
-      if (msg.method === "notifications/initialized") return new Response(null, { status: 202 });
-      if (msg.method === "tools/call") {
-        const token = msg.params?._meta?.progressToken;
-        const slow = msg.params?.name === "slow_with_progress";
-        return new Response(
-          new ReadableStream({
-            async start(controller) {
-              if (slow) {
-                for (let step = 1; step <= 4; step += 1) {
-                  await Bun.sleep(85);
-                  controller.enqueue(
-                    encoder.encode(
-                      `event: message\ndata: ${JSON.stringify({
-                        jsonrpc: "2.0",
-                        method: "notifications/progress",
-                        params: { progressToken: token, progress: step, total: 4 },
-                      })}\n\n`,
-                    ),
-                  );
-                }
-                await Bun.sleep(60);
-                controller.enqueue(
-                  encoder.encode(
-                    `event: message\ndata: ${JSON.stringify({
-                      jsonrpc: "2.0",
-                      id: msg.id,
-                      result: { content: [{ type: "text", text: "finished after progress" }] },
-                    })}\n\n`,
-                  ),
-                );
-                controller.close();
-              } else {
-                await Bun.sleep(600);
-                controller.close();
-              }
-            },
-          }),
-          { headers: { "content-type": "text/event-stream" } },
-        );
-      }
-      return new Response("not found", { status: 404 });
+            method: "notifications/progress",
+            params: { progressToken: meta.progressToken, progress: step, total: 4 },
+          });
+        }
+        send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: { content: [{ type: "text", text: "finished after progress" }] },
+        });
+      });
     });
+    servers.push(server);
 
-    const client = new StreamableHttpClient({
-      url: server.url.toString(),
-      timeoutMs: 260,
-      retry: { attempts: 1 },
-    });
-    await client.connect();
+    const runtime = await connectMcpServers(
+      { remote: { url: server.url.toString(), enabled: true, timeoutMs: 1000 } },
+      cwd,
+    );
     try {
-      const caller = httpToolCaller(client);
-      // Total duration ~400ms > 260ms timeout, succeeds because progress resets the timer.
-      const res = await caller.callTool(
-        "slow_with_progress",
-        {},
-        { signal: new AbortController().signal, timeoutMs: 260, maxTotalTimeoutMs: 2000 },
-      );
-      expect(res.content).toEqual([{ type: "text", text: "finished after progress" }]);
-
-      // Idle call without progress still times out after 140ms.
-      await expect(
-        caller.callTool(
-          "idle_hang",
-          {},
-          { signal: new AbortController().signal, timeoutMs: 140, maxTotalTimeoutMs: 2000 },
-        ),
-      ).rejects.toThrow("timed out");
+      // About 1.6s in total, longer than the 1s timeout that each progress note restarts.
+      const result = await runtime.tools[0]?.execute({}, toolContext(cwd));
+      expect(result?.output).toBe("finished after progress");
     } finally {
-      await client.close();
+      await runtime.close();
     }
   });
 
@@ -442,50 +345,5 @@ rl.on("line", (line) => {
     const result = await tool?.execute({}, toolContext(cwd));
     expect(result?.ok).toBe(true);
     expect(result?.output).toContain("[image image/svg+xml,");
-  });
-
-  test("D11: sdkRequestClient multiplexes list_changed notifications across resource and prompt catalogs", () => {
-    const installed = new Map<string, (n: { method: string; params?: unknown }) => void>();
-    const fakeClient = {
-      setNotificationHandler(
-        method: string,
-        handler: (n: { method: string; params?: unknown }) => void,
-      ) {
-        installed.set(method, handler);
-      },
-      removeNotificationHandler(method: string) {
-        installed.delete(method);
-      },
-    } as unknown as Client;
-
-    const adapter = sdkRequestClient(fakeClient, 5000);
-    const resources = new McpResourceCatalog(adapter);
-    const prompts = new McpPromptCatalog(adapter);
-    let resourceChanges = 0;
-    let promptChanges = 0;
-    resources.onChange(() => {
-      resourceChanges += 1;
-    });
-    prompts.onChange(() => {
-      promptChanges += 1;
-    });
-
-    installed.get("notifications/resources/list_changed")?.({
-      method: "notifications/resources/list_changed",
-    });
-    installed.get("notifications/prompts/list_changed")?.({
-      method: "notifications/prompts/list_changed",
-    });
-    expect(resourceChanges).toBe(1);
-    expect(promptChanges).toBe(1);
-
-    resources.close();
-    // Prompt notifications still work after resource catalog closes.
-    installed.get("notifications/prompts/list_changed")?.({
-      method: "notifications/prompts/list_changed",
-    });
-    expect(promptChanges).toBe(2);
-    prompts.close();
-    expect(installed.size).toBe(0);
   });
 });

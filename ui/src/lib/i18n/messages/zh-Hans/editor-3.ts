@@ -30,7 +30,6 @@ export default {
   "Replace {0} matches": ["替换 ", 0, " 个匹配项"],
   "Diff text": "更改内容",
   "Toggle minimap": "切换缩略图",
-  Minimap: "缩略图",
   "{0} selected": ["已选中 ", 0],
   "{0} cursors": [0, " 个光标"],
   "Search in code": "搜索代码",

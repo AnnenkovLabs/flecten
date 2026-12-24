@@ -381,7 +381,7 @@
   .q-num {
     display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; flex: none;
     border-radius: calc(5px * var(--round)); background: rgba(240, 239, 237, 0.06); color: var(--muted);
-    font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums;
+    font-size: 11px;
   }
   .q-mark {
     display: grid; place-items: center; width: 16px; height: 16px; margin-top: 3px; flex: none;

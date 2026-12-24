@@ -38,6 +38,10 @@ export interface SessionOptions {
   takeSummaryContext?(
     sessionId: SessionId,
   ): import("../context-reference").ContextReference | undefined;
+  /** What widgets of MCP servers reported since the last message. */
+  takeAppContexts?(sessionId: SessionId): import("../context-reference").ContextReference[];
+  /** Servers that are off because of a problem. */
+  connectorTrouble?(): Record<string, import("../../../shared/mcp").McpProblem["kind"]>;
   provider: ModelProvider;
   providerId: string;
   model: string;

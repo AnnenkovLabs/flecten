@@ -46,7 +46,6 @@ export default {
     "Повна URL-адреса, наприклад https://api.example.com/v1.",
   "Variable name: Latin letters, numbers, and underscores.":
     "Назва змінної: латинські літери, цифри та підкреслення.",
-  "Between 1000 and 600000 ms.": "Від 1000 до 600000 мс.",
   "No key set.": "Ключ не задано.",
   "Source: variable {0}. It takes priority over the saved key.": [
     "Джерело: змінна ",
@@ -71,7 +70,6 @@ export default {
   "Base URL API address": "Base URL Адреса API",
   Proxy: "Проксі",
   "Request timeout, ms": "Таймаут запиту, мс",
-  "Request timeout": "Час очікування запиту",
   "API key for provider {0}": ["Ключ API провайдера ", 0],
   "API key Key": "Ключ API Ключ",
   "key will be deleted": "ключ буде видалено",
@@ -96,13 +94,8 @@ export default {
   "The key will be removed when you save.": "Ключ буде видалено після збереження.",
   "Delete key": "Видалити ключ",
   "Environment variable": "Змінна середовища",
-  "Enter a header name or clear the value.": "Укажіть назву заголовка або очистьте значення.",
   "API headers": "Заголовки API",
-  "Header name": "Назва заголовка",
   value: "значення",
-  "Header value": "Значення заголовка",
-  "Delete header": "Видалити заголовок",
-  "Add header": "Додати заголовок",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     "Перевірка ",
     0,

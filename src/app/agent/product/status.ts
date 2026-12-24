@@ -52,9 +52,8 @@ function statusText(
     );
   if (info.sandbox.warning) problem(`${info.sandbox.warning}.`, "permissions");
   if (info.shellCheckpoints.state === "unavailable")
-    problem(
-      `Command snapshots are unavailable: ${info.shellCheckpoints.reason ?? "unknown reason"}.`,
-      "history",
+    problems.push(
+      `- Command snapshots are unavailable: ${info.shellCheckpoints.reason ?? "unknown reason"}.`,
     );
   const active = info.providers.find((provider) => provider.active);
   if (info.onboardingRequired || !active) problem("No model provider is set up.", "providers");

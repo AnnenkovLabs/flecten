@@ -88,7 +88,6 @@
 .lh-mention-path {
   overflow: hidden;
   color: var(--muted);
-  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -138,7 +137,6 @@
   box-shadow: none;
 }
 .lh-command-name {
-  font-family: var(--mono);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -153,7 +151,7 @@
   position: absolute;
   inset-inline-end: 10px;
   color: color-mix(in srgb, var(--primary) 80%, var(--text));
-  font: 16px/1 var(--mono);
+  font: 16px/1 var(--font);
 }
 .lh-command-hint {
   max-width: 12ch;

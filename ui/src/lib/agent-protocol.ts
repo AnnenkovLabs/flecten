@@ -7,6 +7,7 @@ import type { AccountingEvent } from "./accounting-protocol";
 import type { AgentCheckpointRestore, AgentMemoryContext, AgentNotice } from "./agent-types";
 import type { ContextReference } from "./composer/context-types";
 import type { ContextUsage } from "./context-usage";
+import type { McpCommand, McpResponse } from "./mcp/protocol";
 import type { EventAttachmentRef } from "./message-images";
 import type { MessageActor } from "./message-types";
 import type { ModuleCommand, ModuleResponse } from "./modules/protocol";
@@ -220,85 +221,85 @@ type AgentLeafEvent =
       limit?: LimitKind;
       resetAt?: number;
     }
-  | (ModuleResponse & {
-      type: "response";
-      directories?: string[];
-      limited?: boolean;
-      dictionary?: DictionarySnapshot;
-      twin?: TwinSnapshot;
-      review?: import("../../../shared/review").ReviewReply;
-      search?: unknown;
-      replacement?: unknown;
-      git?: unknown;
-      terminal?: unknown;
-      requestId: string;
-      ok: boolean;
-      migration?: import("../../../shared/storage-migration").StorageMigrationState | null;
-      error?: string;
-      text?: string;
-      diagnostics?: { path: string; report: unknown };
-      telemetry?: import("../../../shared/telemetry").TelemetryStatus;
-      exported?: { path: string };
-      hookTest?: import("../../../shared/hooks").HookTestResult;
-      mcp?: import("./settings/extension-types").McpStatus;
-      skills?: import("./settings/extension-types").SkillMetadata[];
-      skillCards?: unknown;
-      resource?: { name: string; path: string; text: string; truncated: boolean };
-      authorization?: { server: string; url?: string; state: "pending" | "authorized" };
-      contextReference?: ContextReference;
-      attachedContext?: import("./settings/extension-types").ExtensionContext;
-      voice?: import("./voice-settings").VoiceDestination & { provider: string };
-      voiceSetup?: { ready: boolean; message: string };
-      settings?: {
-        config: HarnessSettings;
-        info: AgentInfo;
-        subagentRoles?: { id: string; name: string; description: string }[];
-        terminalProfiles?: import("../../../shared/terminal").TerminalProfile[];
-      };
-      providers?: CatalogSummary[];
-      provider?: CatalogProviderInfo;
-      status?: CatalogStatus;
-      chatgpt?: import("../../../shared/chatgpt").ChatGptState;
-      result?:
-        | import("../../../shared/provider-protection").ProviderGatewayInspection
-        | DiscoverResult
-        | ProviderTestResult
-        | ProbeResult
-        | ProviderActualizeResult
-        | { draftToken: string }
-        | ModelMetadataResult
-        | import("../../../shared/web-search").WebSearchTestResult
-        | import("../../../shared/image-generation").ImageModelsResult;
-      files?: string[];
-      file?: AgentFilePreview;
-      sqlite?: import("../../../shared/file-preview").SqliteResult;
-      commands?: import("./agent-types").CustomCommandInfo[];
-      context?: ContextUsage;
-      /** context.compact: applied now (idle) or scheduled before the next request (busy). */
-      compacted?: boolean;
-      scheduled?: boolean;
-      checkpoints?: AgentCheckpoint[];
-      info?: AgentInfo;
-      sessions?: AgentSessionSummary[];
-      projects?: import("./run/projects.svelte").ProjectSessions[];
-      session?: AgentSessionSummary;
-      events?: AgentEvent[];
-      nextPage?: string;
-      messageVersions?: import("../../../shared/message-branches").MessageVersion[];
-      replay?: import("./run/attach").AgentReplay;
-      restore?: AgentRestoreResult;
-      jobs?: AgentJob[];
-      job?: AgentJob | null;
-      state?: AgentInfo;
-      approval?: { id: string; choice: "allow_once" | "allow_session" | "allow_always" | "deny" };
-    })
+  | (ModuleResponse &
+      McpResponse & {
+        type: "response";
+        directories?: string[];
+        limited?: boolean;
+        dictionary?: DictionarySnapshot;
+        twin?: TwinSnapshot;
+        review?: import("../../../shared/review").ReviewReply;
+        search?: unknown;
+        replacement?: unknown;
+        git?: unknown;
+        terminal?: unknown;
+        requestId: string;
+        ok: boolean;
+        migration?: import("../../../shared/storage-migration").StorageMigrationState | null;
+        error?: string;
+        text?: string;
+        diagnostics?: { path: string; report: unknown };
+        telemetry?: import("../../../shared/telemetry").TelemetryStatus;
+        exported?: { path: string };
+        hookTest?: import("../../../shared/hooks").HookTestResult;
+        skills?: import("./settings/extension-types").SkillMetadata[];
+        skillCards?: unknown;
+        resource?: { name: string; path: string; text: string; truncated: boolean };
+        contextReference?: ContextReference;
+        attachedContext?: import("./settings/extension-types").ExtensionContext;
+        voice?: import("./voice-settings").VoiceDestination & { provider: string };
+        voiceSetup?: { ready: boolean; message: string };
+        settings?: {
+          config: HarnessSettings;
+          info: AgentInfo;
+          subagentRoles?: { id: string; name: string; description: string }[];
+          terminalProfiles?: import("../../../shared/terminal").TerminalProfile[];
+        };
+        providers?: CatalogSummary[];
+        provider?: CatalogProviderInfo;
+        status?: CatalogStatus;
+        chatgpt?: import("../../../shared/chatgpt").ChatGptState;
+        result?:
+          | import("../../../shared/provider-protection").ProviderGatewayInspection
+          | DiscoverResult
+          | ProviderTestResult
+          | ProbeResult
+          | ProviderActualizeResult
+          | { draftToken: string }
+          | ModelMetadataResult
+          | import("../../../shared/web-search").WebSearchTestResult
+          | import("../../../shared/image-generation").ImageModelsResult;
+        files?: string[];
+        file?: AgentFilePreview;
+        sqlite?: import("../../../shared/file-preview").SqliteResult;
+        commands?: import("./agent-types").CustomCommandInfo[];
+        context?: ContextUsage;
+        /** context.compact: applied now (idle) or scheduled before the next request (busy). */
+        compacted?: boolean;
+        scheduled?: boolean;
+        checkpoints?: AgentCheckpoint[];
+        info?: AgentInfo;
+        sessions?: AgentSessionSummary[];
+        projects?: import("./run/projects.svelte").ProjectSessions[];
+        session?: AgentSessionSummary;
+        events?: AgentEvent[];
+        nextPage?: string;
+        messageVersions?: import("../../../shared/message-branches").MessageVersion[];
+        replay?: import("./run/attach").AgentReplay;
+        restore?: AgentRestoreResult;
+        jobs?: AgentJob[];
+        job?: AgentJob | null;
+        state?: AgentInfo;
+        approval?: { id: string; choice: "allow_once" | "allow_session" | "allow_always" | "deny" };
+      })
   | ({ type: "status" } & AgentInfo)
   | { type: "terminal.event"; event: import("../../../shared/terminal").TerminalStreamEvent }
   | import("./run/reconnect").AgentExit
   | { type: "project.changed"; cwd: string; location?: string | null }
   | import("./run/projects.svelte").ProjectsChanged
   | { type: "session.open"; id: string }
-  | { type: "line.open"; lineId: string; repo: string; number: number; comment: number };
+  | { type: "line.open"; lineId: string; repo: string; number: number; comment: number }
+  | { type: "mcp.link"; text: string };
 
 export type AgentCommand =
   | { type: "agent.ui.result"; result: import("../../../shared/agent-ui").AgentUiResult }
@@ -345,8 +346,6 @@ export type AgentCommand =
       requestId: string;
     }
   | { type: "skills.resource"; name: string; path: string; requestId: string }
-  | { type: "mcp.reconnect"; requestId: string; id?: string }
-  | { type: "mcp.oauth.start" | "mcp.oauth.cancel"; requestId: string; id: string }
   | {
       type: "mcp.elicitation.respond";
       requestId: string;
@@ -356,14 +355,7 @@ export type AgentCommand =
         content?: Record<string, import("./settings/extension-types").ElicitationValue>;
       };
     }
-  | { type: "mcp.resource"; requestId: string; server: string; uri: string }
-  | {
-      type: "mcp.prompt";
-      requestId: string;
-      server: string;
-      name: string;
-      args?: Record<string, string>;
-    }
+  | McpCommand
   | { type: "voice.status"; requestId: string }
   | {
       type: "voice.transcribe";

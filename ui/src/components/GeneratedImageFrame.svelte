@@ -226,7 +226,6 @@
   }
 
   .missing span {
-    font-family: var(--mono);
     font-size: 12px;
   }
 </style>

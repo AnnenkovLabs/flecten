@@ -8,6 +8,7 @@ export default {
   "Showed in the file manager": "Показав у файловому менеджері",
   "Opened in the editor": "Відкрив у редакторі",
   "Sent a notification": "Надіслав сповіщення",
+  "Wrote a draft for you": "Написав чернетку в поле вводу",
   "Looked at the appearance": "Переглянув оформлення",
   "Changed the appearance": "Змінив оформлення",
   "Read settings": "Прочитав налаштування",

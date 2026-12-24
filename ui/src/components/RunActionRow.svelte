@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ChatResultSchema } from "../../../shared/chats";
   import { chatLinks } from "../lib/chats";
+  import { mcpCall } from "../lib/mcp/app-names";
+  import ServerLogo from "./mcp/ServerLogo.svelte";
   import { formatModelName } from "../lib/model-name";
   import { phone } from "../lib/phone.svelte";
   import { selectProjectAt } from "../lib/server/open";
@@ -38,6 +40,7 @@
   const uid = $props.id();
   const detailId = `tool-detail-${uid}`;
   const status = $derived(toolState(action));
+  const call = $derived(mcpCall(action.tool ?? "", action.detail?.resultData));
   const chats = chatLinks();
   const chatArgs = $derived(
     action.tool === "chats" || action.tool === "message_another_chat"
@@ -119,6 +122,8 @@
       <span class="action-icon" aria-hidden="true">
         {#if action.subagent}
           <SubagentAvatar variant={action.subagent.avatar} size={18} />
+        {:else if call}
+          <ServerLogo id={call.server} address={call.address} src={call.icon} />
         {:else}
           <Icon name={action.icon} size={14} />
         {/if}
@@ -140,7 +145,7 @@
         {/if}
       </span>
       <span class="action-trail">
-        {#if status}
+        {#if status && !(phone.current && action.running)}
           <span class="action-state" class:is-running={action.running} class:is-failed={action.failed}>
             {t(status)}
           </span>
@@ -165,7 +170,7 @@
         {t("Open chat")}
       </button>
     {/if}
-    <button
+    {#if !phone.current}<button
       class="action-cancel"
       class:is-inactive={!action.running || Boolean(action.subagent)}
       type="button"
@@ -176,7 +181,7 @@
       onclick={() => cancelToolCall(action.id)}
     >
       <Icon name="stop" size={12} /><span>{t("Stop tool")}</span>
-    </button>
+    </button>{/if}
   </div>
 
   {#if phone.current}
@@ -295,7 +300,6 @@
   }
 
   .action-subject.is-code {
-    font-family: var(--mono);
     font-size: 12px;
   }
 

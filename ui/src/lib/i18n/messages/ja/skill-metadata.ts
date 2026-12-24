@@ -26,7 +26,6 @@ export default {
   "When you send a message, a separate request picks matching skills and adds them to the agent's context. The chat's cache is not affected.":
     "メッセージを送信すると、別のリクエストが適切なスキルを選び、エージェントのコンテキストに追加します。チャットのキャッシュには影響しません。",
   "Skill selection model": "スキル選択モデル",
-  "Use the fast chat model": "高速なチャットモデルを使用",
   "Skill metadata": "スキルのメタデータ",
   "Ready: {0}. Without metadata: {1}. Agents see when to use a skill instead of its description; skill files do not change.":
     [

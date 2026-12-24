@@ -13,7 +13,10 @@ export const remote = $state({
   disconnected: false,
 });
 
-export function protocolUrl(scheme: "flecten-media" | "flecten-summary", rest: string) {
+export function protocolUrl(
+  scheme: "flecten-media" | "flecten-summary" | "flecten-app",
+  rest: string,
+) {
   return browser
     ? `/api/workspaces/${encodeURIComponent(remote.workspace)}/protocol/${scheme}/${rest}`
     : `${scheme}://${rest}`;

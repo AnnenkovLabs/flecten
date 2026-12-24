@@ -46,7 +46,6 @@ export default {
     "Full URL, for example https://api.example.com/v1.",
   "Variable name: Latin letters, numbers, and underscores.":
     "Variable name: Latin letters, numbers, and underscores.",
-  "Between 1000 and 600000 ms.": "Between 1000 and 600000 ms.",
   "No key set.": "No key set.",
   "Source: variable {0}. It takes priority over the saved key.": [
     "Source: variable ",
@@ -71,7 +70,6 @@ export default {
   "Base URL API address": "Base URL API address",
   Proxy: "Proxy",
   "Request timeout, ms": "Request timeout (ms)",
-  "Request timeout": "Request timeout",
   "API key for provider {0}": ["API key for provider ", 0],
   "API key Key": "API key Key",
   "key will be deleted": "key will be deleted",
@@ -96,13 +94,8 @@ export default {
   "The key will be removed when you save.": "The key will be removed when you save.",
   "Delete key": "Delete key",
   "Environment variable": "Environment variable",
-  "Enter a header name or clear the value.": "Enter a header name or clear the value.",
   "API headers": "API headers",
-  "Header name": "Header name",
   value: "value",
-  "Header value": "Header value",
-  "Delete header": "Delete header",
-  "Add header": "Add header",
   "Test {0}: text {1}, tools {2}, reasoning {3}.": [
     "Test ",
     0,

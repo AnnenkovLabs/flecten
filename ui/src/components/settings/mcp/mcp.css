@@ -1,0 +1,51 @@
+/* MCP servers: the list, adding and one server. Built from the settings primitives. */
+
+/* The app sets tabular figures everywhere, which tears numbers in running text apart. */
+.mcp { font-variant-numeric: proportional-nums; }
+.mcp :is(h2, h3, h4) { margin: 0; text-wrap: balance; }
+.mcp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mcp-head h2 { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.mcp-head h2:focus { outline: 0; }
+.mcp-head h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.mcp-head .st-icon-btn { margin-inline-start: -8px; }
+
+.mcp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 52px; padding: 6px 12px; }
+.mcp-row-main { display: flex; flex: 1 1 200px; align-items: center; gap: 10px; min-width: 0; min-height: 40px; border-radius: calc(8px * var(--round)); text-align: start; }
+.mcp-row-main:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
+button.mcp-row-main::before { inset: -6px -4px; border-radius: calc(8px * var(--round)); }
+.mcp-row .st-switch { min-height: 32px; }
+.mcp-row-end { display: flex; flex: none; align-items: center; gap: 10px; margin-inline-start: auto; }
+.mcp-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.mcp-name { color: var(--text); font-size: 13.5px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.mcp-sub { color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; text-wrap: pretty; }
+
+.mcp-status { display: inline-flex; align-items: flex-start; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.mcp-status.is-warn { color: var(--warning); }
+.mcp-status svg { flex: none; margin-top: 2px; }
+
+.mcp-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; overflow: hidden; border-radius: calc(7px * var(--round)); background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--text-2); font-size: 13px; font-weight: 600; user-select: none; }
+.mcp-icon.is-large { width: 40px; height: 40px; border-radius: calc(10px * var(--round)); font-size: 17px; }
+
+.mcp-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mcp-group-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+
+.mcp-code { margin: 0; padding: 8px 10px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--bg) 75%, var(--panel)); color: var(--text-2); font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.mcp-log { max-height: 240px; overflow: auto; }
+
+.mcp-block { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.mcp-block.mcp-under { gap: 8px; padding-top: 4px; }
+/* The copy button hugs the word it shows, so both its sides stay equal. */
+.mcp .copy-caption > :not(.is-visible) { display: none; }
+.mcp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mcp-actions > .mcp-status, .mcp-actions > .mcp-grow { flex: 1 1 180px; min-width: 0; }
+.mcp-end { justify-content: flex-end; }
+
+.mcp-link { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; text-align: start; border-radius: calc(6px * var(--round)); }
+.mcp-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .mcp-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; } }
+
+.mcp-input-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mcp-input-row > :is(.st-input, .st-secret-wrap, .st-select) { flex: 1; min-width: 0; }
+.mcp-check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+.mcp-check input { flex: none; width: 16px; height: 16px; margin-top: 6px; accent-color: var(--primary); }
+.mcp-check input:disabled ~ * { opacity: 0.55; }

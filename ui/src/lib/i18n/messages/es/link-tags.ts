@@ -24,9 +24,4 @@ export default {
   checks: "comprobaciones",
   changes: "cambios",
   "Quote in message": "Citar en el mensaje",
-  "Tag icons": "Iconos de las etiquetas",
-  "How files, links, and commands look in messages and replies.":
-    "Aspecto de los archivos, enlaces y comandos en mensajes y respuestas.",
-  "Filled, in color": "Rellenos, en color",
-  "Outline only": "Contorno",
 } as const;

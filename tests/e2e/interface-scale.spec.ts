@@ -77,10 +77,8 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
       exact: true,
     });
     const textSlider = dialog.getByRole("slider", { name: "Text scale", exact: true });
-    const summarySlider = dialog.getByRole("slider", { name: "HTML summary scale", exact: true });
     const chatWidthSlider = dialog.getByRole("slider", { name: "Chat width", exact: true });
     const progress = dialog.getByRole("checkbox", { name: "Task progress bar" });
-    const tagIcons = dialog.getByRole("radiogroup", { name: "Tag icons", exact: true });
     const resetAll = dialog.getByRole("button", { name: "Reset all", exact: true });
 
     // Confirm Interface scale moved out of General into Appearance.
@@ -97,9 +95,8 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
       await expect(interfaceSlider).toHaveAttribute("max", "125");
       await expect(interfaceSlider).toHaveAttribute("step", "5");
       await expect(textSlider).toHaveValue("100");
-      await expect(summarySlider).toHaveValue("100");
       await expect(chatWidthSlider).toHaveValue("780");
-      await expect(resetAll).toBeDisabled();
+      await expect(resetAll).toBeHidden();
       await expect.poll(() => zoomFactor(h)).toBe(1);
       await hiddenScreenshot(
         h,
@@ -148,21 +145,16 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
     }
 
-    // Verify text scale, HTML summary scale, and chat width live effects and persistence.
+    // Verify text scale (HTML summaries follow it) and chat width live effects and persistence.
     await setSize(h, SIZES[0]);
     const defaultLayout = await physicalLayout(h);
     await openAppearance(page);
     await expect(progress).toBeChecked();
     await progress.press("Space");
     await expect(progress).not.toBeChecked();
-    await tagIcons.getByRole("radio", { name: "Outline", exact: true }).click();
     await textSlider.focus();
     for (let step = 0; step < 5; step += 1) await textSlider.press("ArrowRight");
     await expect(textSlider).toHaveValue("125");
-
-    await summarySlider.focus();
-    for (let step = 0; step < 6; step += 1) await summarySlider.press("ArrowRight");
-    await expect(summarySlider).toHaveValue("130");
 
     await chatWidthSlider.focus();
     for (let step = 0; step < 8; step += 1) await chatWidthSlider.press("ArrowRight");
@@ -186,25 +178,18 @@ test("Appearance tab scales interface, text, HTML summaries, and chat width", as
     );
     expect(persisted).toEqual({
       textScale: 125,
-      summaryScale: 130,
       chatWidth: 940,
       showTaskProgress: false,
-      tagIcons: "outline",
     });
-    await expect(page.locator("html")).toHaveAttribute("data-tag-icons", "outline");
     await openAppearance(page);
-    await expect(tagIcons.getByRole("radio", { name: "Outline", exact: true })).toBeChecked();
     await expect(textSlider).toHaveValue("125");
-    await expect(summarySlider).toHaveValue("130");
     await expect(chatWidthSlider).toHaveValue("940");
     await expect(progress).not.toBeChecked();
     await resetAll.click();
     await expect(progress).toBeChecked();
-    await expect(page.locator("html")).toHaveAttribute("data-tag-icons", "filled");
     await expect(textSlider).toHaveValue("100");
-    await expect(summarySlider).toHaveValue("100");
     await expect(chatWidthSlider).toHaveValue("780");
-    await expect(resetAll).toBeDisabled();
+    await expect(resetAll).toBeHidden();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
     // Verify invalid values in storage or bridge never break zoom.

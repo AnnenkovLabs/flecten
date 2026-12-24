@@ -31,6 +31,9 @@ import settingsPageDescription from "../../../prompts/agent-tools/window_open_se
 import sidebarDescription from "../../../prompts/agent-tools/window_sidebar.md" with {
   type: "text",
 };
+import draftDescription from "../../../prompts/agent-tools/write_draft_in_prompt_input.md" with {
+  type: "text",
+};
 import {
   AGENT_UI_PANES,
   AGENT_UI_SETTINGS_PAGES,
@@ -145,6 +148,13 @@ export function viewTools(host: AgentHost): Tool[] {
           path: inProject(context, args.path),
           ...(args.line === undefined ? {} : { line: args.line }),
         }),
+    }),
+    tool({
+      name: "write_draft_in_prompt_input",
+      description: draftDescription,
+      loading: "rare",
+      schema: z.strictObject({ text: z.string().trim().min(1).max(20_000) }),
+      execute: (args, context) => run(context, { kind: "draft", ...args }),
     }),
     tool({
       name: "notify_user",

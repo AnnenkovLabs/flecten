@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LinesInboxItemSchema } from "../../shared/lines";
+import { LinesInboxItemSchema, type LinesTask } from "../../shared/lines";
 import { PendingQuestionSchema, QuestionAnswerSchema } from "../../shared/question";
 import { iso } from "./files";
 import type { Line } from "./line";
@@ -14,7 +14,11 @@ export const Approval = z.object({
   /** The permission engine requires the person's own answer, whatever any rule says. */
   humanOnly: z.boolean().optional(),
   /** Destructive operations the request carries; the ids are those of `DEFAULT_DESTRUCTIVE_RULES`. */
-  risks: z.array(z.object({ id: z.string() })).optional(),
+  risks: z.array(z.object({ id: z.string(), label: z.string().optional() })).optional(),
+  cwd: z.string().optional(),
+  callId: z.string().optional(),
+  /** A plain sentence on what the command does, once the small model has written one. */
+  explanation: z.string().optional(),
   createdAt: z.number().optional(),
 });
 export const Pending = z.union([
@@ -29,14 +33,41 @@ const Response = z.union([
 ]);
 const itemSchema = LinesInboxItemSchema.extend({
   questions: PendingQuestionSchema.shape.questions.optional(),
+  callId: z.string().optional(),
 });
 type Item = z.infer<typeof itemSchema>;
+
+/** What the person did with a request, for the activity list. */
+function answered(item: Item, response: z.infer<typeof Response>) {
+  // The line's own requests come from these two tools; a question already has a header in words.
+  const own = { github: "GitHub", desktop: "Flamewake" };
+  const title = item.task ?? own[item.title as keyof typeof own];
+  const about = {
+    ...(title ? { title } : {}),
+    ...(item.project ? { project: item.project } : {}),
+  };
+  if ("thread" in response)
+    return {
+      act: response.thread === "done" ? ("person.done" as const) : ("person.cancelled" as const),
+      note: response.reason,
+    };
+  if ("approval" in response)
+    return {
+      ...about,
+      act: response.approval === "deny" ? ("person.denied" as const) : ("person.allowed" as const),
+      note: item.detail,
+    };
+  return { ...about, act: "person.answered" as const };
+}
 
 export class Inbox {
   private requests = new Map<string, Item>();
   constructor(private home: LinesRuntime) {}
 
-  add(line: Line, pending: Request, project?: string, sessionId = line.book.sessionId) {
+  /** `task` is the task that asks; without one the line itself does. */
+  add(line: Line, pending: Request, task?: LinesTask) {
+    const project = task?.project;
+    const sessionId = task?.sessionId ?? line.book.sessionId;
     const lineId = line.book.line.id;
     const approval = "approval" in pending ? pending.approval : undefined;
     const question = "question" in pending ? pending.question : undefined;
@@ -55,9 +86,15 @@ export class Inbox {
         at: iso(request.createdAt),
         title: (approval?.tool ?? question?.questions[0]?.header)?.slice(0, 200),
         detail: (approval
-          ? `${approval.target} ${approval.reason}`
+          ? approval.target || approval.tool
           : question?.questions.map((q) => q.question).join("\n")
         )?.slice(0, 2000),
+        task: task?.title,
+        action: approval?.action,
+        explanation: approval?.explanation?.slice(0, 200),
+        risks: approval?.risks,
+        cwd: approval?.cwd,
+        callId: approval?.callId,
         questions: question?.questions,
         options: question?.questions.flatMap((q) => q.options.map((o) => o.label)),
       }),
@@ -69,6 +106,14 @@ export class Inbox {
     for (const [id, item] of this.requests)
       if (item.sessionId === sessionId && (!requestId || item.requestId === requestId)) {
         this.requests.delete(id);
+        this.home.changed();
+      }
+  }
+
+  explain(sessionId: string, { callId, text }: { callId: string; text: string }) {
+    for (const item of this.requests.values())
+      if (item.sessionId === sessionId && item.callId === callId) {
+        item.explanation = text.slice(0, 200);
         this.home.changed();
       }
   }
@@ -153,6 +198,7 @@ export class Inbox {
     this.requests.delete(id);
     line.book.entry({
       kind: "action",
+      ...answered(item, response),
       source: item.title,
       decision: "silent",
       background: false,

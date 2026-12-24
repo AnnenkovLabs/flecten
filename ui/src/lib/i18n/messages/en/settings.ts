@@ -2,8 +2,6 @@
 export default {
   Appearance: "Appearance",
   "Reset all": "Reset all",
-  "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.":
-    "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.",
   Interface: "Interface",
   "Interface scale": "Interface scale",
   "Resize the entire window, including controls, menus, and layout.":
@@ -15,9 +13,6 @@ export default {
   "Text scale": "Text scale",
   "Scale messages, Markdown replies, reasoning, and the composer input.":
     "Scale messages, Markdown replies, reasoning, and the composer input.",
-  "HTML summary scale": "HTML summary scale",
-  "Scale interactive HTML summaries, tables, and diagrams in replies.":
-    "Scale interactive HTML summaries, tables, and diagrams in replies.",
   "Chat width": "Chat width",
   "Maximum width of the conversation column and composer.":
     "Maximum width of the conversation column and composer.",
@@ -59,9 +54,6 @@ export default {
     "Enter a response language: auto, ru, uk, en, or another language code.",
   "Specify a speech recognition model.": "Specify a speech recognition model.",
   "Specify Python for local speech recognition.": "Specify Python for local speech recognition.",
-  "{0}: MCP only supports http and https.": [0, ": MCP only supports http and https."],
-  "{0}: enter the full MCP URL.": [0, ": enter the full MCP URL."],
-  "{0}: enter an MCP command.": [0, ": enter an MCP command."],
   Timeout: "Timeout",
   Tools: "Tools",
   Context: "Context",
@@ -94,7 +86,6 @@ export default {
   General: "General",
   Sending: "Sending",
   "Messages while working": "Messages while working",
-  "Task recovery": "Task recovery",
   Translation: "Translation",
   "Response language": "Response language",
   "Agent language": "Agent language",
@@ -111,23 +102,13 @@ export default {
   "Allow all": "Allow all",
   "Deny all": "Deny all",
   Sandbox: "Sandbox",
-  "Blocked read paths": "Blocked read paths",
-  "Blocked write paths": "Blocked write paths",
-  "Environment variables": "Environment variables",
   "Terminal and tools": "Terminal and tools",
   "Background commands": "Background commands",
-  "Output limit in bytes": "Output limit in bytes",
-  "Output line limit": "Output line limit",
-  "Read limit": "Read limit",
-  "History and rollback": "History and rollback",
-  "File snapshots": "File snapshots",
-  "Command snapshots": "Command snapshots",
   Servers: "Servers",
   Command: "Command",
   Arguments: "Arguments",
   Hooks: "Hooks",
   Events: "Events",
-  "Block on failure": "Block on failure",
   Sources: "Sources",
   "Shared folders": "Shared folders",
   "Project folders": "Project folders",
@@ -136,5 +117,4 @@ export default {
   Trust: "Trust",
   Version: "Version",
   About: "About",
-  Directory: "Model catalog",
 } as const;

@@ -6,7 +6,7 @@ import {
   readPromptHistory,
   recordPromptHistory,
   userPrompts,
-} from "../../ui/src/lib/composer/prompt-history";
+} from "../../ui/src/lib/composer/prompt-history.svelte";
 import { rollMotionState } from "../../ui/src/lib/composer/prompt-roll";
 import type { ThreadItem } from "../../ui/src/lib/types";
 
@@ -107,6 +107,7 @@ describe("PromptHistoryNavigator", () => {
     const s1 = nav.step("up", entries, draft);
     expect(s1).toEqual({ snapshot: third, direction: "up" });
     expect(nav.active).toBe(true);
+    expect(nav.position).toBe(3);
     expect(nav.pinned).toBe(true);
 
     // Pinned mode allows stepping again immediately even on multiline prompts.
@@ -116,6 +117,7 @@ describe("PromptHistoryNavigator", () => {
 
     const s3 = nav.step("up", entries, second);
     expect(s3).toEqual({ snapshot: first, direction: "up" });
+    expect(nav.position).toBe(1);
     expect(nav.canStep("up", entries, true)).toBe(false);
     expect(nav.step("up", entries, first)).toBeNull();
 
@@ -126,6 +128,7 @@ describe("PromptHistoryNavigator", () => {
     const restored = nav.step("down", entries, third);
     expect(restored).toEqual({ snapshot: draft, direction: "down" });
     expect(nav.active).toBe(false);
+    expect(nav.position).toBe(0);
     expect(nav.pinned).toBe(false);
   });
 

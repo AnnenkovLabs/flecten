@@ -34,9 +34,6 @@ export default {
   "Show right panel": "Mostrar panel derecho",
   "Switch to tabbed view": "Cambiar a vista de pestañas",
   Tabs: "Pestañas",
-  "Workspace panels": "Paneles del espacio de trabajo",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "Abre Terminal, Cambios e Historial como pestañas o en un panel lateral derecho.",
   "Twin details": "Detalles de Twin",
   "Twin model settings": "Ajustes del modelo de Twin",
   "Open Twin": "Abrir Twin",

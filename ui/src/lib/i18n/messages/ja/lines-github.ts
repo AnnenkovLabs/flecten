@@ -3,7 +3,6 @@ export default {
   "That line does not exist any more.": "そのラインはもう存在しません。",
   "Could not load that GitHub comment.": "その GitHub コメントを読み込めませんでした。",
   "Fix this": "これを直して",
-  "GitHub: {0}": ["GitHub: ", 0],
   "Replied on {0}": [0, " に返信しました"],
   "Change labels on GitHub?": "GitHub のラベルを変更しますか？",
   "Rewrite a pull request description on GitHub?":
@@ -12,7 +11,6 @@ export default {
     "GitHub のプルリクエストのブランチにプッシュしますか？",
   "Open a pull request on GitHub?": "GitHub でプルリクエストを開きますか？",
   "Change something on GitHub?": "GitHub で何かを変更しますか？",
-  "A change on GitHub": "GitHub での変更",
   "Lets your lines answer when someone mentions them on GitHub, and tell you when a check on your pull requests fails.":
     "GitHub でメンションされたときにラインが返信し、あなたのプルリクエストのチェックが失敗したときに知らせます。",
   "Waiting for GitHub": "GitHub を待っています",

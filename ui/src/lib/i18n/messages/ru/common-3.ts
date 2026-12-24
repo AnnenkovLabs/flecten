@@ -66,7 +66,6 @@ export default {
   Patch: "Патч",
   "Copy patch": "Копировать патч",
   "Work mode": "Режим работы",
-  "Copying…": "Копирование…",
   "Save or close modified files in the IDE before switching projects":
     "Сохраните или закройте изменённые файлы в IDE перед сменой проекта",
   "Folder selection is available in the app": "Выбор папки доступен только в настольном приложении",

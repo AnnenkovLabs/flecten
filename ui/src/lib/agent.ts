@@ -14,8 +14,8 @@ import type {
   TerminalLine,
 } from "./types";
 
-export function toolIcon(name: string, args?: unknown): IconName {
-  return presentationIcon(name, args);
+export function toolIcon(name: string, args?: unknown, resultData?: unknown): IconName {
+  return presentationIcon(name, args, resultData);
 }
 
 const PREVIEW_KEYS = [
@@ -305,15 +305,27 @@ export function toolAction(
   const diff = fileDiff(result);
   const patch = patchDiff(result);
   const data = toolArgs(result?.data);
+  // Such a call only loads the tool, and the model makes it again: to the person it is no failure.
+  if (result && data.errorKind === "tool_not_loaded") {
+    const { error: _, ...loaded } = result;
+    return toolAction(
+      { ...call, name: "tool_search", args: { names: [toolName(call.name, call.args)] } },
+      { ...loaded, ok: true, data: { ...data, errorKind: undefined } },
+      durationMs,
+    );
+  }
   const cancelled = data.cancelled === true || terminalData(result)?.aborted === true;
   const add = diff ? diff.add : patch ? patch.add : undefined;
   const del = diff ? diff.del : patch ? patch.del : undefined;
   return {
     id: call.id,
     tool: call.name,
-    icon: toolIcon(call.name, call.args),
+    // Getters: the names of MCP tools arrive with the server list, possibly after the call.
+    get icon() {
+      return toolIcon(call.name, call.args, result?.data);
+    },
     get label() {
-      return toolName(call.name, call.args);
+      return toolName(call.name, call.args, result?.data);
     },
     subject: toolSubject(call),
     get meta() {

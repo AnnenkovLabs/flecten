@@ -32,7 +32,7 @@
 .explorer .file-tint { display: inline-flex; align-items: center; flex: none; }
 .explorer .node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .explorer .file-indent { width: 12px; flex: none; }
-.explorer .git-badge { flex: none; padding-inline: 4px; font-size: 11px; font-weight: 600; font-family: var(--mono); }
+.explorer .git-badge { flex: none; padding-inline: 4px; font-size: 11px; font-weight: 600; }
 .explorer .tree-row.git-modified .node-name, .explorer .tree-row.git-modified .git-badge { color: var(--warning); }
 .explorer .tree-row.git-added .node-name, .explorer .tree-row.git-added .git-badge { color: var(--add); }
 .explorer .tree-row.git-deleted .node-name, .explorer .tree-row.git-deleted .git-badge { color: var(--del); text-decoration: line-through; }

@@ -34,9 +34,6 @@ export default {
   "Show right panel": "Mostrar painel direito",
   "Switch to tabbed view": "Mudar para abas",
   Tabs: "Abas",
-  "Workspace panels": "Painéis da área de trabalho",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "Abra Terminal, Alterações e Histórico como abas ou em um painel lateral direito.",
   "Twin details": "Detalhes do Twin",
   "Twin model settings": "Configurações do modelo do Twin",
   "Open Twin": "Abrir Twin",

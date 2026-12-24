@@ -69,7 +69,7 @@
     <div role="alert">
       <p class="st-error">{computerErrorText(failure.code, failure.host, failure.message)}</p>
       {#if failure.code === "ssh_host_key"}
-        <span class="command"><code class="st-mono">ssh {failure.host}</code><CopyButton text={`ssh ${failure.host}`} label={t("Copy command")} /></span>
+        <span class="command"><code>ssh {failure.host}</code><CopyButton text={`ssh ${failure.host}`} label={t("Copy command")} /></span>
       {/if}
     </div>
   {/if}

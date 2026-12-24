@@ -126,14 +126,6 @@ test.describe("onboarding flows", () => {
 
       await settingsDialog.getByRole("button", { name: "О программе" }).click();
       await expect(settingsDialog.getByLabel(/Отправлять анонимную телеметрию/)).toBeChecked();
-      await expect(settingsDialog.getByLabel(/Техническая телеметрия и ошибки/)).toBeChecked();
-      await expect(settingsDialog.getByLabel(/Анонимная статистика функций/)).not.toBeChecked();
-
-      await settingsDialog.getByRole("button", { name: "Показать онбординг снова" }).click();
-      await expect(dialog).toBeVisible({ timeout: 10_000 });
-      await expect(dialog.getByRole("heading", { name: "Подключите модель" })).toBeVisible();
-      await dialog.getByRole("button", { name: "Закрыть" }).click();
-      await expect(dialog).toBeHidden({ timeout: 10_000 });
 
       expect(app.consoleErrors).toEqual([]);
     } finally {

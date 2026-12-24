@@ -1,8 +1,6 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
-  import { linesToArray } from "../../lib/settings-utils";
-  import SettingsRow from "./SettingsRow.svelte";
 
   const config = $derived(settings.settings);
 </script>
@@ -43,51 +41,6 @@
           {t("OS sandbox unavailable")}: {settings.info.sandbox.reason}
         </p>
       {/if}
-    {/if}
-
-    {#if config.sandbox.enabled}
-      <div class="st-card">
-        <SettingsRow
-          title={t("Blocked read paths")}
-          description={t("One prefix per line. Use absolute paths or paths relative to the project root.")}
-          stacked
-        >
-          <textarea
-            class="st-input st-textarea"
-            rows="2"
-            aria-label={t("Blocked read paths")}
-            value={(config.sandbox.readDenyPrefixes ?? []).join("\n")}
-            oninput={(event) =>
-              (config.sandbox!.readDenyPrefixes = linesToArray(event.currentTarget.value))}
-          ></textarea>
-        </SettingsRow>
-
-        <SettingsRow title={t("Blocked write paths")} stacked>
-          <textarea
-            class="st-input st-textarea"
-            rows="2"
-            aria-label={t("Blocked write paths")}
-            value={(config.sandbox.writeDenyPrefixes ?? []).join("\n")}
-            oninput={(event) =>
-              (config.sandbox!.writeDenyPrefixes = linesToArray(event.currentTarget.value))}
-          ></textarea>
-        </SettingsRow>
-
-        <SettingsRow
-          title={t("Environment variables")}
-          description={t("Only these variables are available to commands and extensions. Provider keys are not passed on.")}
-          stacked
-        >
-          <textarea
-            class="st-input st-textarea"
-            rows="3"
-            aria-label={t("Environment variables")}
-            value={(config.sandbox.envAllowlist ?? []).join("\n")}
-            oninput={(event) =>
-              (config.sandbox!.envAllowlist = linesToArray(event.currentTarget.value))}
-          ></textarea>
-        </SettingsRow>
-      </div>
     {/if}
   </section>
 {/if}

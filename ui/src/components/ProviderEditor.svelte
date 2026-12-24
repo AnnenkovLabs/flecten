@@ -6,7 +6,6 @@
   import { formatModelName } from "../lib/model-name";
   import { settings } from "../lib/settings.svelte";
   import Icon from "./Icon.svelte";
-  import ProviderAdvanced from "./ProviderAdvanced.svelte";
   import ProviderProtection from "./ProviderProtection.svelte";
   import ProviderConnection from "./ProviderConnection.svelte";
   import ProviderModels from "./ProviderModels.svelte";
@@ -15,7 +14,6 @@
   const TABS = $derived([
     { id: "connection", label: t("Connection") },
     { id: "models", label: t("Models") },
-    { id: "advanced", label: t("Advanced") },
   ] as const);
 
   type TabId = (typeof TABS)[number]["id"];
@@ -114,59 +112,13 @@
         hidden={tab !== "connection"}
       >
         <ProviderConnection providerId={id} />
-      </div>
 
-      <div
-        class="panel"
-        id="provider-panel-models"
-        role="tabpanel"
-        aria-labelledby="provider-tab-models"
-        hidden={tab !== "models"}
-      >
-        <ProviderModels providerId={id} />
-      </div>
+        <div class="connection-extras">
+          <ProviderProtection {provider} />
 
-      <div
-        class="panel"
-        id="provider-panel-advanced"
-        role="tabpanel"
-        aria-labelledby="provider-tab-advanced"
-        hidden={tab !== "advanced"}
-      >
-        <ProviderProtection {provider} />
-
-        <section class="section">
-          <ProviderModelRefresh {provider} />
-        </section>
-
-        <section class="section">
-          <h2 class="st-title">{t("Cache and limits")}</h2>
-          <div class="fields">
-            <label class="st-field">
-              <span class="st-label">{t("Prompt cache key")}</span>
-              <input
-                class="st-input"
-                bind:value={provider.promptCacheKey}
-                placeholder={t("optional")}
-                spellcheck="false"
-              />
-              <span class="st-hint">{t("Shared request prefix across turns.")}</span>
-            </label>
-            <label class="st-field">
-              <span class="st-label">{t("Response limit (tokens)")}</span>
-              <input
-                class="st-input"
-                type="number"
-                min="1"
-                bind:value={provider.maxOutputTokens}
-                placeholder={t("inherit")}
-              />
-            </label>
-          </div>
-        </section>
-
-        <div class="advanced-gap">
-          <ProviderAdvanced providerId={id} />
+          <section class="section">
+            <ProviderModelRefresh {provider} />
+          </section>
         </div>
 
         <div class="danger-zone">
@@ -202,6 +154,16 @@
               <Icon name="trash" size={13} /> {t("Delete")} </button>
           {/if}
         </div>
+      </div>
+
+      <div
+        class="panel"
+        id="provider-panel-models"
+        role="tabpanel"
+        aria-labelledby="provider-tab-models"
+        hidden={tab !== "models"}
+      >
+        <ProviderModels providerId={id} />
       </div>
     </div>
   </section>
@@ -320,14 +282,7 @@
     gap: 16px;
   }
 
-  .fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    align-items: start;
-  }
-
-  .advanced-gap {
+  .connection-extras {
     margin-top: 32px;
   }
 
@@ -366,10 +321,6 @@
     }
 
     .section {
-      gap: 12px;
-    }
-
-    .fields {
       gap: 12px;
     }
   }

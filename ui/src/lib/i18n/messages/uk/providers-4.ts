@@ -21,9 +21,6 @@ export default {
   "Connection error": "Помилка підключення",
   "· {0} ms": ["· ", 0, " мс"],
   "{0}Tools were not tested.": [0, "Інструменти не перевірялися."],
-  "Replay, reasoning, cache, strict tools.":
-    "Повторне відтворення, міркування, кеш, суворий режим інструментів.",
-  "Preserve reasoning (Qwen)": "Зберігати міркування (Qwen)",
   available: "є",
   visible: "видимі",
 } as const;

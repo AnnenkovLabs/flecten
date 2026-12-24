@@ -338,7 +338,10 @@ export async function saveSecrets(
         keychainDelete(account(cwd, name), LEGACY_SERVICE);
       }
       for (const [name, value] of Object.entries(secrets)) {
-        if (!keychainSet(account(cwd, name), value)) ok = false;
+        if (keychainSet(account(cwd, name), value)) continue;
+        ok = false;
+        // An older keychain entry would win over the copy that now goes to the file.
+        keychainDelete(account(cwd, name));
       }
       if (ok) {
         for (const name of deletes) delete existing[name];

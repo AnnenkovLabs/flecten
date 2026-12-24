@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { HOOK_NAMES } from "../../shared/hooks";
 import { setLocale } from "../../ui/src/lib/i18n.svelte";
 import {
-  copyHook,
   emptyHooks,
   hookIssue,
   hookSummary,
@@ -14,7 +13,7 @@ import {
 
 describe("hook settings workflow", () => {
   beforeEach(() => setLocale("en"));
-  test("adding, copying and moving hooks preserves identity and existing conditions", () => {
+  test("adding and moving hooks preserves identity and existing conditions", () => {
     const hooks = emptyHooks();
     expect(Object.keys(hooks)).toEqual(HOOK_NAMES);
     const first = newHook();
@@ -27,14 +26,12 @@ describe("hook settings workflow", () => {
     expect(first).toMatchObject({ matcher: { tool: "bash" } });
     expect(hookTitle(first)).toBe("Check release");
     expect(hookSummary(first)).toBe("bash");
-    const copied = copyHook(first);
-    expect(copied.id).not.toBe(first.id);
-    setHookMatcher(copied, "tool", "read");
-    expect(first).toMatchObject({ matcher: { tool: "bash" } });
-    hooks.preToolUse = [first, copied];
+    const second = newHook();
+    expect(second.id).not.toBe(first.id);
+    hooks.preToolUse = [first, second];
     const moved = moveHook(hooks.preToolUse, 1, -1);
-    expect(moved).toEqual([copied, first]);
-    expect(hooks.preToolUse).toEqual([first, copied]);
+    expect(moved).toEqual([second, first]);
+    expect(hooks.preToolUse).toEqual([first, second]);
     expect(moveHook(moved, 0, -1)).toBe(moved);
   });
 

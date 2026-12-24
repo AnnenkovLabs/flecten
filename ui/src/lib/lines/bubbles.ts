@@ -1,6 +1,6 @@
 import type { LinesLineState } from "../../../../shared/lines";
 import type { ThreadItem } from "../types";
-import { source } from "./labels";
+import { story } from "./story";
 
 export interface BubbleRow {
   item: ThreadItem;
@@ -29,7 +29,7 @@ export function bubbleRows(items: ThreadItem[], line: LinesLineState): BubbleRow
       card?.kind === "say" && card.result.proactive
         ? (line.journal.find((e) => e.toolCallId === card.id) ?? card.result.journal)
         : undefined;
-    const caption = entry ? source(entry) : "";
+    const caption = entry ? story(entry).title : "";
     rows.push({
       item,
       side,

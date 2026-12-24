@@ -36,7 +36,6 @@ export default {
   "the core returned no file": "ファイルの内容を取得できません",
   model: "モデル",
   models: "モデル",
-  "Catalog updated": "カタログを更新しました",
   "Added {0}: {1}": [0, "を追加しました：", 1],
   "Enter a base URL": "ベースURLを入力してください",
   "Added {0}: {1}, {2} without a catalog": [0, "を追加しました：", 1, "、", 2, "はカタログなし"],

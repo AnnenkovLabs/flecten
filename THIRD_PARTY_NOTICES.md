@@ -93,3 +93,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The service logos in `ui/public/mcp-logos` come from Simple Icons (CC0-1.0, https://github.com/simple-icons/simple-icons), gilbarbara/logos (CC0-1.0, https://github.com/gilbarbara/logos) and svgl (MIT, https://github.com/pheralb/svgl). `scripts/sync-mcp-logos.mjs` downloads them. The marks belong to their owners and only show which service a server connects to.

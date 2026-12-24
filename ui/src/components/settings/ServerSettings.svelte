@@ -5,7 +5,7 @@
   import { HOOK_NAMES } from "../../../../shared/hooks";
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
-  import { copyHook, emptyHooks, hookCanBlock, hookEventLabel, hookLimit, hookSummary, hookTitle, moveHook, newHook } from "../../lib/settings/hooks";
+  import { emptyHooks, hookCanBlock, hookEventLabel, hookLimit, hookSummary, hookTitle, moveHook, newHook } from "../../lib/settings/hooks";
   import type { HookEvent } from "../../lib/settings/hooks";
   import type { HookCommandSettings } from "../../lib/types";
   import HookHistory from "./HookHistory.svelte";
@@ -17,21 +17,20 @@
   let workspace: HTMLElement | undefined = $state();
   const config = $derived(settings.settings);
   let event = $state<HookEvent>("preToolUse");
-  let filter = $state<HookEvent | "all">("all");
   let selected = $state<HookCommandSettings | null>(null);
   let pendingDelete = $state<HookCommandSettings | null>(null);
   const entries = $derived(HOOK_NAMES.flatMap((event) => (config?.hooks?.[event] ?? []).map((hook, index) => ({ event, hook, index }))));
-  const visibleEvents = $derived(HOOK_NAMES.filter((event) => (filter === "all" || filter === event) && entries.some((entry) => entry.event === event)));
+  const visibleEvents = $derived(HOOK_NAMES.filter((event) => entries.some((entry) => entry.event === event)));
   const canAdd = $derived((config?.hooks?.[event]?.length ?? 0) < hookLimit());
 
-  async function addHook(source?: HookCommandSettings, target = event): Promise<void> {
+  async function addHook(): Promise<void> {
+    const target = event;
     if (!config) return;
     config.hooks ??= emptyHooks();
     if (config.hooks[target].length >= hookLimit()) return;
-    const hook = source ? copyHook(source) : newHook();
+    const hook = newHook();
     config.hooks[target] = [...config.hooks[target], hook];
     selected = config.hooks[target].at(-1) ?? null;
-    filter = "all";
     await tick();
     workspace?.querySelector<HTMLInputElement>(".hook-editor input")?.focus();
   }
@@ -54,7 +53,6 @@
     config.hooks[from] = config.hooks[from].filter((_, position) => position !== index);
     config.hooks[target] = [...config.hooks[target], hook];
     selected = config.hooks[target].at(-1) ?? null;
-    filter = "all";
     if (hookCanBlock(target)) hook.async = false; else hook.failClosed = false;
     await tick();
     workspace?.querySelector<HTMLButtonElement>(".hook-editor [data-hook-event]")?.focus();
@@ -67,14 +65,14 @@
       <h2 id="settings-hooks">{t("Hooks")}</h2>
       {#if entries.length}<span class="st-badge">{t("{0} enabled", [entries.filter(({ hook }) => hook.enabled).length])}</span>{/if}
     </div>
-    <p class="st-hint">{t("Run your scripts or send an HTTP request when the agent reaches an event.")}</p>
+    <p class="st-section-description">{t("Run your scripts or send an HTTP request when the agent reaches an event.")}</p>
     <div class="hooks-toolbar">
       <div class="st-field hooks-event"><label class="st-label" for={`${uid}-new-event`}>{t("When")}</label><Select id={`${uid}-new-event`} class="st-select" bind:value={event} options={HOOK_NAMES.map((item) => ({ value: item, label: hookEventLabel(item) }))} /></div>
       <button data-add-hook class="st-btn st-btn--quiet" type="button" onclick={() => addHook()} disabled={!canAdd || settings.saving}><Icon name="plus" size={14} />{t("Add hook")}</button>
     </div>
     {#if !canAdd}<p class="st-hint">{t("This event has reached its limit of {0} hooks.", [hookLimit()])}</p>{/if}
     {#if entries.length > 0}
-      <div class="hooks-list-heading"><h3>{t("Your hooks")}</h3><div class="hooks-filter"><label class="st-hint" for={`${uid}-filter`}>{t("Events")}</label><Select id={`${uid}-filter`} class="st-select" bind:value={filter} options={[{ value: "all", label: t("All events") }, ...HOOK_NAMES.filter((item) => config.hooks?.[item].length).map((item) => ({ value: item, label: hookEventLabel(item) }))]} /></div></div>
+      <h3 class="hooks-list-title">{t("Your hooks")}</h3>
       <p class="st-hint">{t("Hooks run from top to bottom within each event. A blocking decision stops the remaining hooks.")}</p>
       {#each visibleEvents as current (current)}
         <div class="hooks-group">
@@ -96,7 +94,6 @@
                   <div class="hook-actions">
                     <button class="st-btn st-btn--quiet st-btn--sm" type="button" disabled={index === 0 || settings.saving} onclick={() => { if (config.hooks) config.hooks[current] = moveHook(config.hooks[current], index, -1); }}><Icon name="arrow-up" size={13} />{t("Move up")}</button>
                     <button class="st-btn st-btn--quiet st-btn--sm" type="button" disabled={index === (config.hooks?.[current].length ?? 0) - 1 || settings.saving} onclick={() => { if (config.hooks) config.hooks[current] = moveHook(config.hooks[current], index, 1); }}><Icon name="arrow-down" size={13} />{t("Move down")}</button>
-                    <button class="st-btn st-btn--quiet st-btn--sm" type="button" disabled={(config.hooks?.[current].length ?? 0) >= hookLimit() || settings.saving} onclick={() => addHook(hook, current)}><Icon name="copy" size={13} />{t("Duplicate")}</button>
                     <button class="st-btn st-btn--danger st-btn--sm hook-delete" type="button" disabled={settings.saving} onclick={() => pendingDelete = hook}><Icon name="trash" size={13} />{t("Delete hook")}</button>
                   </div>
                   {#if pendingDelete === hook}
@@ -117,14 +114,13 @@
 
 <style>
   .hooks-workspace { gap: 16px; }
-  .hooks-workspace > p { margin: 0; }
-  .hooks-heading, .hooks-list-heading, .hooks-group-heading, .hook-item-heading, .hooks-toolbar, .hook-actions, .hooks-filter { display: flex; align-items: center; gap: 12px; }
+  .hooks-workspace > .st-section-description { margin-top: -4px; }
+  .hooks-workspace > .st-hint { margin: 0; }
+  .hooks-heading, .hooks-group-heading, .hook-item-heading, .hooks-toolbar, .hook-actions { display: flex; align-items: center; gap: 12px; }
   .hooks-heading h2 { margin: 0; font-size: 20px; }
   .hooks-toolbar { align-items: end; margin: 0 0 8px; flex-wrap: wrap; }
   .hooks-event { flex: 1; max-width: 320px; min-width: min(200px, 100%); }
-  .hooks-list-heading { justify-content: space-between; flex-wrap: wrap; }
-  .hooks-list-heading h3, .hooks-group-heading h3, .hooks-empty h3 { font-size: 13px; font-weight: 600; color: var(--text); margin: 0; }
-  .hooks-filter :global(.st-select) { width: auto; max-width: 230px; }
+  .hooks-list-title, .hooks-group-heading h3, .hooks-empty h3 { font-size: 13px; font-weight: 600; color: var(--text); margin: 0; }
   .hooks-group { margin-top: 8px; }
   .hooks-group-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
   .hook-item { min-width: 0; border-top: 1px solid var(--line); }
@@ -136,7 +132,7 @@
   .hook-identity strong { font-weight: 500; font-size: 13px; color: var(--text); }
   .hook-enabled { flex: none; min-height: 32px; }
   .hook-state { min-width: 52px; }
-  .hook-editor-wrap { padding: 8px 16px 16px; display: grid; gap: 16px; }
+  .hook-editor-wrap { padding: 8px 12px 12px; display: grid; gap: 16px; }
   .hook-actions { gap: 8px; flex-wrap: wrap; padding-top: 8px; }
   .hook-delete { margin-left: auto; }
   .hooks-empty { display: grid; justify-items: start; gap: 12px; margin-top: 16px; padding: 24px 0; max-width: 56ch; }

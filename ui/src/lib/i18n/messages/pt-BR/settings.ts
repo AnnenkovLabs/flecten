@@ -2,8 +2,6 @@
 export default {
   Appearance: "Aparência",
   "Reset all": "Redefinir tudo",
-  "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.":
-    "Ajuste o zoom da janela, os tamanhos de leitura e a tipografia do espaço de trabalho. As alterações são aplicadas imediatamente.",
   Interface: "Interface",
   "Interface scale": "Escala da interface",
   "Resize the entire window, including controls, menus, and layout.":
@@ -15,9 +13,6 @@ export default {
   "Text scale": "Escala do texto",
   "Scale messages, Markdown replies, reasoning, and the composer input.":
     "Ajusta o tamanho de mensagens, respostas em Markdown, raciocínio e campo de entrada.",
-  "HTML summary scale": "Escala de resumos HTML",
-  "Scale interactive HTML summaries, tables, and diagrams in replies.":
-    "Ajusta a escala de resumos HTML interativos, tabelas e diagramas nas respostas.",
   "Chat width": "Largura do chat",
   "Maximum width of the conversation column and composer.":
     "Largura máxima da coluna da conversa e do campo de entrada.",
@@ -59,9 +54,6 @@ export default {
     "Informe o idioma da resposta: auto, ru, uk, en ou outro código de idioma.",
   "Specify a speech recognition model.": "Informe o modelo de reconhecimento de fala.",
   "Specify Python for local speech recognition.": "Informe o Python para reconhecimento local.",
-  "{0}: MCP only supports http and https.": [0, ": o MCP aceita apenas http e https."],
-  "{0}: enter the full MCP URL.": [0, ": informe o endereço completo do MCP."],
-  "{0}: enter an MCP command.": [0, ": informe o comando do MCP."],
   Timeout: "Tempo limite",
   Tools: "Ferramentas",
   Context: "Contexto",
@@ -94,7 +86,6 @@ export default {
   General: "Geral",
   Sending: "Envio",
   "Messages while working": "Mensagens durante a execução",
-  "Task recovery": "Recuperação de tarefas",
   Translation: "Tradução",
   "Response language": "Idioma da resposta",
   "Agent language": "Idioma do agente",
@@ -111,23 +102,13 @@ export default {
   "Allow all": "Permitir tudo",
   "Deny all": "Bloquear tudo",
   Sandbox: "Ambiente isolado",
-  "Blocked read paths": "Caminhos com leitura bloqueada",
-  "Blocked write paths": "Caminhos com gravação bloqueada",
-  "Environment variables": "Variáveis de ambiente",
   "Terminal and tools": "Terminal e ferramentas",
   "Background commands": "Comandos em segundo plano",
-  "Output limit in bytes": "Limite de saída em bytes",
-  "Output line limit": "Limite de linhas de saída",
-  "Read limit": "Limite de leitura",
-  "History and rollback": "Histórico e reversão",
-  "File snapshots": "Snapshots de arquivos",
-  "Command snapshots": "Snapshots de comandos",
   Servers: "Servidores",
   Command: "Comando",
   Arguments: "Argumentos",
   Hooks: "Ações automáticas",
   Events: "Eventos",
-  "Block on failure": "Bloquear em caso de falha",
   Sources: "Fontes",
   "Shared folders": "Pastas compartilhadas",
   "Project folders": "Pastas do projeto",
@@ -136,5 +117,4 @@ export default {
   Trust: "Confiança",
   Version: "Versão",
   About: "Sobre",
-  Directory: "Catálogo de modelos",
 } as const;

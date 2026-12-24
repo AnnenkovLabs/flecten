@@ -293,7 +293,7 @@
     background: var(--raised);
     box-shadow: 0 0 0 1px var(--line-strong);
     color: var(--text);
-    font: 12.5px/1.6 var(--mono);
+    font: 12.5px/1.6 var(--font);
     field-sizing: content;
     resize: vertical;
   }

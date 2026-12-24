@@ -19,7 +19,6 @@ export default {
   "Term category": "Term category",
   "All categories": "All categories",
   "Loading dictionary…": "Loading dictionary…",
-  "Terms found: {0}": ["Terms found: ", 0, ""],
   "Locally overridden": "Locally overridden",
   "Common confusion": "Common confusion",
   "Customize locally": "Customize locally",

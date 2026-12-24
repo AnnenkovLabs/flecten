@@ -61,10 +61,15 @@ test("composer Up/Down prompt history recalls prompts with 3D directional motion
       };
     });
     const duringBox = await page.locator("form.composer").boundingBox();
+    const header = page.locator(".composer-history");
+    await expect(header).toHaveText("История 2/2");
+    const headerHeight = (await header.boundingBox())?.height ?? 0;
     expect(midRoll.rolling).toBe(true);
     expect(midRoll.hasGhost).toBe(true);
     expect(midRoll.ghostPosition).toBe("absolute");
-    expect(Math.abs((duringBox?.height ?? 0) - (beforeBox?.height ?? 0))).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs((duringBox?.height ?? 0) - headerHeight - (beforeBox?.height ?? 0)),
+    ).toBeLessThanOrEqual(2);
     expect(midRoll.editorTransform).toContain("perspective(");
     expect(midRoll.editorTransform).toContain("rotateX(");
     expect(midRoll.editorFilter).toContain("-prompt-blur-in");
@@ -80,12 +85,14 @@ test("composer Up/Down prompt history recalls prompts with 3D directional motion
     // Step further back to the multiline prompt, then step forward back to the stashed draft.
     await prompt.press("ArrowUp");
     await expect(prompt).toHaveText(first);
+    await expect(header).toHaveText("История 1/2");
 
     await prompt.press("ArrowDown");
     await expect(prompt).toHaveText(second);
 
     await prompt.press("ArrowDown");
     await expect(prompt).toHaveText(draft);
+    await expect(header).toHaveCount(0);
 
     // Verify 1180x640 layout and mid-flight transition as well.
     await app.evaluate(({ BrowserWindow }) => {

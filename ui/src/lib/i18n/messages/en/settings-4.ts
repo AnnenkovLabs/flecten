@@ -8,7 +8,6 @@ export default {
   "{0}, {1} ms {2}": [0, ", ", 1, " ms ", 2],
   "The conditions did not match the example, or the hook is disabled.":
     "The conditions did not match the example, or the hook is disabled.",
-  "Run in background": "Run in background",
   Type: "Type",
   "HTTP URL": "HTTP URL",
   "Hook command": "Hook command",
@@ -76,9 +75,7 @@ export default {
     "Plugin conversion and harness self-configuration guides.",
   allowed: "allowed",
   "requires approval": "requires approval",
-  "shared session permissions": "shared session permissions",
   "determined by the server at sign-in": "determined by the server at sign-in",
-  Legacy: "Legacy",
   "Response without output": "Response without output",
   "English 简体中文 Português Español 日本語 Українська Русский":
     "English 简体中文 Português Español 日本語 Українська Русский",

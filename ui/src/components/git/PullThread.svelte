@@ -35,7 +35,7 @@
 
 <article class="thread">
   <div class="pr-row">
-    <button class="place pr-mono" type="button" data-tooltip={t("Open file")} onclick={() => onOpenFile?.(thread.path, thread.line ?? undefined)}>{where}</button>
+    <button class="place pr-ref" type="button" data-tooltip={t("Open file")} onclick={() => onOpenFile?.(thread.path, thread.line ?? undefined)}>{where}</button>
     {#if thread.outdated}<span class="pr-muted">{t("outdated")}</span>{/if}
   </div>
   {#if hunk.length}

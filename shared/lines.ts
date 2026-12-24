@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { LinesActSchema } from "./lines-acts";
 import { ModelChoiceSchema } from "./model-choice";
+
+export { LINES_GATE_FAILED } from "./lines-acts";
 
 // Contract of Lines, the teammate: the runtime, its tools and the UI share it.
 
@@ -31,7 +34,7 @@ export const LinesThreadSchema = z.object({
   /** Stable readable id, lowercase words joined by hyphens, e.g. `ship-flecten-0-3`. */
   id: z.string().min(1).max(80),
   title: z.string().min(1).max(140),
-  /** A short preview with full dates and the time zone, e.g. "Release notes are due Friday 9 January 2027." */
+  /** Written to the person: the inbox shows it as is while the thread waits on them. Working detail goes in `notes`. */
   description: z.string().max(400),
   /** Working detail: what was checked or done, decisions, open questions, sources. */
   notes: z.string().max(6000).default(""),
@@ -145,6 +148,12 @@ export const LinesJournalEntrySchema = z.object({
   source: z.string(),
   decision: z.enum(["woke", "held", "skipped", "spoke", "silent", "failed"]),
   reason: z.string().max(300),
+  act: LinesActSchema.optional(),
+  /** What the entry is about, when `source` is not a name the person knows. */
+  title: z.string().max(200).optional(),
+  /** Words for the person beside the act: how a thread ended, which line took it, what was allowed. */
+  note: z.string().max(300).optional(),
+  project: z.string().optional(),
   costUsd: z.number().nonnegative().optional(),
   /** The `say` tool call that came out of it, when Lines spoke. */
   toolCallId: z.string().optional(),
@@ -169,6 +178,13 @@ export const LinesInboxItemSchema = z.object({
   sessionId: z.string().optional(),
   requestId: z.string().optional(),
   options: z.array(z.string()).optional(),
+  /** The title of the task that asks. */
+  task: z.string().optional(),
+  /** For an approval: the kind of permission, a plain sentence on what it does, and what it risks. */
+  action: z.string().optional(),
+  explanation: z.string().max(200).optional(),
+  risks: z.array(z.object({ id: z.string(), label: z.string().optional() })).optional(),
+  cwd: z.string().optional(),
 });
 
 /** What the person sends to a line from a mention or a context menu. */
@@ -375,7 +391,14 @@ export const LinesLineStateSchema = z.object({
   journal: z.array(LinesJournalEntrySchema),
   /** The line's emoji on messages of the person, by message id. */
   reactions: z.record(z.string(), z.string()).default({}),
-  digest: z.array(z.object({ at: z.string(), source: z.string(), text: z.string() })),
+  digest: z.array(
+    z.object({
+      at: z.string(),
+      source: z.string(),
+      text: z.string(),
+      act: LinesActSchema.optional(),
+    }),
+  ),
   proposals: z.array(z.object({ name: z.string(), description: z.string() })),
 });
 

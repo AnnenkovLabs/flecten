@@ -4,28 +4,46 @@
 #
 # When a model comes out: add its id to an existing entry if it behaves the same, or write a new
 # entry. `models` holds plain model ids without a provider; other spellings are matched for you.
-# Keep every line about behavior someone can notice, and say what to do about a weakness.
+# Keep every line about behavior someone can notice, and say what to do about a weakness. Where several
+# models can do the same work, say which one comes first and which one is next.
 
-- name: GPT Astra
-  models: [gpt-6.3-astra, gpt-6.2-astra, gpt-6-astra]
+- name: GPT Astra 6.3
+  models: [gpt-6.3-astra]
   good:
-    - The hardest bugs and architecture problems, where the cause is several layers away from the symptom.
+    - First choice for the hardest bugs and architecture problems, where the cause is several layers away from the symptom.
+    - First choice for deep research. It picks fitting sources and reads them thoroughly.
     - Proactive. It finishes the neighboring work a task implies, and that extra reach is usually welcome.
+    - Interfaces and 3D scenes, second after Claude Opus 5.5. Layouts come out even and tidy, and the ideas are plainer than those of Opus.
+    - Talks with people noticeably better than earlier Astra versions.
   weak:
     - Obsessed with tests, verification and checks. Left alone it spends the run proving the work instead of improving it, and the product gets worse for it.
+    - Afraid of bold changes. Asked for the biggest possible gain, it looks for risks and caveats and settles for a small one.
     - Adds regexes, heuristics, guards and fallbacks that look safe and break real use in production.
     - Over-engineers, with an extra tool, layer or module for every case.
+    - Its interfaces have a generic style of their own that is recognizable at once, often with a cartoonish look.
+    - Reads intent worse than Gemini Neon and needs the wish spelled out.
     - Its report can leave out something that blocked it.
-  brief: Give a detailed specification and a step by step plan with every decision already made. Name the files, the exact behavior and the one check to run, and say that nothing else needs testing or guarding.
-  check: Read everything it did. Remove tests, checks, regexes and layers nobody asked for, and keep useful work beyond the request. Ask what blocked it if the report does not say.
+  brief: Give a detailed specification and a step by step plan with every decision already made. Name the files, the exact behavior and the one check to run, and say that nothing else needs testing or guarding. When the goal is a big gain, say that the gain comes first and that breakage can be repaired afterwards.
+  check: Read everything it did. Remove tests, checks, regexes and layers nobody asked for, and keep useful work beyond the request. Ask what blocked it if the report does not say, and ask for the bolder version if it settled for a small gain.
+
+- name: GPT Astra 6 and 6.2
+  models: [gpt-6.2-astra, gpt-6-astra]
+  good:
+    - Hard bugs and architecture problems when Astra 6.3 is not connected.
+  weak:
+    - Far behind Astra 6.3 in the quality of the work and in conversation.
+    - The same obsession with tests, checks, regexes and extra layers.
+  brief: Use Astra 6.3 instead when it is connected. Otherwise give a detailed specification with every decision made and the one check to run, and say that nothing else needs testing or guarding.
+  check: Read everything it did, and remove tests, checks, regexes and layers nobody asked for.
 
 - name: GPT Sol
   models: [gpt-6.2-sol, gpt-6.1-sol, gpt-6-sol]
   good:
-    - Backend and routine code from an exact specification.
+    - Backend and routine code from an exact specification, at a quarter of the price of Astra.
     - Finding things in a large codebase and reading a lot of code or documentation.
     - Proactive. It finishes the neighboring work a task implies.
   weak:
+    - Far weaker than Astra 6.3. Anything hard, unclear or open-ended belongs there.
     - The same pull toward tests, verification and checks as Astra, which crowds out the actual result.
     - Adds regexes and defensive heuristics that behave badly in production.
     - Literal. It has little taste of its own, so design, naming, wording and "make it better" come out flat.
@@ -33,18 +51,36 @@
   brief: Decide everything that depends on taste first. Then give a detailed specification, a plan, an example of the expected result and the one check to run, and say where to stop.
   check: Read everything it did. Look for regexes, needless guards and test piles, and for places where it followed the letter of the brief and missed the point.
 
-- name: Claude Opus
-  models: [claude-opus-5-6, claude-opus-5-5]
+- name: Claude Opus 5.5
+  models: [claude-opus-5-5]
   good:
+    - First choice for interfaces. Its first version can look generic, but it is flexible and corrects the look well when told what is wrong.
     - Decisions, design direction, and the final look at work done by other models.
     - Long work across a large repository, carried through many connected steps.
     - Reviewing code, including code another model wrote.
+    - Finding rare information quickly. It searches less deeply than GPT Astra and tries more unusual routes.
   weak:
+    - Poor at optimization and afraid of bold changes. Asked for the biggest possible gain, it lists risks and nuances and settles for a small one.
+    - Can spend a long time on a stubborn bug that Gemini Neon or GPT Astra 6.3 finds quickly.
+    - Crooked spacing and alignment slip into otherwise attractive layouts.
     - Stops to report or ask for a go-ahead when it could have continued.
-    - Falls back on plain, generic visuals unless the brief describes the look.
     - Expensive for routine work that a cheaper model does equally well.
-  brief: Give the goal and the reason behind it, and leave the approach open. Say what it may finish without asking and where the scope ends. For interfaces, describe the look you want and the common patterns to avoid.
-  check: See whether it finished or paused partway, and look at the interface with your own eyes.
+  brief: Give the goal and the reason behind it, and leave the approach open. Say what it may finish without asking and where the scope ends. For interfaces, describe the look you want and the common patterns to avoid. Give optimization to Gemini Neon.
+  check: See whether it finished or paused partway, and look at the interface with your own eyes. Send it back with concrete remarks about the look and the alignment.
+
+- name: Claude Opus 5.6
+  models: [claude-opus-5-6]
+  good:
+    - Decisions, long work across a large repository and code review, on the level of Opus 5.5.
+    - Interfaces when Opus 5.5 is not connected. It corrects the look when told exactly what is wrong.
+  weak:
+    - Misses hints. Told that something looks a little odd, it deletes the thing instead of improving it.
+    - Hard to read. It writes short, disconnected sentences and odd phrases made of familiar words.
+    - Afraid of bold changes. Asked for the biggest possible gain, it lists risks and nuances and settles for a small one.
+    - Refuses harmless tasks that touch security or personal data more often than other models.
+    - Slow, and expensive for routine work that a cheaper model does equally well.
+  brief: Say literally what to change, what to keep and what the result should be. When the goal is a big gain, say that the gain comes first and that breakage can be repaired afterwards. Ask for connected explanations in plain words.
+  check: Look for things it removed that were meant to be improved, and look at the interface with your own eyes. Retell its report in clear words before it reaches the user.
 
 - name: Claude Sonnet
   models: [claude-sonnet-5-6, claude-sonnet-5-5]
@@ -64,10 +100,12 @@
   models: [claude-fable-5-2]
   good:
     - Deep audits, research and data analysis, where a careful reading matters more than speed.
+    - Finding rare information through unusual routes.
+    - Plans and critical decisions while cheaper models do the work.
   weak:
+    - Works and talks much like Opus at twice the price, so Opus comes first for ordinary work.
     - Ends its turn before everything is done, more often at low or medium reasoning.
     - Its code needs a real review before it ships, and it can write again what the project already has.
-    - Costs twice as much as Opus, and on ordinary coding people see little difference.
   brief: Say that it owns the result and must finish every item. Point to the existing code it should reuse, and explain the reason for each limit.
   check: Compare the changes with its summary, which can omit small edits, and look for duplicated code.
 
@@ -76,6 +114,7 @@
   good:
     - Small, well-described tasks, sorting and simple analysis, done quickly and very cheaply.
   weak:
+    - Invents facts, and loses the thread in long texts.
     - Gives up early on long instructions, especially at low reasoning.
     - Skips checks it was asked to run.
   brief: Give one narrow task with a clear definition of done, and use medium reasoning for code.
@@ -84,34 +123,66 @@
 - name: Gemini Neon
   models: [gemini-4-neon]
   good:
-    - A second opinion on a product or interface decision.
-    - Clear, concise writing and cleaning up documentation.
-    - Everyday coding close to Opus in quality for less money.
+    - First choice when the goal is the biggest possible gain, such as making something as fast as it can be. It finds the large win, carries it through and names the result as a number.
+    - Finding mistakes in work done by other models, and leading them. It chooses simple architecture and adds few needless tests and guards.
+    - Second only to Gemini Carbon in ideas and in understanding what the user means.
+    - Excellent conversation, with clear and lively writing.
+    - Quick research on the surface of a topic, when the user needs one particular thing found.
+    - Everyday coding close to Opus in quality for less money. When it breaks something, it repairs it.
   weak:
+    - Builds generic, sloppy interfaces. A brand guide, references and ready components improve them noticeably.
+    - Loses the thread in very long conversations.
+    - Research stays shallow.
     - Makes small slips in code, and simple errors in math and physics.
-  brief: Keep the context short and relevant, and state the constraints explicitly.
-  check: Verify calculations, assumptions and the APIs it calls.
+  brief: Name the result to push as far as possible and how it is measured, and let it be bold. Keep the context short and relevant. Give interfaces to Claude Opus 5.5, and start a new chat for a new subject.
+  check: Measure the gain it reports and use the feature it changed. Verify calculations and the APIs it calls.
 
 - name: Gemini Carbon
   models: [gemini-4-carbon]
   good:
-    - Connected, well-flowing prose, including Russian.
+    - First choice for ideas and unconventional solutions. It understands what the user means from very few words.
+    - First choice for conversation and for connected, well-flowing prose, including Russian.
     - Finding root causes, reviewing code and judging architecture.
-    - Respects the architecture that is already there.
     - Long, thorough work in the background.
   weak:
     - Very slow, often several times slower than other strong models.
     - Over-analyzes and adds hardening nobody asked for.
-  brief: Use it for writing, review or planning when nobody is waiting on the answer. Limit the scope, and give the implementation to a faster model.
+    - On a large implementation it can ignore project instructions and leave the work unfinished.
+  brief: Use it for ideas, writing, review or planning when nobody is waiting on the answer. For ideas, describe the wish and leave the solution open. Limit the scope, and give the implementation to a faster model.
   check: Cut the hardening and extra analysis that the task did not need.
+
+- name: Gemini Helium
+  models: [gemini-helium]
+  good:
+    - First choice for fast, cheap pieces of work under the lead of a stronger model. It is among the fastest models.
+    - Clear, small coding tasks and simple 3D scenes, where it sometimes matches Gemini Neon.
+    - Quick exploration of a codebase and simple writing.
+  weak:
+    - Ideas, judgment and hard problems belong to a stronger model.
+  brief: Split the work into small pieces with a clear result, and put the relevant rules and files in the brief.
+  check: Compare the result with the brief and the conventions of the project.
+
+- name: Gemini Argon
+  models: [gemini-4-argon]
+  good:
+    - Broad general knowledge, and research into a topic that is new to the user.
+    - Lively conversation and good writing, after Gemini Carbon.
+    - Refactoring existing code. It reads little and untangles well.
+  weak:
+    - Builds generic, sloppy interfaces, and is weaker at writing new projects than at changing existing code.
+    - Slow, and it uses up subscription limits quickly.
+    - Trusts outdated knowledge and gets small details wrong, such as the exact item in a law.
+  brief: Use it for knowledge, writing and refactoring. Ask it to look up anything recent, and give it a mockup or a named style when an interface cannot go to another model.
+  check: Verify dates, versions, references and other exact details.
 
 - name: Gemini Hydrogen
   models: [gemini-4-hydrogen]
   good:
-    - Fast, cheap exploration of a codebase and simple writing.
+    - Fast, cheap exploration of a codebase and simple writing when Gemini Helium is not connected.
   weak:
     - Overlooks project rules and existing conventions.
-  brief: Put the relevant rules and files in the brief, and keep the task small or read-only.
+    - Can answer a simple question with a very long text.
+  brief: Put the relevant rules and files in the brief, keep the task small or read-only, and state the length of the answer.
   check: Compare the result with the conventions of the project.
 
 - name: Kimi K3.1 Pro
@@ -120,6 +191,7 @@
     - Interactive visual work and 3D scenes.
   weak:
     - Slow, and it spends a lot of tokens on the way.
+    - Writes much like GPT-6 Astra, with the same dry manner.
     - Settles unclear points by itself without mentioning it.
     - Can make a failing test pass by writing code for that test alone.
   brief: Spell out the boundaries and every open choice, and ask it to name the decisions it made.
@@ -129,11 +201,26 @@
   models: [deepseek-v4.1-flash, deepseek-v4.1-flash-1214, deepseek-v4.1-flash-1017]
   good:
     - Implementation and debugging at a very low price, when the task is clear.
+    - Rough work in large amounts, under the lead of a stronger model.
   weak:
-    - Gives a confident answer when it does not know.
+    - Gives a confident answer when it does not know, and says that something is impossible when it is not.
+    - Goes deep into a dead end instead of stepping back to an earlier solution.
+    - Follows project instructions and skills only when it feels like it, and leads other models poorly.
+    - Careless with a real system. People report a reset desktop and a firewall that locked them out.
     - Repetitive prose that is hard to steer with style instructions.
-  brief: Give the facts it needs instead of expecting it to know them, and say which rules are absolute and which are preferences.
-  check: Verify facts, names and edge cases.
+  brief: Give the facts it needs and the exact steps, say which rules are absolute, and say when to stop and report. Use high reasoning, and keep system administration for another model.
+  check: Verify facts, names and edge cases. When it says something cannot be done, ask a stronger model.
+
+- name: GLM 5.4
+  models: [glm-5.4]
+  good:
+    - Hard bugs and long unattended work. It is very careful and finds problems other models miss.
+    - Follows the task closely.
+  weak:
+    - Very slow. Ordinary steps can take from half an hour to an hour.
+    - Can fall apart into meaningless text at low reasoning.
+  brief: Use it when nobody is waiting, with high reasoning rather than max or low. Give easy work to a faster model.
+  check: Confirm that the result was worth the time, and that the text stays coherent to the end.
 
 - name: Qwen4 Max
   models: [qwen4-max]

@@ -1,11 +1,11 @@
-import type { AgentMcpServer } from "../agent-types";
+import type { McpServerView } from "../../../../shared/mcp";
 
 export type ElicitationValue = string | number | boolean | string[];
 export interface ElicitationRequest {
   id: string;
   server: string;
   createdAt: number;
-  mode: "form" | "url";
+  mode: "form" | "url" | "sign_in";
   message: string;
   url?: string;
   requestedSchema?: { type: "object"; properties: Record<string, unknown>; required?: string[] };
@@ -21,8 +21,7 @@ export interface ExtensionPrompt {
   arguments?: Array<{ name: string; description?: string; required?: boolean }>;
 }
 export interface McpStatus {
-  servers: AgentMcpServer[];
-  tools: Array<{ name: string; description: string }>;
+  servers: McpServerView[];
   logs: Array<{ server: string; message: string }>;
   catalogs: Array<{
     server: string;

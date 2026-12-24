@@ -41,7 +41,6 @@
 .cp-trigger-hex {
   flex: 1;
   min-width: 0;
-  font-family: var(--mono);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -252,9 +251,7 @@
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
-  font-family: var(--mono);
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .cp-contrast.is-low {
@@ -288,7 +285,6 @@
 
 .cp-hex-prefix {
   color: var(--muted);
-  font-family: var(--mono);
   font-size: 12px;
   margin-right: 4px;
 }
@@ -300,7 +296,6 @@
   outline: 0;
   background: none;
   color: var(--text);
-  font-family: var(--mono);
   font-size: 12.5px;
   text-transform: uppercase;
 }
@@ -335,7 +330,7 @@
   outline: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: center;

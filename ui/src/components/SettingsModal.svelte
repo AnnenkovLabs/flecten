@@ -43,12 +43,11 @@
   import ThemesSettings from "./settings/ThemesSettings.svelte";
   import GeneralSettings from "./settings/GeneralSettings.svelte";
   import ModelsSettings from "./settings/ModelsSettings.svelte";
-  import HistorySettings from "./settings/HistorySettings.svelte";
   import ScheduleSettings from "./settings/ScheduleSettings.svelte";
   import { chatLinks } from "../lib/chats";
   import PermissionsSettings from "./settings/PermissionsSettings.svelte";
   import ServerSettings from "./settings/ServerSettings.svelte";
-  import McpSettings from "./settings/McpSettings.svelte";
+  import McpSettings from "./settings/mcp/McpSettings.svelte";
   import SkillsSettings from "./settings/SkillsSettings.svelte";
   import ToolsSettings from "./settings/ToolsSettings.svelte";
   import DictionarySettings from "./settings/DictionarySettings.svelte";
@@ -73,7 +72,7 @@
   const matches = $derived(searchSettingsSections(phone.current ? "" : settings.search).filter(entry =>
     entry.id === "remote" ? browser || !!getDesktop()?.remote : !phone.current || entry.id === "appearance" || entry.id === "about" || entry.id === "server" || entry.id === "computers"));
   /** These have nothing to save through the dialog's own button. */
-  const selfSaving = $derived(section === "remote" || section === "server" || section === "computers" || section === "schedule");
+  const selfSaving = $derived(section === "remote" || section === "server" || section === "computers" || section === "schedule" || section === "mcp");
   const contextError = $derived(settings.validationIssue);
   const backLabel = $derived(
     SETTINGS_SECTIONS.find((entry) => entry.id === previousSection)?.label ?? t("Previous"),
@@ -382,8 +381,6 @@
               {/if}
             {:else if section === "permissions"}
               <PermissionsSettings />
-            {:else if section === "history"}
-              <HistorySettings />
             {:else if section === "dictionary"}
               <DictionarySettings {dictionary} />
             {:else if section === "tools"}

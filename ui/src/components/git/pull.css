@@ -4,7 +4,7 @@
 .pr-section:first-child { padding-top: 0; }
 .pr h3 { margin: 0 0 8px; color: var(--text); font-size: 13px; font-weight: 600; }
 .pr-muted { color: var(--muted); font-size: 12px; }
-.pr-mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.pr-ref { font-size: 12px; overflow-wrap: anywhere; }
 .pr .st-select.method { width: auto; min-width: 150px; flex: none; }
 .pr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .pr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }

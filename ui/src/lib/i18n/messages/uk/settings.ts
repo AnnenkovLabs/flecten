@@ -2,8 +2,6 @@
 export default {
   Appearance: "Зовнішній вигляд",
   "Reset all": "Скинути все",
-  "Adjust window zoom, reading sizes, and workspace typography. Changes apply immediately.":
-    "Налаштування масштабу вікна, розміру тексту та робочого простору. Зміни застосовуються одразу.",
   Interface: "Інтерфейс",
   "Interface scale": "Масштаб інтерфейсу",
   "Resize the entire window, including controls, menus, and layout.":
@@ -15,9 +13,6 @@ export default {
   "Text scale": "Масштаб тексту",
   "Scale messages, Markdown replies, reasoning, and the composer input.":
     "Розмір повідомлень, Markdown-відповідей, міркувань і поля введення.",
-  "HTML summary scale": "Масштаб HTML-підсумків",
-  "Scale interactive HTML summaries, tables, and diagrams in replies.":
-    "Масштаб інтерактивних HTML-підсумків, таблиць і діаграм у відповідях.",
   "Chat width": "Ширина чату",
   "Maximum width of the conversation column and composer.":
     "Максимальна ширина колонки діалогу та поля введення.",
@@ -59,9 +54,6 @@ export default {
     "Укажіть мову відповіді: auto, ru, uk, en або інший код мови.",
   "Specify a speech recognition model.": "Укажіть модель розпізнавання мовлення.",
   "Specify Python for local speech recognition.": "Укажіть Python для локального розпізнавання.",
-  "{0}: MCP only supports http and https.": [0, ": MCP підтримує лише http і https."],
-  "{0}: enter the full MCP URL.": [0, ": укажіть повну адресу MCP."],
-  "{0}: enter an MCP command.": [0, ": укажіть команду MCP."],
   Timeout: "Час очікування",
   Tools: "Інструменти",
   Context: "Контекст",
@@ -94,7 +86,6 @@ export default {
   General: "Загальне",
   Sending: "Надсилання",
   "Messages while working": "Повідомлення під час роботи",
-  "Task recovery": "Відновлення завдань",
   Translation: "Переклад",
   "Response language": "Мова відповіді",
   "Agent language": "Мова агента",
@@ -111,23 +102,13 @@ export default {
   "Allow all": "Дозволити все",
   "Deny all": "Заборонити все",
   Sandbox: "Пісочниця",
-  "Blocked read paths": "Шляхи із забороною читання",
-  "Blocked write paths": "Шляхи із забороною запису",
-  "Environment variables": "Змінні середовища",
   "Terminal and tools": "Термінал та інструменти",
   "Background commands": "Фонові команди",
-  "Output limit in bytes": "Ліміт виводу в байтах",
-  "Output line limit": "Ліміт виводу в рядках",
-  "Read limit": "Ліміт читання",
-  "History and rollback": "Історія та скасування змін",
-  "File snapshots": "Знімки файлів",
-  "Command snapshots": "Знімки команд",
   Servers: "Сервери",
   Command: "Команда",
   Arguments: "Аргументи",
   Hooks: "Автоматичні дії",
   Events: "Події",
-  "Block on failure": "Блокувати в разі збою",
   Sources: "Джерела",
   "Shared folders": "Спільні теки",
   "Project folders": "Теки проєкту",
@@ -136,5 +117,4 @@ export default {
   Trust: "Довіра",
   Version: "Версія",
   About: "Про програму",
-  Directory: "Каталог моделей",
 } as const;

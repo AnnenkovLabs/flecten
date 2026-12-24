@@ -90,7 +90,7 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await expect(more).toHaveCount(0);
     await page.keyboard.press("ArrowRight");
     await expect(history).toBeFocused();
-    await expect(page.getByRole("button", { name: "Обновить историю", exact: true })).toBeVisible();
+    await expect(page.locator("#pane-history")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(terminal).toBeFocused();
     await expect(page.locator("#pane-terminal")).toBeVisible();

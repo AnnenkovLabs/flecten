@@ -2,15 +2,20 @@
   import { t } from "../lib/i18n.svelte";
   import { approvalActionTitle, approvalScopePaths, approvalSessionLabel } from "../lib/permissions";
   import { githubApprovalTitle } from "../lib/lines/github-approval";
+  import { mcpCall, mcpLabel } from "../lib/mcp/app-names";
+  import { setAccess } from "../lib/mcp/servers.svelte";
+  import { extensions } from "../lib/settings/extensions.svelte";
   import { answerApproval, type ApprovalChoice } from "../lib/run/intents";
   import type { ApprovalItem } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import McpApproval from "./mcp/McpApproval.svelte";
 
   let { item, docked = false }: { item: ApprovalItem; docked?: boolean } = $props();
 
   const approval = $derived(item.approval);
   const projectTrust = $derived(approval.risks?.some((risk) => risk.id === "project-trust") === true);
   const github = $derived(githubApprovalTitle(approval));
+  const mcp = $derived(approval.action === "mcp" ? mcpCall(approval.tool) : undefined);
   const pending = $derived(item.state === "pending");
   const folderAccess = $derived(approval.action === "external_path");
   const folderGrant = $derived(folderAccess && !approval.humanOnly);
@@ -43,6 +48,14 @@
   function choose(choice: ApprovalChoice): void {
     if (!disabled) answerApproval(item.sessionId, approval.id, choice, feedback || undefined);
   }
+
+  /** A saved rule of an approval covers these exact arguments only; the tool's own access covers the tool. */
+  async function allowTool(): Promise<void> {
+    const server = extensions.mcp?.servers.find((entry) => entry.id === mcp?.server);
+    if (disabled || !server || !mcp) return;
+    await setAccess(server, [mcp.tool], "allow");
+    if (!extensions.error) choose("allow_once");
+  }
 </script>
 
 <section
@@ -51,11 +64,11 @@
   class:is-docked={docked}
   class:is-settled={!pending}
   class:is-denied={item.state === "deny"}
-  aria-label={t("Permission: {0}", [approval.tool])}
+  aria-label={t("Permission: {0}", [mcp ? mcpLabel(mcp) : approval.tool])}
 >
   <header class="approval-head">
     <Icon name="key" size={15} />
-    <span class="approval-title" role="status">{pending ? projectTrust ? t("Trust project?") : (github ?? approvalActionTitle(approval.action)) : outcome}</span>
+    <span class="approval-title" role="status">{pending ? projectTrust ? t("Trust project?") : (mcp ? t("{0} wants to: {1}", [mcp.serverName, mcp.title]) : (github ?? approvalActionTitle(approval.action))) : outcome}</span>
   </header>
   <div class="approval-body">
   {#if folderAccess}
@@ -64,7 +77,11 @@
     <p class="approval-reason">{t("Access is shared with agents in this chat.")}</p>
   {:else}
     {#if item.explanation}<p class="approval-explanation">{item.explanation}</p>{/if}
-    <code class="approval-target">{approval.target || approval.tool}</code>
+    {#if mcp}
+      <McpApproval call={mcp} args={approval.arguments} />
+    {:else}
+      <code class="approval-target">{approval.target || approval.tool}</code>
+    {/if}
   {/if}
   {#if projectTrust}
     <p class="approval-reason">{t("Configured modules, MCP servers and hooks can run with your account permissions.")}</p>
@@ -82,7 +99,8 @@
     {#if approval.requestReason}<p>{approval.requestReason}</p>{/if}
     {#if approval.reason}<p>{approval.reason}</p>{/if}
     {#if approval.humanOnly && !projectTrust}<p>{t("Human approval required every time")}</p>{/if}
-    {#if approval.arguments?.length}<details><summary>{t("Arguments")}</summary>{#each approval.arguments as argument}<strong>{argument.name}</strong><code class="approval-target">{argument.value}</code>{/each}</details>{/if}
+    {#if mcp}<p>{t("Tool: {0}", [approval.tool])}</p>{/if}
+    {#if approval.arguments?.length && !mcp}<details><summary>{t("Arguments")}</summary>{#each approval.arguments as argument}<strong>{argument.name}</strong><code class="approval-target">{argument.value}</code>{/each}</details>{/if}
     {#if approval.paths?.length}<details><summary>{t("Affected paths")}</summary>{#each approval.paths as path}<div><code>{path}</code></div>{/each}</details>{/if}
     {#each approval.risks ?? [] as risk}{#if risk.id !== "project-trust"}<p>{risk.label}: {risk.detail}</p>{/if}{/each}
     {#if pending}<p data-tooltip={t("Without a response, the call will be denied")}>{leftLabel}</p>{/if}
@@ -106,7 +124,11 @@
           {#if !approval.humanOnly && !folderAccess}
             <div class="approval-actions">
                 <button class="st-btn" type="button" {disabled} onclick={() => choose("allow_session")}>{approvalSessionLabel(approval.action)}</button>
-                <button class="st-btn" type="button" {disabled} onclick={() => remember = !remember}>{t("Remember…")}</button>
+                {#if mcp}
+                  <button class="st-btn" type="button" {disabled} onclick={() => void allowTool()}>{t("Always allow this tool")}</button>
+                {:else}
+                  <button class="st-btn" type="button" {disabled} onclick={() => remember = !remember}>{t("Remember…")}</button>
+                {/if}
             </div>
             {#if remember}
               <p class="approval-reason">{t("Only identical arguments, paths and working directory will match. You can revoke this rule in Access settings.")}</p>
@@ -183,7 +205,6 @@
     background: rgba(0, 0, 0, 0.22);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
     color: var(--text);
-    font-family: var(--mono);
     font-size: 12px;
     line-height: 1.5;
     overflow-wrap: anywhere;

@@ -34,7 +34,6 @@ export default {
   "Replace {0} matches": [0, "件を置換"],
   "Diff text": "差分の内容",
   "Toggle minimap": "ミニマップを切り替え",
-  Minimap: "ミニマップ",
   "{0} selected": [0, "文字選択中"],
   "{0} cursors": ["カーソル ", 0, "個"],
   "Search in code": "コード内を検索",

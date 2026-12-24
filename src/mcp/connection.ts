@@ -1,28 +1,15 @@
-import type { Client, Tool as McpTool } from "@modelcontextprotocol/client";
+import type { Client, Implementation, Tool as McpTool } from "@modelcontextprotocol/client";
+import type { McpApp, McpProblem } from "../../shared/mcp";
 import { redact } from "../util/redact";
-import {
-  isHttpServerConfig,
-  type McpHttpServerConfig,
-  type McpServerConfig,
-  parseMcpServerConfig,
-} from "./config";
+import { type McpHttpServerConfig, type McpServerConfig, parseMcpServerConfig } from "./config";
 import type { McpElicitationBroker } from "./elicitation";
-import { McpHealth, type McpHealthSnapshot } from "./health";
-import { StreamableHttpClient } from "./http";
-import {
-  type McpOAuthConsent,
-  type McpOAuthOptions,
-  mcpOAuthConsent,
-  StoreTokenProvider,
-  type TokenProvider,
-} from "./oauth";
+import type { McpHealth, McpHealthSnapshot } from "./health";
+import type { McpOAuthConsent, McpOAuthOptions, TokenProvider } from "./oauth";
+import { mcpProblem } from "./problem";
 import { DEFAULT_MCP_CATALOG_BUDGET, renderMcpCatalogs } from "./prompt";
-import { type McpPrompt, McpPromptCatalog } from "./prompts";
-import { type McpResource, McpResourceCatalog, type McpResourceTemplate } from "./resources";
-import { connectStdio } from "./stdio-connection";
-import { listHttpTools, type McpToolDefinition } from "./tools";
+import type { McpPrompt, McpPromptCatalog } from "./prompts";
+import type { McpResource, McpResourceCatalog, McpResourceTemplate } from "./resources";
 
-export const CLIENT_INFO = { name: "flecten", version: "0.1.0" };
 const MAX_LOG_LINES = 50;
 const MAX_LOG_LINE = 1000;
 
@@ -36,6 +23,7 @@ export interface McpServerStatus {
   protocol?: string;
   error?: string;
   lastError?: string;
+  problem?: McpProblem;
   nextRetryAt?: number;
   resources?: number;
   resourceTemplates?: number;
@@ -67,11 +55,18 @@ export interface McpSessionOptions {
     now?: () => number;
   };
   elicitation?: McpElicitationBroker;
+  /** False returns while the servers are still connecting; each one appears when it is done. */
+  wait?: boolean;
+  /** Called when a server changes on its own: it connected, failed or changed its lists. */
+  onChange?: () => void;
+  /** False when nobody can answer a question or sign in during a run. */
+  interactive?: boolean;
 }
 
 export interface LoadedTool {
-  definition: McpToolDefinition;
-  sdk?: McpTool | undefined;
+  definition: McpTool;
+  /** Name the model calls, set when the tools are exposed. */
+  name?: string;
 }
 
 export interface CatalogSurface {
@@ -91,9 +86,14 @@ export interface McpConnection {
   available?: number | undefined;
   protocol?: string | undefined;
   instructions?: string | undefined;
-  diagnostics: string[];
   sdk?: Client | undefined;
-  httpClient?: StreamableHttpClient | undefined;
+  /** What the server says about itself. */
+  server?: Implementation | undefined;
+  icon?: string | undefined;
+  stderr?: string | undefined;
+  provider?: TokenProvider | undefined;
+  /** Widget pages read through this connection, by address. */
+  apps?: Map<string, Omit<McpApp, "saved">> | undefined;
   catalogs?: CatalogSurface | undefined;
   health?: McpHealth | undefined;
   logs: string[];
@@ -130,15 +130,20 @@ async function optional<T>(load: () => Promise<T>): Promise<T | undefined> {
 export function applyHealth(connection: McpConnection, snapshot: McpHealthSnapshot): void {
   const status = connection.status;
   status.state = snapshot.state;
-  if (snapshot.lastError === undefined) {
+  if (snapshot.failure !== undefined) {
+    const problem = mcpProblem(snapshot.failure, {
+      config: connection.config,
+      stderr: connection.stderr,
+    });
+    status.problem = problem;
+    status.error = problem.detail;
+    status.lastError = problem.detail;
+    pushMcpLog(connection, problem.detail);
+  } else if (snapshot.lastError === undefined) {
     delete status.error;
     delete status.lastError;
-  } else {
-    const error = redact(snapshot.lastError);
-    status.error = error;
-    status.lastError = error;
-    pushMcpLog(connection, error);
   }
+  if (snapshot.state === "ready") delete status.problem;
   if (snapshot.nextRetryAt === undefined) delete status.nextRetryAt;
   else status.nextRetryAt = snapshot.nextRetryAt;
 }
@@ -157,7 +162,7 @@ export function updateCatalogStatus(connection: McpConnection): void {
 
 export function refreshInstructions(connection: McpConnection, options: McpSessionOptions): void {
   const catalogs = connection.catalogs;
-  const base = connection.sdk?.getInstructions() ?? connection.httpClient?.instructions ?? "";
+  const base = connection.sdk?.getInstructions() ?? "";
   if (catalogs === undefined) {
     if (base.length === 0) delete connection.instructions;
     else connection.instructions = base;
@@ -182,7 +187,7 @@ export function refreshInstructions(connection: McpConnection, options: McpSessi
 export async function loadCatalogs(connection: McpConnection, signal?: AbortSignal): Promise<void> {
   const catalogs = connection.catalogs;
   if (catalogs === undefined) return;
-  const caps = connection.httpClient?.capabilities ?? connection.sdk?.getServerCapabilities();
+  const caps = connection.sdk?.getServerCapabilities();
   const hasResources = caps === undefined || caps.resources !== undefined;
   const hasPrompts = caps === undefined || caps.prompts !== undefined;
   const bounded = signal ?? AbortSignal.timeout(connection.config.timeoutMs);
@@ -201,29 +206,18 @@ export async function loadConnectionTools(
   connection: McpConnection,
   signal?: AbortSignal,
 ): Promise<void> {
-  const config = connection.config;
-  if (connection.sdk !== undefined) {
-    const listed = await connection.sdk.listTools(undefined, {
-      timeout: config.timeoutMs,
-      ...(signal === undefined ? {} : { signal }),
-    });
-    const sorted = listed.tools.slice().sort((left, right) => left.name.localeCompare(right.name));
-    replace(
-      connection.tools,
-      sorted.map((tool) => ({ definition: tool, sdk: tool })),
-    );
-    connection.available = listed.tools.length;
-    return;
-  }
-  if (connection.httpClient !== undefined && isHttpServerConfig(config)) {
-    const timeout = signal ?? AbortSignal.timeout(config.timeoutMs);
-    const listed = await listHttpTools(connection.httpClient, config, timeout);
-    replace(
-      connection.tools,
-      listed.map((definition) => ({ definition })),
-    );
-    connection.available = listed.length;
-  }
+  if (connection.sdk === undefined) return;
+  const listed = await connection.sdk.listTools(undefined, {
+    timeout: connection.config.timeoutMs,
+    cacheMode: "refresh",
+    ...(signal === undefined ? {} : { signal }),
+  });
+  const sorted = listed.tools.slice().sort((left, right) => left.name.localeCompare(right.name));
+  replace(
+    connection.tools,
+    sorted.map((definition) => ({ definition })),
+  );
+  connection.available = listed.tools.length;
 }
 
 export function scheduleCatalogRefresh(
@@ -257,103 +251,6 @@ export function scheduleToolsRefresh(connection: McpConnection, onChange: () => 
   connection.toolsRefresh = (connection.toolsRefresh ?? Promise.resolve())
     .catch(() => undefined)
     .then(run);
-}
-
-async function connectHttp(
-  id: string,
-  config: McpHttpServerConfig,
-  options: McpSessionOptions,
-  onChange: () => void,
-): Promise<{ connection: McpConnection; status: McpServerStatus }> {
-  const status: McpServerStatus = {
-    id,
-    state: "connecting",
-    tools: 0,
-    ...(config.readOnly === true ? { readOnly: true } : {}),
-  };
-  const consent = mcpOAuthConsent(id, config);
-  if (consent !== undefined) status.oauth = consent;
-  const tokenProvider =
-    options.oauth !== undefined && config.oauth !== undefined
-      ? new StoreTokenProvider({ ...options.oauth, server: id, config })
-      : (options.tokenProviderFor?.(id, config) ?? options.tokenProvider);
-  const connection: McpConnection = {
-    id,
-    config,
-    status,
-    tools: [],
-    diagnostics: [],
-    logs: [],
-  };
-  let health: McpHealth | undefined;
-  const broker = options.elicitation;
-  const client = new StreamableHttpClient({
-    url: config.url,
-    headers: config.headers,
-    timeoutMs: config.timeoutMs,
-    ...(config.protocolVersion === undefined ? {} : { protocolVersion: config.protocolVersion }),
-    ...(tokenProvider === undefined ? {} : { tokenProvider }),
-    retry: { attempts: 1 },
-    onDegraded: (error) => health?.markDegraded(error),
-    ...(broker
-      ? {
-          onRequest: (method: string, params: unknown, signal: AbortSignal) => {
-            if (method !== "elicitation/create")
-              throw new Error(`Unsupported MCP server request: ${method}`);
-            return broker.request(id, params, signal);
-          },
-        }
-      : {}),
-  });
-  connection.httpClient = client;
-  connection.catalogs = {
-    resources: new McpResourceCatalog(client),
-    prompts: new McpPromptCatalog(client),
-    resourceItems: [],
-    resourceTemplates: [],
-    promptItems: [],
-  };
-
-  health = new McpHealth({
-    ...(options.health ?? {}),
-    connect: async (signal) => {
-      await client.connect(signal);
-      await loadConnectionTools(connection, signal);
-      connection.protocol = client.protocolVersion;
-      await loadCatalogs(connection, signal);
-      refreshInstructions(connection, options);
-    },
-    onChange: (snapshot) => {
-      applyHealth(connection, snapshot);
-      if (snapshot.state === "ready" || snapshot.state === "degraded") onChange();
-    },
-  });
-  connection.health = health;
-
-  client.onNotification((notification) => {
-    if (notification.method === "notifications/tools/list_changed") {
-      scheduleToolsRefresh(connection, onChange);
-    }
-  });
-  connection.catalogs.resources.onChange(() =>
-    scheduleCatalogRefresh(connection, options, onChange),
-  );
-  connection.catalogs.prompts.onChange(() => scheduleCatalogRefresh(connection, options, onChange));
-
-  await health.reconnect();
-  return { connection, status };
-}
-
-export async function connectServer(
-  id: string,
-  config: McpServerConfig,
-  cwd: string,
-  options: McpSessionOptions,
-  onChange: () => void,
-): Promise<{ connection?: McpConnection; status: McpServerStatus }> {
-  return isHttpServerConfig(config)
-    ? connectHttp(id, config, options, onChange)
-    : connectStdio(id, config, cwd, options, onChange);
 }
 
 export function parseSessionConfig(input: unknown): McpServerConfig {

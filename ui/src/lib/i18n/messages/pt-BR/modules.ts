@@ -17,7 +17,6 @@ export default {
     "Os módulos podem substituir toda a interface. Ctrl+Shift+F12 restaura a interface original.",
 
   Modules: "Módulos",
-  "Module folder": "Pasta do módulo",
   "On demand": "Sob demanda",
   "Could not load modules": "Não foi possível carregar os módulos",
   "Could not update module": "Não foi possível atualizar o módulo",
@@ -40,7 +39,6 @@ export default {
   "Choose a folder containing .flecten-module/module.json, or drop it here. New modules start turned off.":
     "Escolha uma pasta com .flecten-module/module.json ou arraste-a para cá. Novos módulos começam desativados.",
   "Choose folder": "Escolher pasta",
-  "Or enter a folder path": "Ou informar o caminho",
   Install: "Instalar",
   "Enable module {0}": ["Ativar módulo ", 0],
   "Open folder": "Abrir pasta",

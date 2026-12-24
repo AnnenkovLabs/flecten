@@ -34,7 +34,6 @@ export default {
   "Replace {0} matches": ["Заменить совпадения: ", 0],
   "Diff text": "Текст изменений",
   "Toggle minimap": "Переключить миникарту",
-  Minimap: "Миникарта",
   "{0} selected": ["выделено: ", 0],
   "{0} cursors": ["курсоров: ", 0],
   "Search in code": "Поиск по коду",

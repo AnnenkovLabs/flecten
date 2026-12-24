@@ -12,7 +12,6 @@ export type SettingsSectionId =
   | "providers"
   | "permissions"
   | "tools"
-  | "history"
   | "schedule"
   | "dictionary"
   | "mcp"
@@ -41,10 +40,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         "sendShortcut",
         t("Messages while working"),
         "followUpBehavior",
-        t("Task recovery"),
-        "autoResume",
-        t("Concurrent tasks"),
-        "maxConcurrent",
         t("Interface language"),
         t("English 简体中文 Português Español 日本語 Українська Русский"),
       ];
@@ -59,12 +54,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     get fields() {
       return [
         t("Interface scale"),
-        t("Workspace panels"),
-        t("Side by side"),
         t("Task progress bar"),
-        t("Tag icons"),
         t("Text scale"),
-        t("HTML summary scale"),
         t("Chat width"),
         t("Code text size"),
         t("Terminal text size"),
@@ -209,9 +200,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Sandbox"),
         t("Process isolation"),
         t("Network"),
-        t("Blocked read paths"),
-        t("Blocked write paths"),
-        t("Environment variables"),
       ];
     },
   },
@@ -222,23 +210,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
     icon: "terminal",
     get fields() {
-      return [
-        "Shell",
-        t("Shell"),
-        t("Shell path"),
-        "scrollback",
-        "commandTimeoutMs",
-        t("Background commands"),
-        "notifyOnExit",
-        t("Output limit in bytes"),
-        "maxOutputBytes",
-        t("Output line limit"),
-        "maxOutputLines",
-        t("bash timeout"),
-        "bashTimeoutMs",
-        t("Read limit"),
-        "readLimitLines",
-      ];
+      return ["Shell", t("Shell"), t("Shell path"), t("Background commands"), "notifyOnExit"];
     },
   },
   {
@@ -249,24 +221,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     icon: "clock",
     get fields() {
       return [t("Run now"), "cron"];
-    },
-  },
-  {
-    id: "history",
-    get label() {
-      return t("History and rollback");
-    },
-    icon: "refresh",
-    get fields() {
-      return [
-        t("File snapshots"),
-        t("Command snapshots"),
-        "checkpoints",
-        t("Snapshot retention"),
-        "maxAgeDays",
-        t("Snapshot count"),
-        "keep",
-      ];
     },
   },
   {
@@ -290,7 +244,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     label: "MCP",
     icon: "attachment",
     get fields() {
-      return [t("Servers"), t("Command"), t("Arguments"), t("Timeout"), t("Protocol")];
+      return [t("MCP servers"), t("Add server"), t("Tools"), t("Connection")];
     },
   },
   {
@@ -300,7 +254,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
     icon: "branch",
     get fields() {
-      return [t("Events"), t("Command"), "Matcher", t("Timeout"), t("Block on failure")];
+      return [t("Events"), t("Command"), "Matcher"];
     },
   },
   {
@@ -346,14 +300,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     },
     icon: "mark",
     get fields() {
-      return [
-        t("Version"),
-        t("Directory"),
-        t("Secrets"),
-        t("Diagnostics"),
-        t("Report"),
-        t("Telemetry"),
-      ];
+      return [t("Version"), t("Diagnostics"), t("Report"), t("Telemetry")];
     },
   },
 ];

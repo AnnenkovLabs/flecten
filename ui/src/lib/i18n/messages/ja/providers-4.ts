@@ -21,8 +21,6 @@ export default {
   "Connection error": "接続エラー",
   "· {0} ms": ["· ", 0, " ミリ秒"],
   "{0}Tools were not tested.": [0, "ツールは確認していません。"],
-  "Replay, reasoning, cache, strict tools.": "再送、推論、キャッシュ、厳密なツール呼び出し。",
-  "Preserve reasoning (Qwen)": "推論を保持 (Qwen)",
   available: "あり",
   visible: "表示",
 } as const;

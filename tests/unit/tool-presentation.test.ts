@@ -167,3 +167,18 @@ test("every built-in and operation has an explicit name, and unknown tools retai
     })?.sections[0]?.items,
   ).toEqual(["High severity: a.ts:4: Broken"]);
 });
+
+test("a call that only loaded its tool is shown as loading, not as a failure", () => {
+  const action = toolAction(
+    { id: "load", name: "mcp_demo_show_chart", args: { title: "Budget" } },
+    {
+      ok: false,
+      output: "parameters",
+      error: "mcp_demo_show_chart was not loaded yet.",
+      data: { kind: "tool_search", errorKind: "tool_not_loaded" },
+    },
+  );
+  expect(action).toMatchObject({ id: "load", tool: "tool_search", state: "succeeded" });
+  expect(action.failed).toBeUndefined();
+  expect(action.detail?.error).toBeUndefined();
+});

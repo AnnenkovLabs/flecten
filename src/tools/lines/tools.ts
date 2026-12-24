@@ -190,6 +190,7 @@ export async function lineTools(line: Line, options: SessionOptions, notes?: Not
               thread.title,
               (previous ? "Updated thread: " : "Created thread: ") + thread.title,
               { op: "thread", data: { id: thread.id, previous } },
+              { act: previous ? "thread.updated" : "thread.created" },
             );
             return text(compact([thread]));
           }
@@ -205,10 +206,16 @@ export async function lineTools(line: Line, options: SessionOptions, notes?: Not
               Thread.shape.status.unwrap().parse(args.status),
               field.parse(args.reason),
             );
-            await action(book, thread.title, "Closed " + thread.title + ": " + args.reason, {
-              op: "thread",
-              data: { id: thread.id, previous },
-            });
+            await action(
+              book,
+              thread.title,
+              "Closed " + thread.title + ": " + args.reason,
+              { op: "thread", data: { id: thread.id, previous } },
+              {
+                act: args.status === "done" ? "thread.done" : "thread.cancelled",
+                note: args.reason,
+              },
+            );
           }
           return text(
             [

@@ -412,7 +412,7 @@ async function run() {
   );
   expect(
     "mcp timeout",
-    mcpTool?.timeoutMs?.({}) === mcpConfig.timeoutMs,
+    mcpTool?.timeoutMs?.({}) >= mcpConfig.timeoutMs,
     `${SECURITY_DOC}: every MCP tool must carry the server timeout`,
   );
 

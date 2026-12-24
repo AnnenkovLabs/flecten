@@ -8,6 +8,7 @@ export default {
   "Showed in the file manager": "ファイルマネージャーで表示",
   "Opened in the editor": "エディターで開いた",
   "Sent a notification": "通知を送った",
+  "Wrote a draft for you": "入力欄に下書きを書いた",
   "Looked at the appearance": "外観を確認",
   "Changed the appearance": "外観を変更",
   "Read settings": "設定を読んだ",

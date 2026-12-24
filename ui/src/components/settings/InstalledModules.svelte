@@ -54,24 +54,6 @@
       {t("Choose folder")}
     </button>
   </div>
-  <details class="st-details manual-path">
-    <summary>{t("Or enter a folder path")}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
-    <form
-      class="manual-path-form"
-      onsubmit={(event) => {
-        event.preventDefault();
-        if (manager.source.trim()) void manager.change({ operation: "install", path: manager.source });
-      }}
-    >
-      <label class="st-field">
-        <span class="st-label">{t("Module folder")}</span>
-        <input class="st-input" bind:value={manager.source} placeholder="/path/to/module" spellcheck="false" />
-      </label>
-      <button class="st-btn st-btn--quiet" type="submit" disabled={manager.locked || !manager.source.trim()}>
-        {t("Install")}
-      </button>
-    </form>
-  </details>
 </div>{/if}
 
 <div class="module-list">
@@ -114,24 +96,14 @@
         <p class="st-hint">{module.capabilities.join(" · ")}</p>
       {/if}
       <div class="module-footer">
-        <details class="st-details">
+        {#if !browser || (module.enabled && hasInterface) || module.trusted}<details class="st-details">
           <summary>{t("Contents and location")}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
           <div class="st-details-body">
-            <div class="module-path-row">
-              <p class="st-mono">{module.path}</p>
-              {#if !browser}<button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={() => manager.openFolder(module.path)}>
+            {#if !browser}<div>
+              <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={() => manager.openFolder(module.path)}>
                 {t("Open folder")}
-              </button>{/if}
-            </div>
-            <p class="st-mono">SHA-256: {module.revision}</p>
-            <dl>
-              {#each Object.entries(module.contributions) as [name, count]}
-                <div><dt>{name}</dt><dd>{count}</dd></div>
-              {/each}
-            </dl>
-            {#each (manager.snapshot.services ?? []).filter((service) => service.owner === module.name) as service}
-              <p class="st-mono">{service.mode}: {service.service}</p>
-            {/each}
+              </button>
+            </div>{/if}
             {#if module.enabled && hasInterface}
               <label class="st-switch st-row">
                 <span class="st-switch-copy">
@@ -165,7 +137,7 @@
               </label>
             {/if}
           </div>
-        </details>
+        </details>{/if}
         <button
           class="st-btn st-btn--quiet module-remove"
           type="button"
@@ -225,16 +197,6 @@
   }
   .dropzone-pick {
     white-space: nowrap;
-  }
-  .manual-path {
-    margin: 0;
-  }
-  .manual-path-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-    align-items: end;
-    padding-top: 10px;
   }
   .module-list {
     display: grid;
@@ -304,43 +266,12 @@
   .module-remove {
     flex: none;
   }
-  .module-path-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .st-mono {
-    overflow-wrap: anywhere;
-  }
-  dl {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin: 8px 0;
-    font-size: 12px;
-  }
-  dl div {
-    display: flex;
-    gap: 8px;
-  }
-  dd {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
   @media (max-width: 700px) {
     .dropzone-main {
       grid-template-columns: auto minmax(0, 1fr);
     }
     .dropzone-pick {
       grid-column: 1 / -1;
-      justify-self: start;
-    }
-    .manual-path-form {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .manual-path-form button {
       justify-self: start;
     }
   }

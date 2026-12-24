@@ -13,12 +13,15 @@ test("connector text shows the state and what to do without addresses, headers o
         servers: [
           {
             id: "tracker",
+            enabled: true,
             state: "failed",
-            tools: 0,
-            error:
-              "401 for request with Authorization: Bearer topsecretvalue123456\nsk-abcdefgh12345678",
-            logs: ["Cookie: session=hidden-cookie"],
-            oauth: { server: "tracker", url: "https://mcp.example/?key=url-secret", scopes: [] },
+            target: "https://mcp.example/?key=url-secret",
+            tools: [],
+            problem: {
+              kind: "sign_in",
+              detail:
+                "401 for request with Authorization: Bearer topsecretvalue123456\nsk-abcdefgh12345678\nCookie: session=hidden-cookie",
+            },
           },
         ],
         authorizations: [],

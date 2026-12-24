@@ -33,9 +33,6 @@ export default {
   "Show right panel": "Показать правую панель",
   "Switch to tabbed view": "Переключить на вкладки",
   Tabs: "Вкладки",
-  "Workspace panels": "Панели рабочей области",
-  "Open Terminal, Changes, and History as tabs or in a side-by-side right dock.":
-    "Открывать терминал, изменения и историю как вкладки или справа рядом с чатом.",
   "Twin details": "Детали Twin",
   "Twin model settings": "Настройка модели Twin",
   "Open Twin": "Открыть Twin",

@@ -46,28 +46,37 @@ While an agent is working, a window offers to write the missing cards with a mod
 
 ## MCP
 
-MCP integration uses `@modelcontextprotocol/client` `2.4.0` for modern/legacy protocol negotiation, schema validation, timeouts, and cancellation. `protocol: "auto"` supports servers requiring legacy initialization.
+MCP integration uses `@modelcontextprotocol/client` 2.6. `protocol: "auto"` negotiates the current protocol and falls back to legacy initialization. Servers connect over `stdio` (`command`, `args`, `env`, `cwd`) or Streamable HTTP (`url`, `headers`, `oauth`). Project servers require project trust.
 
-Servers connect over `stdio` (`command`, `args`, `env`) or Streamable HTTP (`url`, auth). Saving MCP settings hot-reloads connections without restarting the app. Executable project-scoped MCP definitions require project trust.
+### Adding and managing servers
 
-MCP settings display:
+**Settings > MCP** adds a server from a popular list or a registry search, from pasted text (an address, a command, a config snippet or an install link), from a `.mcpb` or `.dxt` bundle, or from the servers other apps on this computer already have. A server can ask for values before it starts; the person types them. Flecten never fills a value from its own environment variables, because an install link or a project file could then send a key to someone else's address. The exception is importing servers from configuration files in the home folder.
 
-- connection state, health, discovered tools, and last-connected timestamp;
-- `allowTools`, `readOnly`, request timeout, and context budget;
-- manual reconnect, redacted `stderr` tail, and error diagnostics;
-- resources, resource templates, and server prompts.
+Everything saves at once and only the changed server reconnects. Each server can be turned off, made read-only (all tools blocked, resources and prompts stay), renamed and edited. Each tool can be allowed, asked about, turned off or left to the permission default; the choice is a permission rule or an `offTools` entry and applies to the running chat at once. Removing a server also removes its tool rules, sign-in, saved values and saved widget pages.
 
-`list_changed` notifications refresh catalogs live. Tool names are namespaced as `mcp_<server>_<tool>` and checked by SDK schemas, the permission engine, and the shared registry. Upstream `readOnlyHint` annotations grant no extra permissions; setting `readOnly: true` on a server blocks all its tools while keeping resource reads and prompts available.
+Start-up does not wait for servers: each one adds its tools when it is ready. A run waits at most 3 seconds for servers that are still connecting (15 seconds in a headless run), then goes on, and later tools are announced to the model. When a server is off because of a problem (sign-in needed, key refused, program missing, no answer), the model is told once and again only when that changes.
 
-External MCP tool schemas load on demand: the `tool_search` description lists by name every tool that waited when the chat began, a message names the ones that came or went since, and calling it with `names` or `query` enables their schemas in the current chat, 80 at a time (see [TOOLS.md](TOOLS.md#loading-tools-on-demand)). Loaded names persist across reopen, compaction checkpoints, model switches, and catalog refreshes as long as those tool names remain available; each chat and role maintains its own selection. Loading grants no execution privilege: permissions, hooks, `readOnly`, and input validation still run on every invocation.
+Deep link `flecten://mcp/add?url=<address>&name=<name>` or `?config=<base64url JSON>&name=<name>` opens the window with the server offered. It never adds or connects anything.
 
-Users can attach MCP resources via `@` with provenance and bounded text, or invoke MCP prompts as slash commands; models also receive `read_resource` and `use_prompt`. Server instructions and outputs are treated as untrusted data under strict tool-count, schema-size, and context-budget limits. Binary blobs are never dumped into prompts as raw base64.
+### Tools, resources and prompts
 
-### OAuth and Elicitation
+Tool names are namespaced as `mcp_<server>_<tool>` and checked by the server's input schema, the permission engine and the shared registry. Upstream `readOnlyHint` annotations grant no permissions. `list_changed` notifications refresh the lists live.
 
-Streamable HTTP uses SDK OAuth discovery, PKCE, a loopback callback listener, issuer/state validation, and automatic token refresh. The UI presents a consent prompt and opens the browser URL only on explicit user action. Tokens stay in the backend secret store (OS keychain when available, mode-`0600` file fallback) and never reach the renderer alongside auth headers or credential commands.
+Tool schemas load on demand: the `tool_search` description lists by name every tool that waited when the chat began, a message names the ones that came or went since, and calling it with `names` or `query` enables their schemas in the current chat, 80 at a time (see [TOOLS.md](TOOLS.md#loading-tools-on-demand)). Loaded names persist across reopen, compaction, model switches and list refreshes while the tools exist.
 
-Elicitation works over both `stdio` and HTTP: the UI renders a form from the validated server schema with submit, cancel, timeout, and session-abort handling, and validates the response before returning it to the server. MCP `sampling` is not implemented.
+Resources attach with `@` or `read_resource`; prompts run as slash commands or `use_prompt`. Server instructions and outputs are untrusted data under size and context limits. Binary blobs never enter a prompt as base64.
+
+### Widgets (MCP Apps)
+
+A tool can name a `ui://` page that shows its result in the chat. The page must be `text/html;profile=mcp-app`. Flecten keeps a copy of each opened page (200 newest) so an old chat still shows it while the server is off. A widget can call the tools of its own server that are marked for apps and not turned off, read that server's resources, and give the model a note that goes with the next message. See [SECURITY.md](SECURITY.md#mcp-hooks-and-modules) for the sandbox.
+
+### Sign-in and questions
+
+A remote server without its own `Authorization` header can be signed in to in the browser: OAuth discovery, PKCE, a callback on `http://127.0.0.1:47823/oauth/callback` (another free port when that one is taken), and token refresh in the background. Sign-in opens a browser only when the person asks. A service that does not register apps itself (GitHub, Slack) needs a client id and usually a client secret of an app the person creates there, with the address above as its redirect address.
+
+When a tool call needs a sign-in during a chat, the chat asks for it, waits up to 10 minutes and repeats the call once. If the person declines, the model is told to go on without the service or to ask. Runs without a window (headless, Lines) fail the call at once.
+
+Servers can ask the person questions over both transports: the window renders a form from the validated schema and validates the answer. MCP `sampling` is not implemented.
 
 ## Hooks
 
@@ -150,3 +159,11 @@ Core test suites: `extension-runtime`, `skill-lifecycle`, `skill-scout`, `mcp-oa
 `vision` configures an optional `{ provider, model }` pair for describing images when the active working model lacks native image input. Omitting `provider` defaults to the working model's provider; omitting `model` picks the enabled vision-capable model with known pricing that minimizes `cost.input + cost.output` (breaking ties by `model` ID). If no candidate has known pricing, explicit selection is required because unknown pricing is never treated as free. Manual selection accepts models without tool-calling support or known pricing as long as they declare image input. Vision-capable working models always receive raw images directly.
 
 General Settings reuse the shared `ModelPicker` (search, provider grouping, favorites), saving `vision: { "provider": "provider-id", "model": "model-id" }`, with an **Auto** button to restore automatic selection. Clipboard pastes stage in private mode-`0700` temp directories and copy into durable session attachments on send. Non-vision models receive the generated description plus the attachment path, and subsequent `read` calls accept an optional `focus` question. Descriptions are capped at 60,000 characters, vision requests time out at 120 seconds, and up to 64 descriptions are cached per session; vision failures surface explicitly while keeping the attachment intact for retry.
+
+## Dependency decisions
+
+`@modelcontextprotocol/ext-apps` 2.2.0 (MCP Apps widgets in the chat).
+
+- Context: a server widget talks to its host with the MCP Apps protocol (specification 2026-01-26), and the protocol keeps changing.
+- Decision: the window uses `AppBridge` of the official package, loaded only when a chat shows a widget. The frame, its policy and the permissions stay our own code.
+- Consequences: a chunk of about 120 kB for chats with widgets and none for the others. The build drops the package's `console.debug` calls.

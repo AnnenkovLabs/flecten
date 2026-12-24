@@ -19,7 +19,6 @@ export default {
   "Term category": "Categoria do termo",
   "All categories": "Todas as categorias",
   "Loading dictionary…": "Carregando dicionário…",
-  "Terms found: {0}": ["Termos encontrados: ", 0, ""],
   "Locally overridden": "Significado local ativo",
   "Common confusion": "Confusão comum",
   "Customize locally": "Personalizar localmente",

@@ -66,7 +66,6 @@ export default {
   Patch: "Parche",
   "Copy patch": "Copiar parche",
   "Work mode": "Modo de trabajo",
-  "Copying…": "Copiando…",
   "Save or close modified files in the IDE before switching projects":
     "Guarda o cierra los archivos modificados en el IDE antes de cambiar de proyecto",
   "Folder selection is available in the app":

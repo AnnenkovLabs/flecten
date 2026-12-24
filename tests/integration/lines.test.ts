@@ -4,13 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linesHandlers } from "../../src/app/lines-handlers";
 import { type AppService, createAppService } from "../../src/app/service";
-import { ApprovalWaiters } from "../../src/core/session/approvals";
 import type { Event } from "../../src/core/types";
 import { DaemonClient } from "../../src/daemon/client";
 import { type Daemon, startDaemon } from "../../src/daemon/daemon";
 import { critical } from "../../src/lines/approval-risk";
 import type { ModelEvent } from "../../src/providers/types";
-import { PermissionEngine } from "../../src/security/permissions";
 import { FAKE_RUNTIME, waitFor } from "../helpers/daemon";
 import { scriptedProvider } from "../helpers/fake-provider";
 import { fixture, person, reply, tool } from "../helpers/lines";
@@ -223,71 +221,6 @@ test("a screenshot sent to a line from a project chat stays with the message and
   });
 }, 30000);
 
-test("lines.inbox.respond allows the pending approval of a delegated task", async () => {
-  await fixture([reply()], async (app, project) => {
-    const home = app.lines;
-    if (!home) throw new Error("Missing Lines workspace");
-    const line = home.first;
-    const { sessionId } = await line.tasks.delegate(
-      { project, title: "Build", brief: "Build", sandbox: false },
-      line.signal,
-    );
-    const engine = new PermissionEngine({ rules: [{ action: "shell", policy: "ask" }] });
-    const waiters = new ApprovalWaiters({
-      permissions: () => engine,
-      timeoutMs: () => 10000,
-      emit: () => {},
-    });
-    const request = { action: "shell" as const, tool: "bash", cwd: project, sessionId };
-    const id = engine.decide(request).approvalId;
-    if (!id) throw new Error("Missing approval");
-    const result = waiters.gate(sessionId).wait({ id, request, reason: "Build" }, line.signal);
-    const approval = waiters.pending()[0];
-    await home.relay({
-      kind: "task",
-      project,
-      sessionId,
-      state: "waiting_approval",
-      pending: { approval },
-      source: project,
-      body: "Build",
-      trust: "relay",
-      dedupeKey: id,
-    });
-    const itemId = "approval:lines:" + id;
-    expect(home.state().inbox[0]).toMatchObject({
-      id: itemId,
-      project,
-      sessionId,
-      requestId: id,
-      title: "bash",
-    });
-    const send = spyOn(DaemonClient.prototype, "send").mockImplementation(async (_, command) => {
-      expect(command).toMatchObject({
-        type: "approval.respond",
-        id,
-        sessionId,
-        decision: "allow_once",
-      });
-      if (command.decision === "allow_once")
-        await waiters.respond(String(command.id), command.decision);
-      return { ok: true };
-    });
-    try {
-      await linesHandlers(app)["lines.inbox.respond"]({
-        type: "lines.inbox.respond",
-        itemId,
-        response: { approval: "allow_once" },
-      });
-      expect(await result).toMatchObject({ choice: "allow_once", by: "user" });
-      expect(home.state().inbox).toHaveLength(0);
-    } finally {
-      send.mockRestore();
-      waiters.dispose();
-    }
-  });
-});
-
 test("only outside paths and sandboxed workspace risks are routine", () => {
   const outside = { action: "external_path" };
   const clean = { action: "shell", risks: [{ id: "rm-recursive" }] };
@@ -454,15 +387,23 @@ test("hand_off moves a thread and its task and wakes the receiving line", async 
       );
       const line = home.first;
       const task = await line.tasks.delegate(
-        { project, title: "Build", brief: "Build", sandbox: false },
+        { project, title: "Build", brief: "Brief for the task", sandbox: false },
         line.signal,
       );
+      expect(line.book.thread(task.threadId)).toMatchObject({
+        description: "",
+        notes: "Brief for the task",
+      });
       await line.voice.person({ type: "run", prompt: "Hand it over" }, person);
       await waitFor(() =>
         other.book.journal.some((e) => e.kind === "thread" && e.decision !== "woke"),
       );
       expect(line.book.threads).toHaveLength(0);
       expect(line.book.tasks).toHaveLength(0);
+      expect(line.book.journal.findLast((e) => e.threadId === task.threadId)).toMatchObject({
+        act: "thread.handed",
+        note: "Release",
+      });
       expect(other.book.thread(task.threadId)).toMatchObject({
         handedFrom: "Lines",
         waitingOn: "lines",

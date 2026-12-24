@@ -38,7 +38,7 @@
 <div class="st-card">
   <SettingsRow stacked title={t("Run this on your server")} description={t("It needs Debian or Ubuntu and prints an address and a pairing code.")}>
     <div class="command">
-      <code class="st-mono">{command}</code>
+      <code>{command}</code>
       <CopyButton text={command} label={t("Copy command")} />
     </div>
   </SettingsRow>

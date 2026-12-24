@@ -10,7 +10,7 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(i18n.locale).format(value);
 }
 
-type CountKind = "file" | "model" | "action" | "request" | "check" | "message";
+type CountKind = "file" | "model" | "action" | "request" | "message" | "tool" | "server" | "value";
 type Forms = readonly [string, string, string];
 const WORDS: Record<Locale, Record<CountKind, Forms>> = {
   en: {
@@ -18,56 +18,70 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     model: ["model", "models", "models"],
     action: ["action", "actions", "actions"],
     request: ["request", "requests", "requests"],
-    check: ["check", "checks", "checks"],
     message: ["message", "messages", "messages"],
+    tool: ["tool", "tools", "tools"],
+    server: ["server", "servers", "servers"],
+    value: ["value", "values", "values"],
   },
   "zh-Hans": {
     file: ["个文件", "个文件", "个文件"],
     model: ["个模型", "个模型", "个模型"],
     action: ["次操作", "次操作", "次操作"],
     request: ["个请求", "个请求", "个请求"],
-    check: ["次检查", "次检查", "次检查"],
     message: ["条消息", "条消息", "条消息"],
+    tool: ["个工具", "个工具", "个工具"],
+    server: ["个服务器", "个服务器", "个服务器"],
+    value: ["个值", "个值", "个值"],
   },
   "pt-BR": {
     file: ["arquivo", "arquivos", "arquivos"],
     model: ["modelo", "modelos", "modelos"],
     action: ["ação", "ações", "ações"],
     request: ["solicitação", "solicitações", "solicitações"],
-    check: ["verificação", "verificações", "verificações"],
     message: ["mensagem", "mensagens", "mensagens"],
+    tool: ["ferramenta", "ferramentas", "ferramentas"],
+    server: ["servidor", "servidores", "servidores"],
+    value: ["valor", "valores", "valores"],
   },
   es: {
     file: ["archivo", "archivos", "archivos"],
     model: ["modelo", "modelos", "modelos"],
     action: ["acción", "acciones", "acciones"],
     request: ["solicitud", "solicitudes", "solicitudes"],
-    check: ["comprobación", "comprobaciones", "comprobaciones"],
     message: ["mensaje", "mensajes", "mensajes"],
+    tool: ["herramienta", "herramientas", "herramientas"],
+    server: ["servidor", "servidores", "servidores"],
+    value: ["valor", "valores", "valores"],
   },
   ja: {
     file: ["ファイル", "ファイル", "ファイル"],
     model: ["モデル", "モデル", "モデル"],
     action: ["操作", "操作", "操作"],
     request: ["リクエスト", "リクエスト", "リクエスト"],
-    check: ["確認", "確認", "確認"],
     message: ["メッセージ", "メッセージ", "メッセージ"],
+    tool: ["ツール", "ツール", "ツール"],
+    server: ["サーバー", "サーバー", "サーバー"],
+    value: ["値", "値", "値"],
   },
   uk: {
     file: ["файл", "файли", "файлів"],
     model: ["модель", "моделі", "моделей"],
     action: ["дія", "дії", "дій"],
     request: ["запит", "запити", "запитів"],
-    check: ["перевірка", "перевірки", "перевірок"],
     message: ["повідомлення", "повідомлення", "повідомлень"],
+    tool: ["інструмент", "інструменти", "інструментів"],
+    server: ["сервер", "сервери", "серверів"],
+    value: ["значення", "значення", "значень"],
   },
   ru: {
     file: ["файл", "файла", "файлов"],
     model: ["модель", "модели", "моделей"],
     action: ["действие", "действия", "действий"],
     request: ["запрос", "запроса", "запросов"],
-    check: ["проверка", "проверки", "проверок"],
     message: ["сообщение", "сообщения", "сообщений"],
+    tool: ["инструмент", "инструмента", "инструментов"],
+    server: ["сервер", "сервера", "серверов"],
+    value: ["значение", "значения", "значений"],
   },
 };
 

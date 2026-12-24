@@ -66,7 +66,6 @@ export default {
   Patch: "Patch",
   "Copy patch": "Copiar patch",
   "Work mode": "Modo de trabalho",
-  "Copying…": "Copiando…",
   "Save or close modified files in the IDE before switching projects":
     "Salve ou feche os arquivos alterados na IDE antes de trocar de projeto",
   "Folder selection is available in the app": "A seleção de pastas requer o aplicativo desktop",

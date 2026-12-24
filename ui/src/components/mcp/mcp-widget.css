@@ -1,0 +1,145 @@
+.mcp-widget {
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.mcp-layer header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.mcp-layer .server {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--text-2);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-layer .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-layer .act {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: calc(6px * var(--round));
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity var(--t-touch) var(--ease), background var(--t-touch) var(--ease);
+}
+
+.mcp-layer:hover .act,
+.mcp-layer:focus-within .act,
+.mcp-layer .act.is-shown {
+  opacity: 1;
+}
+
+.mcp-layer .act:hover {
+  background: rgba(240, 239, 237, 0.05);
+  color: var(--text);
+}
+
+@media (hover: none) {
+  .mcp-layer .act { opacity: 1; }
+}
+
+@media (pointer: coarse) {
+  .mcp-layer header { height: 44px; }
+  .mcp-layer .act { height: 44px; }
+}
+
+.mcp-layer .note {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mcp-layer .box {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(10px * var(--round));
+  transition: height 160ms ease;
+}
+
+.mcp-layer.has-border .box {
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.mcp-layer .frame {
+  position: absolute;
+  inset: 0;
+}
+
+.mcp-layer .frame.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mcp-layer .skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(10px * var(--round));
+  background: rgba(240, 239, 237, 0.03);
+}
+
+.mcp-layer .failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.mcp-layer .failed p {
+  margin: 0;
+}
+
+.mcp-layer .fallback {
+  max-height: 320px;
+  margin-top: 6px;
+  overflow: auto;
+}
+
+/* The whole window below the title bar, so its controls stay usable. */
+.mcp-layer.is-full:popover-open {
+  position: fixed;
+  inset: var(--titlebar-h, 0px) 0 0 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - var(--titlebar-h, 0px));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 8px 14px 14px;
+  border: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.mcp-layer.is-full .box {
+  flex: 1;
+  min-height: 0;
+  transition: none;
+}

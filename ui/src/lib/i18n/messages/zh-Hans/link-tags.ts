@@ -24,9 +24,4 @@ export default {
   checks: "检查",
   changes: "更改",
   "Quote in message": "引用到消息",
-  "Tag icons": "标签图标",
-  "How files, links, and commands look in messages and replies.":
-    "文件、链接和命令在消息和回复中的显示样式。",
-  "Filled, in color": "填充彩色",
-  "Outline only": "线条",
 } as const;

@@ -10,9 +10,10 @@ Open **Settings > Hooks** (Automatic Actions), create an entry, and configure:
 2. **Event**: lifecycle stage (prompt submission, tool call, run completion, etc.).
 3. **Command or HTTP URL**: local shell command or `http`/`https` endpoint.
 4. **Match conditions**: optional literal filters by tool name, path, or shell command.
-5. **Advanced options**: failure policy (`failClosed`), timeout, and response format (`text` or `json`).
 
-New form-created hooks default to `responseFormat: "text"`, so commands like `bun test` or a formatter work out of the box. Choose `responseFormat: "json"` explicitly when returning `allow`/`deny` decisions or `additionalContext`; output format is never inferred from stdout contents.
+Failure policy (`failClosed`), timeout, background execution, and response format live in the config file, see [Advanced Config and Modules](#advanced-config-and-modules).
+
+New command hooks default to `responseFormat: "text"`, so commands like `bun test` or a formatter work out of the box; a hook switched to an HTTP request gets `json`. In the config file choose `responseFormat: "json"` explicitly when returning `allow`/`deny` decisions or `additionalContext`; output format is never inferred from stdout contents.
 
 Hooks registered on the same event run sequentially in list order, skipping disabled entries. The first `deny` short-circuits the chain for that event; a later `allow` cannot override an earlier `deny`.
 
@@ -60,7 +61,7 @@ Path matching inspects structured argument fields (`path`, `file_path`, `filePat
 
 ## Execution Policy
 
-`failClosed` (**Block on failure**) covers timeouts, aborts, transport errors, non-zero exit codes, oversized responses, and invalid JSON. It affects only interceptable events; when `failClosed` is `false`, the failure is logged and execution proceeds.
+`failClosed` covers timeouts, aborts, transport errors, non-zero exit codes, oversized responses, and invalid JSON. It affects only interceptable events; when `failClosed` is `false`, the failure is logged and execution proceeds.
 
 Explicit `decision: "deny"` or exit code `2` always blocks an interceptable event regardless of `failClosed`, while observer events cannot undo an already completed action. Returning `allow` never escalates privileges or bypasses permissions or OS sandboxing.
 

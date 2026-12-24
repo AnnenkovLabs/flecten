@@ -23,17 +23,16 @@ test("settings save practical preferences and apply them to the composer", async
     await expect(dialog.getByText("TTL каталога, часов", { exact: true })).toHaveCount(0);
     await chooseSelect(page.getByLabel("Отправка сообщения", { exact: true }), "modifier-enter");
     await chooseSelect(page.getByLabel("Сообщения во время работы", { exact: true }), "steer");
-    await page.getByLabel("Одновременные задачи", { exact: true }).fill("8");
-    await page.getByRole("button", { name: "Терминал и инструменты", exact: true }).click();
-    await page.getByLabel("Переводить в фон через, с", { exact: true }).fill("60");
-    await expect(page.getByLabel("Макс. вывод, байт", { exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "История и откат", exact: true }).click();
-    await page.getByLabel("Хранить снимки, дней", { exact: true }).fill("21");
-    await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeEnabled();
-    await expect(dialog.getByRole("button", { name: "Бюджеты", exact: true })).toHaveCount(0);
-    await page.getByLabel("Хранить снимки, дней", { exact: true }).fill("0");
+    await page.getByRole("button", { name: "Провайдеры", exact: true }).click();
+    // Not exact: the label also carries the error while the address is wrong.
+    const apiUrl = dialog.getByLabel("Адрес API");
+    const validUrl = await apiUrl.inputValue();
+    await apiUrl.fill("ftp://example.com");
     await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeDisabled();
-    await expect(dialog.locator(".settings-foot")).toContainText("Хранение снимков: От 1 до 365.");
+    await expect(dialog.getByRole("button", { name: "Бюджеты", exact: true })).toHaveCount(0);
+    await expect(dialog.locator(".settings-foot")).toContainText(
+      "Поддерживаются только http и https.",
+    );
     await expect(
       dialog.locator(".settings-foot").getByText("Не сохранено", { exact: true }),
     ).toHaveCount(0);
@@ -50,19 +49,16 @@ test("settings save practical preferences and apply them to the composer", async
       await page.setViewportSize({ width, height });
       await page.getByRole("button", { name: "Общее", exact: true }).click();
       await expect(dialog.locator(".settings-foot").getByRole("alert")).toContainText(
-        "Хранение снимков: От 1 до 365.",
+        "Поддерживаются только http и https.",
       );
       await page.screenshot({ path: test.info().outputPath(`blocked-save-${width}.png`) });
     }
-    await page.getByRole("button", { name: "История и откат", exact: true }).click();
-    await page.getByLabel("Хранить снимки, дней", { exact: true }).fill("21");
+    await page.getByRole("button", { name: "Провайдеры", exact: true }).click();
+    await apiUrl.fill(validUrl);
     await page.getByRole("button", { name: "Сохранить", exact: true }).click();
     await expect(dialog.getByText("Сохранено", { exact: true })).toBeVisible();
     const saved = JSON.parse(await readFile(join(h.cwd, "flecten.config.json"), "utf8"));
     expect(saved.ui).toEqual({ sendShortcut: "modifier-enter", followUpBehavior: "steer" });
-    expect(saved.sessions.maxConcurrent).toBe(8);
-    expect(saved.terminal.commandTimeoutMs).toBe(60_000);
-    expect(saved.checkpoints.maxAgeDays).toBe(21);
     expect(saved.budgets).toEqual({});
     expect(saved.loop.maxTurns).toBe(0);
     expect(saved.maxOutputTokens).toBe(0);
@@ -120,7 +116,6 @@ test("browsing settings, model sheets, and unchanged controls does not mark sett
 
     await dialog.getByRole("button", { name: "Access", exact: true }).click();
     await dialog.getByText("Advanced access settings", { exact: true }).click();
-    await dialog.getByRole("button", { name: "History and rollback", exact: true }).click();
     await dialog.getByRole("button", { name: "Terminal and tools", exact: true }).click();
     await dialog.getByRole("button", { name: "MCP", exact: true }).click();
     await dialog.getByRole("button", { name: "Hooks", exact: true }).click();
@@ -128,25 +123,17 @@ test("browsing settings, model sheets, and unchanged controls does not mark sett
     await dialog.getByRole("button", { name: "About", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
-    // Inspect a provider, focus/blur connection & advanced fields, and open a model sheet.
+    // Inspect a provider, focus/blur a connection field, and open a model sheet.
     await dialog.getByRole("button", { name: "Providers", exact: true }).click();
     const apiUrl = dialog.getByLabel("API URL", { exact: true });
     await apiUrl.focus();
     await apiUrl.blur();
     await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
-    await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
-    await dialog.getByText("Advanced protocol settings", { exact: true }).click();
-    const headersInput = dialog.getByLabel("Headers (JSON)", { exact: true });
-    await headersInput.focus();
-    await headersInput.blur();
-    await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-
     await dialog.getByRole("tab", { name: "Models", exact: true }).click();
     await dialog.getByRole("button", { name: "Configure model E2E Mock", exact: true }).click();
     const modelSheet = page.locator("dialog.model-sheet");
     await expect(modelSheet).toBeVisible();
-    await modelSheet.getByText("Additional fields", { exact: true }).click();
     await modelSheet.getByRole("button", { name: "Done", exact: true }).click();
     await expect(modelSheet).toHaveCount(0);
 

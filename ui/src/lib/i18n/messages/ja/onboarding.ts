@@ -4,8 +4,6 @@ export default {
   "No models returned. Enter a model ID below to continue.":
     "モデル一覧を取得できませんでした。続行するには下でモデル ID を入力してください。",
   "Welcome to Flecten": "Flecten へようこそ",
-  Onboarding: "オンボーディング",
-  "Show onboarding again": "オンボーディングをもう一度表示",
   "Setup progress": "セットアップの進行状況",
   API: "API",
   "Preparing setup…": "準備しています…",
@@ -43,12 +41,6 @@ export default {
   "Feature usage": "機能の利用状況",
   "Views, modes, and built-in tools used": "使われる画面・モード・内蔵ツール",
   "Start using Flecten": "Flecten を使い始める",
-  "Stability and error diagnostics": "安定性・エラーの技術診断",
-  "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.":
-    "クラッシュコード、プロバイダーの再試行、ツール失敗、起動時間など。更新後の不具合や API 変更を早期に検知します。お客様のデータは含まれません。",
-  "Feature usage metrics": "匿名での機能利用統計",
-  "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
-    "よく使われる画面・モード・内蔵ツールの集計やキャッシュ効率など。実際に使われている機能の改善に開発力を集中させるために役立てます。",
   Themes: "テーマ",
   "Reset to default": "デフォルトに戻す",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
@@ -68,13 +60,7 @@ export default {
     "高密度なマット調、コンパクトなバー、シャープな罫線、左揃えの枠付きプロンプト。",
   "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
     "スモークオブシディアンの質感、ピクセルマスコット、液体コンテキストバイアル、スターフィールド推論スライダー、洗練された光学シェーダー。",
-  Balanced: "バランス",
-  Graphite: "グラファイト",
-  Compact: "コンパクト",
   "System sans": "システムサンセリフ",
-  Neutral: "ニュートラル",
-  Airy: "ゆとり",
-  "Smoked glass": "スモークガラス",
   Cobalt: "コバルト",
   "Obsidian Prism options": "Obsidian Prism オプション",
   "Pixel companions": "ピクセルマスコット",

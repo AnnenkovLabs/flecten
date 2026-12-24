@@ -10,8 +10,6 @@ export default {
   "Added models": "追加されたモデル",
   "Changed models": "変更されたモデル",
   "Removed models": "削除されたモデル",
-  "Structured output": "構造化出力",
-  "Computer use": "コンピューター操作",
   "Pull requests": "プルリクエスト",
   "Default variant": "標準",
 } as const;

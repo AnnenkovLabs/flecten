@@ -185,7 +185,6 @@ button:enabled:active:not([aria-disabled="true"]),
 .st-textarea {
   min-height: 72px;
   padding: 8px 10px;
-  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.6;
   resize: vertical;
@@ -367,10 +366,6 @@ button:enabled:active:not([aria-disabled="true"]),
   box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.18);
 }
 
-.st-mono {
-  font-family: var(--mono);
-}
-
 .st-error {
   color: var(--error);
   font-size: 12px;
@@ -414,20 +409,9 @@ button:enabled:active:not([aria-disabled="true"]),
 }
 
 @media (pointer: coarse) {
-  .st-btn,
-  .st-btn--sm {
-    height: 44px;
-  }
-
   .st-icon-btn {
     width: 44px;
     height: 44px;
-  }
-
-  .st-input,
-  .st-select,
-  .st-search {
-    min-height: 44px;
   }
 
   .st-input,
@@ -468,7 +452,7 @@ button:enabled:active:not([aria-disabled="true"]),
 }
 
 .style-switch button {
-  min-height: var(--control-h);
+  min-height: 28px;
   padding: 4px clamp(8px, 1.2vw, 14px);
   border-radius: calc(6px * var(--round));
   color: var(--muted);

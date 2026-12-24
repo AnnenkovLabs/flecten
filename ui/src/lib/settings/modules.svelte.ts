@@ -25,7 +25,6 @@ export class ModulesSettingsStore {
   });
   catalog = $state<MarketplaceState>({ sources: [], entries: [], errors: [] });
   tab = $state<"marketplace" | "installed">("marketplace");
-  source = $state("");
   catalogUrl = $state("");
   query = $state("");
   category = $state("all");
@@ -108,7 +107,6 @@ export class ModulesSettingsStore {
       await settings.load();
       this.onSync?.();
       if (input.operation === "install") {
-        this.source = "";
         this.tab = "installed";
         this.notice = t("Module installed. Turn it on to activate.");
       }

@@ -108,7 +108,7 @@
   @keyframes spin { to { transform:rotate(360deg); } }
   .ways { display:flex; justify-content:center; }
   .code,.link { display:flex; gap:8px; align-items:center; justify-content:center; }
-  .code { font:22px var(--mono); }
-  .link { font:12px var(--mono); color:var(--text-2); overflow-wrap:anywhere; }
+  .code { font: 22px var(--font); }
+  .link { font: 12px var(--font); color:var(--text-2); overflow-wrap:anywhere; }
   p { text-align:center; font-variant-numeric:tabular-nums; }
 </style>

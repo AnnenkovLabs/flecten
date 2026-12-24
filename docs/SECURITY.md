@@ -93,7 +93,11 @@ HTML summaries render inside an opaque-origin `sandbox="allow-scripts"` iframe (
 
 ## MCP, Hooks, and Modules
 
-Project-scoped MCP servers, command hooks, and modules run only in trusted workspaces with allowlisted environment variables. Upstream MCP `readOnlyHint` annotations grant no privileges. MCP servers default to a `60s` (`60000` ms) request timeout and `allowTools` narrows what a server may offer; see [EXTENSIONS.md](EXTENSIONS.md).
+MCP widgets are pages written by a server and are treated as untrusted. Each one runs in a sandboxed frame on an origin of its server alone (`flecten-app://`), in a browser client without `allow-same-origin`. Inside that frame it may run any code it carries, `eval` and workers included, as in the reference host. Its Content Security Policy allows no network unless the server declared domains, and then only `https`, `wss` or loopback. Camera, microphone and location are never given; writing to the clipboard only when declared. A widget reaches the app only through the MCP Apps bridge: tools of its own server that are marked for apps and not turned off, resources of that server, links and downloads the window asks about, and a note to the model that is marked as data from that server. A tool call from a widget runs without a question when the access mode lets the agent call that tool freely, or when the server marks the tool as read-only or as the widget's own; a tool marked destructive, or set to "ask", always asks.
+
+Keys of MCP servers (values the person typed or imported, and OAuth client secrets) are kept in the secret store, not in the config file, bound to the server's address or command: changing it does not send the old key to the new one. They are redacted from output and never sent back to the window. Sign-in tokens are kept there too.
+
+Project-scoped MCP servers, command hooks, and modules run only in trusted workspaces with allowlisted environment variables. Upstream MCP `readOnlyHint` annotations grant no privileges to the agent. MCP servers default to a `60s` (`60000` ms) request timeout and `allowTools` narrows what a server may offer; see [EXTENSIONS.md](EXTENSIONS.md).
 
 Command and HTTP hooks default to a `10s` (`10000` ms) timeout up to a `60s` (`60000` ms) maximum, capping `stdin`/`stdout`/`stderr` at 64 KiB. Hooks with `failClosed: true` (mandatory in strict mode) block interceptable events on errors, timeouts, or malformed JSON, while async observer hooks cannot undo completed operations ([HOOKS.md](HOOKS.md)).
 

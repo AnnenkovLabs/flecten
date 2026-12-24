@@ -10,7 +10,6 @@ export const IDE_LAYOUT_STORAGE_KEY = "flecten.ide.layout";
 export const TERMINAL_FONT_SIZE_STORAGE_KEY = "flecten.terminal.font-size";
 
 export const TEXT_SCALE = { min: 75, max: 150, step: 5, default: 100 } as const;
-export const SUMMARY_SCALE = { min: 75, max: 150, step: 5, default: 100 } as const;
 export const CHAT_WIDTH = { min: 620, max: 1120, step: 20, default: 780 } as const;
 export const CODE_FONT_SIZE = { min: 11, max: 22, step: 1, default: 13 } as const;
 export const TERMINAL_FONT_SIZE = {
@@ -20,24 +19,12 @@ export const TERMINAL_FONT_SIZE = {
   default: DEFAULT_TERMINAL_FONT_SIZE,
 } as const;
 
-/** How the icons of tags in the chat are drawn. */
-export const TAG_ICONS = { values: ["filled", "outline"], default: "filled" } as const;
-
-const TagIconsSchema = z.enum(TAG_ICONS.values);
-
 const TextScaleSchema = z
   .number()
   .int()
   .min(TEXT_SCALE.min)
   .max(TEXT_SCALE.max)
   .multipleOf(TEXT_SCALE.step);
-
-const SummaryScaleSchema = z
-  .number()
-  .int()
-  .min(SUMMARY_SCALE.min)
-  .max(SUMMARY_SCALE.max)
-  .multipleOf(SUMMARY_SCALE.step);
 
 const ChatWidthSchema = z
   .number()
@@ -95,20 +82,15 @@ function parseJsonObject(raw: string | null): Record<string, unknown> | null {
 
 function parseAppearanceRecord(raw: string | null): {
   textScale: number;
-  summaryScale: number;
   chatWidth: number;
   showTaskProgress: boolean;
-  tagIcons: z.infer<typeof TagIconsSchema>;
 } {
   const data = parseJsonObject(raw);
   const textScale = TextScaleSchema.safeParse(data?.textScale);
-  const summaryScale = SummaryScaleSchema.safeParse(data?.summaryScale);
   const chatWidth = ChatWidthSchema.safeParse(data?.chatWidth);
   return {
     textScale: textScale.success ? textScale.data : TEXT_SCALE.default,
-    summaryScale: summaryScale.success ? summaryScale.data : SUMMARY_SCALE.default,
     showTaskProgress: z.boolean().catch(true).parse(data?.showTaskProgress),
-    tagIcons: TagIconsSchema.catch(TAG_ICONS.default).parse(data?.tagIcons),
     chatWidth: chatWidth.success ? chatWidth.data : CHAT_WIDTH.default,
   };
 }
@@ -140,10 +122,8 @@ function persistAppearanceRecord(): void {
     APPEARANCE_STORAGE_KEY,
     JSON.stringify({
       textScale: appearance.textScale,
-      summaryScale: appearance.summaryScale,
       chatWidth: appearance.chatWidth,
       showTaskProgress: appearance.showTaskProgress,
-      tagIcons: appearance.tagIcons,
     }),
   );
 }
@@ -157,8 +137,6 @@ function persistCodeFontSize(fontSize: number): void {
 export function applyAppearance(root?: HTMLElement | null): void {
   const target = root ?? (typeof document === "undefined" ? null : document.documentElement);
   if (!target) return;
-
-  target.dataset.tagIcons = appearance.tagIcons;
 
   if (appearance.textScale === TEXT_SCALE.default) {
     target.style.removeProperty("--text-scale");
@@ -187,23 +165,8 @@ export function setTextScale(value: unknown): void {
   persistAppearanceRecord();
 }
 
-export function setSummaryScale(value: unknown): void {
-  const parsed = SummaryScaleSchema.safeParse(value);
-  if (!parsed.success) return;
-  appearance.summaryScale = parsed.data;
-  persistAppearanceRecord();
-}
-
 export function setShowTaskProgress(value: boolean): void {
   appearance.showTaskProgress = value;
-  persistAppearanceRecord();
-}
-
-export function setTagIcons(value: unknown): void {
-  const parsed = TagIconsSchema.safeParse(value);
-  if (!parsed.success) return;
-  appearance.tagIcons = parsed.data;
-  applyAppearance();
   persistAppearanceRecord();
 }
 
@@ -240,9 +203,7 @@ export function setTerminalFontSize(value: unknown): void {
 export function isAppearanceCustomized(): boolean {
   return (
     appearance.textScale !== TEXT_SCALE.default ||
-    appearance.summaryScale !== SUMMARY_SCALE.default ||
     !appearance.showTaskProgress ||
-    appearance.tagIcons !== TAG_ICONS.default ||
     appearance.chatWidth !== CHAT_WIDTH.default ||
     appearance.codeFontSize !== CODE_FONT_SIZE.default ||
     appearance.terminalFontSize !== TERMINAL_FONT_SIZE.default
@@ -251,10 +212,8 @@ export function isAppearanceCustomized(): boolean {
 
 export function resetAppearance(): void {
   setTextScale(TEXT_SCALE.default);
-  setSummaryScale(SUMMARY_SCALE.default);
   setChatWidth(CHAT_WIDTH.default);
   setShowTaskProgress(true);
-  setTagIcons(TAG_ICONS.default);
   setCodeFontSize(CODE_FONT_SIZE.default);
   setTerminalFontSize(TERMINAL_FONT_SIZE.default);
 }
@@ -262,10 +221,8 @@ export function resetAppearance(): void {
 export function initializeAppearance(): () => void {
   const next = initialAppearance();
   appearance.textScale = next.textScale;
-  appearance.summaryScale = next.summaryScale;
   appearance.chatWidth = next.chatWidth;
   appearance.showTaskProgress = next.showTaskProgress;
-  appearance.tagIcons = next.tagIcons;
   appearance.codeFontSize = next.codeFontSize;
   appearance.terminalFontSize = next.terminalFontSize;
   applyAppearance();
@@ -274,10 +231,8 @@ export function initializeAppearance(): () => void {
     if (event.key === null || event.key === APPEARANCE_STORAGE_KEY) {
       const record = parseAppearanceRecord(event.key === null ? null : event.newValue);
       appearance.textScale = record.textScale;
-      appearance.summaryScale = record.summaryScale;
       appearance.chatWidth = record.chatWidth;
       appearance.showTaskProgress = record.showTaskProgress;
-      appearance.tagIcons = record.tagIcons;
       applyAppearance();
     }
     if (event.key === null || event.key === IDE_LAYOUT_STORAGE_KEY) {

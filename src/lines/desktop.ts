@@ -55,7 +55,7 @@ export async function desktopTool(line: Line) {
         const data = Task.pick({ id: true }).parse(
           await client.call("POST", route + "/tasks", { lineId, from, text }, timeout(ctx.signal)),
         );
-        await action(book, "Flamewake", target, undefined);
+        await action(book, "Flamewake", target, undefined, { act: "desktop.asked", note: text });
         return { ok: true, output: "Task id: " + data.id, data };
       }
       const { status, state: live, tasks } = await state(ctx.signal);

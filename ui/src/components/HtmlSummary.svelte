@@ -2,10 +2,9 @@
   import { protocolUrl } from "../lib/remote/state.svelte";
   import { SummaryInteractionPacketSchema, type SummaryInteraction } from "../../../shared/summary-interaction";
   import { appearance } from "../lib/appearance.svelte";
+  import { embeddedFontCss } from "../lib/embedded-fonts";
   import { t } from "../lib/i18n.svelte";
   import { themeState } from "../lib/theme.svelte";
-  import manropeCyrillic from "../assets/fonts/manrope-cyrillic.woff2?url";
-  import manropeLatin from "../assets/fonts/manrope-latin.woff2?url";
   import { parseSummaryMessage, SUMMARY_SANDBOX } from "../lib/markdown/sanitize";
   import type { SummaryActionMessage } from "../lib/markdown/sanitize";
   import { SummaryHtmlStream, type SummaryToken } from "../lib/markdown/summary-tokenizer";
@@ -45,11 +44,6 @@
   const VERSION = 1;
   // ponytail: hard cap per artifact. Stream larger reports from disk if they ever need it.
   const MAX_SUMMARY_CHARS = 512 * 1024;
-  const CYRILLIC_RANGE =
-    "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116";
-  const LATIN_RANGE =
-    "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
-
   const ACCENT: Record<string, string> = {
     "--primary": "--summary-accent",
     "--primary-end": "--summary-accent-end",
@@ -67,45 +61,10 @@
     return `:root{${entries.join(";")}}${ACCENT_ROLES_CSS}`;
   }
 
-  function base64(data: ArrayBuffer): string {
-    const bytes = new Uint8Array(data);
-    let binary = "";
-    for (let index = 0; index < bytes.length; index += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-    }
-    return btoa(binary);
-  }
-
-  async function fontFace(family: string, weight: string, url: string, range: string): Promise<string> {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return "";
-      const data = await response.arrayBuffer();
-      return `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${base64(data)}) format("woff2");font-weight:${weight};font-style:normal;font-display:block;unicode-range:${range}}`;
-    } catch {
-      return "";
-    }
-  }
-
-  // The summary frame cannot reach the app's font files, so inline the bundled Manrope face.
-  const faces = new Map<string, Promise<string>>();
-  function fontCss(): Promise<string> {
-    const family = "Manrope";
-    let css = faces.get(family);
-    if (!css) {
-      css = Promise.all([
-        fontFace(family, "200 800", manropeCyrillic, CYRILLIC_RANGE),
-        fontFace(family, "200 800", manropeLatin, LATIN_RANGE),
-      ]).then((loaded) => loaded.join(""));
-      faces.set(family, css);
-    }
-    return css;
-  }
-
   let config: Promise<string> | null = null;
 
   function configCss(): Promise<string> {
-    config ??= fontCss().then(
+    config ??= embeddedFontCss().then(
       (font) =>
         `${font}${themeCss}${summaryKitCss}${tokensCss()}html,body{margin:0;max-width:100%;background:transparent}body{color:var(--text-body);font-family:var(--font);-webkit-font-smoothing:antialiased}#summary-root{max-width:100%;padding:0;zoom:var(--summary-scale,1)}`,
     );
@@ -259,8 +218,8 @@
                 kind: "config",
                 css,
                 variant,
-                scale: appearance.summaryScale / 100,
-                textScale: appearance.textScale / 100,
+                // The frame zooms by the text scale; its --text-scale stays unset so text is not scaled twice.
+                scale: appearance.textScale / 100,
                 codeFontSize: appearance.codeFontSize,
               },
               "*",
@@ -300,12 +259,11 @@
   });
 
   $effect(() => {
-    const scale = appearance.summaryScale / 100;
-    const textScale = appearance.textScale / 100;
+    const scale = appearance.textScale / 100;
     const codeFontSize = appearance.codeFontSize;
     const currentVariant = variant;
     if (!frameReady) return;
-    post({ kind: "scale", scale, textScale, codeFontSize, variant: currentVariant });
+    post({ kind: "scale", scale, codeFontSize, variant: currentVariant });
   });
 
   $effect(() => {

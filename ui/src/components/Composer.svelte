@@ -22,7 +22,7 @@
   import { describeDroppedFiles } from "../lib/desktop";
   import { rejectInvalidPrompt } from "../lib/prompt-limit";
   import { clearComposerDraft, composerDrafts, composerProject, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
-  import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history";
+  import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history.svelte";
   import { toast } from "../lib/toast.svelte";
   import type { Difficulty } from "../../../shared/difficulty";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
@@ -349,10 +349,7 @@
     }
     if (editing || voice.active || mentionOpen || slashOpen || !editor) return false;
     const direction = event.key === "ArrowUp" ? "up" : "down";
-    if (!historyNav.canStep(direction, historyEntries, editor.isAtBoundary(direction))) {
-      if (historyNav.pinned) historyNav.unpin();
-      return false;
-    }
+    if (!historyNav.canStep(direction, historyEntries, editor.isAtBoundary(direction))) { historyNav.unpin(); return false; }
     const next = historyNav.step(direction, historyEntries, editor.flush());
     if (!next) return false;
     event.preventDefault();
@@ -436,6 +433,8 @@
     {#if editing}
       <div class="composer-edit-header"><span><Icon name="edit" size={14} />{t("Editing message")}</span><button class="composer-edit-cancel" type="button" disabled={savingEdit} onclick={cancelEdit}>{t("Cancel")}</button></div>
       {#if editError}<p class="composer-edit-error" role="alert">{t("Could not save this message. Your edit is still here. Try again.")}</p>{/if}
+    {:else if historyNav.position}
+      <div class="composer-history" role="status">{t("History")} {historyNav.position}/{historyEntries.length}</div>
     {/if}
     {#if voice.active}
       <VoiceGlow stream={voice.stream} processing={voice.state === "processing"} />

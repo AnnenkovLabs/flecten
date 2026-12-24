@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { z } from "zod";
 import { AtlasUnfinishedSchema } from "../../shared/atlas";
 import { readDaemonRecord } from "../../shared/daemon-protocol.cjs";
@@ -145,8 +145,9 @@ export class Tasks {
     const thread = (sessionId: string, notes = "") => ({
       id: threadId,
       title,
-      description: args.brief.slice(0, 400),
-      notes,
+      // The person reads the description; the brief is written for the task.
+      description: "",
+      notes: [args.brief.slice(0, 400), notes].filter(Boolean).join("\n\n"),
       waitingOn: "lines",
       status: "in_progress",
       task: { project, sessionId },
@@ -371,10 +372,18 @@ export class Tasks {
         })
         .parse(reply.apply);
       if (result.applied)
-        await action(this.book, path, "Applied sandbox " + input.sandboxId + " in " + path, {
-          op: "apply",
-          data: { project: result.repo, patch: result.patch },
-        });
+        await action(
+          this.book,
+          path,
+          "Applied sandbox " + input.sandboxId + " in " + path,
+          { op: "apply", data: { project: result.repo, patch: result.patch } },
+          {
+            act: "sandbox.applied",
+            title:
+              this.book.tasks.find((t) => t.sandboxId === input.sandboxId)?.title ?? basename(path),
+            project: path,
+          },
+        );
       return result.applied ? "Applied." : (result.detail ?? "Not applied.");
     }
     required.parse(sessionId);
@@ -445,6 +454,12 @@ export class Tasks {
             path,
             "Approved " + live.approval.tool + " " + live.approval.target,
             undefined,
+            {
+              act: "task.approved",
+              title: task?.title ?? basename(path),
+              note: live.approval.target || live.approval.tool,
+              project: path,
+            },
           );
         break;
       }

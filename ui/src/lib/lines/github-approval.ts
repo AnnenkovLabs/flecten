@@ -23,7 +23,9 @@ const titles = {
   "github-dismiss_alert": () => t("Dismiss a security alert on GitHub?"),
 } as const;
 
-export function githubApprovalTitle(approval: Pick<AgentPendingApproval, "tool" | "risks">) {
+export function githubApprovalTitle(
+  approval: Pick<AgentPendingApproval, "tool"> & { risks?: readonly { id: string }[] | undefined },
+) {
   if (approval.tool !== "github") return undefined;
   const id = approval.risks?.map((risk) => risk.id).find((id) => id in titles);
   return id ? titles[id as keyof typeof titles]() : t("Change something on GitHub?");

@@ -151,7 +151,7 @@
 
 .perm-seg-btn {
   min-width: 0;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: calc(6px * var(--round));
   background: transparent;

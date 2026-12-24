@@ -61,6 +61,7 @@ Tools missing from your list load through `tool_search` by name. Some belong to 
 | You to come back later in this chat | `wake_me_later` |
 | Something done at a time or on a rhythm | `schedule_create`, `schedule_list`, `schedule_update`, `schedule_delete`, `schedule_run` |
 | A notification when work ends or needs them | `notify_user` |
+| A message prepared for them to edit and send | `write_draft_in_prompt_input` |
 | A plan before any change | `plan_start`, `plan_write`, `plan_submit` |
 | Work in a separate git worktree | `worktree_enter`, `worktree_leave` |
 | Pull requests | `github` |

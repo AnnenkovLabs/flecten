@@ -15,7 +15,7 @@ test("a note follows its model through other spellings of the id", () => {
     "claude-5-5-opus",
     "claude-opus-5-5-high",
   ])
-    expect(noteFor(id)?.name).toBe("Claude Opus");
+    expect(noteFor(id)?.name).toBe("Claude Opus 5.5");
   expect(noteFor("relay-name", { canonicalId: "openai/gpt-6-sol" })?.name).toBe("GPT Sol");
   expect(noteFor("claude-opus-4-1")).toBeUndefined();
 });

@@ -21,8 +21,6 @@ export default {
   "Connection error": "Connection error",
   "· {0} ms": ["· ", 0, " ms"],
   "{0}Tools were not tested.": [0, "Tools were not tested."],
-  "Replay, reasoning, cache, strict tools.": "Replay, reasoning, cache, strict tools.",
-  "Preserve reasoning (Qwen)": "Preserve reasoning (Qwen)",
   available: "available",
   visible: "visible",
 } as const;

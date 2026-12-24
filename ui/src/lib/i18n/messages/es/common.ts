@@ -37,7 +37,6 @@ export default {
   "the core returned no file": "contenido del archivo no disponible",
   model: "modelo",
   models: "modelos",
-  "Catalog updated": "Catálogo actualizado",
   "Added {0}: {1}": ["Se añadió ", 0, ": ", 1],
   "Enter a base URL": "Introduce la URL base",
   "Added {0}: {1}, {2} without a catalog": ["Se añadió ", 0, ": ", 1, ", ", 2, " sin catálogo"],

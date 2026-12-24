@@ -9,12 +9,9 @@ import {
   initializeAppearance,
   isAppearanceCustomized,
   resetAppearance,
-  SUMMARY_SCALE,
   setChatWidth,
   setCodeFontSize,
   setShowTaskProgress,
-  setSummaryScale,
-  setTagIcons,
   setTerminalFontSize,
   setTextScale,
   TERMINAL_FONT_SIZE,
@@ -106,20 +103,6 @@ describe("appearance settings", () => {
     });
   });
 
-  test("the style of tag icons is applied, kept, and reset to the filled one", () => {
-    const { root } = createFakeRoot();
-    setTagIcons("outline");
-    applyAppearance(root);
-    expect(root.dataset.tagIcons).toBe("outline");
-    expect(isAppearanceCustomized()).toBe(true);
-    setTagIcons("sepia");
-    const stop = initializeAppearance();
-    expect(appearance.tagIcons).toBe("outline");
-    stop();
-    resetAppearance();
-    expect(appearance.tagIcons).toBe("filled");
-  });
-
   test("applies, persists, validates, and resets all appearance size controls", () => {
     const { root, props } = createFakeRoot();
     expect(isAppearanceCustomized()).toBe(false);
@@ -127,14 +110,12 @@ describe("appearance settings", () => {
     expect(props.size).toBe(0);
 
     setTextScale(120);
-    setSummaryScale(130);
     setChatWidth(940);
     setCodeFontSize(16);
     setTerminalFontSize(15);
 
     expect(isAppearanceCustomized()).toBe(true);
     expect(appearance.textScale).toBe(120);
-    expect(appearance.summaryScale).toBe(130);
     expect(appearance.chatWidth).toBe(940);
     expect(appearance.codeFontSize).toBe(16);
     expect(appearance.terminalFontSize).toBe(15);
@@ -146,10 +127,8 @@ describe("appearance settings", () => {
 
     expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}")).toEqual({
       textScale: 120,
-      summaryScale: 130,
       chatWidth: 940,
       showTaskProgress: true,
-      tagIcons: "filled",
     });
     expect(JSON.parse(localStorage.getItem(IDE_LAYOUT_STORAGE_KEY) ?? "{}").fontSize).toBe(16);
     expect(localStorage.getItem(TERMINAL_FONT_SIZE_STORAGE_KEY)).toBe("15");
@@ -157,7 +136,6 @@ describe("appearance settings", () => {
     // Reject out-of-range and off-step values without mutating valid state.
     for (const invalid of [0, 74, 155, 102, Number.NaN, "120", null]) {
       setTextScale(invalid);
-      setSummaryScale(invalid);
     }
     for (const invalid of [600, 625, 1140, Number.NaN, "900"]) {
       setChatWidth(invalid);
@@ -170,7 +148,6 @@ describe("appearance settings", () => {
     }
 
     expect(appearance.textScale).toBe(120);
-    expect(appearance.summaryScale).toBe(130);
     expect(appearance.chatWidth).toBe(940);
     expect(appearance.codeFontSize).toBe(16);
     expect(appearance.terminalFontSize).toBe(15);
@@ -180,10 +157,8 @@ describe("appearance settings", () => {
     expect(isAppearanceCustomized()).toBe(false);
     expect(appearance).toEqual({
       textScale: TEXT_SCALE.default,
-      summaryScale: SUMMARY_SCALE.default,
       chatWidth: CHAT_WIDTH.default,
       showTaskProgress: true,
-      tagIcons: "filled",
       codeFontSize: CODE_FONT_SIZE.default,
       terminalFontSize: TERMINAL_FONT_SIZE.default,
     });
@@ -211,7 +186,7 @@ describe("appearance settings", () => {
   test("restores valid persisted fields and falls back per field on corruption", () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
-      JSON.stringify({ textScale: 115, summaryScale: 999, chatWidth: 860 }),
+      JSON.stringify({ textScale: 115, summaryScale: 130, tagIcons: "outline", chatWidth: 860 }),
     );
     localStorage.setItem(
       IDE_LAYOUT_STORAGE_KEY,
@@ -230,7 +205,7 @@ describe("appearance settings", () => {
     const release = initializeAppearance();
     try {
       expect(appearance.textScale).toBe(115);
-      expect(appearance.summaryScale).toBe(SUMMARY_SCALE.default);
+      expect(appearance).not.toHaveProperty("summaryScale");
       expect(appearance.chatWidth).toBe(860);
       expect(appearance.codeFontSize).toBe(15);
       expect(appearance.terminalFontSize).toBe(17);
@@ -267,9 +242,6 @@ describe("appearance settings", () => {
     setLocale("en");
     const scaleMatches = searchSettingsSections("Interface scale").map((section) => section.id);
     expect(scaleMatches).toEqual(["appearance"]);
-
-    const summaryMatches = searchSettingsSections("HTML summary").map((section) => section.id);
-    expect(summaryMatches).toEqual(["appearance"]);
 
     setLocale("ru");
     expect(searchSettingsSections("прогресс").map((section) => section.id)).toContain("appearance");

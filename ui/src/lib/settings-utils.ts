@@ -371,14 +371,6 @@ export function contextIssue(window: number, reserve: number, maxOutputTokens?: 
   return "";
 }
 
-export function diagnosticsPath(cwd: string | undefined): string {
-  if (!cwd) return "";
-  let base = cwd;
-  while (base.endsWith("/") || base.endsWith("\\")) base = base.slice(0, -1);
-  const separator = base.includes("\\") && !base.includes("/") ? "\\" : "/";
-  return `${base}${separator}.flecten`;
-}
-
 export function linesToArray(value: string): string[] {
   return value
     .split("\n")

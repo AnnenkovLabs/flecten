@@ -4,8 +4,6 @@ export default {
   "No models returned. Enter a model ID below to continue.":
     "No models returned. Enter a model ID below to continue.",
   "Welcome to Flecten": "Welcome to Flecten",
-  Onboarding: "Onboarding",
-  "Show onboarding again": "Show onboarding again",
   "Setup progress": "Setup progress",
   API: "API",
   "Preparing setup…": "Preparing setup…",
@@ -44,12 +42,6 @@ export default {
   "Feature usage": "Feature usage",
   "Views, modes, and built-in tools used": "Views, modes, and built-in tools used",
   "Start using Flecten": "Start using Flecten",
-  "Stability and error diagnostics": "Stability and error diagnostics",
-  "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.":
-    "Crash codes, provider retries, failed tool calls, and startup speed. Helps catch broken updates and API changes early. Never includes your data.",
-  "Feature usage metrics": "Feature usage metrics",
-  "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.":
-    "Which built-in views, modes, and tools are used most, plus aggregate token and cache ratios. Helps focus development on what you actually use.",
   Themes: "Themes",
   "Reset to default": "Reset to default",
   "Change the workspace layout, spacing, typography, and colors as a complete redesign. Applies immediately.":
@@ -69,13 +61,7 @@ export default {
     "Dense matte workspace, compact chrome, sharp hairlines, and left-aligned framed prompt blocks.",
   "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.":
     "Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders.",
-  Balanced: "Balanced",
-  Graphite: "Graphite",
-  Compact: "Compact",
   "System sans": "System sans",
-  Neutral: "Neutral",
-  Airy: "Airy",
-  "Smoked glass": "Smoked glass",
   Cobalt: "Cobalt",
   "Obsidian Prism options": "Obsidian Prism options",
   "Pixel companions": "Pixel companions",

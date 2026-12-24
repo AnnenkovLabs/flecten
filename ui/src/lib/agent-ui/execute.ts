@@ -1,4 +1,5 @@
 import type { AgentUiAction } from "../../../../shared/agent-ui";
+import { addComposerText, composerTaskKey } from "../composer/drafts.svelte";
 import { appearanceState, changeAppearance } from "./appearance";
 import { layout } from "./layout";
 import { closePane, openChat, openPane, openSettings } from "./navigate";
@@ -69,6 +70,15 @@ export async function runAgentAction(
         sessionId,
       });
       return { shown: true };
+    }
+    case "draft": {
+      const onScreen = win.run.activeTask === sessionId;
+      // A window on another project keeps drafts under that project, so it leaves this one alone.
+      if (!onScreen && !win.run.sessions.some((session) => session.id === sessionId))
+        return undefined;
+      if (onScreen && win.typing())
+        throw new Error("The person is typing in a text field. Try again when they have finished.");
+      return { draft: addComposerText(action.text, composerTaskKey(sessionId)) };
     }
     case "reveal": {
       const reveal = win.desktop()?.revealPath;

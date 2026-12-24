@@ -49,6 +49,8 @@ class Observed {
   reported = new Map<string, number>();
   watchdog = new Map<string, { since: number; detail: string }>();
   paths = new Set<string>();
+  /** Plain sentences on the running commands, by call id. */
+  explained = new Map<string, string>();
   output = "";
   final = "";
   release: (() => void) | undefined;
@@ -224,6 +226,8 @@ export class LinesObserver {
       }
       case "approval.requested": {
         const a = Approval.parse(event.approval);
+        const explanation = a.callId && session.explained.get(a.callId);
+        if (explanation) a.explanation = explanation;
         session.pending.add(a.id);
         task(
           "waiting_approval",
@@ -231,6 +235,13 @@ export class LinesObserver {
           a.id,
           { pending: { approval: a } },
         );
+        break;
+      }
+      case "tool.explained": {
+        const { callId, explanation: text } = event;
+        if (typeof callId !== "string" || typeof text !== "string") break;
+        session.explained.set(callId, text);
+        if (session.pending.size) task(undefined, "", callId, { explained: { callId, text } });
         break;
       }
       case "question.requested": {
@@ -273,6 +284,7 @@ export class LinesObserver {
       case "tool.finished": {
         if (!isObject(event.call) || !isObject(event.result)) break;
         const { name } = event.call;
+        if (typeof event.call.id === "string") session.explained.delete(event.call.id);
         const { data, output } = event.result;
         if ((name === "bash" || name === "terminal") && typeof output === "string")
           session.output = output.split("\n").slice(-15).join("\n");

@@ -27,6 +27,8 @@
 .term-xterm-host .xterm-viewport {
   overflow-y: auto !important;
   scrollbar-gutter: stable;
+  /* Rows rarely fill the height exactly; the rest must not show as a black strip. */
+  background: transparent !important;
 }
 
 .term-xterm-host .xterm-screen {
@@ -127,7 +129,6 @@
   border-radius: 4px;
   color: var(--muted);
   font-size: 11.5px;
-  font-family: var(--mono);
 }
 
 .term-find-btn:hover:not(:disabled) {
