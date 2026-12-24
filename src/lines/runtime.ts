@@ -18,6 +18,7 @@ import type { SessionStorage } from "../app/session-storage";
 import type { Atlas } from "../atlas/atlas";
 import type { HarnessConfig } from "../config/schema";
 import type { SessionOptions } from "../core/session/session";
+import type { Event } from "../core/types";
 import type { ModuleCatalog } from "../modules/catalog";
 import type { ModelProvider } from "../providers/types";
 import { localDate } from "../util/local-time";
@@ -69,6 +70,8 @@ export class LinesRuntime {
   private stopped = false;
   emit: (state: LinesState) => void = () => {};
   push: (line: { id: string; name: string }, text: string) => void = () => {};
+  /** Goes to the diagnostics log only; a published error would reach the person's screen. */
+  record: (event: Event) => void = () => {};
 
   constructor(readonly options: Options) {
     this.files = new Files(options.cwd);

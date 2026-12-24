@@ -3,8 +3,10 @@ import gate from "../../prompts/lines/gate.md" with { type: "text" };
 import sentFrom from "../../prompts/lines/sent-from.md" with { type: "text" };
 import { LINES_GATE_FAILED } from "../../shared/lines-acts";
 import type { ModelChoice } from "../../shared/model-choice";
+import { configSecrets, redactSecrets } from "../app/provider-secrets";
 import { sessionModelOptions } from "../app/session-model-options";
 import { withModelChoice } from "../app/session-models";
+import { smallTasksTarget } from "../app/small-tasks";
 import type { HarnessConfig } from "../config/schema";
 import type { ModelProvider } from "../providers/types";
 import { parseModelJson } from "../util/model-json";
@@ -14,28 +16,20 @@ import type { Line } from "./line";
 import { render } from "./memory";
 import { deviceWords } from "./presence";
 
-export function target(config: HarnessConfig, wanted: ModelChoice | string | null, cheap = false) {
+export function target(config: HarnessConfig, wanted: ModelChoice | string | null) {
   if (wanted && typeof wanted === "object") return withModelChoice(config, wanted);
   const id = wanted;
   const available = Object.entries(config.providers).flatMap(([provider, entry]) =>
     Object.entries(entry.models)
       .filter(([, m]) => !m.disabled)
-      .map(([model, m]) => ({
-        provider,
-        model,
-        cost: m.cost ? m.cost.input + m.cost.output : Infinity,
-      })),
+      .map(([model]) => ({ provider, model })),
   );
-  const selected = id
-    ? available.find((m) => m.provider + "/" + m.model === id || m.model === id)
-    : cheap
-      ? available.filter((m) => Number.isFinite(m.cost)).sort((a, b) => a.cost - b.cost)[0]
-      : undefined;
-  const choice =
-    (selected ? { provider: selected.provider, model: selected.model } : undefined) ??
-    (id
-      ? { provider: config.provider, model: id }
-      : (config.conversation?.talker ?? config.conversation?.worker));
+  const choice = id
+    ? (available.find((m) => m.provider + "/" + m.model === id || m.model === id) ?? {
+        provider: config.provider,
+        model: id,
+      })
+    : (config.conversation?.talker ?? config.conversation?.worker);
   return choice ? withModelChoice(config, choice) : config;
 }
 
@@ -45,8 +39,9 @@ const Gate = z.object({
 });
 
 export async function checkGate(line: Line, event: Journal, body: string) {
+  const settings = line.home.options.config();
+  const config = target(settings, line.book.line.gateModel ?? smallTasksTarget(settings) ?? null);
   try {
-    const config = target(line.home.options.config(), line.book.line.gateModel, true);
     const { provider, model, price } = sessionModelOptions(config, line.home.options.provider);
     const content = [
       "## Event",
@@ -77,7 +72,17 @@ export async function checkGate(line: Line, event: Journal, body: string) {
       if (item.type === "usage") event.costUsd = (event.costUsd ?? 0) + (price(item) ?? 0);
     }
     return Gate.parse(parseModelJson(text));
-  } catch {
+  } catch (error) {
+    if (!line.signal.aborted)
+      line.home.record({
+        type: "error",
+        code: "gate_failed",
+        sessionId: line.book.sessionId,
+        message: redactSecrets(
+          `Wake check on ${config.provider}/${config.model}: ${String(error)}`,
+          configSecrets(config),
+        ),
+      });
     // A skipped event is lost for a day through its dedupe key, so a failed gate wakes the line.
     return { act: !line.signal.aborted, reason: LINES_GATE_FAILED };
   }
