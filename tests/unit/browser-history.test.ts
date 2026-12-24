@@ -31,7 +31,8 @@ test("secrets are replaced, reloads and blank pages are skipped, a torn line is 
     "https://b.test/",
     "https://a.test/back?code=hidden&q=cats#access_token=hidden&state=1",
   ]);
-  expect((await stat(join(dir, "history.jsonl"))).mode & 0o777).toBe(0o600);
+  if (process.platform !== "win32")
+    expect((await stat(join(dir, "history.jsonl"))).mode & 0o777).toBe(0o600);
   expect(await history.list({ find: "bees" })).toHaveLength(1);
   await history.remove([all[0]?.id ?? ""]);
   expect(await history.list()).toHaveLength(1);

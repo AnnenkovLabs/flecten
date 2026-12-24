@@ -312,11 +312,11 @@ test("Twin live 3D, interactions and character workflow stay usable at both desk
     await expect(twinBlob).toContainText("Блядь, вы всё сделали не так!");
     const blobCanvas = page.getByTestId("twin-blob-canvas").first();
     await expect(blobCanvas).toBeVisible();
-    // The canvas is visible before its first frame is drawn.
-    await expect
-      .poll(async () => (await pixels(blobCanvas)).covered, { timeout: 5_000 })
-      .toBeGreaterThan(200);
-    expect((await pixels(blobCanvas)).colored).toBeGreaterThan(100);
+    // The first frame sets the width. Reading earlier would create the context in the app's place.
+    await expect(blobCanvas).toHaveAttribute("width", { timeout: 20_000 });
+    const blobPixels = await pixels(blobCanvas);
+    expect(blobPixels.covered).toBeGreaterThan(200);
+    expect(blobPixels.colored).toBeGreaterThan(100);
     for (const [width, height] of [
       [1480, 940],
       [1180, 640],

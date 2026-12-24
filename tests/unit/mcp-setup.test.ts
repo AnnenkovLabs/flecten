@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import type { McpDraft } from "../../shared/mcp";
@@ -373,7 +373,7 @@ describe("openBundle", () => {
       name: "Files",
       publisher: "Someone",
       fields: [
-        { key: "dir", format: "folder", value: `${process.env.HOME}/x` },
+        { key: "dir", format: "folder", value: `${homedir()}/x` },
         { key: "key", secret: true, required: true },
       ],
     });

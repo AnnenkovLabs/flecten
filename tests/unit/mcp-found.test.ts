@@ -11,6 +11,12 @@ test("foundServers reads Claude, Codex and VS Code files of one computer", async
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, text);
   };
+  const appData = {
+    win32: join(home, "AppData", "Roaming"),
+    darwin: join(home, "Library", "Application Support"),
+  } as Partial<Record<NodeJS.Platform, string>>;
+  const roaming = process.env.APPDATA;
+  if (process.platform === "win32") process.env.APPDATA = appData.win32;
   process.env.MCP_SET_VARIABLE = "s3cret";
   try {
     await write(
@@ -36,7 +42,7 @@ test("foundServers reads Claude, Codex and VS Code files of one computer", async
       '[mcp_servers.db]\ncommand = "uvx"\nargs = ["db"]\nenv = { KEY = "s3" }\n\n[mcp_servers.no]\ncommand = "x"\nenabled = false\n',
     );
     await write(
-      join(home, ".config", "Code", "User", "mcp.json"),
+      join(appData[process.platform] ?? join(home, ".config"), "Code", "User", "mcp.json"),
       '// user\n{"servers":{"gh":{"url":"https://api.githubcopilot.com/mcp/",},},}',
     );
     await write(join(home, ".cursor", "mcp.json"), "not json");
@@ -59,6 +65,7 @@ test("foundServers reads Claude, Codex and VS Code files of one computer", async
     expect(fieldOf("gemini")?.value).toBe("s3cret");
   } finally {
     delete process.env.MCP_SET_VARIABLE;
+    if (roaming !== undefined) process.env.APPDATA = roaming;
     await rm(home, { recursive: true, force: true });
   }
 });

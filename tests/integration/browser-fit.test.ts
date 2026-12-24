@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserCommand } from "../../src/browser/command";
@@ -21,6 +21,8 @@ describe.skipIf(!installedBrowser())("the page takes the shape of the pane", () 
     process.env.FLECTEN_SECRET_BACKEND = "file";
     process.env.HOME = folder;
     process.env.USERPROFILE = folder;
+    // Chrome on Windows refuses to be driven when the profile has no local data folder.
+    await mkdir(join(folder, "AppData", "Local"), { recursive: true });
     const emit = () => undefined;
     service = new BrowserService({ vault: openVault(folder), installDir: folder, emit });
   });
