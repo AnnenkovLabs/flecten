@@ -1,91 +1,41 @@
-import { t } from "./i18n.svelte";
-export type VoiceEngine = "api" | "faster-whisper" | "vosk";
-export type VoiceLanguage = "auto" | "ru" | "uk" | "en";
+export type VoiceEngine = "api" | "local";
 export interface LocalVoiceOptions {
-  python: string;
-  whisperModel: "tiny" | "base" | "small" | "medium" | "large-v3" | "large-v3-turbo";
-  voskModel:
-    | "vosk-model-small-ru-0.22"
-    | "vosk-model-small-en-us-0.15"
-    | "vosk-model-small-uk-v3-nano";
-  device: "cpu" | "cuda";
+  model?: string;
 }
 export interface VoiceSettingsConfig {
   engine?: VoiceEngine;
   provider: string;
   model: string;
-  language: VoiceLanguage;
+  /** "auto" or an ISO 639 code. */
+  language: string;
   local?: LocalVoiceOptions;
 }
 export interface VoiceDestination {
   engine?: VoiceEngine;
   providerId: string;
   model: string;
-  language: VoiceLanguage;
+  language: string;
+  /** The model is fast enough to show the words while the user talks. */
+  live?: boolean;
 }
-export function localVoiceDefaults(): LocalVoiceOptions {
-  return {
-    python: "python3",
-    whisperModel: "small",
-    voskModel: "vosk-model-small-ru-0.22",
-    device: "cpu",
-  };
+export interface VoiceModel {
+  id: string;
+  name: string;
+  bytes: number;
+  languages: string[];
+  /** Effective languages this model does not know. */
+  missing: string[];
+  /** Mean error percent over the effective languages it knows. */
+  error?: number;
+  installed: boolean;
+  speed: "fast" | "slow" | "no-memory";
 }
-export const WHISPER_MODELS = [
-  {
-    value: "tiny",
-    get label() {
-      return t("Tiny · fast, about 75 MB");
-    },
-  },
-  {
-    value: "base",
-    get label() {
-      return t("Base · about 145 MB");
-    },
-  },
-  {
-    value: "small",
-    get label() {
-      return t("Small · balanced, about 465 MB");
-    },
-  },
-  {
-    value: "medium",
-    get label() {
-      return t("Medium · more accurate, about 1.5 GB");
-    },
-  },
-  {
-    value: "large-v3-turbo",
-    get label() {
-      return t("Large v3 turbo · about 1.6 GB");
-    },
-  },
-  {
-    value: "large-v3",
-    get label() {
-      return t("Large v3 · more accurate, about 3 GB");
-    },
-  },
-] as const;
-export const VOSK_MODELS = [
-  {
-    value: "vosk-model-small-ru-0.22",
-    get label() {
-      return t("Russian · 45 MB");
-    },
-  },
-  {
-    value: "vosk-model-small-en-us-0.15",
-    get label() {
-      return t("English · 40 MB");
-    },
-  },
-  {
-    value: "vosk-model-small-uk-v3-nano",
-    get label() {
-      return t("Українська · 73 MB");
-    },
-  },
-] as const;
+export interface VoiceSetup {
+  engine: boolean;
+  languages: string[];
+  device?: string;
+  recommended?: string;
+  models: VoiceModel[];
+  /** Present while a prepare downloads; without a model it is the engine. */
+  download?: { model?: string; received: number; total: number };
+}

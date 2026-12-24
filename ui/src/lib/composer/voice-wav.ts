@@ -1,22 +1,32 @@
 import { t } from "../i18n.svelte";
-/** Both local engines consume mono PCM16 at 16 kHz, without ffmpeg or a codec dependency. */
-export async function recordingToWav(recording: Blob): Promise<Blob> {
-  const context = new AudioContext();
-  let decoded: AudioBuffer;
-  try {
-    decoded = await context.decodeAudioData(await recording.arrayBuffer());
-  } finally {
-    await context.close();
+/** Local models hear mono at 16 kHz; decoding for such a context resamples, without ffmpeg. */
+export async function recordingSamples(recording: Blob): Promise<Float32Array> {
+  const context = new OfflineAudioContext(1, 1, 16000);
+  const audio = await context.decodeAudioData(await recording.arrayBuffer());
+  if (audio.length === 0) throw new Error(t("The recording is empty."));
+  return audio.getChannelData(0).subarray(0, 90 * 16000);
+}
+
+const LONGEST = 15 * 16000;
+const PAUSE = 16000 / 4;
+
+/**
+ * Where to split live speech that grew too long to recognize again and again: the quietest quarter
+ * of a second in its second half. Undefined while it is still short.
+ */
+export function quietCut(samples: Float32Array): number | undefined {
+  if (samples.length <= LONGEST) return undefined;
+  let quietest = Number.POSITIVE_INFINITY;
+  let cut = 0;
+  for (let at = Math.floor(samples.length / 2); at + PAUSE <= samples.length; at += PAUSE) {
+    let energy = 0;
+    for (let index = at; index < at + PAUSE; index++) energy += (samples[index] ?? 0) ** 2;
+    if (energy < quietest) {
+      quietest = energy;
+      cut = at + PAUSE / 2;
+    }
   }
-  const frames = Math.min(90 * 16000, Math.ceil(decoded.duration * 16000));
-  if (frames === 0) throw new Error(t("The recording is empty."));
-  const offline = new OfflineAudioContext(1, frames, 16000);
-  const source = offline.createBufferSource();
-  source.buffer = decoded;
-  source.connect(offline.destination);
-  source.start();
-  const audio = await offline.startRendering();
-  return pcmWave(audio.getChannelData(0));
+  return cut;
 }
 
 export function pcmWave(samples: Float32Array): Blob {

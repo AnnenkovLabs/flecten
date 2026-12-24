@@ -69,6 +69,4 @@ export default {
   "Speech recognition": "音声認識",
   "Recognition engine": "音声認識エンジン",
   "Via provider": "プロバイダーで処理",
-  "On this computer · Whisper": "このコンピューターで処理 · Whisper",
-  "On this computer · Vosk": "このコンピューターで処理 · Vosk",
 } as const;

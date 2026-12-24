@@ -53,7 +53,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "Informe o idioma da resposta: auto, ru, uk, en ou outro código de idioma.",
   "Specify a speech recognition model.": "Informe o modelo de reconhecimento de fala.",
-  "Specify Python for local speech recognition.": "Informe o Python para reconhecimento local.",
   Timeout: "Tempo limite",
   Tools: "Ferramentas",
   Context: "Contexto",

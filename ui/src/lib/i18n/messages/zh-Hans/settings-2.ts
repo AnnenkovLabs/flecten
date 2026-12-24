@@ -67,6 +67,4 @@ export default {
   "Speech recognition": "语音识别",
   "Recognition engine": "识别引擎",
   "Via provider": "服务商处理",
-  "On this computer · Whisper": "本机 · Whisper",
-  "On this computer · Vosk": "本机 · Vosk",
 } as const;

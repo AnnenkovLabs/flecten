@@ -71,6 +71,4 @@ export default {
   "Speech recognition": "Speech recognition",
   "Recognition engine": "Recognition engine",
   "Via provider": "Via provider",
-  "On this computer · Whisper": "On this computer · Whisper",
-  "On this computer · Vosk": "On this computer · Vosk",
 } as const;

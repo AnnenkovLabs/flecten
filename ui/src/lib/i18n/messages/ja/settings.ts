@@ -52,8 +52,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "回答の言語を auto、ru、uk、en などの言語コードで指定してください。",
   "Specify a speech recognition model.": "音声認識モデルを指定してください。",
-  "Specify Python for local speech recognition.":
-    "ローカル音声認識に使う Python を指定してください。",
   Timeout: "タイムアウト",
   Tools: "ツール",
   Context: "コンテキスト",

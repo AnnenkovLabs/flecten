@@ -144,9 +144,9 @@ describe("TelemetryTracker and TelemetryRuntime end-to-end", () => {
         audio: "AAAA",
         mimeType: "audio/wav",
         destination: {
-          engine: "faster-whisper",
-          providerId: "faster-whisper",
-          model: "small",
+          engine: "local",
+          providerId: "local",
+          model: "parakeet-ultra",
           language: "ru",
         },
       },
@@ -207,7 +207,7 @@ describe("TelemetryTracker and TelemetryRuntime end-to-end", () => {
     const voiceEvent = captured.find((item) => item.event === "feature.voice");
     expect(voiceEvent?.properties).toMatchObject({
       action: "transcribe",
-      engine: "faster-whisper",
+      engine: "local",
       language: "ru",
       ok: true,
     });

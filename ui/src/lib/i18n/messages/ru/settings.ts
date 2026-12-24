@@ -53,7 +53,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "Укажите язык ответа: auto, ru, uk, en или другой код языка.",
   "Specify a speech recognition model.": "Укажите модель распознавания речи.",
-  "Specify Python for local speech recognition.": "Укажите Python для локального распознавания.",
   Timeout: "Время ожидания",
   Tools: "Инструменты",
   Context: "Контекст",

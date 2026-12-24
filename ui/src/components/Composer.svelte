@@ -463,7 +463,7 @@
     {/if}
     {#key draftTask}
       <PromptEditor
-        bind:this={editor} bind:value={text} bind:mentions bind:rich {attachments} {commands} {placeholder}
+        bind:this={editor} bind:value={text} bind:mentions bind:rich {attachments} {commands} {placeholder} dictation={voice.live}
         menu={mentionOpen ? "mention" : slashOpen ? "slash" : undefined}
         oninput={updateComposerHints} onselection={updateSelectionHints}
         oninteract={() => historyNav.unpin()}

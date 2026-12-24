@@ -31,6 +31,7 @@ import {
   startSidecarBroker,
 } from "./sidecar-broker";
 import { STORAGE_COMMANDS, StorageBootstrap } from "./storage-bootstrap";
+import { runVoiceHost } from "./voice/host";
 
 const SHUTDOWN_WATCHDOG_MS = 5_000;
 
@@ -476,13 +477,14 @@ const moduleEntry = process.argv[2] === "--module-host" ? process.argv[3] : unde
 const scriptEntry = process.argv[2] === "--script-host" ? process.argv[3] : undefined;
 // `flecten-agent host ...` is the flectend daemon and its command-line clients.
 const hostArgs = process.argv[2] === "host" ? process.argv.slice(3) : undefined;
+const serve = process.argv[2] === "--voice-host" ? () => runVoiceHost(process.argv.slice(3)) : main;
 (hostArgs
   ? runHostCli(hostArgs).then((code) => process.exit(code))
   : scriptEntry
     ? import(pathToFileURL(scriptEntry).href).then(() => undefined)
     : moduleEntry
       ? runModuleHost(moduleEntry)
-      : main()
+      : serve()
 ).catch((error: unknown) => {
   if (moduleEntry || scriptEntry || hostArgs) {
     process.stderr.write(`${redact(error instanceof Error ? error.message : String(error))}\n`);

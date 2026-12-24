@@ -6,28 +6,28 @@ export default {
   "Current provider": "Current provider",
   "Speech recognition model": "Speech recognition model",
   "Speech language": "Speech language",
-  Russian: "Russian",
-  Ukrainian: "Ukrainian",
-  "Installing the engine and downloading the model. This may take a few minutes…":
-    "Installing the engine and downloading the model. This may take a few minutes…",
-  "Checking the local installation…": "Checking the local installation…",
+  "On this computer": "On this computer",
+  "{0}: from your system and keyboard layouts": [0, ": from your system and keyboard layouts"],
+  "Flecten will check this computer and recommend a model. The recognition engine takes about 23 MB.":
+    "Flecten will check this computer and recommend a model. The recognition engine takes about 23 MB.",
+  "Pick a model": "Pick a model",
+  "Recommended model": "Recommended",
+  "{0}% errors in your languages": [0, "% errors in your languages"],
+  "Errors: share of wrong words on the public FLEURS recordings.":
+    "Errors: share of wrong words on the public FLEURS recordings.",
+  "Doesn't know: {0}": ["Doesn't know: ", 0],
+  "Slow on this computer": "Slow on this computer",
+  "Not enough memory": "Not enough memory",
+  Download: "Download",
+  "Download {0}": ["Download ", 0],
+  Downloaded: "Downloaded",
+  "Download paused. It continues from the same place.":
+    "Download paused. It continues from the same place.",
+  "Preparing the model…": "Preparing the model…",
+  "Installing the engine…": "Installing the engine…",
+  "Checking this computer…": "Checking this computer…",
   "Could not get the engine status.": "Could not get the engine status.",
   "Could not set up the local engine.": "Could not set up the local engine.",
-  "Installation canceled. Downloaded models are kept.":
-    "Installation canceled. Downloaded models are kept.",
-  "Local model": "Local model",
-  "Local faster-whisper model": "Local faster-whisper model",
-  Processing: "Processing",
-  "Speech recognition processing": "Speech recognition processing",
-  CPU: "CPU",
-  "NVIDIA GPU": "NVIDIA GPU",
-  "Vosk language and model": "Vosk language and model",
-  "Local Vosk model": "Local Vosk model",
-  "After installation, audio is processed on this computer.":
-    "Runs offline after setup; audio stays on this machine.",
-  "Check installation": "Check installation",
-  "Install engine and model": "Install engine and model",
-  "NVIDIA requires CUDA 12 and cuDNN 9.": "NVIDIA requires CUDA 12 and cuDNN 9.",
   "Choose folders to load skills from. Your selection is saved in the current configuration.":
     "Scan these directories for SKILL.md packages.",
   "Takes effect after saving, with no restart needed. Active tasks use the new set on their next run.":

@@ -81,6 +81,7 @@
   color: var(--muted);
   pointer-events: none;
 }
+.prompt-dictation { color: var(--muted); }
 .prompt-mention { max-width: min(240px, 100%); user-select: all; }
 .composer-wrap.is-hero .prompt-editor { min-height: 72px; max-height: 240px; }
 .prompt-stage > .prompt-roll-ghost {

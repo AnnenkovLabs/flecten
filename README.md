@@ -451,7 +451,7 @@ Add your other computers with a link or over SSH, and their folders and chats ap
 | [Server](docs/SERVER.md) | Headless install on a VPS, linking computers & phone |
 | [Modules](docs/MODULES.md) | Hot-load plugins, custom tools & UI replacement |
 | [Computer Use](docs/COMPUTER-USE.md) | Screen, mouse & keyboard automation module |
-| [Voice](docs/VOICE.md) | Local Whisper & Groq push-to-talk dictation |
+| [Voice](docs/VOICE.md) | Dictation with models on this computer or through a provider |
 | [Provider Protection](docs/PROVIDER-PROTECTION.md) | Adaptive safety & endpoint cooldown rules |
 | [Architecture](docs/ARCHITECTURE.md) | System boundaries, layers & security model |
 

@@ -51,7 +51,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "请指定回复语言：auto、ru、uk、en 或其他语言代码。",
   "Specify a speech recognition model.": "请指定语音识别模型。",
-  "Specify Python for local speech recognition.": "请指定用于本地语音识别的 Python。",
   Timeout: "超时时间",
   Tools: "工具",
   Context: "上下文",

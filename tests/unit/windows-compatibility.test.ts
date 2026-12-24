@@ -8,7 +8,6 @@ import {
   defaultSandboxEnabled,
 } from "../../shared/access-mode";
 import { sameProjectPath } from "../../shared/project-index.cjs";
-import { resolvePythonCommand } from "../../src/app/voice/local";
 import { permissionPath } from "../../src/security/permission-request-key";
 import { shellPaths } from "../../src/security/shell-paths";
 import { gitBaseEnvironment } from "../../src/store/checkpoints/shadow-git";
@@ -231,27 +230,6 @@ describe("Windows environment, shell, shadow git and voice resolution", () => {
       TMP: "C:\\scratch\\s1",
       FLECTEN_SCRATCH: "C:\\scratch\\s1",
     });
-  });
-
-  test("skips Windows Store python3 stub and falls back to python or py -3", () => {
-    expect(
-      resolvePythonCommand("python3", {
-        platform: "win32",
-        which: (name) =>
-          name === "python3"
-            ? "C:\\Users\\alex\\AppData\\Local\\Microsoft\\WindowsApps\\python3.exe"
-            : name === "python"
-              ? "C:\\Python312\\python.exe"
-              : null,
-      }),
-    ).toEqual(["C:\\Python312\\python.exe"]);
-
-    expect(
-      resolvePythonCommand("python3", {
-        platform: "win32",
-        which: (name) => (name === "py" ? "C:\\Windows\\py.exe" : null),
-      }),
-    ).toEqual(["C:\\Windows\\py.exe", "-3"]);
   });
 
   test("normalizes Windows paths across project comparisons, permissions, shell paths and UI labels", () => {

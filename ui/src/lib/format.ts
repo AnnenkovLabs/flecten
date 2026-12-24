@@ -10,7 +10,8 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(i18n.locale).format(value);
 }
 
-type CountKind = "file" | "model" | "action" | "request" | "message" | "tool" | "server" | "value";
+type CountKind =
+  "file" | "model" | "action" | "request" | "message" | "tool" | "server" | "value" | "language";
 type Forms = readonly [string, string, string];
 const WORDS: Record<Locale, Record<CountKind, Forms>> = {
   en: {
@@ -22,6 +23,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["tool", "tools", "tools"],
     server: ["server", "servers", "servers"],
     value: ["value", "values", "values"],
+    language: ["language", "languages", "languages"],
   },
   "zh-Hans": {
     file: ["个文件", "个文件", "个文件"],
@@ -32,6 +34,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["个工具", "个工具", "个工具"],
     server: ["个服务器", "个服务器", "个服务器"],
     value: ["个值", "个值", "个值"],
+    language: ["种语言", "种语言", "种语言"],
   },
   "pt-BR": {
     file: ["arquivo", "arquivos", "arquivos"],
@@ -42,6 +45,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["ferramenta", "ferramentas", "ferramentas"],
     server: ["servidor", "servidores", "servidores"],
     value: ["valor", "valores", "valores"],
+    language: ["idioma", "idiomas", "idiomas"],
   },
   es: {
     file: ["archivo", "archivos", "archivos"],
@@ -52,6 +56,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["herramienta", "herramientas", "herramientas"],
     server: ["servidor", "servidores", "servidores"],
     value: ["valor", "valores", "valores"],
+    language: ["idioma", "idiomas", "idiomas"],
   },
   ja: {
     file: ["ファイル", "ファイル", "ファイル"],
@@ -62,6 +67,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["ツール", "ツール", "ツール"],
     server: ["サーバー", "サーバー", "サーバー"],
     value: ["値", "値", "値"],
+    language: ["言語", "言語", "言語"],
   },
   uk: {
     file: ["файл", "файли", "файлів"],
@@ -72,6 +78,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["інструмент", "інструменти", "інструментів"],
     server: ["сервер", "сервери", "серверів"],
     value: ["значення", "значення", "значень"],
+    language: ["мова", "мови", "мов"],
   },
   ru: {
     file: ["файл", "файла", "файлов"],
@@ -82,6 +89,7 @@ const WORDS: Record<Locale, Record<CountKind, Forms>> = {
     tool: ["инструмент", "инструмента", "инструментов"],
     server: ["сервер", "сервера", "серверов"],
     value: ["значение", "значения", "значений"],
+    language: ["язык", "языка", "языков"],
   },
 };
 
