@@ -74,7 +74,8 @@ describe("private data", () => {
       };
     };
     const before = request();
-    expect(hideSecrets(before)).toBe(before);
+    // Other files of this run may have used secrets of their own.
+    expect(hideSecrets(before)).toEqual(before);
     const data = openPrivateData(sources);
     data.usedSecret("github.com", before.password);
     data.usedSecret("github.com", "481516", "code");
