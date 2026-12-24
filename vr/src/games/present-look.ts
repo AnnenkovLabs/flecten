@@ -27,8 +27,8 @@ export const VERTEX = /* glsl */ `
   }`;
 
 /**
- * `mark` is the arrow's angle, 1 for a dot, 1 golden or -1 missed, and how far a half has burnt, 0 for a
- * whole cube. A half has its age where the angle was.
+ * `mark` is a half's age, 1 for a dot, 1 golden or -1 missed, and how far a half has burnt, 0 for a whole
+ * cube. The arrow is painted pointing down the cube; the cube's own turn says which way that is.
  */
 export const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
@@ -109,8 +109,7 @@ export const FRAGMENT = /* glsl */ `
         float d;
         if (vMark.y > 0.5) d = length(p) - 0.34;
         else {
-          vec2 way = vec2(sin(vMark.x), -cos(vMark.x));
-          vec2 q = vec2(dot(p, vec2(-way.y, way.x)), dot(p, way));
+          vec2 q = vec2(p.x, -p.y);
           // A broad head with a notch, and a short tail.
           float head = max(abs(q.x) * 0.62 + (q.y - 0.7) * 0.78, -(q.y - abs(q.x) * 0.2 + 0.02));
           d = min(head, box2(q - vec2(0.0, -0.3), vec2(0.17, 0.36)));

@@ -4,7 +4,7 @@ import { Color, Vector3 } from "three";
 import { seeded } from "../random";
 import type { Kit } from "../types";
 import type { Juice } from "./juice";
-import type { Kind } from "./kinds";
+import { girth, type Kind } from "./kinds";
 import type { Ribbons } from "./ribbons";
 
 export interface Splash {
@@ -75,13 +75,16 @@ export function createSplash(
     cut(kind, at, swing, edge, speed, share) {
       tone.set(kind.juice);
       const big = kind.big;
-      const size = (0.75 + 0.45 * big) * share;
+      const radius = girth(kind);
+      const part = 0.4 + 0.6 * share;
       // Bent towards the eyes, so a flat stroke does not leave a sheet seen edge on.
       lift.copy(edge).addScaledVector(swing, -edge.dot(swing)).normalize();
-      ribbons.throw(at, swing, lift, speed, 0.2 + 0.11 * size, 0.07 + 0.06 * size, tone);
+      const length = (0.12 + 1.6 * radius) * part;
+      const width = (0.04 + 0.6 * radius) * part;
+      ribbons.throw(at, swing, lift, speed, length, width, tone);
       if (big > 0 && share > 0.5) {
         out.copy(swing).negate();
-        ribbons.throw(at, out, lift, speed * 0.3, 0.14 + 0.05 * big, 0.06 + 0.03 * big, tone);
+        ribbons.throw(at, out, lift, speed * 0.3, length * 0.6, width * 0.8, tone);
       }
       const count = Math.round((18 + 11 * big) * share);
       for (let i = 0; i < count; i++) {
@@ -94,28 +97,28 @@ export function createSplash(
         velocity.z += spread() * 1.3 - 0.5;
         from
           .copy(at)
-          .addScaledVector(lift, spread() * kind.r)
+          .addScaledVector(lift, spread() * radius)
           .addScaledVector(velocity, 0.022);
         juice.drop(
           from,
           velocity,
           tone,
-          (0.0045 + random() ** 3 * 0.02) * (0.85 + 0.15 * big),
+          (0.0045 + random() ** 3 * 0.02) * (0.75 + 2.5 * radius),
           i % 7 === 0 ? 0.03 + random() * 0.05 : 0,
         );
       }
       for (let i = 0; i < 6; i++) {
         velocity.set(spread(), spread(), spread()).multiplyScalar(0.9).addScaledVector(swing, 1.3);
         from.copy(at).addScaledVector(velocity, 0.025);
-        juice.puff(from, velocity, tone, 0.05 + 0.03 * big, 0.2 + random() * 0.16, 0.75 * share);
+        juice.puff(from, velocity, tone, 0.03 + 0.4 * radius, 0.2 + random() * 0.16, 0.6 * share);
       }
       if (share > 0.4)
         paint(
           at,
           swing,
           tone,
-          big === 2 ? 3 : 1 + big,
-          [0.16, 0.23, 0.36][big]! * share,
+          big === 2 ? 2 : 1,
+          [0.14, 0.19, 0.28][big]! * share,
           0.36 + 0.12 * big,
         );
     },

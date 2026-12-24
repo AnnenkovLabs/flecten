@@ -2,7 +2,6 @@ import { Group, type Mesh, type Object3D, Quaternion, Vector3 } from "three";
 import type { Frame, Mate } from "../contracts";
 import { LAPTOP, MUG, TABLE } from "../room/layout";
 import { createBundle } from "./bundle";
-import { createGesture } from "./gesture";
 import { createHandle } from "./handle";
 import { createHold } from "./hold";
 import { createShadow, placeShadow } from "./rest";
@@ -22,6 +21,10 @@ export interface Whip {
   group: Group;
   /** A secret of the room was triggered. */
   found(id: string): void;
+  /** The open project already has it. */
+  readonly owned: boolean;
+  /** The open project gets it: it falls onto the table as soon as the person is there. */
+  earn(): void;
   /** `busy` during a round or while a card is open: it cannot be taken, and a held one goes back. */
   update(frame: Frame, busy: boolean): void;
   readonly held: boolean;
@@ -34,21 +37,30 @@ export interface WhipHost {
   /** Table top centre, +z towards the person. */
   surface: Object3D;
   secrets: readonly string[];
+  /** The project that is open now. */
+  project(): string;
   mate: Pick<Mate, "turnBack" | "swat" | "cushions" | "root">;
   message(key: "secret" | "owned", found: number, all: number): void;
   hit(): void;
 }
 
-export function createWhip({ audio, surface, secrets, mate, message, hit }: WhipHost): Whip {
+export function createWhip({
+  audio,
+  surface,
+  secrets,
+  project,
+  mate,
+  message,
+  hit,
+}: WhipHost): Whip {
   const group = new Group();
-  const unlock = createUnlock(secrets);
+  const unlock = createUnlock(secrets, project);
   const bundle = createBundle();
   const world = createWorld();
   const hold = createHold(bundle, world);
   const skin = createSkin(bundle.tails);
   const handle = createHandle();
   const strikes = createStrikes({ mate, sound: createSound(audio), hit });
-  const gestures = [createGesture(), createGesture()];
   const place = new Vector3();
   const middle = new Vector3();
   let shadow: Mesh | undefined;
@@ -96,6 +108,12 @@ export function createWhip({ audio, surface, secrets, mate, message, hit }: Whip
     get held() {
       return held;
     },
+    get owned() {
+      return unlock.owned;
+    },
+    earn() {
+      if (unlock.earn()) falls = true;
+    },
     found(id) {
       const what = unlock.find(id);
       if (what) gain(what);
@@ -108,22 +126,9 @@ export function createWhip({ audio, surface, secrets, mate, message, hit }: Whip
     },
     update(frame, busy) {
       hands = frame.hands;
-      if (!unlock.owned && !busy) {
-        for (let i = 0; i < 2; i++) {
-          const hand = frame.hands[i]!;
-          if (
-            gestures[i]!.update(
-              frame.time,
-              frame.head.position,
-              hand.active ? place.setFromMatrixPosition(hand.grip) : undefined,
-            ) &&
-            unlock.earn()
-          )
-            gain("owned");
-        }
-      }
-      if (!unlock.owned) return;
-      group.visible = true;
+      // It waits unseen until it can fall.
+      group.visible = unlock.owned && !(falls && busy);
+      if (!group.visible) return;
       surroundings();
       if (hold.update(frame, busy)) {
         drawn = false;

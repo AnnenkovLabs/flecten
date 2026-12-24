@@ -13,9 +13,9 @@ const GAP = 0.24;
 const SHOWS = 0.7;
 const MOST = 12;
 /** Metres behind the cut, above it and out to its side, so that the next fruit stays clear. */
-const BEHIND = 0.6;
-const ABOVE = 0.3;
-const ASIDE = 0.2;
+const BEHIND = 0.7;
+const ABOVE = 0.45;
+const ASIDE = 0.3;
 
 export interface Combo {
   object: Mesh;
@@ -66,7 +66,7 @@ export function createCombo(): Combo {
     depthWrite: false,
     toneMapped: false,
   });
-  const object = new Mesh(new PlaneGeometry(0.3, 0.175), material);
+  const object = new Mesh(new PlaneGeometry(0.45, 0.2625), material);
   object.visible = false;
   object.renderOrder = 8;
   const runs = [0, 1].map(() => ({ count: 0, last: -9, sum: new Vector3() }));

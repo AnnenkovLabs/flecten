@@ -26,8 +26,11 @@ const FULL = 2.5 / 72;
 
 export interface Sparks {
   object: Group;
-  /** A cut at `at` running along `way`, facing `eyes`; `amount` 14 to 70 is how much it throws. */
-  cut(at: Vector3, way: Vector3, eyes: Vector3, tone: Color, amount: number): void;
+  /**
+   * A cut at `at` running along `way`, facing `eyes`; `amount` 14 to 70 is how much it throws, `size` scales
+   * the slash.
+   */
+  cut(at: Vector3, way: Vector3, eyes: Vector3, tone: Color, amount: number, size?: number): void;
   update(dt: number): void;
   clear(): void;
 }
@@ -166,6 +169,7 @@ export function createSparks(): Sparks {
     y: new Vector3(),
     z: new Vector3(),
     tone: new Vector3(),
+    size: 1,
   }));
   const object = new Group();
   object.add(bits.object, lines);
@@ -186,7 +190,8 @@ export function createSparks(): Sparks {
       if (flash.age >= SLASH) continue;
       const thin = 1 - Math.max(0, flash.age - FULL) / (SLASH - FULL);
       matrix.makeBasis(flash.x, flash.y, flash.z).setPosition(flash.at);
-      matrix.scale(size.set(1.2, 0.15 * (0.08 + 0.92 * thin * thin), 1));
+      const wide = 0.15 * flash.size * (0.08 + 0.92 * thin * thin);
+      matrix.scale(size.set(1.2 * flash.size, wide, 1));
       lines.setMatrixAt(n, matrix);
       lines.setColorAt(n++, light.setRGB(flash.tone.x, flash.tone.y, flash.tone.z));
     }
@@ -199,13 +204,14 @@ export function createSparks(): Sparks {
 
   return {
     object,
-    cut(at, way, eyes, colour, amount) {
+    cut(at, way, eyes, colour, amount, big = 1) {
       normal.subVectors(eyes, at).normalize();
       along.copy(way).addScaledVector(normal, -way.dot(normal)).normalize();
       across.crossVectors(normal, along);
       vivid(colour, light);
       const flash = flashes[line++ % SLASHES]!;
       flash.age = 0;
+      flash.size = big;
       flash.at.copy(at).addScaledVector(normal, 0.24);
       flash.x.copy(along);
       flash.y.copy(across);

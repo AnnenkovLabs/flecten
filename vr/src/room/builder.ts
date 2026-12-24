@@ -6,8 +6,11 @@ import { paint, project } from "./geometry";
 /** Layers of the grain texture array. */
 export const TEXTURES = { paper: 0, wood: 1, plaster: 2, wool: 3, top: 4 } as const;
 export type Texture = keyof typeof TEXTURES;
-/** What a part hangs on: the room itself, the table, or the teammate's side, which moves with its stool. */
-export type Group = "room" | "table" | "side";
+/**
+ * What a part hangs on: the room itself, the table, the teammate's side, which moves with its stool, or a
+ * door leaf or wreath of one door, which the runtime moves or hides by itself.
+ */
+export type Group = "room" | "table" | "side" | `leaf${number}` | `wreath${number}`;
 export type Surface = "plain" | "oiled" | "rug";
 
 export interface Look {
@@ -26,12 +29,15 @@ export interface Look {
   surface?: Surface;
   /** Occludes light in the bake but is never drawn. */
   ghost?: boolean;
+  /** Moved or hidden at runtime: it takes baked light and throws no shadow. */
+  loose?: boolean;
 }
 export interface Static {
   geometry: BufferGeometry;
   group: Group;
   lit: boolean;
   ghost: boolean;
+  loose: boolean;
   surface: Surface;
 }
 
@@ -42,6 +48,7 @@ interface Bucket {
   group: Group;
   lit: boolean;
   ghost: boolean;
+  loose: boolean;
   surface: Surface;
 }
 
@@ -52,16 +59,17 @@ export class Builder {
 
   add(geometries: BufferGeometry | BufferGeometry[], look: Look): void {
     const { texture = "paper", group = "room", ghost = false, surface = "plain" } = look;
+    const loose = look.loose ?? false;
     const lit = look.lit !== undefined;
     const matrix = new Matrix4().compose(
       new Vector3(...(look.at ?? [0, 0, 0])),
       new Quaternion().setFromEuler(new Euler(...(look.turn ?? [0, 0, 0]))),
       new Vector3(1, 1, 1),
     );
-    const key = `${group}/${lit}/${ghost}/${surface}`;
+    const key = `${group}/${lit}/${ghost}/${loose}/${surface}`;
     let bucket = this.buckets.get(key);
     if (!bucket) {
-      bucket = { list: [], group, lit, ghost, surface };
+      bucket = { list: [], group, lit, ghost, loose, surface };
       this.buckets.set(key, bucket);
     }
     for (let geometry of [geometries].flat()) {

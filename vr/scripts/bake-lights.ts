@@ -1,5 +1,6 @@
 /** The emitters of the evening room. Layer 0 is lamp, window, moon, candles and bulbs; layer 1 is the fire. */
 import { Vector3 } from "three";
+import type { PointLight } from "../src/places/statics";
 import { BULBS, CANDLES, FAR_YAW, FIRE, FIREPLACE, LAMP, onFarWall, onHearth, WINDOW } from "../src/room/layout";
 
 export const LAYERS = 2;
@@ -129,6 +130,57 @@ export function createEmitters(clear: (from: Vector3, direction: Vector3, distan
       light.copy(hearth);
       add(into, 1, HEARTH_LIGHT, point(p, n, light, 0.08));
       add(into, 1, GLOW_LIGHT, glow(p, n, halton(i, 7), halton(i, 2)));
+    },
+  };
+}
+
+/**
+ * The hall and the library: lamps as small spheres. A `small` one stands for many like it (string bulbs),
+ * so a bounce picks one of them.
+ */
+export function createPointEmitters(
+  clear: (from: Vector3, direction: Vector3, distance: number) => boolean,
+  lamps: readonly PointLight[],
+): ReturnType<typeof createEmitters> {
+  const d = new Vector3();
+  const at = new Vector3();
+  const big = lamps.filter((lamp) => !lamp.small);
+  const small = lamps.filter((lamp) => lamp.small);
+  const reach = (p: Vector3, n: Vector3, lamp: PointLight, u: number, v: number, w: number): number => {
+    const y = 1 - 2 * u;
+    const a = v * Math.PI * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y * y)) * lamp.radius * Math.cbrt(w);
+    at.set(lamp.at[0] + Math.cos(a) * r, lamp.at[1] + y * lamp.radius * Math.cbrt(w), lamp.at[2] + Math.sin(a) * r);
+    d.subVectors(at, p);
+    const distance = d.length();
+    d.divideScalar(distance);
+    const facing = n.dot(d);
+    if (facing <= 0 || !clear(p, d, distance)) return 0;
+    return facing / Math.max(distance * distance, lamp.floor);
+  };
+  const add = (into: Float32Array, lamp: PointLight, amount: number): void => {
+    for (let c = 0; c < 3; c++) into[lamp.layer * 3 + c]! += lamp.color[c]! * amount;
+  };
+  return {
+    all(p, n, spin, slide, into, lean) {
+      into.fill(0);
+      const one = (lamp: PointLight, rays: number): void => {
+        for (let i = 0; i < rays; i++) {
+          const amount = reach(p, n, lamp, (i + slide) / rays, (halton(i, 3) + spin) % 1, (halton(i, 5) + slide) % 1) / rays;
+          add(into, lamp, amount);
+          lean.addScaledVector(d, (0.2126 * lamp.color[0] + 0.7152 * lamp.color[1] + 0.0722 * lamp.color[2]) * amount);
+        }
+      };
+      for (const lamp of big) one(lamp, lamp.rays);
+      for (const lamp of small) if (at.set(...lamp.at).distanceToSquared(p) < 5) one(lamp, lamp.rays);
+    },
+    one(p, n, i, into) {
+      into.fill(0);
+      for (const lamp of big) add(into, lamp, reach(p, n, lamp, halton(i, 2), halton(i, 3), halton(i, 5)));
+      const lamp = small[i % small.length];
+      if (!lamp) return;
+      // A wider floor at bounces keeps single bulbs from leaving blotches.
+      add(into, lamp, reach(p, n, { ...lamp, floor: Math.max(lamp.floor, 0.25) }, 0.5, halton(i, 3), 1) * small.length);
     },
   };
 }

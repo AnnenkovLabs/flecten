@@ -58,7 +58,7 @@ export function fakeTransport(
     function ensure(id: string): FakeChat {
       const existing = chats.get(id);
       if (existing) return existing;
-      const chat = { id, title: "", running: false, events: [] };
+      const chat = { id, title: "", running: false, updated: new Date(), events: [] };
       chats.set(id, chat);
       return chat;
     }
@@ -119,7 +119,12 @@ export function fakeTransport(
             .reverse()
             .filter(({ title }) => title.toLowerCase().includes(query))
             .slice(offset, offset + limit)
-            .map(({ id, title, running }) => ({ id, title, running }));
+            .map(({ id, title, running, updated }) => ({
+              id,
+              title,
+              running,
+              updatedAt: updated.toISOString(),
+            }));
           return void reply({ sessions });
         }
         case "sessions.get":

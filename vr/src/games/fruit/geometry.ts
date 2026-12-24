@@ -228,7 +228,7 @@ function extras(kind: Kind): BufferGeometry[] {
 export function fruitGeometry(kind: Kind): BufferGeometry {
   const big = kind.big === 2;
   const lattice = kind.skin === SKIN.pineapple;
-  const geometry = body(kind, lattice ? 40 : big ? 36 : 30, lattice ? 28 : big ? 22 : 18);
+  const geometry = body(kind, lattice ? 40 : big ? 34 : 28, lattice ? 28 : big ? 20 : 16);
   const parts = extras(kind);
   return parts.length ? mergeGeometries([geometry, ...parts])! : geometry;
 }

@@ -8,10 +8,10 @@ A person puts on a Quest, sits down at a table in a warm room in the evening, an
 
 ## A session
 
-1. The page opens, one button. Inside, the room fades up from the fire, the teammate notices the person, waves and says one sentence.
+1. The page opens, one button. The person stands in the hall, picks the door of a project, takes a book in its library and is in the room with the teammate, see "Places".
 2. The person talks. No button, no wake word. The teammate leans in while they speak, their words appear on a small felt tag on the table, one word can be fixed with a tap.
 3. The teammate answers aloud within about a second and a half and starts working: turns to the laptop and really types while the Worker runs.
-4. While it works the person can talk, look at the work, play a round, or do nothing. The room itself shows the state, see "The room tells the state".
+4. While it works, the person moves: six seconds into the work a round starts by itself, and after a rest of 25 seconds the next one, always another kind, until the work is done. B or Y ends a round at any moment and gives the same rest. A card, the keyboard or a sentence being spoken holds the next round back. When the work is done, the round ends with the next phrase of the music.
 5. The result: the teammate turns back, says it in one or two sentences, and shows on the table what it is talking about while it talks.
 6. A question or a permission comes as a physical card the teammate slides across the table. Answer by voice or by touching it. Dangerous permissions need a touch held for a second, never voice, never during a round.
 
@@ -78,10 +78,20 @@ A small stand holds four rows of buttons: New chat; Project and Chat; Model and 
 - Project, chat, model, thinking level, work mode, access, context and the squats before a prompt are all reachable without taking the headset off.
 - Trust in a new project and any question of the agent come before everything else.
 - Deleting always asks once, on its own page.
-- A round is offered after 20 seconds of work, never sooner. When the work ends, the notebook says "Done." and lists the changed files; the answer itself is spoken and shown on the table, not repeated there.
+- Rounds are not a choice: six seconds into the agent's work the first one starts by itself, and while the work goes on each next one, always another kind, comes after 25 seconds of rest. B or Y ends a round early. A question on a card, the menu or the keyboard holds the next one back, and none starts in the hall or the library. When the work ends, the notebook says "Done." and lists the changed files; the answer itself is spoken and shown on the table, not repeated there.
 - Every button can be pressed in two ways at any moment, without a mode: with the fingertip, and with the laser of either hand by trigger or pinch.
 - The laser is always visible as a thin warm line from the hand to what it points at, with a bright dot at the end; the thing it points at lights up. It helps the aim: near a button it goes to the button.
 - Everything on the table is within reach of a bent arm of a seated person, 45 to 75 cm from the eyes. Nobody has to lean, stand up or stretch.
+
+## Places
+
+One house in one evening: a hall, a library for every project, and the room with the teammate.
+
+- **Hall.** Every project is a door with its name on a felt board. The one opened last stands in the middle under the brighter lantern.
+- **Library.** Every chat is a book, face out, its title on the cover and under it when it was last worked on. Each shelf is one stretch of time, named on its edge: today on top, then the past week, then earlier; a stretch that is over leaves the rest of its shelf empty. A small lamp is clipped to the book of a chat whose agent is working. The blank book on the reading table, put on the shelf, is a new chat.
+- **Room.** The open book. Its door leads back to the library, and the library's door to the hall. A chat goes on working while the person is elsewhere.
+- Doors swing, books slide and open, then the view darkens for a moment and the person is in the middle of the next place, facing it. All of it by finger, by laser and from a chair.
+- The microphone listens only in the room, and rounds start only there.
 
 ## Walking
 
@@ -98,13 +108,18 @@ However little real floor they have, the person gets about the whole room. Real 
 A round is a workout one wants to repeat, not a decoration. The measure is Beat Saber on Hard: the whole arm swings, the body steps and ducks, about 6 to 7 kcal a minute.
 
 - **The game comes to the person.** There is no spot to walk to. They stand or sit where it is comfortable, look where they have room and raise both hands or pull both triggers; the world turns to them. Height, free floor and sitting are measured there, and the lanes follow slowly when they drift. With little floor there are no side steps, with a chair nothing below the lap and no ducking.
-- **Built for a stretched arm.** Every distance comes from the length of the arm, which comes from the height. The middle of the edge meets a target with the arm more than half stretched: lanes 0.54 m apart, the striking plane 0.93 m before the eyes for a person of 1.75 m. On a chair and in a small room the arms are as long, so the lanes stay as wide. A cut from the wrist alone brings half the points of a swing of the whole arm.
+- **The sword is the hand.** It continues the handle in the fist, never the pointing finger, and is always drawn exactly where the hand is in this frame. Nothing turns, stops or smooths it: swords pass through each other and through the deck, with small sparks at most. Its tilt is set with the thumbstick before a round and remembered.
+- **Built for a stretched arm.** Every distance comes from the length of the arm, which comes from the height. With the arm two thirds to fully stretched the target meets the outer half of the blade: for a person of 1.75 m the lanes are 0.6 m apart and the striking plane is 1.2 m before the eyes. On a chair and in a small room the arms are as long, so the lanes stay as wide. A cut from the wrist alone brings half the points of a swing of the whole arm.
+- **Generous where it is right, strict where it is wrong.** The box that takes a good cut is about twice as wide as the cube and reaches towards the person; the one for the wrong hand is small. Two cubes side by side, one for each hand, are the measure of comfort.
+- **The maps are written by hand.** Each song has its own map, a row of motifs of eight beats (`phrases.ts`, `tracks.ts`). A motif is one idea with its own rhythm: a tower and the launch after it, arm circles, both hands leaning the same way, a hand reaching across. The way in is the forehand, the way out the backhand towards the outer lanes. A part that comes back brings its motif back, mirrored or answered by another; every second round plays the whole map in the mirror.
+- **Light running, heavy hits.** Runs of single cubes stand against both arms at once and stacks cut in one swing, on the strong hits of the music. Above the eyes is an accent.
+- **The whole cube turns with its arrow.** A diagonal cube stands on its corner, so that every cut goes straight from face to face.
 - **The room gives way to the winter night.** The person stands on a small round deck of snowy planks above the village, without a moon. An ice track runs from the deck to the horizon under big arches of carved dark timber, with snow on their upper sides and a light in a groove along each beam. Black firs, hills, village windows and a northern light lie behind them. The deck never moves, the snow and the things on the track do: speed without sickness. The teammate stands beside the track, dances to the beat and cheers.
 - **Everything moves to the music.** Only the arches, the lines in the ice, the side beams and the northern light shine. The kick runs down the ice, the snare flashes the left and right beams in turn, melody notes light one arch after another, and a build lights them from near to far while the beams close in. The last beat before a drop is black: all but swords and cubes goes out, the score and the teammate too. In a drop each kick sends a wave along the arches and swells the sky, the arches turn to a new shape every bar, and the colour changes every phrase, green first. Quiet parts are dark. Nothing large flashes more than three times a second. A cut answers in the same frame with a slash along the real cut, two halves with hot faces that fly aside and burn away, sparks, sound and haptics. Misses take light away.
 - **The hands never tangle.** Each hand swings there and back: after a stroke down comes one up. The cuts lie on what the music plays. The level rises and falls with the person at every phrase.
 - **Dark ground, bright targets.** The left hand is iris violet, the right hand is amber: swords are blades of light, cubes are dark lacquer with bright edges and a white arrow. Walls are clear blue ice, one sees what comes behind them.
 - **Recorded music, and every cut on its beat.** Four free tracks take turns; title, author and licence stand on the board before the round. The cubes, the light and the big bursts of fruit follow the hits measured in the recording. The sound of a cut is laid on the beat, so a slightly early or late stroke still sounds right.
-- **Fruit is the bright round.** A warm wooden veranda with lanterns instead of the night track. True flesh on the plane of the cut, one glossy sheet of juice, stains that stay on the wall for the round. Fruit fly in fans made for one sweep; a sweep through three or more slows time for a moment. The ice, frenzy and double bananas change the pace, a bomb is batted away with the flat of the blade, and a giant pomegranate ends the round.
+- **Fruit is the bright round.** Fruit is big, an apple as wide as a hand is long and more, a watermelon half a metre; the sword is a short katana and the field as wide as both arms, so that turning the wrist reaches almost nothing. A warm wooden veranda with lanterns instead of the night track. True flesh on the plane of the cut, one glossy sheet of juice, stains that stay on the wall for the round. Fruit come up from behind a snow bank 2.2 m away, along the whole front, fly in on slanting arcs that cross, and hang for a moment where only a stretched arm meets them, up to 42 degrees to either side. Many come in fans made for one sweep; a sweep through three or more slows time for a moment. The ice, frenzy and double bananas change the pace, a bomb is batted away with the flat of the blade, and a giant pomegranate ends the round.
 - Points, chain and an honest estimate of calories stand beside the track. At the end: again, or back to the table, by finger or laser.
 - A question of the agent stops the round at once and its card comes in front of the person.
 
@@ -126,7 +141,7 @@ The teammate always says a change of state in plain words, and the notebook on t
 
 A hidden joke for people who poke around. It is toy slapstick: a plush star, one soft two-part rump low on its back with a small fluffy tail above it, like a teddy bear's, a squeak and a puff of fluff. Nothing human, nothing suggestive, no pain: the teammate is startled, then determined.
 
-- It is earned by finding every secret in the room, or at once by the cheat gesture: three circles above the head with one hand, like a lasso. It stays earned on this headset.
+- It is earned by finding every secret in the room, or at once by the cheat: ten squats in the library of a project, counted on a tag. It belongs to the project it was earned in, falls onto the table of its room on the next visit, and stays earned on this headset.
 - It is a many-tailed whip: a turned walnut handle, a braided leather neck, and about thirty separate soft leather tails with knotted, frayed ends. Every tail moves, bends, tangles and drapes by itself. It is heavy suede: a hand that merely moves about leaves the tails hanging still, a swing sets them flying.
 - While the person holds it, the teammate hops onto the table within easy reach, with its back to them. It never turns by itself. The free hand takes hold of it, by laser or pinch, and turns it like a figure: back, side, face, any way between; it patters round and stays so, and stands the same way the next time. After a blow it starts, hops on the spot and nods. Its face is never drawn on its back. When it is put down, the teammate turns to the work again.
 - A blow makes the cushions spring as heavy soft plush does: squash along the blow, overshoot, three or four fading swings, a ripple through the wool, each cushion for itself. The sound is as rich as the picture: a deep soft body, a bright slap made of many tails landing one after another, and a rubbery wobble that follows the visible swing.

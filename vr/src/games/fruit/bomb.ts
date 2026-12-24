@@ -17,6 +17,8 @@ import { FINISH } from "../../room/glsl";
 import { LIGHT, LIGHT_GLSL } from "./light";
 
 export const BOMB = 0.068;
+/** In play it is 27 cm across, fuse and band and all. */
+export const BOMB_GROW = 0.135 / BOMB;
 /** Where the fuse burns, in the bomb's own space. */
 export const FUSE = new Vector3(0.028, BOMB * 1.72, 0);
 const COUNT = 4;

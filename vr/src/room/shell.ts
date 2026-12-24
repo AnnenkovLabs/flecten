@@ -57,7 +57,7 @@ function rug(builder: Builder): void {
 }
 
 type Point = readonly [number, number];
-function wall(builder: Builder, a: Point, b: Point, color: number, holes = false): void {
+export function wall(builder: Builder, a: Point, b: Point, color: number, holes = false): void {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const dx = (b[0] - a[0]) / length;
   const dz = (b[1] - a[1]) / length;

@@ -11,7 +11,7 @@ import {
 import type { Frame } from "../contracts";
 import { FINISH } from "../room/glsl";
 import type { Wall } from "./chart";
-import { ahead, FLIGHT, type Lanes } from "./track";
+import { ahead, FLIGHT, type Lanes, SPEED } from "./track";
 import type { Kit, Place, Target } from "./types";
 
 /** How far the head has to be from the middle to clear a half wall, and under the eyes to clear a beam. */
@@ -179,7 +179,7 @@ export function createWalls(kit: Kit): Walls {
           place.head.z,
         );
         // The head stands behind the striking plane, so it is reached a little later.
-        target.due = wall.at - at + 0.07;
+        target.due = wall.at - at + (place.head.z - lanes.plane) / SPEED - 0.02;
         target.hold = wall.length + 0.03;
       }
       return n;

@@ -12,6 +12,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MOUND } from "../arena/land";
 import { seeded } from "../random";
+import { START } from "./field";
 import { LIGHT } from "./light";
 import { halos, LAMPS, lanterns, PLANKS, surface, TOP, WALL } from "./stage-look";
 
@@ -19,13 +20,12 @@ import { halos, LAMPS, lanterns, PLANKS, surface, TOP, WALL } from "./stage-look
 const WIDE = (76 * Math.PI) / 180;
 /** Behind the person the boards reach this far; in front of them, to the wall. */
 const BACK = 1.78;
-const LEDGE = 1.46;
 /** The boards lie just over zero, so that no ground at that height shows through them. */
 const BOARDS = 0.006;
 export type Surface = "wall" | "floor" | "lantern";
 
 /** Height of the snow bank at `r` metres from the middle. */
-const bank = (r: number): number => 0.13 * Math.max(0, 1 - ((r - LEDGE) / 0.12) ** 2);
+const bank = (r: number): number => 0.13 * Math.max(0, 1 - ((r - START) / 0.12) ** 2);
 
 export interface Stage {
   object: Group;
@@ -99,8 +99,8 @@ function woodAndSnow(): BufferGeometry {
       const swell =
         (1 + 0.4 * Math.sin(angle * 6.3 + 1) + 0.22 * Math.sin(angle * 15.7)) *
         Math.min(1, (WIDE + 0.08 - Math.abs(angle)) * 4);
-      const high = bank(LEDGE + lip[i]!) * lumps[step(angle, WIDE + 0.08)]!;
-      return [LEDGE + lip[i]! * swell, i === 0 || i === 6 ? -0.12 : high * Math.min(1.2, swell)];
+      const high = bank(START + lip[i]!) * lumps[step(angle, WIDE + 0.08)]!;
+      return [START + lip[i]! * swell, i === 0 || i === 6 ? -0.12 : high * Math.min(1.2, swell)];
     },
     7,
     () => [0, 0],
@@ -183,7 +183,7 @@ export function createStage(): Stage {
         return "wall";
       }
       if (r > (front ? WALL : BACK)) return;
-      const level = front && Math.abs(r - LEDGE) < 0.11 ? Math.max(BOARDS, bank(r)) : BOARDS;
+      const level = front && Math.abs(r - START) < 0.11 ? Math.max(BOARDS, bank(r)) : BOARDS;
       if (at.y > level || at.y < level - 0.2) return;
       at.y = level;
       normal.set(0, 1, 0);

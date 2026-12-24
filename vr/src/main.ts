@@ -5,6 +5,7 @@ import { createDesk, setAudio } from "./desk";
 import { createDesktopLook } from "./desktop";
 import { createGames } from "./games";
 import { createHands, createTouch } from "./hands";
+import { createPlaces } from "./places";
 import { createRoom } from "./room";
 import { applyLook } from "./room/look";
 import { createDirector } from "./session/director";
@@ -55,7 +56,8 @@ const audio = new AudioContext({ latencyHint: "interactive" });
 const room = createRoom({ mascot: query.get("mascot") ?? "star" });
 const { hands, update: updateHands, holding } = createHands(renderer, room.scene);
 const touch = createTouch({
-  holding: (side) => (whip.holding(side) ?? games.holding(side)) !== undefined,
+  holding: (side) =>
+    (whip.holding(side) ?? games.holding(side)) !== undefined || places.holding(side),
   away: () => (games.playing ? room.table : undefined),
 });
 const agent = createAgent(transport);
@@ -73,6 +75,7 @@ const walk = createWalk({
   touch,
   seat: room.mate.root.position,
   off: () => games.playing || !renderer.xr.isPresenting,
+  still: () => places.away || places.moving,
 });
 room.scene.add(games.group, touch.object, walk.object);
 
@@ -82,6 +85,8 @@ const desk = createDesk({
   agent,
   touch,
   async play(kind) {
+    // Rounds start only in the room.
+    if (places.away || places.moving) throw new Error("not in the room");
     desk.setPlaying(true);
     try {
       return await games.start(kind, session.signal);
@@ -121,7 +126,12 @@ const director = createDirector({
   room,
   stage,
   games,
-  desk,
+  // What the teammate shows waits until the person is back in the room.
+  desk: {
+    get menuOpen() {
+      return desk.menuOpen || places.away;
+    },
+  },
   materials: collectMaterials,
   language: () => spokenLanguage,
 });
@@ -131,6 +141,7 @@ const whip = createWhip({
   audio,
   surface: room.stageAnchor,
   secrets: room.secrets,
+  project: () => agent.current().project?.path ?? "",
   mate: room.mate,
   message: (key, found, all) =>
     desk.caption(
@@ -150,6 +161,24 @@ const whip = createWhip({
 room.onSecret(whip.found);
 room.scene.add(whip.group);
 
+const places = createPlaces({
+  agent,
+  touch,
+  renderer,
+  room,
+  audio,
+  home: () => headset.home(true),
+  voice,
+  busy: () => games.playing,
+  opened(chat, title) {
+    director.clear();
+    desk.opened(chat, title);
+  },
+  caption: desk.caption,
+  whip,
+});
+room.scene.add(places.object);
+
 let session = new AbortController();
 let started = false;
 const landing = createLanding(async (stream) => {
@@ -167,7 +196,8 @@ const landing = createLanding(async (stream) => {
 renderer.xr.addEventListener("sessionstart", () => {
   session = new AbortController();
   landing.show(false);
-  voice.mute(false);
+  // Only the room listens.
+  voice.mute(places.away);
   void audio.resume();
 });
 renderer.xr.addEventListener("sessionend", () => {
@@ -199,16 +229,20 @@ renderer.setAnimationLoop((now, xrFrame) => {
   else desktop.update(frame.dt);
   updateHands();
   touch.update(frame);
-  desk.update(frame);
-  stage.update(frame);
+  // The table stands still while nobody is at it, so no round starts and no scene plays.
+  if (!places.away && !places.moving) {
+    desk.update(frame);
+    stage.update(frame);
+  }
   games.update(frame, camera);
   walk.update(frame);
+  places.update(frame);
   frame.away = games.outside ? 1 : 0;
   voice.update();
   room.update(frame);
-  whip.update(frame, games.playing || desk.busy);
+  whip.update(frame, games.playing || desk.busy || places.away);
   // The whip rests on the table, and the table is not out there.
-  if (games.outside) whip.group.visible = false;
+  if (games.outside || places.away) whip.group.visible = false;
   for (const side of [0, 1] as const) holding(side, whip.holding(side) ?? games.holding(side));
   renderer.render(room.scene, camera);
   stats.frame(now);
@@ -221,7 +255,7 @@ window.addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-room.ready
+Promise.all([room.ready, places.ready])
   .then(() => renderer.compileAsync(room.scene, camera))
   .then(landing.ready)
   .catch(landing.failed);
@@ -242,5 +276,6 @@ if (import.meta.env.DEV)
       whip,
       touch,
       headset,
+      places,
     },
   });

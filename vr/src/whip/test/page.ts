@@ -67,7 +67,7 @@ async function backdrop(): Promise<{
 }
 
 const room = await backdrop();
-localStorage.setItem("flecten.whip", JSON.stringify({ found: [], owned: true }));
+localStorage.setItem("flecten.whip", JSON.stringify({ found: [], projects: ["test"] }));
 const audio = new AudioContext();
 const target = createTarget();
 /** The room's own teammate when it has its cushions; the stand-in otherwise, and always for sound and timing. */

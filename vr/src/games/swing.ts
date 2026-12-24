@@ -7,15 +7,21 @@ const AFTER = (60 * Math.PI) / 180;
 /** Radians a second under which the blade counts as standing still. */
 const STILL = 0.9;
 const FOLLOW = 0.25;
-/** Metres from the middle at which the aim is worth nothing. */
+/** Metres from the middle at which the aim is worth nothing, unless the thing that is cut has its own. */
 const RIM = 0.24;
 /** Metres the fist travels in a swing of the whole arm; from the wrist alone a cut brings half. */
 const ARM = 0.3;
 
-export const quality = (before: number, after: number, miss: number, travel: number): number =>
+const quality = (
+  before: number,
+  after: number,
+  miss: number,
+  travel: number,
+  rim: number,
+): number =>
   (0.45 * Math.min(1, before / BEFORE) +
     0.25 * Math.min(1, after / AFTER) +
-    0.3 * Math.max(0, 1 - miss / RIM)) *
+    0.3 * Math.max(0, 1 - miss / rim)) *
   (0.5 + 0.5 * Math.min(1, travel / ARM));
 
 interface Arm {
@@ -52,7 +58,7 @@ export interface Judge {
   clear(): void;
 }
 
-export function createJudge(points: Points): Judge {
+export function createJudge(points: Points, rim = RIM): Judge {
   const arms: Arm[] = [0, 1].map(() => ({
     last: new Vector3(0, 0, -1),
     step: new Vector3(),
@@ -76,7 +82,8 @@ export function createJudge(points: Points): Judge {
   const step = new Vector3();
   const settle = (cut: Waiting): void => {
     cut.age = -1;
-    points.hit(quality(cut.before, cut.after, cut.miss, cut.travel), cut.worth, cut.at);
+    const good = quality(cut.before, cut.after, cut.miss, cut.travel, rim);
+    points.hit(good, cut.worth, cut.at);
   };
   return {
     push(hand, direction, fist, dt) {
@@ -107,7 +114,7 @@ export function createJudge(points: Points): Judge {
       slot.before = slot.from = arm.run;
       slot.at.copy(at);
       // Promise the follow-through it has not had yet.
-      return quality(slot.before, AFTER, miss, slot.travel * 1.6);
+      return quality(slot.before, AFTER, miss, slot.travel * 1.6, rim);
     },
     update(dt) {
       for (const cut of pool) {

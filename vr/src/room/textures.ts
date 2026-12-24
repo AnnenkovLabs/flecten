@@ -197,8 +197,11 @@ const top: Draw = (g, random) => {
 
 const LAYERS: Record<keyof typeof TEXTURES, Draw> = { paper, wood, plaster, wool, top };
 
-/** Greyscale multipliers drawn once. Colour comes from the vertices and light from the bake. */
-export function grains(): { map: DataArrayTexture; means: number[] } {
+let made: ReturnType<typeof draw> | undefined;
+/** Greyscale multipliers drawn once and shared. Colour comes from the vertices and light from the bake. */
+export const grains = (): ReturnType<typeof draw> => (made ??= draw());
+
+function draw(): { map: DataArrayTexture; means: number[] } {
   const layers = Object.keys(TEXTURES).length;
   const data = new Uint8Array(SIZE * SIZE * layers);
   const means: number[] = [];

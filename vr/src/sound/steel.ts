@@ -1,49 +1,5 @@
-// The sounds of things that are solid: steel on steel, an edge on ice, soft snow and old wood.
-import { noise, RATE, render, sound, svf, TAU } from "./dsp";
-
-/** Hertz, loudness and decay of the modes of two blades: inharmonic, some in close pairs that beat. */
-const MODES: ReadonlyArray<readonly [number, number, number]> = [
-  [1240, 0.7, 5.5],
-  [1259, 0.45, 6],
-  [2093, 1, 6.5],
-  [3170, 0.8, 7],
-  [3197, 0.4, 7.5],
-  [4620, 0.7, 8.5],
-  [6310, 0.55, 11],
-  [8470, 0.4, 15],
-  [11150, 0.22, 22],
-];
-
-/** Two edges meeting: a hard bright tick, a short rasp of metal, and the long ring of both. */
-export function clash(context: BaseAudioContext, take: number): AudioBuffer {
-  const tune = [1, 1.075, 0.93][take]!;
-  return sound(
-    context,
-    0.95,
-    2,
-    (left, right) => {
-      [left, right].forEach((data, side) => {
-        const white = noise(700 + take * 7 + side);
-        const bright = svf("high", 3600);
-        const rasp = svf("band", 5400 * tune, 2.5);
-        for (let i = 0; i < data.length; i++) {
-          const t = i / RATE;
-          let ring = 0;
-          for (const [f, loud, decay] of MODES)
-            ring +=
-              loud * Math.sin(TAU * f * tune * (side ? 1.0016 : 0.9984) * t) * Math.exp(-t * decay);
-          const n = white();
-          data[i] =
-            ring * 0.42 +
-            bright(n) * Math.exp(-t * 260) * 2.6 +
-            rasp(n) * Math.exp(-t * 45) * 1.5 +
-            Math.sin(TAU * 190 * t) * Math.exp(-t * 70) * 0.5;
-        }
-      });
-    },
-    0.9,
-  );
-}
+// The sounds of things that are solid: an edge on ice, soft snow and old wood.
+import { noise, RATE, render, svf, TAU } from "./dsp";
 
 /** An edge tapping ice: a small hard click with a glassy ping. */
 export function chip(context: BaseAudioContext): AudioBuffer {

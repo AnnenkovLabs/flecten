@@ -1,12 +1,16 @@
 /** Path traces the room's static light: two lightmap layers for the big surfaces, per vertex for the props. */
 import { availableParallelism } from "node:os";
-import { buildStatics } from "../src/room/statics";
+import { type PlaceName, PLACES } from "../src/places/statics";
 import { axis, denoise, dilate, encode, png } from "./bake-image";
 import { sampleAtlas } from "./bake-samples";
 import { type Job, STRIDE } from "./bake-trace";
 
 const started = performance.now();
-const { statics, atlas } = buildStatics();
+/** `bun vr/scripts/bake.ts [room|hall|library]`; the room's files keep their plain names. */
+const place = (process.argv[2] ?? "room") as PlaceName;
+if (!(place in PLACES)) throw new Error(`unknown place ${place}`);
+const prefix = place === "room" ? "" : `${place}-`;
+const { statics, atlas } = PLACES[place].build();
 const texels = sampleAtlas(atlas);
 
 const vertexParts = statics.filter((s) => !s.lit && !s.ghost);
@@ -44,7 +48,7 @@ async function trace(position: Float32Array, normal: Float32Array, away: Uint8Ar
       p.set(position.subarray(id * 3, id * 3 + 3), k * 3);
       n.set(normal.subarray(id * 3, id * 3 + 3), k * 3);
     });
-    return { ids: Uint32Array.from(ids), position: p, normal: n, away: flag, jitter };
+    return { place, ids: Uint32Array.from(ids), position: p, normal: n, away: flag, jitter };
   }
   await Promise.all(workers.map(async (worker) => {
     for (let next = queue.shift(); next; next = queue.shift()) {
@@ -66,7 +70,7 @@ const vertexLight = await trace(vertexPosition, vertexNormal, new Uint8Array(ver
 for (const worker of workers) worker.terminate();
 
 const [layerA, layerB, lean] = denoise(atlas, texels, atlasLight);
-const publicFile = (name: string): URL => new URL(`../public/${name}`, import.meta.url);
+const publicFile = (name: string): URL => new URL(`../public/${prefix}${name}`, import.meta.url);
 const sizes: number[] = [];
 for (const [name, layer] of [["light-a.png", layerA], ["light-b.png", layerB]] as const) {
   const bytes = png(atlas.width, atlas.height, dilate(atlas, texels, layer));

@@ -15,10 +15,10 @@ import type { Wet } from "./wet";
 
 /** Metres in front of the person, and below the eyes. */
 const AHEAD = 1.2;
-const BELOW = 0.36;
+const BELOW = 0.42;
 const RISE = 1.4;
 /** Grown past life, so that it is the thing in front of you. */
-const GREAT = 1.35;
+const GREAT = POMEGRANATE.grow;
 /** Seconds after which the same stroke of the same hand counts again. */
 const AGAIN = 0.12;
 
@@ -105,7 +105,6 @@ export function createPomegranate(kit: Kit, { juice, splash, wet }: Parts): Pome
     if (count % 3 === 1) splash.paint(out, swing, wines[count % 3]!, 2, 0.2, 0.7);
     wet.blade(hand, juiceTone);
     kit.swords.flare(hand);
-    kit.points.hit(1, 60, out);
     const rise = Math.min(18, count);
     kit.effects.play("cutShell", 0.7, 0, 1 + rise * 0.045);
     kit.effects.play("cutSoft", 0.6, 0.02, 0.8 + rise * 0.04);
@@ -121,13 +120,13 @@ export function createPomegranate(kit: Kit, { juice, splash, wet }: Parts): Pome
       velocity.multiplyScalar(1.2 + random() * 3.6);
       out
         .copy(velocity)
-        .setLength(random() * POMEGRANATE.r)
+        .setLength(random() * POMEGRANATE.r * GREAT)
         .add(object.position);
       juice.drop(
         out,
         velocity,
         seed,
-        0.009 + random() * 0.009,
+        0.014 + random() * 0.014,
         i % 29 === 0 ? 0.05 + random() * 0.08 : 0,
         0.6 + random() * 0.5,
       );
@@ -144,7 +143,8 @@ export function createPomegranate(kit: Kit, { juice, splash, wet }: Parts): Pome
       splash.cut(POMEGRANATE, object.position, out, edge.set(0, 0, -1), 9, 0.45);
     }
     wet.visor(juiceTone);
-    kit.points.hit(1, 100 + count * 40, object.position);
+    // One fruit, however often it was gashed: it counts once, and every gash is in its worth.
+    kit.points.hit(1, 100 + count * 100, object.position);
     kit.arena.hit(0, 1, object.position);
     kit.effects.play("boom", 0.8, 0, 1.3);
     kit.effects.play("cutShell", 1, 0, 0.7);
@@ -192,9 +192,10 @@ export function createPomegranate(kit: Kit, { juice, splash, wet }: Parts): Pome
       const eased = 1 - (1 - up) ** 3;
       const ripe = Math.min(1, count / 14);
       shake *= Math.exp(-dt * 6);
-      const tremble = 0.004 + 0.012 * ripe + 0.016 * shake;
+      const tremble = 0.006 + 0.018 * ripe + 0.024 * shake;
       object.position.copy(home);
-      object.position.y += (eased - 1) * 1.1 + 0.018 * Math.sin(time * 2.2);
+      // Up out of the boards.
+      object.position.y += (eased - 1) * (home.y + size.y + 0.1) + 0.018 * Math.sin(time * 2.2);
       object.position.x += tremble * Math.sin(time * 47);
       object.position.y += tremble * Math.sin(time * 59);
       object.rotation.set(

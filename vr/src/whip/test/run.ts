@@ -45,6 +45,7 @@ export function createRun(host: Host, context: BaseAudioContext, mate: Stand = c
     audio: context as AudioContext,
     surface: host.surface,
     secrets: ["globe"],
+    project: () => "test",
     mate,
     message: () => {},
     hit: () => host.hit(),

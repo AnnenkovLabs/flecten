@@ -3,7 +3,7 @@ import { Color, Vector3 } from "three";
 import { seeded } from "../random";
 import type { Kit } from "../types";
 import type { Bodies, Body } from "./bodies";
-import { FUSE } from "./bomb";
+import { BOMB_GROW, FUSE } from "./bomb";
 import type { Juice } from "./juice";
 import type { Splash } from "./splash";
 import type { Wet } from "./wet";
@@ -51,10 +51,10 @@ export function createBlast(kit: Kit, { bodies, juice, splash, wet }: Parts): Bl
       velocity.set(random() - 0.5, random() - 0.4, random() - 0.5).multiplyScalar(speed);
     // A ball of fire, black smoke rolling out of it, shards of iron and a rain of sparks.
     for (let i = 0; i < 22; i++)
-      juice.puff(bomb.at, scatter(4.5), smoke, 0.11, 1 + random() * 0.9, 0.95);
+      juice.puff(bomb.at, scatter(4.5), smoke, 0.19, 1 + random() * 0.9, 0.95);
     for (let i = 0; i < 18; i++)
-      juice.puff(bomb.at, scatter(3.5), fire[i % 3]!, 0.12, 0.22 + random() * 0.25, 1);
-    for (let i = 0; i < 24; i++) juice.drop(bomb.at, scatter(9), iron, 0.008 + random() * 0.012);
+      juice.puff(bomb.at, scatter(3.5), fire[i % 3]!, 0.2, 0.22 + random() * 0.25, 1);
+    for (let i = 0; i < 24; i++) juice.drop(bomb.at, scatter(9), iron, 0.014 + random() * 0.02);
     splash.burst(bomb.at, spark, 90, 5, 0, 2.5);
     kit.points.miss();
     kit.arena.miss();
@@ -71,9 +71,9 @@ export function createBlast(kit: Kit, { bodies, juice, splash, wet }: Parts): Bl
       for (const body of bodies.list) {
         if (!body.live || !body.bomb) continue;
         if (random() < dt * 45) {
-          at.copy(FUSE).applyQuaternion(body.turn).add(body.at);
+          at.copy(FUSE).multiplyScalar(BOMB_GROW).applyQuaternion(body.turn).add(body.at);
           velocity.set(random() - 0.5, random() * 0.9, random() - 0.5).multiplyScalar(0.9);
-          juice.drop(at, velocity, spark, 0.0028 + random() * 0.003, 0, 1.8);
+          juice.drop(at, velocity, spark, 0.0045 + random() * 0.0045, 0, 1.8);
         }
         if (hissing <= 0) {
           hissing = 0.4;
@@ -101,7 +101,7 @@ export function createBlast(kit: Kit, { bodies, juice, splash, wet }: Parts): Bl
       kit.effects.play("ring", 0.35, 0, 0.6);
       // A bright knock where steel met iron.
       for (let i = 0; i < 6; i++)
-        juice.puff(bomb.at, velocity.set(0, 0, 0), fire[i % 2]!, 0.07 + i * 0.012, 0.2, 0.9);
+        juice.puff(bomb.at, velocity.set(0, 0, 0), fire[i % 2]!, 0.12 + i * 0.02, 0.2, 0.9);
       splash.burst(bomb.at, spark, 40, 2.8, 0, 2.5);
       kit.buzz(hand, "hit");
       return false;

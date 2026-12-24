@@ -2,7 +2,7 @@
 import { BITE, type Cut, loadCuts, SLOTS } from "./cuts";
 import { createStore, noise, oscillator, RATE, render, sound, svf, TAU } from "./dsp";
 import { FRUIT_RECIPES, FRUIT_TAKES, type FruitEffect } from "./fruit-effects";
-import { chip, clash, createDrags, type Drag, knock, puff } from "./steel";
+import { chip, createDrags, type Drag, knock, puff } from "./steel";
 
 export type Effect =
   | FruitEffect
@@ -18,7 +18,6 @@ export type Effect =
   | "crush"
   | "chain"
   | "boom"
-  | "clash"
   | "chip"
   | "puff"
   | "knock";
@@ -145,7 +144,7 @@ function boom(context: BaseAudioContext): AudioBuffer {
 }
 
 const RECIPES: Record<
-  Exclude<Effect, FruitEffect | Cut | "clash">,
+  Exclude<Effect, FruitEffect | Cut>,
   (context: BaseAudioContext) => AudioBuffer
 > = {
   // A blade through wool: a soft rip and a round body.
@@ -202,9 +201,6 @@ const RECIPES: Record<
   knock,
 };
 
-/** Takes of the clash, so that a quick exchange never repeats itself. */
-const CLASHES = 3;
-
 const isCut = (effect: Effect): effect is Cut => effect in SLOTS;
 const isFruit = (effect: Effect): effect is FruitEffect => effect in FRUIT_RECIPES;
 
@@ -216,14 +212,11 @@ export function createEffects(context: BaseAudioContext, output: AudioNode): Eff
           `${effect} ${take % FRUIT_TAKES}`,
           () => FRUIT_RECIPES[effect](context, take % FRUIT_TAKES),
         ] as const)
-      : effect === "clash"
-        ? ([`clash ${take % CLASHES}`, () => clash(context, take % CLASHES)] as const)
-        : ([effect, () => RECIPES[effect](context)] as const);
+      : ([effect, () => RECIPES[effect](context)] as const);
   store.prefill([
     ...(Object.keys(FRUIT_RECIPES) as FruitEffect[]).flatMap((effect) =>
       Array.from({ length: FRUIT_TAKES }, (_, take) => entry(effect, take)),
     ),
-    ...Array.from({ length: CLASHES }, (_, take) => entry("clash", take)),
     ...(Object.keys(RECIPES) as Array<keyof typeof RECIPES>).map((effect) => entry(effect)),
   ]);
   const cuts = loadCuts(context);

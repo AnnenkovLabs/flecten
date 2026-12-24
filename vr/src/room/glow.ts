@@ -103,7 +103,7 @@ function lamps(): BufferGeometry {
   return mergeGeometries([shade, cord, cap, ...bulbs])!;
 }
 
-interface Halo {
+export interface Halo {
   at: readonly [number, number, number];
   size: number;
   color: number;
@@ -111,7 +111,7 @@ interface Halo {
 }
 
 /** Soft billboards around the lights. They stand in for bloom without any post processing. */
-function halos(list: Halo[], level: { value: number }, fire: { value: number }): Mesh {
+export function halos(list: Halo[], level: { value: number }, fire: { value: number }): Mesh {
   const centre: number[] = [];
   const corner: number[] = [];
   const color: number[] = [];

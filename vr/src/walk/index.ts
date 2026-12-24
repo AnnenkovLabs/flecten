@@ -29,9 +29,17 @@ export interface WalkOptions {
   seat: Vector3;
   /** In a round, or without a headset. */
   off(): boolean;
+  /** In the hall and the library: the person turns but does not go about. */
+  still?(): boolean;
 }
 
-export function createWalk({ headset, touch, seat, off }: WalkOptions) {
+export function createWalk({
+  headset,
+  touch,
+  seat,
+  off,
+  still: rooted = () => false,
+}: WalkOptions) {
   const object = new Group();
   const spots = createSpots();
   const shade = createShade();
@@ -53,7 +61,7 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
   let clicked = false;
 
   const go = (where: "spot" | "chair"): void => {
-    if (going || off()) return;
+    if (going || off() || rooted()) return;
     going = where;
     age = 0;
     moved = false;
@@ -68,7 +76,7 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
     object: new Group(),
     ground: true,
     cast({ ray, far }) {
-      if (off() || ray.direction.y > -0.05) return undefined;
+      if (off() || rooted() || ray.direction.y > -0.05) return undefined;
       const distance = -ray.origin.y / ray.direction.y;
       if (distance <= 0 || distance > far) return undefined;
       const x = ray.origin.x + ray.direction.x * distance;
@@ -94,7 +102,9 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
     const { x, y } = left.stick;
     const tilt = Math.hypot(x, y);
     const speed =
-      tilt < DEAD || going ? 0 : (SPEED * Math.min(1, (tilt - DEAD) / (1 - DEAD))) / tilt;
+      tilt < DEAD || going || rooted()
+        ? 0
+        : (SPEED * Math.min(1, (tilt - DEAD) / (1 - DEAD))) / tilt;
     // Stick right is the person's right, stick forward (negative y) is where they look.
     const sin = Math.sin(headset.head.yaw);
     const cos = Math.cos(headset.head.yaw);
@@ -104,6 +114,7 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
     const part = gap > 0 ? Math.min(1, ((SPEED / EASE) * frame.dt) / gap) : 0;
     vx += dx * part;
     vz += dz * part;
+    if (rooted()) vx = vz = 0;
     if (vx !== 0 || vz !== 0) {
       step.x = headset.head.x + vx * frame.dt;
       step.z = headset.head.z + vz * frame.dt;
@@ -138,7 +149,7 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
     /** After `touch.update`, which casts the lasers on the floor. */
     update(frame: Frame): void {
       const still = off();
-      floor.object.visible = !still;
+      floor.object.visible = !still && !rooted();
       seatAt(seat.x, seat.z);
       if (still) {
         going = undefined;
@@ -149,7 +160,11 @@ export function createWalk({ headset, touch, seat, off }: WalkOptions) {
       spots.update(frame.dt, lit, going ? 0 : count);
       count = 0;
       const far = Math.hypot(headset.head.x, headset.head.z - CHAIR_Z);
-      home.update(frame, headset.head, !still && far > (home.object.visible ? BACK : AWAY));
+      home.update(
+        frame,
+        headset.head,
+        !still && !rooted() && far > (home.object.visible ? BACK : AWAY),
+      );
     },
   };
 }

@@ -49,13 +49,14 @@ export const SKIN_GLSL = /* glsl */ `
     c = mix(c, c * 0.45, smoothstep(0.93, 0.995, -h));
     gloss = 34.0; sheen = 0.7;
   #elif SKIN == 4
-    vec4 a = texture2D(noise, vec2(turn * 2.0, h * 0.5));
-    vec4 b = texture2D(noise, vec2(turn * 9.0, h * 0.45));
+    vec4 a = texture2D(noise, vec2(turn * 3.0, h * 0.7));
+    vec4 b = texture2D(noise, vec2(turn * 18.0, h * 0.8));
     vec4 d = texture2D(noise, vec2(turn * 6.0, h * 2.2));
-    float blush = smoothstep(0.34, 0.62, a.g + 0.16 * h + (b.r - 0.5) * 0.45);
+    // Mostly blush, paling softly towards the foot, with fine short streaks in it.
+    float blush = clamp(0.7 + (a.g - 0.5) * 0.55 + 0.3 * h + (b.r - 0.5) * 0.25, 0.0, 1.0);
     vec3 c = mix(tint, tone, blush);
-    c = mix(c, tone * 0.55, smoothstep(0.55, 0.8, b.r) * blush * 0.6);
-    c = mix(c, linear(245.0, 226.0, 150.0), smoothstep(0.16, 0.1, d.b) * step(0.45, d.a) * 0.8);
+    c = mix(c, tone * 0.55, smoothstep(0.55, 0.8, b.r) * blush * 0.25);
+    c = mix(c, linear(245.0, 226.0, 150.0), smoothstep(0.16, 0.1, d.b) * step(0.45, d.a) * 0.45);
     c = mix(c, linear(150.0, 130.0, 50.0), smoothstep(0.82, 0.97, abs(h)) * 0.6);
     gloss = 110.0; sheen = 0.95;
   #elif SKIN == 5
@@ -66,8 +67,8 @@ export const SKIN_GLSL = /* glsl */ `
     gloss = 10.0; sheen = 0.08; fuzz = 1.0;
   #elif SKIN == 6
     vec4 a = texture2D(noise, vec2(turn * 2.0, h * 0.5));
-    vec4 b = texture2D(noise, vec2(turn * 8.0, h * 0.9));
-    float blush = smoothstep(0.3, 0.75, a.g + 0.22 * sin(turn * 6.2831853 + 1.0) + (b.r - 0.5) * 0.4);
+    vec4 b = texture2D(noise, vec2(turn * 16.0, h * 1.8));
+    float blush = clamp(0.5 + (a.g - 0.5) * 0.6 + 0.3 * sin(turn * 6.2831853 + 1.0) + (b.r - 0.5) * 0.2, 0.0, 1.0);
     vec3 c = mix(tone, tint, blush) * (0.92 + 0.16 * b.r);
     c *= 1.0 - 0.35 * exp(-pow(sin((turn * 6.2831853 - 1.2) * 0.5) / 0.07, 2.0));
     gloss = 9.0; sheen = 0.12; fuzz = 0.8;

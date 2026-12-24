@@ -56,7 +56,7 @@ export interface FlectenGames extends Games {
 type Phase = "idle" | "enter" | "gate" | "turn" | "play" | "result" | "leave";
 const COUNT = 3;
 /** How far a person may wander from their spot before the lanes come after them. */
-const DRIFT = 0.12;
+const DRIFT = 0.35;
 
 export function createGames(options: GamesOptions): FlectenGames {
   const map = knitTexture();
@@ -284,7 +284,7 @@ export function createGames(options: GamesOptions): FlectenGames {
 
   return {
     group,
-    holding: (side) => (swords.object.visible ? swords.list[side].shown : undefined),
+    holding: (side) => (swords.object.visible ? swords.list[side].turn : undefined),
     get playing() {
       return phase !== "idle";
     },
@@ -373,7 +373,8 @@ export function createGames(options: GamesOptions): FlectenGames {
           phase = "gate";
           waited = 0;
         }
-      } else if (phase === "gate") {
+      } else if (phase === "gate" && done) leave();
+      else if (phase === "gate") {
         // The night is centred on them as soon as they are out in it.
         arena.object.position.set(frame.head.position.x, 0, frame.head.position.z);
         const ready = gate.update(frame, outline, question, () => {
@@ -381,7 +382,9 @@ export function createGames(options: GamesOptions): FlectenGames {
           haptics.buzz(1, "tick");
           effects.play("tick", 0.45);
         });
-        swords.update(frame, 0, 1);
+        // Drawn at full length, so that the tilt can be seen and set.
+        if (play.edge > 0) swords.tilt(frame);
+        swords.update(frame, play.edge > 0 ? 1 : 0, 1);
         swords.object.visible = play.edge > 0;
         if (ready && (music.ready || !audible())) phase = "turn";
         else if (!question) {

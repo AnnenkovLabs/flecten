@@ -7,8 +7,8 @@ import { createBell } from "./bell";
 import { createCaption } from "./caption";
 import { createCards } from "./cards";
 import { createDelivery } from "./deliver";
+import { createDuty } from "./duty";
 import { squats } from "./gate";
-import { createInvite } from "./invite";
 import { createKeyTag } from "./key-tag";
 import { createKeyboard } from "./keyboard";
 import { createMenu } from "./menu";
@@ -37,6 +37,8 @@ export interface Desk {
   /** A menu board stands where the teammate shows things. */
   readonly menuOpen: boolean;
   update(frame: Frame): void;
+  /** Another chat was opened from outside the desk: a door or a book. */
+  opened(chat: string, title: string): void;
 }
 
 export interface DeskOptions {
@@ -95,15 +97,7 @@ export function createDesk(options: DeskOptions): Desk {
     keyboard,
     title: tags.title,
     named: tags.named,
-    changed() {
-      // Another project or chat: what was said and done before does not belong here.
-      slip.hide();
-      caption.hide();
-      now.finished = now.tests = now.action = undefined;
-      notebook.refresh();
-      void tags.refresh();
-      refresh();
-    },
+    changed,
     play: (kind) => void options.play(kind).catch(() => {}),
     squats,
     connected: () => now.connection === "online",
@@ -111,6 +105,16 @@ export function createDesk(options: DeskOptions): Desk {
     refused: () => void voice?.say(t("I need your answer. It is on the card.")),
     clearTable: () => options.stopped(),
   });
+
+  /** Another project or chat: what was said and done before does not belong here. */
+  function changed(): void {
+    slip.hide();
+    caption.hide();
+    now.finished = now.tests = now.action = undefined;
+    notebook.refresh();
+    void tags.refresh();
+    refresh();
+  }
 
   // Cards and the caption get a holder each: one to fly into the room, one to be put away.
   const spot = new Group();
@@ -138,12 +142,16 @@ export function createDesk(options: DeskOptions): Desk {
   const tab = createKeyTag(touch, () => (keyboard.shown ? keyboard.close() : openKeyboard()));
   root.add(tab);
 
-  const invite = createInvite(
-    touch,
-    (kind) => void options.play(kind).catch(() => {}),
-    (text) => void voice?.say(text),
-  );
-  root.add(invite.object);
+  const duty = createDuty((kind, first) => {
+    void voice?.say(
+      first
+        ? t(
+            "I have started working, and your round starts now. The B or Y button gives you a rest.",
+          )
+        : t("I am still working. The next round starts now."),
+    );
+    void options.play(kind).catch(() => {});
+  });
 
   const layout = createArrange({
     root,
@@ -255,6 +263,10 @@ export function createDesk(options: DeskOptions): Desk {
   agent.on(on);
   refresh();
   return {
+    opened(chat, title) {
+      if (title) tags.named(chat, title);
+      changed();
+    },
     caption: (text) => caption.show(text),
     get busy() {
       return cards.current !== undefined || keyboard.shown || menu.shown;
@@ -277,7 +289,7 @@ export function createDesk(options: DeskOptions): Desk {
     setPlaying(next) {
       playing = next;
       if (next) {
-        invite.played();
+        duty.played();
         menu.close();
         keyboard.close();
       }
@@ -293,8 +305,8 @@ export function createDesk(options: DeskOptions): Desk {
       // The menu and the keys share the middle of the table: opening one puts the other away.
       if (layout.menuCame) keyboard.close();
       if (layout.stale) arrange();
-      const free = !playing && !cards.current && !keyboard.shown && !menu.shown;
-      invite.update(frame.dt, now.phase === "working", free);
+      const free = !playing && !cards.current && !keyboard.shown && !menu.shown && !now.listening;
+      duty.update(frame.dt, now.phase, free);
       cards.update(frame.dt);
       notebook.update();
       bell.update(frame.dt);

@@ -7,6 +7,7 @@ const Chat = z.looseObject({
   id: z.string(),
   title: z.string(),
   running: z.boolean().optional(),
+  updatedAt: z.iso.datetime(),
 });
 const Chats = z.looseObject({ sessions: z.array(Chat) });
 export const Fork = z.looseObject({ session: z.looseObject({ id: z.string() }) });
@@ -21,10 +22,11 @@ export async function listChats(
 ) {
   const reply = Chats.safeParse(await command("sessions.list", fields));
   return (
-    reply.data?.sessions.map(({ id, title, running }) => ({
+    reply.data?.sessions.map(({ id, title, running, updatedAt }) => ({
       id,
       title,
       running: running === true,
+      updated: new Date(updatedAt),
     })) ?? []
   );
 }

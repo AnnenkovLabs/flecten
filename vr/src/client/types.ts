@@ -64,6 +64,8 @@ export interface ChatRow {
   id: string;
   title: string;
   running: boolean;
+  /** When something last happened in it. */
+  updated: Date;
 }
 
 /** One message of the open chat, as it was said. */

@@ -8,10 +8,11 @@ import type { Song } from "../songs";
 import { createJudge } from "../swing";
 import type { Kit, Place, Play } from "../types";
 import { createBlast } from "./blast";
-import { type Body, createBodies, radiusOf } from "./bodies";
-import { BOMB, createBombs } from "./bomb";
+import { type Body, createBodies, growOf, radiusOf } from "./bodies";
+import { BOMB, BOMB_GROW, createBombs } from "./bomb";
 import { createCombo } from "./combo";
-import { createJuice, GRAVITY } from "./juice";
+import { belowOf, DRAG, FALL, heightOf, START, topOf } from "./field";
+import { createJuice } from "./juice";
 import { KINDS, type Kind, PINEAPPLE, WATERMELON } from "./kinds";
 import { LIGHT } from "./light";
 import { createMeshes } from "./meshes";
@@ -24,10 +25,8 @@ import { createStains } from "./stains";
 import { compose, type Throw } from "./waves";
 import { createWet } from "./wet";
 
-/** Where a thing leaves from, behind the snow bank: metres out and up. */
-/** Where they come up from: out of the snow drifted over the ledge. */
-const START = 1.46;
-const BELOW = -0.16;
+/** Metres beyond the skin that still count. */
+const MARGIN = 0.035;
 /** Slower than this a blade only rests in a fruit. */
 const EDGE = 1.3;
 const SLOW = 0.35;
@@ -80,23 +79,22 @@ export function createFruitRound(kit: Kit): Play {
   const blast = createBlast(kit, { bodies, juice, splash, wet });
   let slow = 0;
 
-  const riseOf = (what: Throw): number => Math.sqrt((2 * (heightOf(what) - BELOW)) / GRAVITY);
-
-  /** From the belly to just over the eyes; straight ahead stays under the chin. */
-  const heightOf = (what: Throw): number => {
-    const y = place.eye - (place.seated ? 0.4 : 0.58) + what.height * (place.seated ? 0.52 : 0.68);
-    return Math.abs(what.bearing) < 20 ? Math.min(y, place.eye - 0.24) : y;
-  };
+  const riseOf = (what: Throw): number =>
+    Math.sqrt((2 * (heightOf(what, place) - belowOf(what))) / FALL);
 
   const launch = (what: Throw): void => {
-    const turn = (what.bearing * Math.PI) / 180;
-    const far = 1.75 * place.reach;
+    const turn = (what.from * Math.PI) / 180;
     const rise = riseOf(what);
-    from.set(place.spot.x + Math.sin(turn) * START, BELOW, place.spot.z - Math.cos(turn) * START);
-    velocity
-      .set(place.spot.x + Math.sin(turn) * far, 0, place.head.z - Math.cos(turn) * far)
-      .sub(from);
-    velocity.divideScalar(rise).setY(GRAVITY * rise);
+    from.set(
+      place.spot.x + Math.sin(turn) * START,
+      belowOf(what),
+      place.spot.z - Math.cos(turn) * START,
+    );
+    topOf(what, place, velocity)
+      .sub(from)
+      // What the air takes on the way is thrown in at the start.
+      .multiplyScalar(DRAG / (1 - Math.exp(-DRAG * rise)))
+      .setY(FALL * rise);
     const body = bodies.launch(what.kind, from, velocity, 0.7 + random() * 1.3);
     if (!body) return;
     body.fan = what.fan;
@@ -111,10 +109,12 @@ export function createFruitRound(kit: Kit): Play {
     const kind: Kind = KINDS[body.kind]!;
     const sword = kit.swords.list[hand]!;
     const whole = body.cuts === 0;
-    if (body.bomb) size.setScalar(BOMB + 0.015);
-    else if (whole)
-      size.set(kind.r + 0.022 + Math.abs(kind.bend) * 0.5, kind.h + 0.016, kind.r + 0.022);
-    else size.setScalar(radiusOf(body) + 0.02);
+    const grow = growOf(body);
+    if (body.bomb) size.setScalar(BOMB * BOMB_GROW + 0.01);
+    else if (whole) {
+      size.set(kind.r, kind.h, kind.r).multiplyScalar(grow).addScalar(MARGIN);
+      size.x += Math.abs(kind.bend) * grow * 0.5;
+    } else size.setScalar(radiusOf(body) + MARGIN);
     const cut = sweep(sword, body.at, body.turn, size, body.bomb ? 0.7 : EDGE);
     if (!cut) return;
     kit.swords.flare(hand);
@@ -142,6 +142,7 @@ export function createFruitRound(kit: Kit): Play {
     );
     kit.effects.play("splat", 0.2 * loud, 0.09 + random() * 0.07, 1.3 - kind.big * 0.2);
     kit.buzz(hand, kind.big === 2 && whole ? "crunch" : "cut", 0.35 + 0.3 * kind.big);
+    // A half cut again splashes, but only a whole fruit counts for score, chain and accuracy.
     let good = 0.6;
     if (whole) {
       good = judge.cut(hand, cut.miss, (90 + 30 * kind.big) * doubled, at);
@@ -156,12 +157,14 @@ export function createFruitRound(kit: Kit): Play {
       }
       if (kind.big === 2 && (body.kind === WATERMELON || body.kind === PINEAPPLE || random() < 0.4))
         wet.visor(tone);
-    } else kit.points.hit(0.6, 30 * doubled, at);
+    }
     kit.arena.hit(hand, good, at);
     if (kind.power && whole) powers.start(kind.power, at);
     drift.copy(cut.swing).multiplyScalar(Math.min(1.5, cut.speed * 0.13));
-    const offset = cut.normal.dot(body.centre) + cut.offset;
-    bodies.split(body, cut.normal, offset, 0.62 + random() * 0.18, drift, eyes);
+    // The plane is kept in the shape's own space, as it is drawn.
+    const offset = cut.normal.dot(body.centre) + cut.offset / grow;
+    const push = (6 + random() * 1.6) * radiusOf(body);
+    bodies.split(body, cut.normal, offset, push, drift, eyes);
   };
 
   const landed = (body: Body, surface: Surface, normal: Vector3): void => {
@@ -170,7 +173,7 @@ export function createFruitRound(kit: Kit): Play {
     tone.set(kind.juice);
     at.copy(body.at).addScaledVector(normal, -radiusOf(body) * 0.55);
     stage.hit(at, across);
-    stains.add(at, normal, surface, body.velocity, radiusOf(body) * (body.cuts ? 1.5 : 2.2), tone);
+    stains.add(at, normal, surface, body.velocity, radiusOf(body) * (body.cuts ? 0.7 : 1), tone);
     splash.burst(at, tone, 6 + 4 * kind.big, 1.1, 0.03);
     splash.landed(0.1 + 0.05 * kind.big);
     if (body.cuts === 0) missed(body);
@@ -204,7 +207,7 @@ export function createFruitRound(kit: Kit): Play {
   return {
     object,
     stage: stageGroup,
-    edge: 1.32,
+    edge: 1.1,
     clear,
     get over() {
       return closing;
@@ -277,8 +280,7 @@ export function createFruitRound(kit: Kit): Play {
         if (!body.live) continue;
         bodies.matrix(body, matrix);
         if (body.bomb) bombs.add(matrix);
-        else if (body.cuts) meshes.add(body.kind, matrix, body.a, body.b);
-        else meshes.add(body.kind, matrix);
+        else meshes.add(body.kind, matrix, body.a, body.b);
       }
       meshes.end();
       bombs.end();

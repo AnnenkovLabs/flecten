@@ -18,8 +18,11 @@ export interface Headset {
   move(dx: number, dz: number): void;
   /** The person turns round their own head by this much, to the left when positive. */
   turn(yaw: number): void;
-  /** The person sits at the chair again, facing the table. */
-  home(): void;
+  /**
+   * The person sits at the chair again, facing the table. With `keepFacing` the world is not turned to
+   * where they look just now: ahead stays where it was when they last sat down or recentred.
+   */
+  home(keepFacing?: boolean): void;
   /** The head over the floor and where it looks, as of the next frame. */
   readonly head: Readonly<Point & { yaw: number }>;
   /** The free floor drawn by the person, in the coordinates of the moment. */
@@ -42,7 +45,9 @@ export function createHeadset(renderer: WebGLRenderer): Headset {
   let base: XRReferenceSpace | undefined;
   let bounded: XRBoundedReferenceSpace | undefined;
   /** Where the person is put on the next frame with a pose. */
-  let wanted: "chair" | "floor" | "back" | undefined;
+  let wanted: "chair" | "seat" | "floor" | "back" | undefined;
+  /** Which way the headset looked when the person last sat down. */
+  let facing: number | undefined;
   let standing = false;
   const at: Offset = { x: 0, y: 0, z: 0, yaw: 0 };
   /** The room as it was before a round; gone when the headset was recentred meanwhile. */
@@ -143,8 +148,9 @@ export function createHeadset(renderer: WebGLRenderer): Headset {
     turn(yaw) {
       walked.turn += yaw;
     },
-    home() {
-      if (!standing) wanted = "chair";
+    home(keepFacing) {
+      // A sitting that has not happened yet still has to find which way is ahead.
+      if (!standing && wanted !== "chair") wanted = keepFacing ? "seat" : "chair";
     },
     head,
     update(frame) {
@@ -155,10 +161,13 @@ export function createHeadset(renderer: WebGLRenderer): Headset {
       if (wanted) {
         if (wanted === "back") Object.assign(at, before);
         else {
+          const sitting = wanted !== "floor";
+          const yaw = wanted === "seat" ? (facing ?? looking) : looking;
+          if (wanted === "chair") facing = looking;
           // The chair is `CHAIR_Z` behind the origin, whichever way the person looks.
-          put(pose, 0, wanted === "chair" ? CHAIR_Z : 0, looking);
+          put(pose, 0, sitting ? CHAIR_Z : 0, yaw);
           // Rounds measure real heights, so only the chair lifts.
-          const low = wanted === "chair" && pose.position.y >= LOW && pose.position.y < SEATED;
+          const low = sitting && pose.position.y >= LOW && pose.position.y < SEATED;
           at.y = low ? pose.position.y - SEATED : 0;
           measure(frame, base!);
         }

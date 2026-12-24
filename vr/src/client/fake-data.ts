@@ -100,11 +100,20 @@ function messages(title: string): Wire[] {
   ];
 }
 
+/** A few from today, some from the days before, the rest over the last months. */
+function worked(index: number): Date {
+  const days = index < 4 ? 0 : index < 9 ? index - 3 : 7 + (index - 9) * 6;
+  return new Date(Date.now() - days * 86_400_000 - index * 60_000);
+}
+
 export function fakeChats(): Map<string, FakeChat> {
   return new Map(
     TITLES.map((title, index): [string, FakeChat] => {
       const id = `s_${index + 1}`;
-      return [id, { id, title, running: index === 1, events: messages(title) }];
+      return [
+        id,
+        { id, title, running: index === 1, updated: worked(index), events: messages(title) },
+      ];
     }).reverse(),
   );
 }

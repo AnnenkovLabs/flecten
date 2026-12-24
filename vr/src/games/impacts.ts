@@ -11,7 +11,6 @@ import type { Buzz } from "./haptics";
 import { createSnow, railing } from "./snow";
 
 const STEEL = new Color(1, 0.5, 0.12);
-const WHITE_HOT = new Color(1, 0.92, 0.75);
 const CHIPS: Record<Matter, Color> = {
   ice: new Color(0.55, 0.78, 1),
   wood: new Color(0.32, 0.19, 0.11),
@@ -29,8 +28,8 @@ export interface Impacts {
   /** How dark the view should be, 0 to 1. */
   readonly dim: number;
   /**
-   * After the round has moved; `playing` false lets everything die away. `burst` scales the flash of
-   * sword on sword.
+   * After the round has moved; `playing` false lets everything die away. `burst` scales the glow where
+   * sword crosses sword.
    */
   update(frame: Frame, playing: boolean, burst?: number): void;
   clear(): void;
@@ -115,38 +114,14 @@ export function createImpacts(
     snowed[slot] = inside;
   };
 
-  /** `burst` scales how big and how bright the flash where steel meets steel is. */
+  /** The edges pass through each other; a few sparks and a quiet hiss say so. `burst` scales the glow. */
   const steel = (burst: number): void => {
     const clash = swords.clash;
-    const sliding = clash.touching && clash.slide > 0.12 ? Math.min(1, clash.slide / 1.5) : 0;
-    if (clash.began) {
-      const hard = Math.max(0, Math.min(1, (clash.impact + clash.slide * 0.4 - 0.2) / 3.5));
-      for (let i = 0; i < 26 + 60 * hard; i++) {
-        // Flying off along both edges, both ways, in a widening shower.
-        way
-          .copy(clash.along[i & 1]!)
-          .multiplyScalar((i & 2 ? 1 : -1) * Math.random() * (2 + 3.5 * hard));
-        debris.emit(
-          "spark",
-          clash.at,
-          way.x + rand(3.2),
-          way.y + rand(3.2) + 0.6,
-          way.z + rand(3.2),
-          STEEL,
-          0.04 + Math.random() * 0.08,
-        );
-      }
-      glow.copy(WHITE_HOT).multiplyScalar(burst);
-      debris.emit("flash", clash.at, 0, 0, 0, glow, (0.14 + 0.2 * hard) * burst);
-      effects.play("clash", 0.3 + 0.7 * hard, 0, 0.95 + Math.random() * 0.1);
-      for (let hand = 0; hand < 2; hand++) {
-        haptics.buzz(hand, "clash", hard);
-        swords.flare(hand);
-      }
-    } else if (sliding > 0) {
-      // A small hot spot where they rub.
+    const sliding = clash.touching ? Math.min(1, clash.slide / 1.5) : 0;
+    if (clash.began) sparks += 6;
+    if (clash.touching) {
       glow.copy(STEEL).multiplyScalar(burst);
-      debris.emit("flash", clash.at, 0, 0, 0, glow, (0.07 + 0.05 * sliding) * burst);
+      debris.emit("flash", clash.at, 0, 0, 0, glow, (0.06 + 0.04 * sliding) * burst);
       for (; sparks >= 1; sparks--) {
         way.copy(clash.along[Math.random() < 0.5 ? 0 : 1]!).multiplyScalar(rand(2.4));
         debris.emit(
@@ -156,12 +131,12 @@ export function createImpacts(
           way.y + rand(0.6),
           way.z + rand(0.6),
           STEEL,
-          0.05 + Math.random() * 0.06,
+          0.04 + Math.random() * 0.05,
         );
       }
-      for (let hand = 0; hand < 2; hand++) haptics.hum(hand, 0.1 + 0.2 * sliding);
+      for (let hand = 0; hand < 2; hand++) haptics.hum(hand, 0.1);
     }
-    effects.drag("grind", sliding * 0.3, 0.8 + 0.4 * sliding);
+    effects.drag("grind", clash.touching ? 0.06 + 0.04 * sliding : 0, 0.8 + 0.4 * sliding);
   };
 
   const floor = (dt: number): void => {
@@ -169,24 +144,23 @@ export function createImpacts(
     for (let s = 0; s < 2; s++) {
       const rest = swords.resting[s]!;
       if (!rest.touching) continue;
+      haptics.hum(s, 0.1);
       const last = scratched[s]!;
       const wood = rest.matter === "wood";
       if (rest.began) {
         const hard = Math.min(1, rest.speed / 5);
-        for (let i = 0; i < 5 + 12 * hard; i++)
+        for (let i = 0; i < 3 + 3 * hard; i++)
           debris.emit(
             "chip",
             rest.at,
             rand(1.8),
-            0.5 + Math.random() * (0.8 + 1.4 * hard),
+            0.5 + Math.random() * (0.8 + hard),
             rand(1.8),
             CHIPS[rest.matter],
-            0.022 + Math.random() * 0.026,
+            0.018 + Math.random() * 0.018,
             rest.at.y - 0.006,
           );
-        debris.emit("flash", rest.at, 0, 0, 0, CHIPS.ice, 0.08 + 0.12 * hard);
-        effects.play(wood ? "knock" : "chip", 0.25 + 0.55 * hard, 0, 0.9 + Math.random() * 0.2);
-        haptics.buzz(s, hard > 0.5 ? "hit" : "tick", hard);
+        effects.play(wood ? "knock" : "chip", 0.1 + 0.15 * hard, 0, 0.9 + Math.random() * 0.2);
         last.copy(rest.at);
         continue;
       }
@@ -195,7 +169,7 @@ export function createImpacts(
       if (moved < 0.012) continue;
       if (moved < 0.6) debris.scratch(last, rest.at);
       way.subVectors(rest.at, last).divideScalar(moved);
-      for (chipped[s]! += moved * 40; chipped[s]! >= 1; chipped[s]!--)
+      for (chipped[s]! += moved * 12; chipped[s]! >= 1; chipped[s]!--)
         debris.emit(
           "chip",
           rest.at,
@@ -208,9 +182,8 @@ export function createImpacts(
         );
       last.copy(rest.at);
       scraping = Math.max(scraping, Math.min(1, speed / 2));
-      haptics.hum(s, 0.1 + 0.25 * Math.min(1, speed / 2));
     }
-    effects.drag("scrape", scraping * 0.3, 0.75 + 0.5 * scraping);
+    effects.drag("scrape", scraping * 0.15, 0.75 + 0.5 * scraping);
   };
 
   /** The nearest thing of snow or wood each drawn edge and each hand runs into. */
@@ -278,7 +251,7 @@ export function createImpacts(
       return dim;
     },
     update(frame, playing, burst = 1) {
-      sparks = Math.min(3, sparks + swords.clash.slide * 40 * frame.dt);
+      sparks = Math.min(6, sparks + swords.clash.slide * 20 * frame.dt);
       if (playing) {
         steel(burst);
         floor(frame.dt);

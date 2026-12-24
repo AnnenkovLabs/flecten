@@ -3,7 +3,7 @@ import { type CanvasTexture, type Color, Group, Quaternion, Vector3 } from "thre
 import type { Frame } from "../contracts";
 import type { Cue } from "../sound/effects";
 import { createCharter, type Note, type Wall } from "./chart";
-import { sweep } from "./cut";
+import type { Cut } from "./cut";
 import { createForm } from "./level";
 import { HAND_TONE, WOOL } from "./material";
 import { createPresents } from "./present";
@@ -12,24 +12,15 @@ import { createShadows } from "./shadows";
 import { PHRASE, type Song } from "./songs";
 import { createSparks } from "./sparks";
 import { createJudge } from "./swing";
+import { createSwipes, EARLY, HIT, LATE } from "./swipe";
 import { ahead, FLIGHT, type Lanes, layLanes, STEADY, smooth } from "./track";
 import type { Kit, Place, Play, Target } from "./types";
 import { createWalls } from "./walls";
 import { createWrist } from "./wrist";
 
 const POOL = 24;
-/** Much more forgiving than the picture: wider, and longer towards the person than away. */
-const HIT = new Vector3(0.24, 0.24, 0.3);
-const HIT_FORWARD = 0.05;
-/** The other hand has to really go through it: brushing past costs nothing. */
-const WRONG = new Vector3(0.11, 0.11, 0.14);
-/** Seconds before and after the beat in which a cut counts. */
-const EARLY = 0.2;
-const LATE = 0.15;
 /** Seconds before the beat at which the sound of the cut is laid on it: the ear is behind the eye. */
 const CUE = 0.45;
-/** A swing within 60 degrees of the arrow is the right way. */
-const AIM = 0.5;
 
 interface Present {
   note: Note | undefined;
@@ -41,12 +32,14 @@ interface Present {
   bonus: boolean;
   worth: number;
   tone: Color;
-  arrow: number;
   position: Vector3;
   turn: Quaternion;
 }
 
 const UP = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
+/** The size of the slash of a running cube; an accent has the whole one. */
+const SINGLE = 0.7;
 /** Chains at which the glass notes run up. */
 const CHAINS = [4, 12, 28, 50, 100];
 
@@ -54,7 +47,10 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
   const presents = createPresents(presentSource(), map, kit);
   const sparks = createSparks();
   const walls = createWalls(kit);
-  const judge = createJudge(kit.points);
+  const judge = createJudge(kit.points, HIT.x);
+  const swipes = createSwipes();
+  /** Those a blade can take this frame. */
+  const aloft: Array<Present & { note: Note }> = [];
   const form = createForm();
   const shadows = createShadows(POOL);
   const object = new Group();
@@ -69,17 +65,16 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
     bonus: false,
     worth: 100,
     tone: WOOL.iris,
-    arrow: 0,
     position: new Vector3(),
     turn: new Quaternion(),
   }));
   const wrists = [createWrist(), createWrist()];
   const lanes: Lanes = { x: 0, spacing: 0.42, rows: [0, 0, 0], plane: 0 };
-  const centre = new Vector3();
   const grip = new Vector3();
   const gripTurn = new Quaternion();
   const gripScale = new Vector3();
   const blade = new Vector3();
+  const roll = new Quaternion();
   let charter: ReturnType<typeof createCharter>;
   let notes: Note[] = [];
   let pending: Wall[] = [];
@@ -98,7 +93,7 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
     if (!it) return;
     it.note = note;
     it.missed = false;
-    it.x = lanes.x + (note.col - 1.5 + note.shift) * lanes.spacing;
+    it.x = lanes.x + (note.col - 1.5) * lanes.spacing;
     it.y = lanes.rows[note.row]!;
     const bonus = gold > 0 ? WOOL.gold : coral > 0 ? WOOL.coral : undefined;
     if (gold > 0) gold--;
@@ -108,16 +103,8 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
     it.tone = bonus ?? HAND_TONE[note.hand]!;
   };
 
-  const strike = (it: Present, hand: number, frame: Frame): void => {
+  const struck = (it: Present, hand: number, cut: Cut, right: boolean, eyes: Vector3): void => {
     const note = it.note!;
-    const own = it.bonus || hand === note.hand;
-    centre.copy(it.position);
-    if (own) centre.z += HIT_FORWARD;
-    const cut = sweep(kit.swords.list[hand]!, centre, it.turn, own ? HIT : WRONG, 0.7);
-    if (!cut) return;
-    const flat = Math.hypot(cut.swing.x, cut.swing.y) || 1;
-    const along = (cut.swing.x * Math.sin(note.angle) - cut.swing.y * Math.cos(note.angle)) / flat;
-    const right = own && (note.dot || along >= AIM);
     const cue = it.cue;
     it.note = it.cue = undefined;
     kit.swords.flare(hand);
@@ -125,10 +112,8 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
       it.position,
       it.turn,
       it.tone,
-      it.arrow,
-      note.dot,
       cut.normal,
-      // The hit box is longer towards the person than the present: keep the plane inside it.
+      // The hit box is much bigger than the cube: keep the plane inside it.
       Math.max(-0.07, Math.min(0.07, cut.offset)),
       cut.swing,
       cut.speed,
@@ -137,7 +122,7 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
     form.judge(right);
     if (!right) {
       cue?.stop();
-      sparks.cut(it.position, cut.swing, frame.head.position, it.tone, 14);
+      sparks.cut(it.position, cut.swing, eyes, it.tone, 14, SINGLE);
       kit.points.miss();
       kit.arena.miss();
       kit.effects.play("thud", 0.6);
@@ -145,16 +130,13 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
       return;
     }
     const good = judge.cut(hand, cut.miss, it.worth, it.position);
-    sparks.cut(
-      it.position,
-      cut.swing,
-      frame.head.position,
-      it.tone,
-      it.bonus ? 56 : 24 + 18 * good,
-    );
-    kit.arena.hit(hand, good, it.position);
-    cue?.level(0.6 + 0.4 * good);
-    kit.buzz(hand, "cut", good);
+    // Both arms or a stack land heavy; a running cube stays light and crisp.
+    const heavy = note.accent;
+    const amount = it.bonus ? 56 : heavy ? 40 + 16 * good : 16 + 12 * good;
+    sparks.cut(it.position, cut.swing, eyes, it.tone, amount, heavy || it.bonus ? 1 : SINGLE);
+    kit.arena.hit(hand, heavy ? good : good * 0.45, it.position);
+    cue?.level(heavy ? 0.85 + 0.4 * good : 0.45 + 0.3 * good);
+    kit.buzz(hand, heavy ? "heavy" : "cut", good);
   };
 
   /** Before the cut the sound is as loud as the swing is fast, so it is there when the blade is. */
@@ -169,11 +151,12 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
     it.cue ??= kit.effects.cue(when, note.hand === 0 ? 0.94 : 1.06);
     const { list } = kit.swords;
     const speed = it.bonus ? Math.max(list[0].speed, list[1].speed) : list[note.hand]!.speed;
-    it.cue.level(due < EARLY ? 0.7 * smooth((speed - 2) / 5) : 0);
+    const loud = note.accent ? 0.95 : 0.55;
+    it.cue.level(due < EARLY ? loud * smooth((speed - 2) / 5) : 0);
   };
 
-  /** Flies it to where it is this frame and offers it to both blades. */
-  const fly = (it: Present, frame: Frame, at: number): void => {
+  /** Flies it to where it is this frame. */
+  const fly = (it: Present, at: number, head: Vector3): void => {
     const note = it.note!;
     const due = note.at - at;
     const rush = Math.max(0, Math.min(1, (due - STEADY) / (FLIGHT - STEADY)));
@@ -184,16 +167,16 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
       it.y - 0.7 * rush * rush,
       lanes.plane - ahead(due),
     );
-    const facing = Math.atan2(
-      frame.head.position.x - it.position.x,
-      frame.head.position.z - it.position.z,
-    );
-    it.turn.setFromAxisAngle(UP, facing * 0.6 + side * rush * 1.4);
-    it.arrow = note.angle - rush * 2.6 * side;
-    // Its own hand first, so that it wins when both blades are there.
-    if (due <= EARLY && due >= -LATE)
-      for (let i = 0; i < 2 && it.note; i++) strike(it, i === 0 ? note.hand : 1 - note.hand, frame);
-    if (!it.note) return;
+    const facing = Math.atan2(head.x - it.position.x, head.z - it.position.z);
+    // The whole cube stands the way its arrow points, a diagonal one on its corner; a dot stands square.
+    roll.setFromAxisAngle(Z, (note.dot ? 0 : note.angle) - rush * 2.6 * side);
+    it.turn.setFromAxisAngle(UP, facing * 0.6 + side * rush * 1.4).multiply(roll);
+  };
+
+  /** What no blade took: its sound, its miss and its picture. */
+  const settle = (it: Present, at: number, head: Vector3): void => {
+    const note = it.note!;
+    const due = note.at - at;
     listen(it, note, due);
     if (due < -LATE && !it.missed) {
       // It flies on past; only the light and a dull sound tell.
@@ -204,13 +187,13 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
       kit.effects.play("thud", 0.3);
       kit.buzz(note.hand, "miss");
     }
-    const gone = it.position.z - frame.head.position.z;
+    const gone = it.position.z - head.z;
     const scale = smooth((FLIGHT - due) / 0.1) * (1 - smooth((gone + 0.1) / 0.5));
     if (gone > 0.4) {
       it.note = undefined;
       return;
     }
-    presents.add(it.position, it.turn, scale, it.tone, it.arrow, note.dot, it.missed);
+    presents.add(it.position, it.turn, scale, it.tone, note.dot, it.missed);
     if (!it.missed) shadows.add(it.position, SIZE * 0.9 * scale, it.tone);
   };
 
@@ -219,6 +202,7 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
       it.cue?.stop();
       it.note = it.cue = undefined;
     }
+    swipes.clear();
     presents.clear();
     walls.clear();
     sparks.clear();
@@ -296,7 +280,17 @@ export function createBladesRound(kit: Kit, map: CanvasTexture): Play {
 
       presents.start();
       shadows.start();
-      for (const it of pool) if (it.note) fly(it, frame, at);
+      const head = frame.head.position;
+      aloft.length = 0;
+      for (const it of pool) {
+        if (!it.note) continue;
+        fly(it, at, head);
+        if (!it.missed) aloft.push(it as Present & { note: Note });
+      }
+      swipes.take(aloft, kit.swords.list, at, (it, hand, cut, right) =>
+        struck(it, hand, cut, right, head),
+      );
+      for (const it of pool) if (it.note) settle(it, at, head);
       shadows.end();
       presents.end(dt);
       walls.update(frame, at, place, lanes);

@@ -17,6 +17,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FINISH } from "../../room/glsl";
 import { seeded } from "../random";
+import { START } from "./field";
 import { LIGHT, LIGHT_GLSL } from "./light";
 import { noiseTexture } from "./noise";
 
@@ -145,7 +146,7 @@ const SURFACE = new ShaderMaterial({
         if (vSurface > 0.5) {
           // Snow blown in over the front ledge, in ragged drifts with a few patches further in.
           vec4 drift = texture2D(noise, vLocal.xz * 0.9 + 0.21);
-          float near_ = abs(out_ - 1.42) - 0.16 - (drift.g - 0.5) * 0.7;
+          float near_ = abs(out_ - ${(START - 0.04).toFixed(2)}) - 0.16 - (drift.g - 0.5) * 0.7;
           float snow = smoothstep(0.16, -0.04, near_) * (1.0 - smoothstep(1.05, 1.33, side));
           vec3 white = linear(206.0, 220.0, 252.0) * 0.5 * mottle(vLocal.xz) + linear(255.0, 190.0, 120.0) * warm * 0.16;
           col = mix(col, white, snow * (0.85 + 0.15 * drift.r));

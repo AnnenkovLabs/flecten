@@ -7,6 +7,9 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
@@ -87,19 +90,32 @@ export function createWet(swords: Swords, juice: Juice): Wet {
   // In front of the eyes: a glass for drops and the flash, placed with the head every frame.
   const head = new Group();
   object.add(head);
-  const glass = Array.from({ length: DROPS }, () => {
-    const material = new ShaderMaterial({
-      uniforms: { tone: { value: new Color() }, fade: { value: 0 } },
+  // The drops are one draw: each carries its colour and how much of it is left.
+  const beads = new PlaneGeometry(1, 2.4);
+  const bead = new InstancedBufferAttribute(new Float32Array(DROPS * 4), 4).setUsage(
+    DynamicDrawUsage,
+  );
+  beads.setAttribute("bead", bead);
+  const glass = new InstancedMesh(
+    beads,
+    new ShaderMaterial({
       transparent: true,
       depthTest: false,
       depthWrite: false,
-      vertexShader:
-        "varying vec2 v; void main() { v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: /* glsl */ `
-        uniform vec3 tone;
-        uniform float fade;
+      vertexShader: /* glsl */ `
+        attribute vec4 bead;
+        varying vec4 vBead;
         varying vec2 v;
         void main() {
+          v = uv * 2.0 - 1.0;
+          vBead = bead;
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec4 vBead;
+        varying vec2 v;
+        void main() {
+          vec3 tone = vBead.rgb;
           // A lopsided bead with a tail above it where it has slid from.
           vec2 p = v * vec2(1.0, 2.4) + vec2(0.0, 1.2);
           float bead = 1.0 - length(p * vec2(1.0, 0.9 + 0.2 * p.x)) + 0.07 * sin(atan(p.y, p.x) * 3.0 + tone.r * 9.0);
@@ -109,16 +125,24 @@ export function createWet(swords: Swords, juice: Juice): Wet {
           float rim = smoothstep(0.35, 0.0, inside);
           vec3 c = tone * (0.75 + 0.7 * rim);
           c += smoothstep(0.35, 0.1, length(p - vec2(-0.3, 0.35))) * 0.9;
-          gl_FragColor = vec4(c, fade * smoothstep(0.0, 0.06, inside) * (0.62 + 0.3 * rim));
+          gl_FragColor = vec4(c, vBead.a * smoothstep(0.0, 0.06, inside) * (0.62 + 0.3 * rim));
           ${FINISH}
         }`,
-    });
-    const mesh = new Mesh(new PlaneGeometry(1, 2.4), material);
-    mesh.visible = false;
-    mesh.renderOrder = 9;
-    head.add(mesh);
-    return { mesh, material, age: SLIDE, x: 0, y: 0 };
-  });
+    }),
+    DROPS,
+  );
+  glass.frustumCulled = false;
+  glass.visible = false;
+  glass.renderOrder = 9;
+  head.add(glass);
+  const drops = Array.from({ length: DROPS }, () => ({
+    age: SLIDE,
+    x: 0,
+    y: 0,
+    size: 0,
+    tone: new Color(),
+  }));
+  const matrix = new Matrix4();
   const white = new Mesh(
     new PlaneGeometry(2, 2),
     new MeshBasicMaterial({
@@ -148,14 +172,14 @@ export function createWet(swords: Swords, juice: Juice): Wet {
       state.tone.copy(colour);
     },
     visor(colour) {
-      for (const drop of glass) {
+      for (const drop of drops) {
         if (drop.age < SLIDE) continue;
         // Only at the edge of the view.
         drop.x = (random() < 0.5 ? -1 : 1) * (0.085 + random() * 0.065);
         drop.y = -0.02 + random() * 0.11;
         drop.age = -random() * 0.06;
-        drop.material.uniforms.tone!.value.copy(colour);
-        drop.mesh.scale.setScalar(0.01 + random() * 0.011);
+        drop.tone.copy(colour);
+        drop.size = 0.01 + random() * 0.011;
       }
     },
     flash() {
@@ -205,14 +229,22 @@ export function createWet(swords: Swords, juice: Juice): Wet {
       if (any) position.needsUpdate = tone.needsUpdate = look.needsUpdate = true;
       head.position.copy(frame.head.position);
       head.quaternion.copy(frame.head.quaternion);
-      for (const drop of glass) {
-        if (drop.age >= SLIDE) continue;
-        drop.age += frame.dt;
+      let shown = false;
+      for (const [i, drop] of drops.entries()) {
+        if (drop.age < SLIDE) drop.age += frame.dt;
         const k = Math.max(0, drop.age / SLIDE);
-        drop.mesh.visible = drop.age > 0 && k < 1;
-        drop.mesh.position.set(drop.x, drop.y - 0.035 * k * k, -0.25);
-        drop.material.uniforms.fade!.value = Math.min(1, (1 - k) * 2.5);
+        const on = drop.age > 0 && k < 1;
+        shown ||= on;
+        matrix
+          .makeScale(drop.size, drop.size, drop.size)
+          .setPosition(drop.x, drop.y - 0.035 * k * k, -0.25);
+        if (!on) matrix.makeScale(0, 0, 0);
+        glass.setMatrixAt(i, matrix);
+        const { r, g, b } = drop.tone;
+        bead.setXYZW(i, r, g, b, Math.min(1, (1 - k) * 2.5));
       }
+      glass.visible = shown;
+      if (shown) glass.instanceMatrix.needsUpdate = bead.needsUpdate = true;
       if (white.visible) {
         white.material.opacity -= frame.dt * 1.8;
         white.visible = white.material.opacity > 0;
@@ -220,11 +252,8 @@ export function createWet(swords: Swords, juice: Juice): Wet {
     },
     clear() {
       for (const state of hands) state.wet = 0;
-      for (const drop of glass) {
-        drop.age = SLIDE;
-        drop.mesh.visible = false;
-      }
-      film.visible = white.visible = false;
+      for (const drop of drops) drop.age = SLIDE;
+      glass.visible = film.visible = white.visible = false;
     },
   };
 }

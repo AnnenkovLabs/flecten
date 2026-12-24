@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Vector3 } from "three";
-import { closest, createPair, type Edge, LIMIT, THICK } from "./clash";
+import { createPair, type Edge } from "./clash";
 
 const LONG = 1;
 /** A sword lying level, its grip at `x`, pointing forward and turned `yaw` towards the middle. */
@@ -24,23 +24,6 @@ function edge(): Edge & { pose(x: number, y: number, yaw: number): void } {
   return e;
 }
 
-/** The distance between the two edges as they are drawn. */
-function drawn(one: Edge, two: Edge, pair: ReturnType<typeof createPair>): number {
-  const turn = (e: Edge, at: Vector3, i: 0 | 1): Vector3 =>
-    at.clone().sub(e.grip).applyQuaternion(pair.turns[i]).add(e.grip);
-  const a = new Vector3();
-  const b = new Vector3();
-  closest(
-    turn(one, one.base, 0),
-    turn(one, one.tip, 0),
-    turn(two, two.base, 1),
-    turn(two, two.tip, 1),
-    a,
-    b,
-  );
-  return a.distanceTo(b);
-}
-
 /** Crossed blades seen from above; the first one comes down through the second at `speed`. */
 function cross(speed: number) {
   const one = edge();
@@ -56,34 +39,18 @@ function cross(speed: number) {
   one.pose(-0.25, y, 0.5);
   two.pose(0.25, 1, -0.5);
   step(y);
-  const gaps: number[] = [];
   let began = 0;
-  let turns = 0;
   while (y > 0.3) {
     y -= speed / 72;
     step(y);
     if (pair.state.began) began++;
-    if (pair.state.touching) {
-      gaps.push(drawn(one, two, pair));
-      turns = Math.max(turns, 2 * Math.acos(Math.min(1, Math.abs(pair.turns[0].w))));
-    }
   }
-  return { gaps, began, turns, touching: pair.state.touching };
+  return { began, touching: pair.state.touching };
 }
 
-test("drawn edges rest on each other and part calmly past the limit, at any speed", () => {
-  for (const speed of [0.3, 2, 8]) {
-    const { gaps, began, turns, touching } = cross(speed);
-    expect(began).toBe(1);
-    expect(touching).toBe(false);
-    expect(turns).toBeLessThanOrEqual(LIMIT + 1e-6);
-    if (speed < 2) expect(Math.min(...gaps)).toBeGreaterThan(THICK - 0.002);
-  }
-});
-
-test("a swing that jumps across in one frame is still a clash", () => {
-  const { began } = cross(30);
-  expect(began).toBe(1);
+test("edges that cross spark once and pass through, at any speed", () => {
+  // The last speed jumps across in one frame.
+  for (const speed of [0.3, 2, 8, 30]) expect(cross(speed)).toEqual({ began: 1, touching: false });
 });
 
 test("edges that never meet give nothing", () => {

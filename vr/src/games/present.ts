@@ -51,7 +51,6 @@ export interface Presents {
     turn: Quaternion,
     scale: number,
     tone: Color,
-    arrow: number,
     dot: boolean,
     missed?: boolean,
   ): void;
@@ -60,8 +59,6 @@ export interface Presents {
     at: Vector3,
     turn: Quaternion,
     tone: Color,
-    arrow: number,
-    dot: boolean,
     normal: Vector3,
     offset: number,
     swing: Vector3,
@@ -127,7 +124,7 @@ export function createPresents(
     scale: number,
     tone: Color,
     cut: readonly number[] | undefined,
-    arrow: number,
+    age: number,
     dot: number,
     shade: number,
     burnt: number,
@@ -136,7 +133,7 @@ export function createPresents(
     object.setMatrixAt(used, matrix.compose(at, turn, size.setScalar(scale)));
     object.setColorAt(used, tone);
     slice.setXYZW(used, cut?.[0] ?? 0, cut?.[1] ?? 0, cut?.[2] ?? 0, cut?.[3] ?? -1);
-    mark.setXYZW(used, arrow, dot, shade, burnt);
+    mark.setXYZW(used, age, dot, shade, burnt);
     used++;
   };
   const golden = (tone: Color): number => (tone === WOOL.gold ? 1 : 0);
@@ -144,11 +141,11 @@ export function createPresents(
   return {
     object,
     start: () => (used = 0),
-    add(at, turn, scale, tone, arrow, dot, missed) {
+    add(at, turn, scale, tone, dot, missed) {
       const shade = missed ? -1 : golden(tone);
-      write(at, turn, scale, tone, undefined, arrow, dot ? 1 : 0, shade, 0);
+      write(at, turn, scale, tone, undefined, 0, dot ? 1 : 0, shade, 0);
     },
-    split(at, turn, tone, _arrow, _dot, normal, offset, swing, speed, middle) {
+    split(at, turn, tone, normal, offset, swing, speed, middle) {
       const away = at.x >= middle ? 1 : -1;
       for (let side = 1; side >= -1; side -= 2) {
         const half = halves[next++ % HALVES]!;
@@ -192,7 +189,7 @@ export function createPresents(
           velocity.multiplyScalar(0.5);
           velocity.y = Math.abs(velocity.y) * 0.4;
         }
-        // A half is told apart by how far it has burnt; where the arrow was, its age.
+        // A half is told apart by how far it has burnt, and it carries its age.
         write(position, half.turn, 1, tone, cut, half.age, 0, half.shade, half.age / half.life);
       }
       object.count = used;

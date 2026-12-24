@@ -148,6 +148,11 @@ export function createHands(
         const side = source.handedness === "left" ? 0 : 1;
         const hand = hands[side];
         const state = drawn[side]!;
+        // three has this frame's pose, but sets world matrices only when it renders: read before that, they
+        // are a frame old, and a fast blade trails the hand by a hand's width.
+        slot.ray.updateMatrixWorld();
+        slot.grip.updateMatrixWorld();
+        slot.hand.updateMatrixWorld();
         hand.previousTip.copy(hand.tip);
         hand.ray.copy(slot.ray.matrixWorld);
         if (source.hand) {

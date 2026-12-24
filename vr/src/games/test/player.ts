@@ -1,6 +1,7 @@
 // A synthetic person: honest arm swings, a cheat who only turns the wrists, and a body that ducks and steps.
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { Frame, Hand } from "../../contracts";
+import { DEFAULT_TILT } from "../blade";
 import type { Target } from "../index";
 
 export type Style = "arm" | "wrist" | "still";
@@ -14,7 +15,10 @@ export interface Player {
 
 const ONE = new Vector3(1, 1, 1);
 const FORWARD = new Vector3(0, 0, -1);
-const PITCH = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 4);
+const X = new Vector3(1, 0, 0);
+/** The fist's handle stands above the blade by the default tilt, and the pointing ray 45 degrees under it. */
+const GRIP = new Quaternion().setFromAxisAngle(X, (DEFAULT_TILT * Math.PI) / 180);
+const RAY = new Quaternion().setFromAxisAngle(X, -Math.PI / 4);
 /** Human limits: metres a hand moves in a second, radians a blade turns, shoulder to fist. */
 const HAND = 6;
 const WRIST = 25;
@@ -128,8 +132,8 @@ export function createPlayer(style: Style, eye: number): Player {
 
   const place = (s: number): void => {
     turn.setFromUnitVectors(FORWARD, aim[s]!);
-    hands[s]!.ray.compose(at[s]!, turn, ONE);
-    hands[s]!.grip.compose(at[s]!, turn.multiply(PITCH), ONE);
+    hands[s]!.grip.compose(at[s]!, turn.multiply(GRIP), ONE);
+    hands[s]!.ray.compose(at[s]!, turn.multiply(RAY), ONE);
     hands[s]!.previousTip.copy(hands[s]!.tip);
     hands[s]!.tip.copy(at[s]!);
   };

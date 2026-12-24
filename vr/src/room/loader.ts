@@ -30,12 +30,12 @@ async function lightmap(name: string): Promise<Texture> {
 }
 
 /** The two light layers and the light's direction: textures for the big surfaces, bytes per vertex for the props. */
-export async function loadBake(statics: Static[], light: RoomLight): Promise<void> {
+export async function loadBake(statics: Static[], light: RoomLight, prefix = ""): Promise<void> {
   const [a, b, dir, response] = await Promise.all([
-    lightmap("light-a.png"),
-    lightmap("light-b.png"),
-    lightmap("light-dir.png"),
-    bytes("bake.bin"),
+    lightmap(`${prefix}light-a.png`),
+    lightmap(`${prefix}light-b.png`),
+    lightmap(`${prefix}light-dir.png`),
+    bytes(`${prefix}bake.bin`),
   ]);
   light.mapA.value = a;
   light.mapB.value = b;
@@ -48,7 +48,7 @@ export async function loadBake(statics: Static[], light: RoomLight): Promise<voi
     .reduce((sum, part) => sum + part.geometry.getAttribute("position").count, 0);
   const [vertices, lit] = new Uint32Array(buffer, 0, 2);
   if (vertices !== total || lit !== atlas || buffer.byteLength !== 8 + total * 6) {
-    throw new Error("the bake does not match the room, run `bun vr/scripts/bake.ts`");
+    throw new Error(`the ${prefix}bake does not match, run \`bun vr/scripts/bake.ts\``);
   }
   let at = 8;
   for (const { geometry } of meshes) {

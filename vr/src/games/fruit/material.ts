@@ -210,7 +210,7 @@ const FRAGMENT = /* glsl */ `
 
 const srgb = (hex: number): Color => new Color(hex);
 
-export function fruitMaterial(kind: Kind, mode: "whole" | "cut" | "gash"): ShaderMaterial {
+export function fruitMaterial(kind: Kind, mode: "cut" | "gash"): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       ...LIGHT,
@@ -232,7 +232,7 @@ export function fruitMaterial(kind: Kind, mode: "whole" | "cut" | "gash"): Shade
     defines: {
       SKIN: kind.skin,
       FLESH: kind.flesh,
-      ...(mode === "cut" ? { CUT: "" } : mode === "gash" ? { GASH: GASHES } : {}),
+      ...(mode === "cut" ? { CUT: "" } : { GASH: GASHES }),
     },
     side: mode === "gash" ? FrontSide : DoubleSide,
     vertexShader: VERTEX,

@@ -3,16 +3,20 @@ import { Group, Mesh, Quaternion, ShaderMaterial, Vector3 } from "three";
 import type { Frame, Hand } from "../contracts";
 import { FINISH } from "../room/glsl";
 import { vivid } from "./arena/shared";
-import type { Clash } from "./clash";
-import type { Resting } from "./ground";
-import { createHeld } from "./held";
+import { type Clash, createPair } from "./clash";
+import { createStop, type Resting } from "./ground";
 import { HAND_TONE, woodTexture } from "./material";
 import { createSwordLight } from "./sword-light";
 import { BLADE_LENGTH, swordGeometry } from "./sword-shape";
 import { createTrail } from "./sword-trail";
 
 const BASE = 0.085;
-const PITCH = Math.PI / 4;
+/** Degrees the blade is turned from the handle in the fist towards where the controller points. */
+export const DEFAULT_TILT = 12;
+const MOST_TILT = 45;
+/** Degrees a second a pushed thumbstick tilts it. */
+const TILT_SPEED = 25;
+const TILT_KEY = "flecten.vr.sword.tilt";
 /** Seconds a hit keeps the blade swollen and its trail bright. */
 const FLARE = 0.1;
 
@@ -83,8 +87,6 @@ export interface Sword {
   lastTip: Vector3;
   grip: Vector3;
   turn: Quaternion;
-  /** The turn it is drawn with: `turn`, held off what it can not go through. */
-  shown: Quaternion;
   /** Tip speed in metres per second. */
   speed: number;
   /** Held and fully drawn: only then it cuts. */
@@ -94,11 +96,13 @@ export interface Sword {
 export interface Swords {
   object: Group;
   list: [Sword, Sword];
-  /** The two edges against each other, and each against the ground. */
+  /** Where the two edges cross each other and each the ground; they pass through both. */
   clash: Clash;
   resting: [Resting, Resting];
   /** `drawn` 0 is just the grip, 1 the full edge; `length` scales the edge; `origin` is the arena's. */
   update(frame: Frame, drawn: number, length: number, origin?: Vector3): void;
+  /** A thumbstick pushed up or down tilts both blades, up raises the tip; the tilt is remembered. */
+  tilt(frame: Frame): void;
   /** The edge swells for a moment on impact. */
   flare(hand: number): void;
 }
@@ -139,7 +143,6 @@ export function createSwords(): Swords {
     lastTip: new Vector3(),
     grip: new Vector3(),
     turn: new Quaternion(),
-    shown: new Quaternion(),
     speed: 0,
     live: false,
   });
@@ -155,13 +158,20 @@ export function createSwords(): Swords {
   const align = new Quaternion();
   const scale = new Vector3();
   const was = [false, false];
-  const held = createHeld();
+  const pair = createPair();
+  const stops = [createStop(), createStop()] as const;
   const nowhere = new Vector3();
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(TILT_KEY);
+  } catch {}
+  const saved = stored === null ? Number.NaN : Number(stored);
+  let tilt = saved >= 0 && saved <= MOST_TILT ? saved : DEFAULT_TILT;
   const real = new Vector3();
   const shownBase = new Vector3();
   const shownTip = new Vector3();
 
-  /** The blade sits where the grip is, pitched forward from the rod in the fist towards where the controller points. */
+  /** The blade continues the handle in the fist, tipped a little towards where the controller points. */
   const pose = (hand: Hand, sword: Sword): void => {
     hand.grip.decompose(sword.grip, sword.turn, scale);
     rod.set(0, 0, -1).applyQuaternion(sword.turn);
@@ -169,15 +179,27 @@ export function createSwords(): Swords {
     const angle = rod.angleTo(ray);
     if (angle > 0.05) axis.crossVectors(rod, ray).normalize();
     else axis.set(-1, 0, 0).applyQuaternion(sword.turn);
-    align.setFromAxisAngle(axis, angle > 0.05 ? Math.min(PITCH, angle) : PITCH);
+    const pitch = (tilt * Math.PI) / 180;
+    align.setFromAxisAngle(axis, angle > 0.05 ? Math.min(pitch, angle) : pitch);
     sword.turn.premultiply(align);
   };
 
   return {
     object,
     list,
-    clash: held.clash,
-    resting: held.resting,
+    clash: pair.state,
+    resting: [stops[0].state, stops[1].state],
+    tilt(frame) {
+      let push = 0;
+      for (const hand of frame.hands) if (Math.abs(hand.stick.y) > 0.5) push += hand.stick.y;
+      if (!push) return;
+      // The stick reads positive towards the person: down, which drops the tip.
+      const wanted = tilt + Math.max(-1, Math.min(1, push)) * TILT_SPEED * frame.dt;
+      tilt = Math.max(0, Math.min(MOST_TILT, wanted));
+      try {
+        localStorage.setItem(TILT_KEY, tilt.toFixed(1));
+      } catch {}
+    },
     flare: (hand) => (flares[hand] = 1),
     update(frame, drawn, length, origin = nowhere) {
       for (let s = 0; s < 2; s++) {
@@ -196,19 +218,20 @@ export function createSwords(): Swords {
         }
         current.speed = frame.dt > 0 ? current.tip.distanceTo(current.lastTip) / frame.dt : 0;
       }
-      held.update(list, frame.dt, origin);
+      pair.update(list[0], list[1], frame.dt);
+      stops[0].update(list[0], origin, frame.dt);
+      stops[1].update(list[1], origin, frame.dt);
       for (let s = 0; s < 2; s++) {
         const input = frame.hands[s]!;
         const current = list[s]!;
         const { hand, uniforms } = parts[s]!;
         hand.visible = input.active;
         hand.position.copy(current.grip);
-        hand.quaternion.copy(current.shown);
+        hand.quaternion.copy(current.turn);
         flares[s] = Math.max(0, flares[s]! - frame.dt / FLARE);
         uniforms.reach.value = drawn * length;
         uniforms.flare.value = flares[s]!;
-        // Trail and halo follow what is drawn.
-        direction.set(0, 0, -1).applyQuaternion(current.shown);
+        direction.set(0, 0, -1).applyQuaternion(current.turn);
         shownBase.copy(current.grip).addScaledVector(direction, BASE);
         const full = BLADE_LENGTH * length;
         shownTip.copy(shownBase).addScaledVector(direction, full * drawn);

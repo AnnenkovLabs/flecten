@@ -26,6 +26,14 @@ export const GAME_MESSAGES = {
     "両手を上げるか、両方のトリガーを引く",
     "举起双手，或扣住两个扳机",
   ],
+  "Tilt the swords with the thumbstick": [
+    "Наклон мечей меняется стиком",
+    "Нахил мечів змінюється стіком",
+    "Inclina las espadas con el joystick",
+    "Incline as espadas com o analógico",
+    "スティックで剣の角度を調整できます",
+    "用摇杆调整剑的倾角",
+  ],
   "Small space: moves stay close": [
     "Тесновато: движения будут ближе",
     "Тіснувато: рухи будуть ближче",

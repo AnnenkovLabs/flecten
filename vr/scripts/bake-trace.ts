@@ -1,24 +1,25 @@
 /** Light arriving at points: direct from the emitters, four diffuse bounces, contact occlusion, and which way most of it comes. */
 import { type Box3, BufferAttribute, BufferGeometry, DoubleSide, Ray, Vector3 } from "three";
 import { MeshBVH } from "three-mesh-bvh";
-import { buildStatics } from "../src/room/statics";
-import { createEmitters, halton, LAYERS } from "./bake-lights";
+import { type PlaceName, PLACES } from "../src/places/statics";
+import { createEmitters, createPointEmitters, halton, LAYERS } from "./bake-lights";
 
-export interface Job { ids: Uint32Array; position: Float32Array; normal: Float32Array; away: boolean; jitter: boolean }
+export interface Job { place: PlaceName; ids: Uint32Array; position: Float32Array; normal: Float32Array; away: boolean; jitter: boolean }
 /** Per point: direct A, indirect A, direct B, indirect B, contact, dominant direction. */
 export const STRIDE = 16;
-/** First bounces; every second path goes on to a second, every fourth to a third, every eighth to a fourth. */
-const PATHS = 72;
+/** First bounces; every second path goes on to a second, every fourth to a third, every eighth to a fourth. `BAKE_PATHS=8` gives a grainy preview. */
+const PATHS = Number(process.env.BAKE_PATHS ?? 72);
 const DEPTH = 4;
 /** A lift where a surface is open to the room, so corners keep their shape without going black. */
 const AMBIENT = [0.062, 0.052, 0.066] as const;
 
-function occluders(away: boolean): { bvh: MeshBVH; index: Uint32Array; albedo: Float32Array } {
+function occluders(place: PlaceName, away: boolean): { bvh: MeshBVH; index: Uint32Array; albedo: Float32Array } {
   const positions: number[] = [];
   const albedo: number[] = [];
   const index: number[] = [];
-  for (const { geometry, group } of buildStatics().statics) {
-    if (away && group !== "room") continue;
+  for (const { geometry, group, loose } of PLACES[place].build().statics) {
+    // What moves or hides at runtime throws no baked shadow.
+    if (loose || (away && group !== "room")) continue;
     const base = positions.length / 3;
     for (const v of geometry.getAttribute("position").array) positions.push(v);
     for (const v of geometry.getAttribute("color").array) albedo.push(v);
@@ -32,10 +33,10 @@ function occluders(away: boolean): { bvh: MeshBVH; index: Uint32Array; albedo: F
   return { bvh: new MeshBVH(merged), index: indices, albedo: new Float32Array(albedo) };
 }
 
-const trees: Array<ReturnType<typeof occluders> | undefined> = [];
+const trees: Partial<Record<string, ReturnType<typeof occluders>>> = {};
 
 export function trace(job: Job): Float32Array {
-  const { bvh, index, albedo } = (trees[job.away ? 1 : 0] ??= occluders(job.away));
+  const { bvh, index, albedo } = (trees[`${job.place}/${job.away}`] ??= occluders(job.place, job.away));
   const ray = new Ray();
   const met = new Vector3();
   let within = 0;
@@ -51,7 +52,8 @@ export function trace(job: Job): Float32Array {
     within = Math.max(0, distance - 0.012) ** 2;
     return !bvh.shapecast(blocker);
   };
-  const emitters = createEmitters(clear);
+  const lights = PLACES[job.place].lights;
+  const emitters = lights ? createPointEmitters(clear, lights) : createEmitters(clear);
 
   const tangent = new Vector3();
   const bitangent = new Vector3();

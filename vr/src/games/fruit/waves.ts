@@ -2,6 +2,7 @@
 // the biggest burst on the first beat of every peak part.
 import { seeded } from "../random";
 import { PHRASE, type Section } from "../songs";
+import { aside, comesFrom, meet, SPAN, WIDEST } from "./field";
 import { BANANA_KIND, type Power, SPECIAL, WATERMELON } from "./kinds";
 
 export interface Throw {
@@ -9,7 +10,9 @@ export interface Throw {
   at: number;
   /** Degrees right of straight ahead. */
   bearing: number;
-  /** 0 at the belly, 1 just over the eyes. */
+  /** The same where it comes up. */
+  from: number;
+  /** 0 at the hip, 1 a hand above the head. */
   height: number;
   kind: number;
   bomb: boolean;
@@ -24,7 +27,7 @@ export interface Throw {
 export const walk = (tempo: number): number => (tempo < 0.42 ? tempo * 2 : tempo);
 
 /** s a single, p a pair for both hands, x two arcs crossing, a number a fan of so many. */
-type Shape = "s" | "p" | "x" | 3 | 4 | 5 | 6 | 7;
+type Shape = "s" | "p" | "x" | 3 | 4;
 interface Act {
   /** Fruit a second. */
   rate: number;
@@ -34,50 +37,50 @@ interface Act {
   burst: number;
   shapes: ReadonlyArray<readonly [Shape, number]>;
 }
-/** The round in thirds. */
+/** The round in thirds: few, big and slow enough to read. */
 const ACTS: readonly Act[] = [
   {
-    rate: 2.2,
+    rate: 1.2,
+    most: 6,
+    burst: 2,
+    shapes: [
+      ["s", 35],
+      ["p", 25],
+      [3, 40],
+    ],
+  },
+  {
+    rate: 1.8,
+    most: 8,
+    burst: 3,
+    shapes: [
+      ["s", 24],
+      ["p", 26],
+      ["x", 8],
+      [3, 30],
+      [4, 12],
+    ],
+  },
+  {
+    rate: 2.6,
     most: 11,
     burst: 3,
     shapes: [
-      ["s", 45],
-      ["p", 20],
-      [3, 25],
-      [4, 10],
-    ],
-  },
-  {
-    rate: 3.4,
-    most: 14,
-    burst: 4,
-    shapes: [
-      ["s", 30],
-      ["p", 25],
-      ["x", 10],
+      ["s", 22],
+      ["p", 30],
+      ["x", 8],
+      [3, 20],
       [4, 20],
-      [5, 15],
-    ],
-  },
-  {
-    rate: 5.4,
-    most: 18,
-    burst: 5,
-    shapes: [
-      ["s", 28],
-      ["p", 36],
-      ["x", 14],
-      [5, 10],
-      [6, 7],
-      [7, 5],
     ],
   },
 ];
 /** Nothing tops out this long before a burst. */
 const BREATH = 0.75;
-/** Metres from the person at which the tops are thrown, near enough for drawing the line. */
-const AWAY = 1.1;
-const HIGH = 0.7;
+/** Metres out at which the tops are thrown, near enough for drawing the line of a fan. */
+const AWAY = meet(0.62);
+/** Two groups topping out this close in seconds keep this many degrees apart for the eye. */
+const APART = 0.7;
+const CLEAR = 19;
 /** How often each fruit comes, by its place in `KINDS`. */
 const OFTEN = [9, 5, 5, 11, 7, 6, 8, 7, 7, 7, 7, 5, 6] as const;
 /** The ones small enough to fly side by side. */
@@ -101,6 +104,8 @@ export function compose(
   const snap = (at: number): number => Math.round((at * 2) / beat) * (beat / 2);
   let fans = 0;
   let side = 1;
+  let turn = 1;
+  let high = false;
   let throws = 0;
   let bananas = 0;
   let last = 0;
@@ -120,11 +125,17 @@ export function compose(
     }
   };
 
-  const add = (at: number, bearing: number, height: number, more: Partial<Throw> = {}): void => {
+  const thrown = (
+    at: number,
+    bearing: number,
+    height: number,
+    more: Partial<Throw> = {},
+  ): Throw => {
     const hand = more.hand ?? (bearing < 0 ? 0 : 1);
-    out.push({
+    return {
       at,
       bearing,
+      from: comesFrom(random, bearing),
       height,
       kind: fruit(),
       bomb: false,
@@ -132,71 +143,107 @@ export function compose(
       angle: random() < 0.75 ? (hand === 0 ? 0.7 : -0.7) : Math.PI + (hand === 0 ? -0.7 : 0.7),
       ...more,
       hand,
-    });
+    };
   };
 
-  const single = (at: number): void => {
-    side = -side;
-    const next = BANANAS[bananas];
-    if (next && at / until >= next[0]) {
-      bananas++;
-      add(at, side * 22, 0.6, { kind: SPECIAL[next[1]] });
-      return;
+  /** High over the shoulders or low by the hips: the arm has somewhere to go. */
+  const height = (up = random() < 0.8): number => (up ? 0.75 + random() * 0.25 : random() * 0.2);
+
+  /** The height as it is seen: near straight ahead a high top is held under the chin. */
+  const seen = (one: Throw): number =>
+    Math.abs(one.bearing) < 20 ? Math.min(one.height, 0.38) : one.height;
+
+  /** Takes the first of a few tries that covers nothing already in the air. */
+  const place = (make: () => Throw[]): number => {
+    for (let tries = 0; tries < 8; tries++) {
+      const group = make();
+      const free = group.every((one) =>
+        out.every(
+          (other) =>
+            Math.abs(one.at - other.at) > APART ||
+            Math.hypot(one.bearing - other.bearing, (seen(one) - seen(other)) * 50) > CLEAR,
+        ),
+      );
+      if (!free) continue;
+      out.push(...group);
+      return group.length;
     }
-    // One in eight from the middle of the round on, and only where no sweep is meant to pass.
-    const bomb = at / until > 0.4 && throws >= 7;
-    if (bomb) throws = -1;
-    add(at, side * (bomb ? 24 + random() * 20 : 12 + random() * 34), 0.1 + random() * 0.85, {
-      bomb,
-    });
+    return 0;
   };
 
-  /** `count` in one straight line on one side, level or slanting, for one sweep of one hand. */
-  const fan = (at: number, count: number, hand: 0 | 1): void => {
+  /** By turns left and right, high and low, so that the arm has to travel between them. */
+  const single = (at: number): number => {
+    const way = -turn;
+    const [share, banana] = BANANAS[bananas] ?? [Infinity];
+    const power = at / until >= share ? banana : undefined;
+    // One in eight from the middle of the round on, and only where no sweep is meant to pass.
+    const bomb = !power && at / until > 0.4 && throws >= 7;
+    const threw = place(() => {
+      const up = height(!high);
+      const more = power ? { kind: SPECIAL[power] } : { bomb };
+      return [thrown(at, way * aside(random, up), up, more)];
+    });
+    if (!threw) return 0;
+    turn = way;
+    high = !high;
+    if (power) bananas++;
+    if (bomb) throws = -1;
+    return threw;
+  };
+
+  /**
+   * `count` in one straight line, for one long sweep of one hand: from low in front up and out to its
+   * side. Alone it starts across the body; in a burst each hand keeps to its own side.
+   */
+  const fan = (at: number, count: number, hand: 0 | 1, own: boolean): Throw[] => {
     fans++;
-    const way = hand === 0 ? 1 : -1;
-    const span = Math.min(56, 11.5 * (count - 1));
-    const centre = -way * (Math.max(6, span / 2 - 6) + random() * 10);
-    const slope = [0, 0.55, -0.55, 0.3, -0.3][Math.floor(random() * 5)]!;
-    const middle = 0.5 + (random() - 0.5) * 0.25;
-    const wide = 2 * AWAY * Math.sin((span * Math.PI) / 360);
-    const angle = Math.atan2(way * wide, -way * slope * HIGH);
+    const way = hand === 0 ? -1 : 1;
+    const inner = own ? 14 : 4 - WIDEST;
+    const outer = WIDEST - random() * 2;
+    const low = random() * 0.06;
+    const rise = 0.86 + random() * 0.08;
+    const wide = (AWAY * (outer - inner) * Math.PI) / 180;
+    // Mostly down and in, now and then back up the same line.
+    const angle = Math.atan2(-way * wide, rise * SPAN) + (random() < 0.7 ? 0 : Math.PI);
     // Now and then all of one sort, like a basket tipped out.
     const same = random() < 0.3 ? fruit(SMALL) : undefined;
-    for (let i = 0; i < count; i++) {
-      const k = i / (count - 1) - 0.5;
-      add(at + i * 0.012, centre + way * span * k, middle + way * slope * k, {
+    return Array.from({ length: count }, (_, i) => {
+      const k = i / (count - 1);
+      const bearing = way * (outer + (inner - outer) * k);
+      return thrown(at + i * 0.012, bearing, low + rise * (1 - k), {
+        // Up along the whole front, closing into the line.
+        from: bearing * 1.25,
         fan: fans,
         hand,
         angle,
-        kind: same ?? fruit(count > 3 ? SMALL : undefined),
+        kind: same ?? fruit(own || count > 3 ? SMALL : undefined),
       });
-    }
+    });
   };
 
-  /** How many it threw. */
+  /** How many it threw, none when there was no free place. */
   const figure = (at: number, shape: Shape): number => {
     if (at > until * 0.4) throws++;
-    if (shape === "s") {
-      single(at);
-      return 1;
-    }
-    if (shape === "p") {
-      const bearing = 18 + random() * 22;
-      const height = 0.25 + random() * 0.55;
-      add(at, -bearing, height, { hand: 0 });
-      add(at, bearing, height, { hand: 1 });
-      return 2;
-    }
-    if (shape === "x") {
-      // Two that cross in front of the chest, one high, one low.
-      add(at, 9, 0.75, { hand: 0, angle: 0.8 });
-      add(at, -9, 0.3, { hand: 1, angle: -0.8 });
-      return 2;
-    }
+    if (shape === "s") return single(at);
+    if (shape === "p")
+      return place(() => {
+        const up = height();
+        // Far enough apart that the two of the biggest do not touch.
+        const bearing = aside(random, up, 16);
+        const from = comesFrom(random, bearing);
+        return [
+          thrown(at, -bearing, up, { hand: 0, from: -from }),
+          thrown(at, bearing, up, { hand: 1, from }),
+        ];
+      });
+    if (shape === "x")
+      // Two that cross in front of the body, one under the chin, one by the hips.
+      return place(() => [
+        thrown(at, 14, 0.36, { hand: 0, angle: 0.8, from: -40 }),
+        thrown(at, -14, 0.02, { hand: 1, angle: -0.8, from: 40 }),
+      ]);
     side = -side;
-    fan(at, shape, side < 0 ? 0 : 1);
-    return shape;
+    return place(() => fan(at, shape, side < 0 ? 0 : 1, false));
   };
 
   const actAt = (at: number): Act => ACTS[Math.min(2, Math.floor((3 * at) / until))]!;
@@ -212,11 +259,11 @@ export function compose(
     const act = actAt(time);
     const burst = bursts[nextBurst];
     if (burst !== undefined && time > burst - BREATH) {
-      // The breath is not left longer than it should be.
-      if (burst - (out.at(-1)?.at ?? 0) > 1.05) single(snap(burst - BREATH));
       const half = actAt(burst).burst;
-      fan(burst, half, 0);
-      fan(burst, half, 1);
+      // The breath is not left longer than it should be.
+      const spare = actAt(burst).most - 2 * half - within(burst - BREATH);
+      if (spare > 0 && burst - (out.at(-1)?.at ?? 0) > 1.05) single(snap(burst - BREATH));
+      out.push(...fan(burst, half, 0, true), ...fan(burst, half, 1, true));
       nextBurst++;
       time = snap(burst + Math.min(1.5, (half * 1.5) / actAt(burst).rate));
       continue;
@@ -230,8 +277,8 @@ export function compose(
     // Room is kept in the window for the burst that is coming.
     const kept = burst !== undefined && burst - time < 3 ? 2 * actAt(burst).burst : 0;
     const room = act.most - kept - within(time);
-    if (typeof shape === "number" && shape > room) shape = room >= 3 ? (room as Shape) : "s";
-    const threw = room > 0 || time - (out.at(-1)?.at ?? 0) > 1.4 ? figure(time, shape) : 0;
+    if (typeof shape === "number" ? shape > room : shape !== "s" && room < 2) shape = "s";
+    const threw = room > 0 ? figure(time, shape) : 0;
     // On the half beat, and never so close that two groups read as one.
     time = Math.max(snap(time + beat / 2), snap(time + threw / act.rate));
   }
@@ -242,10 +289,13 @@ export function compose(
 export function extra(at: number, side: number, random: () => number): Throw {
   const hand = side < 0 ? 0 : 1;
   const small = SMALL[Math.floor(random() * SMALL.length)]!;
+  const height = random() < 0.8 ? 0.75 + random() * 0.25 : random() * 0.2;
+  const bearing = side * aside(random, height);
   return {
     at,
-    bearing: side * (16 + random() * 32),
-    height: 0.15 + random() * 0.8,
+    bearing,
+    from: comesFrom(random, bearing),
+    height,
     kind: random() < 0.2 ? BANANA_KIND : random() < 0.12 ? WATERMELON : small,
     bomb: false,
     fan: 0,

@@ -35,8 +35,17 @@ import { createTwinkle } from "./twinkle";
 const VOLUME = 0.55;
 const STILL = { x: 0, z: 0 };
 
+export interface EveningRoom extends Room {
+  /** The leaf of the door to the library; the places module hangs it on its hinges. */
+  door: Mesh;
+  /** Everything of the room but the teammate. */
+  inside: Group;
+  /** The person is in the hall or the library: the room and the teammate are not there. */
+  away(on: boolean): void;
+}
+
 /** The evening room with its teammate. The host renders `scene` and calls `update` once a frame. */
-export function createRoom(options: { mascot?: string } = {}): Room {
+export function createRoom(options: { mascot?: string } = {}): EveningRoom {
   const scene = new Scene();
   scene.background = new Color(0x1b1a20);
   const table = new Group();
@@ -48,11 +57,16 @@ export function createRoom(options: { mascot?: string } = {}): Room {
 
   const { statics } = buildStatics();
   const materials = createRoomMaterials();
+  let door = new Mesh();
   for (const part of statics) {
     if (part.ghost) continue;
     const mesh = new Mesh(part.geometry, part.lit ? materials.lit[part.surface] : materials.vertex);
     mesh.matrixAutoUpdate = false;
-    groups[part.group].add(mesh);
+    // The door's leaf is the one thing of the statics that turns.
+    if (part.loose) {
+      door = mesh;
+      inside.add(mesh);
+    } else groups[part.group as keyof typeof groups].add(mesh);
   }
 
   const shape: MascotShape =
@@ -115,6 +129,7 @@ export function createRoom(options: { mascot?: string } = {}): Room {
   let working = false;
   let breathing = 0;
   let now = 0;
+  let gone = false;
 
   return {
     scene,
@@ -124,6 +139,14 @@ export function createRoom(options: { mascot?: string } = {}): Room {
     touchables: secrets.touchables,
     secrets: SECRETS,
     onSecret: secrets.on,
+    door,
+    inside,
+    away(on) {
+      gone = on;
+      inside.visible = mate.root.visible = !on;
+      // The fire still crackles behind the doors.
+      ambience.volume(on ? VOLUME * 0.4 : VOLUME);
+    },
     ready: Promise.all([loadBake(statics, materials.light), outside.ready]).then(() => {}),
     setState(state) {
       working = state.working;
@@ -142,6 +165,7 @@ export function createRoom(options: { mascot?: string } = {}): Room {
     update(frame: Frame) {
       const { dt } = frame;
       now = time.value = frame.time;
+      if (gone) return ambience.update(frame.head, 0, 0);
       const night = frame.away > 0.5;
       if (night === inside.visible) {
         inside.visible = !night;

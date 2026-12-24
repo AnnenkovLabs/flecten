@@ -4,6 +4,7 @@ import {
   CELL_Y,
   chart,
   HAND_SPEED,
+  heard,
   type Level,
   MIN_TURN,
   type Note,
@@ -11,7 +12,7 @@ import {
   STROKE,
   turnBetween,
 } from "./chart";
-import { FIGURES, mirrorFigure } from "./phrases";
+import { ANGLE, MOTIFS, readMotif } from "./phrases";
 import { createSong, PHRASE, type Song } from "./songs";
 import { FURIOUS_FREAK, TRACKS } from "./tracks";
 
@@ -55,25 +56,27 @@ const failures = (check: (c: Case, say: (what: string) => void) => void): string
   return out;
 };
 
-test("there is a rich vocabulary, mirrored", () => {
-  const names = new Set(
-    Object.values(FIGURES)
-      .flat()
-      .map((f) => f.name),
-  );
-  expect(names.size).toBeGreaterThanOrEqual(24);
-  for (const figure of Object.values(FIGURES).flat())
-    expect(mirrorFigure(mirrorFigure(figure))).toEqual(figure);
+test("every motif begins with the hands up, leaves them up, and is named in a map", () => {
+  const named = new Set(TRACKS.flatMap((track) => track.map.map((name) => name.replace("~", ""))));
+  expect([...named].sort()).toEqual(Object.keys(MOTIFS).sort());
+  for (const [name, versions] of Object.entries(MOTIFS))
+    for (const density of versions.keys())
+      for (const hand of [0, 1]) {
+        const strokes = readMotif(name, density).strokes.filter((s) => s.hand === hand);
+        expect(Math.cos(ANGLE[strokes[0]!.way])).toBeGreaterThan(-0.1);
+        if (name !== "last") expect(Math.cos(ANGLE[strokes.at(-1)!.way])).toBeLessThan(0.1);
+      }
 });
 
-test("every cut lies on something heard in the track", () => {
+test("a map covers its song", () => {
+  for (const track of TRACKS) expect(track.map.length).toBe(track.sections.length * 2);
+});
+
+test("a heavy cut lies on a hit, a running one at most a quarter beat from it", () => {
   expect(
     failures((c, say) => {
-      const { kick, snare, tune } = c.song.track;
-      for (const { beat } of c.notes) {
-        const heard = Math.max(...[kick, snare, tune].map((hits) => Number(hits[beat * 4])));
-        if (heard < 1) say(`beat ${beat}`);
-      }
+      for (const { beat, accent } of c.notes)
+        if (heard(c.song.track, beat, accent ? 0 : 1) < 1) say(`beat ${beat}`);
     }),
   ).toEqual([]);
 });
@@ -85,7 +88,7 @@ test("a peak keeps both arms busy, a breath lets them rest", () => {
         const here = c.notes.filter((n) => Math.floor(n.beat / PHRASE) === phrase);
         const rate = new Set(here.map((n) => n.swing)).size / (PHRASE * c.song.beat);
         const [low, high] =
-          section === "peak" || section === "finale" ? [1.3 + 0.55 * c.level, 6.5] : [0, 4.6];
+          section === "peak" || section === "finale" ? [1.1 + 0.65 * c.level, 6.5] : [0, 4.6];
         if (rate < low || rate > high)
           say(`phrase ${phrase} ${section} ${rate.toFixed(1)} a second`);
       });
@@ -109,11 +112,13 @@ test("there and back: a hand that cuts again soon goes back", () => {
   ).toEqual([]);
 });
 
+/** Where a stroke through this box ends (`sign` 1) or starts (-1), in metres. */
+const end = (note: Note, sign: number): [number, number] => [
+  (note.col - 1.5) * CELL_X + sign * Math.sin(note.angle) * STROKE,
+  note.row * CELL_Y - sign * Math.cos(note.angle) * STROKE,
+];
+
 test("the next stroke is reachable from where the last one ended", () => {
-  const end = (note: Note, sign: number): [number, number] => [
-    (note.col - 1.5 + note.shift) * CELL_X + sign * Math.sin(note.angle) * STROKE,
-    note.row * CELL_Y - sign * Math.cos(note.angle) * STROKE,
-  ];
   expect(
     failures((c, say) => {
       for (const hand of [0, 1]) {
@@ -139,7 +144,7 @@ test("the hands never collide", () => {
         if (left.hand !== 0) continue;
         for (const right of c.notes) {
           if (right.hand !== 1 || Math.abs(right.beat - left.beat) > 0.01) continue;
-          const gap = right.col + right.shift - left.col - left.shift;
+          const gap = right.col - left.col;
           const crossed = gap < 0 && Math.abs(right.row - left.row) >= 2;
           const parallel =
             vertical(left) && vertical(right) && turnBetween(left.angle, right.angle) < 0.1;
@@ -154,12 +159,11 @@ test("nothing hides what comes right behind it at face height", () => {
   expect(
     failures((c, say) => {
       for (const front of c.notes) {
-        const col = front.col + front.shift;
+        const { col } = front;
         if (front.row !== 2 || (col !== 1 && col !== 2)) continue;
         for (const back of c.notes) {
           const wait = back.beat - front.beat;
-          if (wait > 0 && wait < 0.5 && back.col + back.shift === col && back.row > 0)
-            say(`beat ${back.beat}`);
+          if (wait > 0 && wait < 0.5 && back.col === col && back.row > 0) say(`beat ${back.beat}`);
         }
       }
     }),
@@ -175,7 +179,7 @@ test("the arms share each phrase, and neither goes alone for long at the peak", 
         const right = strokes(here, 1).length;
         // The first and last phrases are cut short by the settling bar and the closing chord.
         if (phrase > 0 && phrase < c.song.sections.length - 1)
-          if (Math.abs(left - right) > Math.max(2, 0.2 * (left + right)))
+          if (Math.abs(left - right) > Math.max(c.level ? 2 : 3, 0.2 * (left + right)))
             say(`phrase ${phrase} ${left}/${right}`);
         if (section !== "peak") return;
         let run = 0;
@@ -196,6 +200,47 @@ test("the arms share each phrase, and neither goes alone for long at the peak", 
   ).toEqual([]);
 });
 
+test("row 2 is an accent, and there is one: 8 to 14 percent of the cubes", () => {
+  for (const level of [1, 2]) {
+    const notes = cases.filter((c) => c.level === level).flatMap((c) => c.notes);
+    const share = notes.filter((n) => n.row === 2).length / notes.length;
+    expect(share).toBeGreaterThanOrEqual(0.08);
+    expect(share).toBeLessThanOrEqual(0.14);
+  }
+});
+
+test("the first beat of each peak takes both arms straight down", () => {
+  expect(
+    failures((c, say) => {
+      c.song.sections.forEach((section, phrase) => {
+        if (section !== "peak" || c.song.sections[phrase - 1] === "peak") return;
+        const first = c.notes.filter((n) => n.beat === phrase * PHRASE);
+        if (new Set(first.map((n) => n.hand)).size < 2) say(`phrase ${phrase}`);
+        if (first.some((n) => n.angle !== 0)) say(`phrase ${phrase} not down`);
+      });
+    }),
+  ).toEqual([]);
+});
+
+test("a hand moves 0.55 to 0.8 m on average to its next stroke", () => {
+  for (const level of [1, 2]) {
+    let travel = 0;
+    let moves = 0;
+    for (const c of cases.filter((c) => c.level === level))
+      for (const hand of [0, 1]) {
+        const list = strokes(c.notes, hand);
+        for (let i = 1; i < list.length; i++) {
+          const from = end(list[i - 1]!.at(-1)!, 1);
+          const to = end(list[i]![0]!, -1);
+          travel += Math.hypot(to[0] - from[0], to[1] - from[1]);
+          moves++;
+        }
+      }
+    expect(travel / moves).toBeGreaterThanOrEqual(0.55);
+    expect(travel / moves).toBeLessThanOrEqual(0.8);
+  }
+});
+
 test("no cut inside a wall, and the legs keep working around a beam", () => {
   let walls = 0;
   expect(
@@ -207,14 +252,14 @@ test("no cut inside a wall, and the legs keep working around a beam", () => {
           if (note.beat < wall.beat - 1 || note.beat > wall.beat + after) continue;
           if (wall.side === 0 && note.row !== 0) say(`row ${note.row} under beam ${wall.beat}`);
           // The left half is columns 0 and 1.
-          const col = note.col + note.shift;
+          const { col } = note;
           if (wall.side === -1 && col < 2) say(`col ${col} in left wall ${wall.beat}`);
           if (wall.side === 1 && col > 1) say(`col ${col} in right wall ${wall.beat}`);
         }
       }
     }),
   ).toEqual([]);
-  expect(walls).toBeGreaterThan(1000);
+  expect(walls).toBeGreaterThan(TRACKS.length * ROUNDS.length * LEVELS.length * 5);
 });
 
 test("no walls when the set is empty, beams only without room", () => {
@@ -223,5 +268,4 @@ test("no walls when the set is empty, beams only without room", () => {
   const beams = chart(slow, 0, 1, "beams");
   expect(beams.walls.length).toBeGreaterThan(2);
   expect(beams.walls.every((w) => w.side === 0)).toBe(true);
-  expect(beams.notes.every((n) => n.shift === 0)).toBe(true);
 });

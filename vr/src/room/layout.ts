@@ -69,6 +69,13 @@ export const CANDLES = [
 export const SHELF = { x: -2.42, z: -1.45, width: 1.4, top: 0.84 } as const;
 export const CLOCK = { u: FIREPLACE.u, y: 1.56, radius: 0.15 } as const;
 export const TREE = { x: 2.0, z: -2.55, height: 1.74, radius: 0.52 } as const;
+/** The door to the library: on the right wall towards the chair, seen by turning the head to the right. */
+export const DOOR_AT = (() => {
+  const [ax, az] = CORNER.farRight;
+  const [bx, bz] = CORNER.nearRight;
+  const z = -0.4;
+  return { x: ax + ((z - az) / (bz - az)) * (bx - ax), z, yaw: Math.atan2(az - bz, bx - ax) };
+})();
 export const CAT = { x: -2.02, z: -2.6, yaw: 0.6, seat: 0.3 } as const;
 export const GLOBE = { x: -0.66, z: -0.93 } as const;
 

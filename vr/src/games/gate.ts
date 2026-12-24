@@ -58,7 +58,7 @@ export function createGate(): Gate {
       const note = [
         ...(kind === "squats"
           ? [t("Squat under the snow beams, ring the bells. Seated: just the bells")]
-          : []),
+          : [t("Tilt the swords with the thumbstick")]),
         ...(small ? [t("Small space: moves stay close")] : []),
       ].join(". ");
       if (note) lines(note, 28, 600, y + 6);

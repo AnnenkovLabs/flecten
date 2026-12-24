@@ -1,6 +1,6 @@
 import type { Frame } from "../contracts";
 
-export type Buzz = "tick" | "hit" | "miss" | "cut" | "crunch" | "wall" | "clash";
+export type Buzz = "tick" | "hit" | "miss" | "cut" | "heavy" | "crunch" | "wall";
 
 /** [delay, strength, ms] per pulse. */
 const PATTERNS: Record<Buzz, ReadonlyArray<readonly [number, number, number]>> = {
@@ -16,18 +16,17 @@ const PATTERNS: Record<Buzz, ReadonlyArray<readonly [number, number, number]>> =
     [0.024, 0.55, 30],
     [0.054, 0.3, 36],
   ],
+  // An accent: the same front, held longer.
+  heavy: [
+    [0, 1, 50],
+    [0.05, 0.85, 45],
+    [0.095, 0.5, 50],
+  ],
   // The resistance of something big: it holds on, then gives.
   crunch: [
     [0, 1, 80],
     [0.08, 0.7, 45],
     [0.13, 0.35, 45],
-  ],
-  // Steel on steel: full strength, ringing out.
-  clash: [
-    [0, 1, 50],
-    [0.05, 0.7, 40],
-    [0.1, 0.4, 40],
-    [0.16, 0.2, 40],
   ],
   wall: [
     [0, 0.35, 80],

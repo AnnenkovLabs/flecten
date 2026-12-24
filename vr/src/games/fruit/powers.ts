@@ -113,7 +113,7 @@ export function createPowers(
     pour(dt, clock, tempo, launch) {
       pouring -= dt;
       const beat = walk(tempo);
-      const gap = left.frenzy > 0 ? beat / 2 : heat > 0 ? (beat * 16) / heat : 0;
+      const gap = left.frenzy > 0 ? beat : heat > 0 ? (beat * 16) / heat : 0;
       if (!gap) pouring = Math.max(pouring, beat);
       else if (pouring <= 0) {
         pouring = gap;

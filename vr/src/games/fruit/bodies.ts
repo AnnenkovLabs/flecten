@@ -1,8 +1,9 @@
 // Fruit and pieces in the air: their flight, their landing and what a blade's plane makes of them.
 import { type Matrix4, Quaternion, Vector3, Vector4 } from "three";
 import type { Target } from "../types";
-import { GRAVITY } from "./juice";
-import { KINDS } from "./kinds";
+import { BOMB, BOMB_GROW } from "./bomb";
+import { DRAG, FALL } from "./field";
+import { girth, KINDS } from "./kinds";
 import type { Stage, Surface } from "./stage";
 
 const POOL = 72;
@@ -67,11 +68,12 @@ export interface Bodies {
   clear(): void;
 }
 
-/** The radius that stands for a piece: smaller with every cut. */
-export const radiusOf = (body: Body): number => {
-  const kind = KINDS[body.kind]!;
-  return ((kind.r * 2 + kind.h) / 3) * [1, 0.8, 0.65][body.cuts]!;
-};
+/** How much larger than its shape is drawn it flies. */
+export const growOf = (body: Body): number => (body.bomb ? BOMB_GROW : KINDS[body.kind]!.grow);
+
+/** The radius that stands for a body or a piece, in metres: smaller with every cut. */
+export const radiusOf = (body: Body): number =>
+  body.bomb ? BOMB * BOMB_GROW : girth(KINDS[body.kind]!) * [1, 0.8, 0.65][body.cuts]!;
 
 export function createBodies(stage: Stage): Bodies {
   const list: Body[] = Array.from({ length: POOL }, () => ({
@@ -144,6 +146,7 @@ export function createBodies(stage: Stage): Bodies {
       from.copy(body.at);
       facing.copy(body.turn);
       speed.copy(body.velocity);
+      const gap = radiusOf(body) * 0.1;
       const { cuts, kind: of } = body;
       body.live = false;
       for (const side of [1, -1]) {
@@ -158,14 +161,15 @@ export function createBodies(stage: Stage): Bodies {
         // The middle of what is left lies half way between the cut and the far side.
         piece.centre.copy(centre).addScaledVector(cut, -cut.dot(centre) + (d - side * reach) / 2);
         piece.turn.copy(facing);
-        piece.at.copy(offset.subVectors(piece.centre, centre).applyQuaternion(facing)).add(from);
+        offset.subVectors(piece.centre, centre).multiplyScalar(kind.grow);
+        piece.at.copy(offset.applyQuaternion(facing)).add(from);
         n.copy(cut).applyQuaternion(facing);
         piece.velocity
           .copy(speed)
           .add(drift)
           .addScaledVector(n, -side * push);
         // Parted already in the frame of the cut.
-        piece.at.addScaledVector(n, -side * 0.012);
+        piece.at.addScaledVector(n, -side * gap);
         // Each half rolls its open face towards the eyes, then settles into a slow tumble.
         piece.axis
           .copy(n)
@@ -182,7 +186,12 @@ export function createBodies(stage: Stage): Bodies {
         if (!body.live) continue;
         body.age += step;
         body.cool -= step;
-        body.velocity.y -= GRAVITY * step;
+        body.velocity.y -= FALL * step;
+        if (body.cuts === 0) {
+          const air = Math.exp(-DRAG * step);
+          body.velocity.x *= air;
+          body.velocity.z *= air;
+        }
         body.at.addScaledVector(body.velocity, step);
         spun.setFromAxisAngle(body.axis, body.spin * step);
         body.turn.premultiply(spun);
@@ -221,7 +230,7 @@ export function createBodies(stage: Stage): Bodies {
       }
     },
     matrix(body, out) {
-      size.setScalar(Math.max(0.001, body.scale));
+      size.setScalar(Math.max(0.001, body.scale) * growOf(body));
       offset.copy(body.centre).multiply(size).applyQuaternion(body.turn);
       return out.compose(world.subVectors(body.at, offset), body.turn, size);
     },

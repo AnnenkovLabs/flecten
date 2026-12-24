@@ -35,11 +35,11 @@ export function layLanes(into: Lanes, place: Place, widen: number): Lanes {
   const { eye, seated, reach } = place;
   into.x = place.spot.x;
   // Arms are as long on a chair and in a small room, so the lanes stay as wide.
-  into.spacing = 0.85 * reach * (1 + 0.12 * widen);
+  into.spacing = 0.95 * reach * (1 + 0.12 * widen);
   into.rows[0] = (seated ? eye - 0.48 : eye * 0.5) - 0.06 * widen;
   into.rows[1] = seated ? eye - 0.08 : eye * 0.81;
   into.rows[2] = (seated ? eye + 0.32 : eye * 1.12) + 0.06 * widen;
-  // The middle of the edge gets there with the arm half stretched; pulled in, the hand is too near.
-  into.plane = place.head.z - (0.36 + 0.9 * reach);
+  // Far enough that the outer half of the blade meets it with the arm two thirds to fully stretched.
+  into.plane = place.head.z - (0.36 + 1.33 * reach);
   return into;
 }

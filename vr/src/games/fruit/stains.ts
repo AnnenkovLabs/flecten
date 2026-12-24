@@ -20,7 +20,7 @@ const RUN = 3;
 /** A paper lantern takes no more than this. */
 const ON_PAPER = 0.07;
 /** Seconds until one has soaked in. */
-export const SOAK = 9;
+export const SOAK = 6;
 
 export interface Stains {
   object: Mesh;
@@ -171,11 +171,11 @@ export function createStains(): Stains {
         vec2 p = vec2(vP.x * vLie.z, vP.y);
         vec2 r = vec2(vLie.x * vP.x + vLie.y * vP.y, (vLie.x * vP.y - vLie.y * vP.x) * vLie.z);
         float inside = splat(p, r);
-        float soak = smoothstep(4.5, ${SOAK.toFixed(1)}, vAge);
+        float soak = smoothstep(2.0, ${SOAK.toFixed(1)}, vAge);
         float alpha = smoothstep(-0.015, 0.015, inside) * (1.0 - soak);
         if (alpha <= 0.004) discard;
         // Fresh it is glossy and bright; drying it goes dull and dark.
-        float wet = exp(-max(vAge - 0.4, 0.0) * 0.45);
+        float wet = exp(-max(vAge - 0.2, 0.0) * 1.2);
         vec4 grain = texture2D(noise, p * 0.3 + vSeed * 3.0);
         // Thick in the middle and along the edge where the juice gathers, thin and clear between.
         float body = smoothstep(0.0, 0.3, inside);
@@ -188,13 +188,14 @@ export function createStains(): Stains {
         vec3 bent = normalize(vec3(-dFdx(thick), -dFdy(thick), length(vec2(dFdx(vP.x), dFdy(vP.x))) * 2.6));
         float shine = pow(max(dot(bent, normalize(vec3(-0.35, 0.65, 0.68))), 0.0), 26.0);
         col *= 1.0 - 0.28 * max(-bent.y, 0.0);
-        col *= mix(0.6, 1.15, wet);
+        // Old ones step back into the wood, so that what still flies reads first.
+        col *= mix(0.55, 1.0, wet);
         col += vec3(1.0, 0.92, 0.82) * shine * (0.04 + 0.8 * wet * wet);
         col += vec3(1.0, 0.72, 0.25) * gold * smoothstep(0.62, 0.8, grain.r) * step(0.5, fract(time * 1.3 + grain.g * 5.0));
         col = mix(col, vec3(0.6, 0.8, 1.0), frost * 0.35);
         // Pale juices are thinner to look through than dark ones.
         float clear = 1.0 - 0.18 * smoothstep(0.35, 0.8, dot(vTone, vec3(0.3, 0.6, 0.1)));
-        gl_FragColor = vec4(col, alpha * (0.87 + 0.11 * body) * clear);
+        gl_FragColor = vec4(col, alpha * (0.87 + 0.11 * body) * clear * mix(0.55, 0.9, wet));
         ${FINISH}
       }`,
   });
