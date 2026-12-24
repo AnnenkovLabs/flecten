@@ -86,8 +86,14 @@ test("workspace focuses one surface, preserves drafts and restores a fitting spl
     await withinWorkspace(page, false);
     await page.screenshot({ path: test.info().outputPath("changes-focused-1180.png") });
 
-    // No split view fits this width, so neither does its menu.
-    await expect(more).toHaveCount(0);
+    // No split view fits this width; the menu keeps the browser.
+    await more.click();
+    await expect(
+      page.getByRole("menuitem", { name: "Открыть браузер", exact: true }),
+    ).toBeVisible();
+    await expect(splitItem).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await changes.focus();
     await page.keyboard.press("ArrowRight");
     await expect(history).toBeFocused();
     await expect(page.locator("#pane-history")).toBeVisible();

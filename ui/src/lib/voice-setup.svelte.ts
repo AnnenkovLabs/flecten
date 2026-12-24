@@ -85,6 +85,15 @@ export function cancelVoice(): void {
 /** Installs the engine of spoken answers; it has no steps to report, only an end. */
 export const speechSetup = $state({ job: null as string | null, ready: false, failure: "" });
 
+/** Whether the saved engine is already installed; without an answer the button offers to install. */
+export async function checkSpeech(): Promise<void> {
+  const response = await requestAgent<Response & { speech?: { engine: string; ready: boolean } }>({
+    type: "voice.status",
+  }).catch(() => undefined);
+  if (!speechSetup.job && response?.speech?.engine === "supertonic")
+    speechSetup.ready = response.speech.ready;
+}
+
 export async function prepareSpeech(): Promise<void> {
   if (speechSetup.job) return;
   const id = crypto.randomUUID();

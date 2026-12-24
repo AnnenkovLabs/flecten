@@ -221,9 +221,10 @@ test("saved command authorization refreshes through the provider settings button
     await page.getByRole("button", { name: "Общее", exact: true }).click();
     await page.getByRole("button", { name: "MCP", exact: true }).click();
     await expect(
-      page.getByRole("checkbox", { name: "Включить MCP-сервер qa-server", exact: true }),
+      page.getByRole("checkbox", { name: "Включить «qa-server»", exact: true }),
     ).toBeAttached();
-    await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeDisabled();
+    // The section saves each change itself.
+    await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
     await auditSettings(h, "mcp-controls");
     await page.getByRole("button", { name: "Навыки", exact: true }).click();
     await expect(page.locator("summary").filter({ hasText: "qa-auth" })).toBeVisible();

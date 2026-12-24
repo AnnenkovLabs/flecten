@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Select from "../controls/Select.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { SPEECH_SPEED, speechDefaults, type SpeechEngine, type SpeechSettingsConfig, SUPERTONIC_VOICES } from "../../lib/voice-settings";
-  import { cancelSpeech, prepareSpeech, speechSetup } from "../../lib/voice-setup.svelte";
+  import { cancelSpeech, checkSpeech, prepareSpeech, speechSetup } from "../../lib/voice-setup.svelte";
   import SettingsNumber from "./SettingsNumber.svelte";
   import SettingsRow from "./SettingsRow.svelte";
 
@@ -11,6 +12,7 @@
   const speech = $derived(config?.voice?.speech ?? speechDefaults());
   const providers = $derived(Object.entries(config?.providers ?? {}).filter(([, entry]) =>
     entry.protocol === "openai-chat" || entry.protocol === "openai-responses"));
+  onMount(checkSpeech);
   function change(patch: Partial<SpeechSettingsConfig>): void {
     if (!config) return;
     config.voice ??= { provider: "", model: "whisper-1", language: "auto" };

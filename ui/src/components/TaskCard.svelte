@@ -53,10 +53,15 @@
   function outside(event: Event): void {
     if (!(event.target instanceof Node) || !card.contains(event.target)) taskCard.hide();
   }
+
+  /** Only a scroll that moves the row matters: a conversation being written scrolls all the time. */
+  function scrolled(event: Event): void {
+    if (event.target instanceof Node && event.target.contains(taskCard.row ?? null)) taskCard.hide();
+  }
 </script>
 
 <svelte:window onblur={taskCard.hide} onresize={taskCard.hide} />
-<svelte:document onkeydowncapture={keydown} onpointerdowncapture={outside} onscrollcapture={outside} oninputcapture={taskCard.hide} />
+<svelte:document onkeydowncapture={keydown} onpointerdowncapture={outside} onscrollcapture={scrolled} oninputcapture={taskCard.hide} />
 
 <div {id} class="task-card" role="tooltip" popover="manual" bind:this={card}
   onpointerenter={taskCard.keep} onpointerleave={taskCard.leave}>
