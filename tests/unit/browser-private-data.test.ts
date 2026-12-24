@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserPrivacySchema } from "../../shared/browser-library";
@@ -99,7 +99,7 @@ describe("the vault is out of the agent's reach", () => {
   });
 
   test("read tools and bash are refused", async () => {
-    const root = await mkdtemp(join(tmpdir(), "vault-reach-"));
+    const root = await realpath(await mkdtemp(join(tmpdir(), "vault-reach-")));
     made.push(root);
     process.env.FLECTEN_PROFILE = join(root, "profile");
     const vault = join(root, "profile", "browser", "vault.json");
