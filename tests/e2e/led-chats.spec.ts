@@ -90,6 +90,8 @@ test("chats another chat started nest under it, fold and link back", async () =>
     });
     await page.locator(".task-row", { hasText: titles[1] }).click();
     await expect(page.locator(".title-line h1")).toContainText(titles[1]);
+    // Rows appear under a resting pointer, and the card of one would cover the conversation.
+    await page.locator("#prompt").hover();
     await inject(app, [
       started(done, "google/gemini-3-pro"),
       {
