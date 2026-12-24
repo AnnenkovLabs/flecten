@@ -18,7 +18,8 @@ const home = process.env.HOME;
 export async function closeComputers() {
   await cleanupDaemons();
   for (const close of closers.splice(0)) await close();
-  process.env.HOME = home;
+  if (home === undefined) delete process.env.HOME;
+  else process.env.HOME = home;
 }
 
 const ORIGIN = "https://example.com/team/app.git";

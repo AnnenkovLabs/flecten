@@ -19,7 +19,8 @@ beforeAll(async () => {
   process.env.HOME = cache;
 });
 afterAll(async () => {
-  process.env.HOME = previousHome;
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
   await rm(cache, { recursive: true, force: true });
 });
 

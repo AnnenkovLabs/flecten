@@ -150,14 +150,14 @@ test("Two projects share one library and neither loses what the other learned", 
   first = await one.save(first, add(first, "from-one"));
   second = await two.save(second, { ...add(second, "from-two"), enabled: true });
   expect(second.entries.map((entry) => entry.id)).toEqual(["from-one", "from-two"]);
-  first = await one.refreshed(first);
+  first = { ...first, ...(await one.library.changed()) };
   expect(first.entries).toHaveLength(2);
   expect(first.processed).toEqual(["from-one", "from-two"]);
   // The switch belongs to a project, the cases belong to the person.
   expect(first.enabled).toBe(false);
   const forgotten = { ...first, entries: first.entries.filter((e) => e.id !== "from-two") };
   await one.save(first, forgotten);
-  expect((await two.refreshed(second)).entries.map((entry) => entry.id)).toEqual(["from-one"]);
+  expect((await two.library.changed())?.entries.map((entry) => entry.id)).toEqual(["from-one"]);
 });
 
 test("The old project file becomes hints in the shared library and keeps a backup", async () => {

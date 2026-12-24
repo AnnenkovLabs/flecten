@@ -42,6 +42,19 @@ describe("unattended runtime restarts", () => {
     expect((await waitForState(client, first.id, "running")).pid).not.toBe(first.pid);
   });
 
+  test("a command that comes while the runtime is stopping is answered by the next one", async () => {
+    const { client, daemon } = await testDaemon({ retain: "clients" });
+    const cwd = await tempDirectory("flecten-daemon-stopping-");
+    const first = await runningWorkspace(client, cwd);
+    const workspace = daemon.registry.open({ cwd });
+    const sink = { clientId: "leaving", deliver: () => {}, close: () => {} };
+    workspace.attach(sink as unknown as Parameters<typeof workspace.attach>[0])(true);
+    expect(JSON.parse(await workspace.request({ type: "hello" }, 5_000))).toMatchObject({
+      ok: true,
+    });
+    expect((await waitForState(client, first.id, "running")).pid).not.toBe(first.pid);
+  });
+
   test("a runtime producing status before each crash still exhausts its budget", async () => {
     const log: string[] = [];
     const { client, daemon } = await testDaemon({

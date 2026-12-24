@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolResult } from "../../core/types";
 import { foldCommandOutput, smartExcerptCommandOutput } from "../../terminal/output-fold";
+import { canonicalPath } from "../../util/canonical-path";
 import { settleChildPipe } from "../../util/child-pipe";
 import { isObject } from "../../util/json";
 import type { ToolContext } from "../types";
@@ -62,7 +63,8 @@ export async function runBatchExec(
   const timeoutMs = args.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const deadlineMs = Date.now() + timeoutMs;
   await prepareScratch(context.scratchDir);
-  const scratchBase = resolveScratchBase(context);
+  // The macOS sandbox knows folders by their real path: a script named through a link is not found.
+  const scratchBase = canonicalPath(resolveScratchBase(context));
   const runnerDir = join(scratchBase, "batch-exec");
   const scratchToolsDir = join(scratchBase, "tools");
   await mkdir(runnerDir, { recursive: true });

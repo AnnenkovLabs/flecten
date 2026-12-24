@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { gitService } from "../../src/app/git-service";
 import { PullLinks, pullKey } from "../../src/app/pull-links";
@@ -176,6 +177,8 @@ describe.skipIf(process.platform === "win32")("project GitHub pull requests", ()
     expect(await access(repo, true)).toBe("signed_out");
     expect(await access({ ...repo, host: "enterprise.example" }, true)).toBe("other_host");
     expect(await access({ ...repo, host: "github.example" }, true)).toBe("ready");
+    // Flecten also looks where Homebrew puts it, and hosted Macs have a real one there.
+    if (["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].some((file) => existsSync(file))) return;
     const path = process.env.PATH;
     try {
       process.env.PATH = gh.cwd + "/missing";

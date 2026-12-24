@@ -1,6 +1,7 @@
-import { type FSWatcher, lstatSync, watch } from "node:fs";
+import { type FSWatcher, lstatSync } from "node:fs";
 import { basename, dirname, sep } from "node:path";
 import { AtlasPathSchema, type LocalAtlasSpace } from "../../shared/atlas";
+import { watchPath } from "../util/watch-path";
 
 export function watchSpace(
   root: string,
@@ -32,13 +33,13 @@ export function watchSpace(
     let target = root;
     while (!lstatSync(dirname(target), { throwIfNoEntry: false }) && target !== dirname(target))
       target = dirname(target);
-    parent = watch(dirname(target), { persistent: false }, (_, name) => {
+    parent = watchPath(dirname(target), { persistent: false }, (name) => {
       if (name && name !== basename(target)) return;
       arm();
       changed();
     });
     if (lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
-      recursive = watch(root, { recursive: true, persistent: false }, (_, name) => {
+      recursive = watchPath(root, { recursive: true, persistent: false }, (name) => {
         changed(name?.split(sep).join("/"));
       });
     }

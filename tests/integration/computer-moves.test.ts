@@ -29,7 +29,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await cleanupDaemons();
   for (const proxy of proxies.splice(0)) proxy.close();
-  process.env.HOME = home;
+  if (home === undefined) delete process.env.HOME;
+  else process.env.HOME = home;
 });
 
 /** A TCP forwarder that can lose the network, also after a number of bytes towards the target. */

@@ -115,8 +115,17 @@ export async function projectTwin(options: TwinOptions) {
       return undefined;
     }
   };
+  /** Cases another project learned meanwhile; read in turn with the saves, or it would undo them. */
+  const refresh = () =>
+    mutex.run(async () => {
+      const learned = loadError ? undefined : await store.library.changed().catch(() => undefined);
+      if (learned) state = { ...state, ...learned };
+    });
   async function get(): Promise<TwinSnapshot> {
-    if (!loadError) state = await store.refreshed(state).catch(() => state);
+    await refresh();
+    return snapshot();
+  }
+  function snapshot(): TwinSnapshot {
     const current = activeTarget();
     return TwinSnapshotSchema.parse({
       enabled: state.enabled,
@@ -272,11 +281,11 @@ export async function projectTwin(options: TwinOptions) {
             signal,
           ),
         );
-        const snapshot = await get();
+        const current = await get();
         const result = await learn(
           target,
           messages,
-          [...snapshot.entries, ...state.candidates],
+          [...current.entries, ...state.candidates],
           options.secrets(),
           signal,
           {
@@ -365,7 +374,7 @@ export async function projectTwin(options: TwinOptions) {
           ...state,
           entries: state.entries.map((current) => (current.id === entry.id ? updated : current)),
         });
-        return get();
+        return snapshot();
       });
     },
     async configure(input: unknown) {
@@ -385,7 +394,7 @@ export async function projectTwin(options: TwinOptions) {
         if (parsed.trainingModel === null) delete next.trainingModel;
         else if (parsed.trainingModel !== undefined) next.trainingModel = parsed.trainingModel;
         await save(next);
-        return get();
+        return snapshot();
       });
     },
     async cancel() {
@@ -414,7 +423,7 @@ export async function projectTwin(options: TwinOptions) {
           entries,
           candidates: state.candidates.filter((i) => i.id !== candidateId),
         });
-        return get();
+        return snapshot();
       });
     },
     async forget(input: unknown) {
@@ -426,7 +435,7 @@ export async function projectTwin(options: TwinOptions) {
         if (entry.revision !== expectedRevision)
           throw new Error("Twin revision conflict. Reload before forgetting this trait.");
         await save({ ...state, entries: state.entries.filter((entry) => entry.id !== id) });
-        return get();
+        return snapshot();
       });
     },
     async teach(input: unknown) {
@@ -440,7 +449,7 @@ export async function projectTwin(options: TwinOptions) {
           ...state,
           entries: appendTwinEntry(state.entries, candidate, TWIN_LIMITS.maxProfileEntries),
         });
-        return get();
+        return snapshot();
       });
     },
     async delegate(input: TwinDelegateInput, signal: AbortSignal) {

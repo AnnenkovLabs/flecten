@@ -20,7 +20,8 @@ async function intoNewFolder(project: string) {
   process.env.HOME = await temp("people");
   const id = moveId();
   const top = await makeFolder(profile, id, project).finally(() => {
-    process.env.HOME = home;
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
   });
   const b = await computer(top, profile);
   return {

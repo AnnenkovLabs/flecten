@@ -99,12 +99,6 @@ export class TwinStateStore {
     }
   }
 
-  /** Cases another project learned meanwhile, merged into the state this project holds. */
-  async refreshed(state: TwinState): Promise<TwinState> {
-    const content = await this.library.changed();
-    return content ? { ...state, ...content } : state;
-  }
-
   save(previous: TwinState, next: TwinState, signal?: AbortSignal): Promise<TwinState> {
     return this.#mutex.run(async () => {
       const content: TwinLibraryContent = { entries: next.entries, processed: next.processed };

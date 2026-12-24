@@ -1,5 +1,6 @@
-import { type FSWatcher, watch } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { join } from "node:path";
+import { watchPath } from "../util/watch-path";
 import { gitDirs } from "./status";
 
 export function watchGit(cwd: string, onChange: () => void): () => void {
@@ -11,15 +12,10 @@ export function watchGit(cwd: string, onChange: () => void): () => void {
     timer = setTimeout(onChange, 250);
   }
   function observe(path: string, recursive: boolean, names?: ReadonlySet<string>) {
-    try {
-      const watcher = watch(path, { recursive, persistent: false }, (_event, name) => {
-        if (!names || name === null || names.has(name)) changed();
-      });
-      watcher.on("error", () => watcher.close());
-      watches.push(watcher);
-    } catch {
-      // The folder may disappear when a worktree is removed.
-    }
+    const watcher = watchPath(path, { recursive, persistent: false }, (name) => {
+      if (!names || name === null || names.has(name)) changed();
+    });
+    if (watcher) watches.push(watcher);
   }
   void gitDirs(cwd, { signal: controller.signal })
     .then((dirs) => {

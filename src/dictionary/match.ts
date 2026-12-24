@@ -116,11 +116,32 @@ function indexFor(effective: ReadonlyMap<string, DictionaryRecord>): DictionaryI
   return cachedIndex;
 }
 
-/** Declared aliases, Unicode boundaries, local overrides and unambiguous one-typo recovery. */
+let lastSearch:
+  | { prompt: string; signature: string; hits: { id: string; matchedAlias: string }[] }
+  | undefined;
+
+/** Every model request of a run asks about the same prompt, and a long one takes a second to search. */
 export function matchDictionary(
   prompt: string,
   entries: readonly DictionaryRecord[],
 ): DictionaryMatch[] {
+  const effective = effectiveEntries(entries);
+  const signature = signatureOf(effective);
+  if (lastSearch?.prompt !== prompt || lastSearch.signature !== signature) {
+    const hits = searchDictionary(prompt, entries).map(({ entry, matchedAlias }) => ({
+      id: entry.id,
+      matchedAlias,
+    }));
+    lastSearch = { prompt, signature, hits };
+  }
+  return lastSearch.hits.flatMap(({ id, matchedAlias }) => {
+    const entry = effective.get(id);
+    return entry ? [{ entry, matchedAlias }] : [];
+  });
+}
+
+/** Declared aliases, Unicode boundaries, local overrides and unambiguous one-typo recovery. */
+function searchDictionary(prompt: string, entries: readonly DictionaryRecord[]): DictionaryMatch[] {
   const native = nativeAddon();
   if (native) return matchWithNative(prompt, entries, native);
   const effective = effectiveEntries(entries);

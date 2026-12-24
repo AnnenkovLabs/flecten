@@ -73,7 +73,7 @@ export class Workspace {
   readonly #ring: EventRing;
   readonly #sinks = new Set<WorkspaceSink>();
   readonly #pending = new Map<string, Owner>();
-  readonly #backlog: string[] = [];
+  readonly #backlog: { line: string; requestId: string | undefined }[] = [];
   readonly #restarts: RestartPolicy;
   #runtime: RuntimeProcess | null = null;
   #stopping: Promise<void> | null = null;
@@ -185,7 +185,7 @@ export class Workspace {
     if (command.requestId !== undefined) {
       this.#pending.set(command.requestId, { kind: "client", clientId });
     }
-    this.#forward(JSON.stringify(command));
+    this.#forward(JSON.stringify(command), command.requestId);
   }
 
   /** True while the runtime works on the command, so a client that lost its socket need not repeat it. */
@@ -258,7 +258,7 @@ export class Workspace {
       });
       if (command.type === "run" && command.origin === "lines")
         this.#options.observe?.(this, command);
-      this.#forward(JSON.stringify({ ...command, requestId }));
+      this.#forward(JSON.stringify({ ...command, requestId }), requestId);
     }).finally(() => this.#release(false));
   }
 
@@ -299,9 +299,9 @@ export class Workspace {
     return null;
   }
 
-  #forward(line: string): void {
+  #forward(line: string, requestId?: string): void {
     if (this.#stopping !== null) {
-      this.#backlog.push(line);
+      this.#backlog.push({ line, requestId });
       return;
     }
     if (this.#runtime === null) this.#spawn();
@@ -371,7 +371,8 @@ export class Workspace {
     const asked = this.#stopping !== null;
     this.#runtime = null;
     this.#ready = false;
-    this.#failPending();
+    // What came in while the runtime was stopping goes to the next one, which answers it.
+    this.#failPending(new Set(this.#backlog.map(({ requestId }) => requestId)));
     const message = agentExit(code, signal);
     if (!this.location) this.#options.observe?.(this, message);
     if (asked) return;
@@ -393,10 +394,10 @@ export class Workspace {
     if (!planned) this.#options.log(`[${this.id}] runtime keeps exiting; waiting for a command`);
   }
 
-  #failPending(): void {
-    const pending = [...this.#pending];
-    this.#pending.clear();
-    for (const [requestId, owner] of pending) {
+  #failPending(waiting: ReadonlySet<string | undefined> = new Set()): void {
+    for (const [requestId, owner] of [...this.#pending]) {
+      if (waiting.has(requestId)) continue;
+      this.#pending.delete(requestId);
       if (owner.kind === "waiter") owner.reject(new DaemonError(502, "runtime_exited", EXITED));
       else this.reply(owner.clientId, failedResponse(requestId, EXITED));
     }
@@ -426,7 +427,7 @@ export class Workspace {
         return;
       }
       this.#spawn();
-      for (const line of this.#backlog.splice(0)) this.#runtime?.send(line);
+      for (const { line } of this.#backlog.splice(0)) this.#runtime?.send(line);
     });
     this.#stopping = stopping;
     return stopping;

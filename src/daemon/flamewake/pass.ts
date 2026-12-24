@@ -1,10 +1,11 @@
-import { type FSWatcher, watch } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { basename, dirname } from "node:path";
 import { z } from "zod";
 import type { FlamewakeDaemonAsk, FlamewakeTell } from "../../../shared/flamewake";
 import { LinesStateSchema } from "../../../shared/lines";
 import { readProjectIndex } from "../../../shared/project-index.cjs";
 import { isObject } from "../../util/json";
+import { watchPath } from "../../util/watch-path";
 import type { LinesObserver } from "../lines";
 import type { Workspace } from "../workspace";
 import type { WorkspaceRegistry } from "../workspaces";
@@ -23,6 +24,7 @@ interface Run {
 }
 
 export class Pass {
+  private started = false;
   private watcher: FSWatcher | undefined;
   private projects = new Map<string, string>();
   private names = new Map<string, string>();
@@ -37,7 +39,8 @@ export class Pass {
   ) {}
 
   start() {
-    this.watcher = watch(this.profile, (_, name) => {
+    this.started = true;
+    this.watcher = watchPath(this.profile, {}, (name) => {
       if (name === "projects.json") this.readProjects();
     });
     this.lines.onHome = () => this.home();
@@ -45,8 +48,8 @@ export class Pass {
   }
 
   stop() {
+    this.started = false;
     this.watcher?.close();
-    this.watcher = undefined;
     this.lines.onHome = undefined;
     this.last = "";
   }
@@ -79,7 +82,7 @@ export class Pass {
     void home
       .request({ type: "lines.state" }, 20_000)
       .then((line) => {
-        if (this.watcher && this.lines.home === home) this.updateLines(JSON.parse(line));
+        if (this.started && this.lines.home === home) this.updateLines(JSON.parse(line));
       })
       .catch(() => undefined);
   }
@@ -148,7 +151,7 @@ export class Pass {
   }
 
   observe(workspace: Workspace, raw: Record<string, unknown>) {
-    if (this.watcher && workspace === this.lines.home && raw.type === "lines.changed")
+    if (this.started && workspace === this.lines.home && raw.type === "lines.changed")
       return this.updateLines(raw.state);
     if (raw.type === "runtime.exhausted") {
       for (const [id, run] of this.runs) {
