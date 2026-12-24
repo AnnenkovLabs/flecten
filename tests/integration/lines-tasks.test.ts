@@ -1,4 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
+import { HarnessConfigSchema } from "../../src/config/schema";
+import type { Event } from "../../src/core/types";
 import type { Line } from "../../src/lines/line";
 import { checkGate } from "../../src/lines/model";
 import type { ModelEvent } from "../../src/providers/types";
@@ -118,6 +120,54 @@ test("the gate reads fenced JSON, cuts a long reason and wakes when it fails, un
     },
   );
 });
+
+test("the wake check runs on the small tasks model, not on a free one nobody chose, and logs why it failed", () =>
+  fixture(
+    [
+      [
+        { type: "text", delta: '{"act": false, "reason": "Routine"}' },
+        { type: "done", reason: "end" },
+      ],
+    ],
+    async (app, _project, model) => {
+      const home = app.lines;
+      if (!home) throw new Error("Missing Lines workspace");
+      const free = { models: { free: { cost: { input: 0, output: 0 } } } };
+      const paid = { models: { small: { cost: { input: 1, output: 1 } } }, apiKey: "key-12345" };
+      const provider = { protocol: "openai-chat", baseUrl: "https://example.test/v1" };
+      const config = HarnessConfigSchema.parse({
+        ...home.options.config(),
+        providers: { broken: { ...provider, ...free }, works: { ...provider, ...paid } },
+        smallTasks: { provider: "works", model: "small" },
+        provider: "works",
+        model: "small",
+      });
+      spyOn(home.options, "config").mockReturnValue(config);
+      const events: Event[] = [];
+      home.record = (event) => events.push(event);
+      const { first } = home;
+      const entry = first.book.entry({
+        kind: "watch",
+        source: "Checks",
+        reason: "watch",
+        decision: "woke",
+      });
+      expect(await checkGate(first, entry, "Checks passed")).toEqual({
+        act: false,
+        reason: "Routine",
+      });
+      expect(model.requests.at(-1)?.model).toBe("small");
+      expect(events).toEqual([]);
+      // biome-ignore lint/correctness/useYield: the provider fails before its first event.
+      spyOn(model, "stream").mockImplementation(async function* () {
+        throw new Error("404 for key-12345");
+      });
+      expect((await checkGate(first, entry, "Checks passed")).act).toBe(true);
+      expect(events).toMatchObject([{ type: "error", code: "gate_failed" }]);
+      expect(JSON.stringify(events)).toContain("works/small: Error: 404");
+      expect(JSON.stringify(events)).not.toContain("key-12345");
+    },
+  ));
 
 test("a scout is stopped by ten minutes of silence, not by its total time", () =>
   fixture([], async (app, _project, model) => {

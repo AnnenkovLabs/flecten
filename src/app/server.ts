@@ -287,6 +287,7 @@ async function main(): Promise<void> {
   const lines = app.lines;
   if (lines) {
     lines.emit = (state) => broadcast({ type: "lines.changed", state });
+    lines.record = (event) => diagnostics.record(event);
     lines.push = (line, text) =>
       writeLocal({ type: "lines.push", lineId: line.id, name: line.name, text });
   }

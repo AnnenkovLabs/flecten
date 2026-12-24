@@ -7,9 +7,9 @@
   import ModelDefaultRow from "../settings/ModelDefaultRow.svelte";
   let {draft=$bindable(),providers}:{draft:LinesLine;providers:ProviderInfo[]}=$props();
   const stops=[
-    {key:"scoutModel",label:"Background checks",hint:"Looks for news"},
-    {key:"gateModel",label:"Wake check",hint:"Decides if the news matters"},
-    {key:"fallbackModel",label:"Fallback",hint:"Steps in if that model fails"},
+    {key:"scoutModel",label:"Background checks",hint:"Looks for news",inherit:"Same as Talker"},
+    {key:"gateModel",label:"Wake check",hint:"Decides if the news matters",inherit:"Small tasks"},
+    {key:"fallbackModel",label:"Fallback",hint:"Steps in if that model fails",inherit:"Same as Talker"},
   ] as const;
   function choice(value:string|null) {
     for(const provider of providers) for(const model of Object.keys(provider.models))
@@ -20,12 +20,12 @@
 <ModelDefaultRow title={t("This line")} {providers} choice={draft.model ?? undefined}
   reasoningDefault="low" inherit={t("Same as Talker")} onChange={choice=>draft.model=choice ?? null}/>
 <div class="route">
-  {#each stops as {key,label,hint}}
+  {#each stops as {key,label,hint,inherit}}
     <div class="stop" class:own={draft[key]}>
       <span class="node" aria-hidden="true"></span>
       <div class="copy"><span class="st-label">{t(label)}</span><span class="ln-meta">{t(hint)}</span></div>
-      {#if draft[key]}<button class="st-icon-btn" aria-label={t("Same as Talker")} data-tooltip={t("Same as Talker")} onclick={()=>draft[key]=null}><Icon name="refresh" size={14}/></button>{/if}
-      <ModelPicker {providers} {...choice(draft[key])} ariaLabel={t(label)} placeholder={t("Same as Talker")}
+      {#if draft[key]}<button class="st-icon-btn" aria-label={t(inherit)} data-tooltip={t(inherit)} onclick={()=>draft[key]=null}><Icon name="refresh" size={14}/></button>{/if}
+      <ModelPicker {providers} {...choice(draft[key])} ariaLabel={t(label)} placeholder={t(inherit)}
         onSelect={(provider,model)=>draft[key]=provider+"/"+model}/>
     </div>
   {/each}
