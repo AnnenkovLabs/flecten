@@ -378,7 +378,7 @@ describe("openBundle", () => {
       ],
     });
     expect(await readFile(server.command, "utf8")).toBe("#!/bin/sh\n");
-    expect((await stat(server.command)).mode & 0o111).not.toBe(0);
+    if (process.platform !== "win32") expect((await stat(server.command)).mode & 0o111).not.toBe(0);
     expect(await openBundle(path, join(root, "out"))).toEqual(draft);
   });
 
