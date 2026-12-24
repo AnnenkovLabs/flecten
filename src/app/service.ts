@@ -69,6 +69,7 @@ import { subagentModelFactory } from "./subagent-models";
 import { translationOptions } from "./translation";
 import { createTwin } from "./twin-factory";
 import { voiceService } from "./voice";
+import { vrScenes } from "./vr-scene";
 
 export type * from "./service-types";
 export async function createAppService(
@@ -260,7 +261,6 @@ export async function createAppService(
       ...caps.options(current, sessionId),
     } satisfies Partial<SessionOptions>;
   };
-
   const sessionOptions = (sessionId?: string): SessionOptions => ({
     cwd,
     ...liveOptions(sessionId),
@@ -293,7 +293,7 @@ export async function createAppService(
         repoMap: () => repoMapReady,
       }),
   });
-
+  const vr = vrScenes(pool, (id) => models.config(config, id));
   const spend = new RunSpend();
   const smallTasks = new SmallTasksRuntime({
     config: () => config,
@@ -326,7 +326,6 @@ export async function createAppService(
     skillRuntime.scout.note(event);
     promptStability.note(event, prompt);
   });
-
   const info = (sessionId?: string): AppInfo => ({
     ...appInfo({
       cwd,
@@ -344,7 +343,6 @@ export async function createAppService(
     }),
     ...(sessionId ? { sessionId } : {}),
   });
-
   async function apply(): Promise<void> {
     ({ provider, configError } = configuredProvider(config));
     const next = await permissionAuthority(cwd, config);
@@ -366,6 +364,7 @@ export async function createAppService(
       await saveConfig(cwd, next, { clearSecrets });
       config = await hydrateModels(await loadConfig(cwd, productEnv("CONFIG")), cwd);
       await forgetRemovedChatGpt(before, config);
+      voice.configure();
       await apply();
     });
   }
@@ -376,9 +375,8 @@ export async function createAppService(
     info,
   });
 
-  const canResume = () => trusted && !configError && config.sessions?.autoResume !== false;
   const providerRefresh = providerAutoRefresh({ cwd, config: () => config, commit, onRefresh });
-
+  const canResume = () => trusted && !configError && config.sessions?.autoResume !== false;
   const setProjectTrust = async (decision: "trusted" | "untrusted") => {
     if (projectRoot === null || (decision === "trusted" && trusted)) return info();
     if (decision === "untrusted" && pool.activity().some((s) => s.running))
@@ -439,6 +437,7 @@ export async function createAppService(
     modules,
     voice,
     chatgpt: chatGptService({ config: () => config, commit, broken: () => configError, onRefresh }),
+    vr,
     ideTerminal,
     testHook: trustedHookTest(cwd, () => ({ trusted, config })),
     extensions: extensionControl,
@@ -481,6 +480,7 @@ export async function createAppService(
       chats,
       atlas,
       voice,
+      vr,
       extensionControl,
       twin,
       ideTerminal,

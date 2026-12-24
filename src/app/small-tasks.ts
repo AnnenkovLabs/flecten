@@ -1,10 +1,9 @@
 import commandExplanationPrompt from "../../prompts/command-explanation.md" with { type: "text" };
 import sessionTitlePrompt from "../../prompts/session-title.md" with { type: "text" };
 import type { HarnessConfig } from "../config/schema";
-import type { Event, LeafSessionEvent, Usage } from "../core/types";
-import { createProvider } from "../providers/registry";
+import type { Event, LeafSessionEvent } from "../core/types";
 import { isObject } from "../util/json";
-import { maxOutputTokens } from "./provider-state";
+import { completeAuxiliary } from "./auxiliary-completion";
 import type { SessionStorage } from "./session-storage";
 import { buildTitleInput, collectTitleContext, isUserPromptStart } from "./title-context";
 
@@ -41,21 +40,24 @@ export interface SmallTasksTarget {
   variant?: string;
 }
 
-export function smallTasksTarget(config: HarnessConfig): SmallTasksTarget | undefined {
-  const modelId = config.smallTasks?.model?.trim();
+export function smallTasksTarget(
+  config: HarnessConfig,
+  choice = config.smallTasks,
+): SmallTasksTarget | undefined {
+  const modelId = choice?.model?.trim();
   if (!modelId) return undefined;
-  const providerId = config.smallTasks?.provider?.trim() || config.provider;
+  const providerId = choice?.provider?.trim() || config.provider;
   const provider = config.providers[providerId];
   if (!provider) return undefined;
   const model = provider.models[modelId];
   if (Object.keys(provider.models).length > 0 && !model) return undefined;
   if (model?.disabled) return undefined;
-  const variant = config.smallTasks?.variant;
+  const variant = choice?.variant;
   if (variant && !model?.variants?.[variant]) return undefined;
   return {
     provider: providerId,
     model: modelId,
-    reasoning: config.smallTasks?.reasoning ?? "none",
+    reasoning: choice?.reasoning ?? "none",
     ...(variant ? { variant } : {}),
   };
 }
@@ -292,54 +294,18 @@ export class SmallTasksRuntime {
       whole: false,
     },
   ): Promise<string> {
-    const config = this.#deps.config();
-    const selected: HarnessConfig = {
-      ...config,
-      provider: target.provider,
-      model: target.model,
-      reasoning: target.reasoning,
-      ...(target.variant ? { variant: target.variant } : { variant: undefined }),
-      failover: { enabled: false, providers: [] },
-    };
-    const { provider } = createProvider(selected);
-    const timeout = AbortSignal.any([
-      this.#controller.signal,
-      AbortSignal.timeout(limits.timeoutMs),
-      ...(limits.signal ? [limits.signal] : []),
-    ]);
-    const started = Date.now();
-    let text = "";
-    let usage: Usage | undefined;
-    let cut = false;
-    for await (const event of provider.stream(
-      {
-        model: target.model,
-        ...(target.reasoning ? { reasoning: target.reasoning } : {}),
-        ...(target.variant ? { variant: target.variant } : {}),
-        system,
-        tools: [],
-        maxTokens: Math.min(limits.tokens, maxOutputTokens(selected)),
-        messages: [{ role: "user", content: userContent }],
-      },
-      timeout,
-    )) {
-      if (event.type === "text") {
-        text += event.delta;
-        if (text.length > limits.characters) {
-          cut = true;
-          break;
-        }
-      } else if (event.type === "done") {
-        cut = event.reason === "max_tokens";
-      } else if (event.type === "usage") {
-        usage = {
-          input: event.input,
-          output: event.output,
-          cached: event.cached,
-          ...(event.cacheWrite === undefined ? {} : { cacheWrite: event.cacheWrite }),
-        };
-      }
-    }
+    const { text, usage, durationMs, cut } = await completeAuxiliary(
+      this.#deps.config(),
+      target,
+      system,
+      userContent,
+      AbortSignal.any([
+        this.#controller.signal,
+        AbortSignal.timeout(limits.timeoutMs),
+        ...(limits.signal ? [limits.signal] : []),
+      ]),
+      { maxTokens: limits.tokens, maxText: limits.characters },
+    );
     if (usage && sessionId) {
       const usageEvent: Event = {
         type: "usage",
@@ -348,7 +314,7 @@ export class SmallTasksRuntime {
         purpose: "small_tasks",
         provider: target.provider,
         model: target.model,
-        durationMs: Date.now() - started,
+        durationMs,
       };
       await this.#deps.logs.persist(usageEvent).catch(() => undefined);
       this.#deps.publish(usageEvent);

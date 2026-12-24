@@ -147,6 +147,14 @@
     wasOpen = settings.open;
   });
 
+  // A button inside one section leads to another while the dialog is open.
+  $effect(() => {
+    const requested = settings.requestedSection;
+    if (!settings.open || !wasOpen || !requested) return;
+    settings.requestedSection = null;
+    untrack(() => selectSection(requested));
+  });
+
   $effect(() => {
     // An agent may ask for another page while the dialog is already open.
     const next = settings.requestedSection;

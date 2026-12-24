@@ -51,6 +51,7 @@ export async function dispatch(
         command.actor,
         command.voiceShare,
         command.orchestrator,
+        command.surface,
       );
       if (item.mode === "steer" && item.state === "pending") steering.push(item);
       await runtime.saveQueue();
@@ -253,5 +254,6 @@ export function runCommandExtras(command: Extract<Command, { type: "run" }>) {
     ...(command.difficulty ? { difficulty: command.difficulty } : {}),
     ...(command.summaryWake ? { summaryWake: true as const } : {}),
     ...(command.voiceShare === undefined ? {} : { voiceShare: command.voiceShare }),
+    ...(command.surface === undefined ? {} : { surface: command.surface }),
   };
 }

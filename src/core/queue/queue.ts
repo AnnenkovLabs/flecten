@@ -40,6 +40,7 @@ export class RunQueue {
     actor?: Actor,
     voiceShare?: number,
     orchestrator?: string,
+    surface?: "vr",
   ): QueueItem {
     const existing = id === undefined ? undefined : this.items.find((entry) => entry.id === id);
     if (existing) return copy(existing);
@@ -55,6 +56,7 @@ export class RunQueue {
       ...(contexts ? { contexts } : {}),
       ...(attachmentSnapshot ? { attachmentSnapshot } : {}),
       ...(voiceShare === undefined ? {} : { voiceShare }),
+      ...(surface === undefined ? {} : { surface }),
     });
     this.items.push(item);
     return copy(item);

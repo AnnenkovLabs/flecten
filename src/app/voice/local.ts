@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { productEnv } from "../../../shared/environment.cjs";
 import {
+  type LocalSpeechEngine,
   type LocalVoiceEngine,
   type LocalVoiceOptions,
   VoskModelSchema,
@@ -14,9 +15,20 @@ import { killProcessTree } from "../../terminal/process-tree";
 import worker from "./worker.py" with { type: "text" };
 
 const SetupResult = z.object({ ready: z.boolean(), message: z.string().max(8192) });
-const Transcript = z.object({ text: z.string().max(200_000) });
 const WorkerError = z.object({ error: z.string().max(8192) });
-const PACKAGES = { "faster-whisper": "faster-whisper==1.2.1", vosk: "vosk==0.3.45" };
+const PACKAGES = {
+  "faster-whisper": "faster-whisper==1.2.1",
+  vosk: "vosk==0.3.45",
+  supertonic: "supertonic==1.3.1",
+};
+
+export const SUPER_TONIC_MODEL = "supertonic-3";
+export const pythonEnv = {
+  PYTHONUNBUFFERED: "1",
+  PYTHONUTF8: "1",
+  PYTHONIOENCODING: "utf-8",
+  HF_HUB_DISABLE_TELEMETRY: "1",
+};
 
 export function localVoiceHome(): string {
   const explicit = productEnv("VOICE_HOME")?.trim();
@@ -32,7 +44,7 @@ export function localVoiceHome(): string {
   return !existsSync(preferred) && existsSync(legacy) ? legacy : preferred;
 }
 
-function pythonFor(engine: LocalVoiceEngine): string {
+function pythonFor(engine: LocalSpeechEngine): string {
   return join(
     localVoiceHome(),
     "runtimes",
@@ -57,7 +69,7 @@ async function bounded(stream: ReadableStream<Uint8Array>, limit: number): Promi
   return result + decoder.decode();
 }
 
-async function run(cmd: string[], signal: AbortSignal, audio?: Uint8Array): Promise<string> {
+async function run(cmd: string[], signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   let processHandle: Bun.Subprocess<"pipe", "pipe", "pipe">;
   try {
@@ -66,13 +78,7 @@ async function run(cmd: string[], signal: AbortSignal, audio?: Uint8Array): Prom
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: {
-        ...process.env,
-        PYTHONUNBUFFERED: "1",
-        PYTHONUTF8: "1",
-        PYTHONIOENCODING: "utf-8",
-        HF_HUB_DISABLE_TELEMETRY: "1",
-      },
+      env: { ...process.env, ...pythonEnv },
     });
   } catch {
     throw new Error("Python not found. Set a Python 3.9+ binary in Voice settings.");
@@ -86,7 +92,6 @@ async function run(cmd: string[], signal: AbortSignal, audio?: Uint8Array): Prom
     processHandle.exited,
   ]);
   try {
-    if (audio) processHandle.stdin.write(audio);
     await processHandle.stdin.end();
     const [stdout, stderr, code] = await streams;
     signal.throwIfAborted();
@@ -110,48 +115,54 @@ async function run(cmd: string[], signal: AbortSignal, audio?: Uint8Array): Prom
   }
 }
 
+export function localCommand(
+  action: "check" | "prepare" | "serve",
+  engine: LocalSpeechEngine,
+  options: LocalVoiceOptions,
+  model = engine === "supertonic" ? SUPER_TONIC_MODEL : localModel(engine, options),
+  voice = "F1",
+): string[] {
+  if (engine !== "supertonic")
+    (engine === "faster-whisper" ? WhisperModelSchema : VoskModelSchema).parse(model);
+  return [
+    pythonFor(engine),
+    "-u",
+    "-c",
+    worker,
+    action,
+    "--engine",
+    engine,
+    "--model",
+    model,
+    "--home",
+    localVoiceHome(),
+    "--device",
+    engine === "faster-whisper" ? options.device : "cpu",
+    "--voice",
+    voice,
+  ];
+}
+
 async function invoke(
-  action: "check" | "prepare" | "transcribe",
-  engine: LocalVoiceEngine,
+  action: "check" | "prepare",
+  engine: LocalSpeechEngine,
   options: LocalVoiceOptions,
   signal: AbortSignal,
-  audio?: Uint8Array,
-  model = localModel(engine, options),
-  language = "auto",
+  voice?: string,
 ) {
-  (engine === "faster-whisper" ? WhisperModelSchema : VoskModelSchema).parse(model);
-  const output = await run(
-    [
-      pythonFor(engine),
-      "-u",
-      "-c",
-      worker,
-      action,
-      "--engine",
-      engine,
-      "--model",
-      model,
-      "--home",
-      localVoiceHome(),
-      "--device",
-      options.device,
-      "--language",
-      language,
-    ],
-    signal,
-    audio,
-  );
-  return JSON.parse(output) as unknown;
+  const output = await run(localCommand(action, engine, options, undefined, voice), signal);
+  return SetupResult.parse(JSON.parse(output));
 }
 
 export async function checkLocalVoice(
-  engine: LocalVoiceEngine,
+  engine: LocalSpeechEngine,
   options: LocalVoiceOptions,
   signal: AbortSignal,
+  voice?: string,
 ) {
   if (!existsSync(pythonFor(engine)))
     return { ready: false, message: 'Engine not installed. Click "Install engine and model".' };
-  return SetupResult.parse(await invoke("check", engine, options, signal));
+  return invoke("check", engine, options, signal, voice);
 }
 
 function isWindowsStorePythonStub(path: string): boolean {
@@ -184,9 +195,10 @@ export function resolvePythonCommand(
 }
 
 export async function prepareLocalVoice(
-  engine: LocalVoiceEngine,
+  engine: LocalSpeechEngine,
   options: LocalVoiceOptions,
   signal: AbortSignal,
+  voice?: string,
 ) {
   const runtime = join(localVoiceHome(), "runtimes", engine);
   await mkdir(join(localVoiceHome(), "runtimes"), { recursive: true });
@@ -207,21 +219,11 @@ export async function prepareLocalVoice(
       "--disable-pip-version-check",
       "--prefer-binary",
       PACKAGES[engine],
+      ...(engine === "faster-whisper" && options.device === "cuda"
+        ? ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
+        : []),
     ],
     signal,
   );
-  return SetupResult.parse(await invoke("prepare", engine, options, signal));
-}
-
-export async function transcribeLocalVoice(
-  engine: LocalVoiceEngine,
-  options: LocalVoiceOptions,
-  audio: Uint8Array,
-  signal: AbortSignal,
-  model: string,
-  language: string,
-): Promise<string> {
-  return Transcript.parse(
-    await invoke("transcribe", engine, options, signal, audio, model, language),
-  ).text;
+  return invoke("prepare", engine, options, signal, voice);
 }

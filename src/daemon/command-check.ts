@@ -18,6 +18,7 @@ export interface WireCommand {
  * `sandboxes.apply` walks the whole repository: every hop has to wait that long for them.
  */
 export function commandTimeout(type: unknown, otherwise: number) {
+  if (type === "vr.scene" || type === "voice.speak") return Math.max(otherwise, 125_000);
   if (type === "computers.pair") return 60_000;
   if (type === "computers.ssh" || type === "computers.update") return 600_000;
   // Both ask a runtime, on a computer that may be far away, to look through a repository.

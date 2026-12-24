@@ -97,4 +97,22 @@ export default {
     "Не вдалося отримати код підключення. Натисніть «Новий код», щоб спробувати ще раз.",
   "No way to connect is working. Close this window to see what is wrong.":
     "Жоден спосіб підключення не працює. Закрийте це вікно, щоб побачити причину.",
+  "VR headset": "VR-шолом",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "Надягніть шолом Quest, сядьте за стіл і поговоріть з агентом.",
+  "Connect a headset": "Підключити шолом",
+  "Share a window with the headset": "Показати вікно в шоломі",
+  'Turn on "Allow access from other devices" first.':
+    "Спершу увімкніть «Дозволити доступ з інших пристроїв».",
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "Для VR потрібна захищена адреса. Увімкніть вище Cloudflare або Tailscale.",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "У шоломі відкрийте Browser, введіть цю адресу й натисніть Enter VR. Потім наберіть код за столом.",
+  "Speech recognition is not set up.": "Розпізнавання мовлення не налаштовано.",
+  "Spoken answers are not set up.": "Відповіді голосом не налаштовано.",
+  "Speech recognition and spoken answers are not set up.":
+    "Розпізнавання мовлення та відповіді голосом не налаштовано.",
+  "Voice settings": "Налаштування голосу",
+  "Could not open the sharing page. Try again.":
+    "Не вдалося відкрити сторінку показу. Спробуйте ще раз.",
 } as const;

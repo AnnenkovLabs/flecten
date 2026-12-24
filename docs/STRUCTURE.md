@@ -109,6 +109,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/app/agent/plan.ts`, `plan/`, `worktree.ts`, `src/app/sandbox-move.ts`, `src/security/holds.ts`, `read-only-command.ts`, `src/core/loop/carried-plan.ts`, `shared/plan.ts`, `ui/src/components/PlanCard.svelte`, `PlanDock.svelte`, `plan/` | [Plan mode](PLAN.md) and moving a running chat into a worktree: the tools, the plan files, the review, the refusals of the permission layer and the classifier of reading commands |
 | `src/tools/notebook/` | `notebook_edit`: one cell of a Jupyter notebook |
 | `src/app/sandbox-session.ts`, `subagent-sandbox.ts`, `sandbox-handlers.ts` | Session options bound to a sandbox, subagent worktree isolation and folder inheritance, and the `sandboxes.*` commands |
+| `src/app/voice-handlers.ts` | The `voice.*` and `vr.*` commands: dictation, speech and the scenes a headset asks for |
 | `shared/git.ts`, `src/git/`, `src/app/git-service.ts`, `git-handlers.ts` | Git status, commits, push, update and branch switching in the project or chat worktree, with progress and change events |
 | `src/github/`, `src/app/pull-service.ts`, `pull-handlers.ts`, `pull-links.ts`, `pull-watch.ts`, `src/tools/github/` | GitHub CLI transport, pull request details and actions, chat links and watches, and the project GitHub tool |
 | `shared/schedule.ts`, `src/app/schedule/`, `src/app/agent/schedule.ts`, `monitor.ts` | Cron and one-time entries, wake-ups, monitors and the runs that wake a chat; see [SCHEDULE.md](SCHEDULE.md) |
@@ -122,6 +123,10 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `src/util/child-pipe.ts` | Child stdin writes whose broken-pipe rejection must never end the agent process |
 | `src/observability/` | Bounded structured logs, counters, trace IDs, crash reports, diagnostic bundles, and opt-in telemetry |
 | `src/util/`, `src/errors/` | Pure utility helpers and typed error hierarchy |
+
+## VR client
+
+`vr/` is the page the remote listener serves at `/vr/` for a headset browser, built with Three.js into `ui/dist/vr/`; `vr/DESIGN.md` holds its direction. In `vr/src`, `client/` pairs with the daemon, follows its socket and turns protocol events into what the room shows, with a scripted stand-in for tests; `room/` builds the room, its light, fire and holiday decor, and in `room/outside/` the view behind the window; `mascot/` models and animates the plush teammate and its subagents; `desk/` holds the things on the table (keyboard, notebook, cards, bell, captions, project tags, the computer screen); `hands/` draws the mittens on the controllers and handles poking and pointing; `voice/` listens, detects where a sentence ends and speaks; `sound/` synthesises the ambience, effects and music; `session/` covers the flat landing page, entering the headset and the director that turns agent events into moods, speech and things on the table; `stage/` runs the scene code the agent writes inside a sandboxed QuickJS worker, lays it out on the table and checks it can be seen and read; `surface/` is the shared kit for every surface with text; `games/` holds the three exercise rounds; `share/` sends a computer window to the headset over WebRTC. The files at the top are the entry point, the contracts between modules, the seven-language strings, the palette, the view without a headset and frame statistics. The desktop side is `ui/src/components/remote/VrCard.svelte`, `PairDialog.svelte` and `components/settings/SpeechSettings.svelte`.
 
 ## Window and UI
 
@@ -175,7 +180,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 - `prompts/`: System prompt Markdown, capability sections, role contracts, and completion protocols; `memory.md`, `memory-checkpoint.md`, and `tool-description-memory.md` define the memory contract.
 - `scripts/`: Build pipelines, lint/architecture rules, docs-as-code checks, coverage, packaged smoke tests, and release tooling.
-- `tests/unit/`, `tests/integration/`, `tests/smoke.test.ts`: Tests exercising real services and protocol adapters against local fixtures.
+- `tests/unit/`, `tests/integration/`, `tests/smoke.test.ts`, `vr/src/**/*.test.ts`: Tests exercising real services and protocol adapters against local fixtures.
 - `tests/e2e/`: Headless Electron suite with a local mock provider covering core user journeys and visual regression at 1480x940 and 1180x640.
 - `tests/fixtures/modules/`: Reference SDK module packages kept exclusively for tests rather than shipped in builds; `computer-use/` exercises Linux Computer Use (session control, private Xvfb/D-Bus display backend, bounded AT-SPI tree, instructions, and Computer surface) via `tests/integration/computer-use.test.ts`.
 - `.github/workflows/`: Reusable quality gates, text/LCOV coverage, Electron visual regression, per-OS packaged smoke tests, signing/release pipelines, and diagnostics.

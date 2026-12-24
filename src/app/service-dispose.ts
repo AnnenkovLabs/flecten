@@ -22,6 +22,7 @@ export function appDisposal(parts: {
   chats?: Disposable | undefined;
   atlas: AppService["atlas"];
   voice: Disposable;
+  vr: Disposable;
   extensionControl: { close(): unknown };
   twin: Disposable;
   ideTerminal: Disposable;
@@ -52,6 +53,7 @@ export function appDisposal(parts: {
       () => {
         parts.atlas.close();
         parts.voice.dispose();
+        parts.vr.dispose();
         chatGptPool.cancelLogin();
         parts.extensionControl.close();
       },

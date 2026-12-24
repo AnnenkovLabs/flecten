@@ -8,7 +8,7 @@
   import Icon from "../Icon.svelte";
   import SettingsRow from "./SettingsRow.svelte";
 
-  let { engine, options }: { engine: "faster-whisper" | "vosk"; options: LocalVoiceOptions } = $props();
+  let { engine, options }: { engine: "faster-whisper" | "vosk" | "supertonic"; options: LocalVoiceOptions } = $props();
   let busy = $state<"check" | "prepare" | null>(null);
   let message = $state("");
   let failed = $state(false);
@@ -57,14 +57,14 @@
     <Select class="st-input" aria-label={t("Speech recognition processing")} bind:value={options.device} disabled={!!busy} onchange={clearResult}
       options={[{ value: "cpu", label: t("CPU") }, { value: "cuda", label: t("NVIDIA GPU") }]} />
   </SettingsRow>
-{:else}
+{:else if engine === "vosk"}
   <SettingsRow title={t("Vosk language and model")} stacked>
     <Select class="st-input" aria-label={t("Local Vosk model")} bind:value={options.voskModel} disabled={!!busy} onchange={clearResult}
       options={VOSK_MODELS} />
   </SettingsRow>
 {/if}
 <div class="local-voice-setup">
-  <p>{t("After installation, audio is processed on this computer.")}</p>
+  <p>{engine === "supertonic" ? t("The install downloads about 400 MB. After that, speech is made on this computer.") : t("After installation, audio is processed on this computer.")}</p>
   <div class="local-voice-actions">
     <button type="button" class="st-btn st-btn--quiet" disabled={!!busy} onclick={() => void setup("check")}>{t("Check installation")}</button>
     <button type="button" class="st-btn st-btn--quiet" disabled={!!busy || !options.python.trim()} onclick={() => void setup("prepare")}>{t("Install engine and model")}</button>
@@ -75,7 +75,7 @@
     <summary>{t("Installation options")}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
     <div class="st-details-body">
       <SettingsRow title={t("Python for installation")} description={t("Python 3.9+ with the venv module.")} stacked>
-        <input class="st-input" aria-label={t("Python for voice input")} bind:value={options.python} disabled={!!busy} placeholder={t("python3 or full path")} oninput={clearResult} />
+        <input class="st-input" aria-label={engine === "supertonic" ? t("Python for spoken answers") : t("Python for voice input")} bind:value={options.python} disabled={!!busy} placeholder={t("python3 or full path")} oninput={clearResult} />
       </SettingsRow>
       {#if engine === "faster-whisper" && options.device === "cuda"}
         <p>{t("NVIDIA requires CUDA 12 and cuDNN 9.")}</p>

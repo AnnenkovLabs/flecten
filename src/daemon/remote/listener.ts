@@ -27,6 +27,7 @@ import { cookie, type Devices } from "./devices";
 import { protocol, ui, upload } from "./files";
 import { type GitHubHook, receiveWebhook } from "./github";
 import type { Notifications } from "./notifications";
+import { type ShareData, shareSockets } from "./share";
 import type { Device, Storage } from "./storage";
 
 const Pair = z.object({
@@ -81,12 +82,13 @@ export interface ListenerOptions extends WorkspaceContext {
   github?: GitHubHook | undefined;
 }
 
-type ListenerData = SocketData | LinkData | ComputerSocketData | PortSocketData;
+type ListenerData = SocketData | LinkData | ComputerSocketData | PortSocketData | ShareData;
 const Project = z.object({ path: z.string().min(1).max(4096) });
 
 export function listen(context: ListenerOptions) {
   const { devices, profile, storage, registry, presence } = context;
   const { lan, port } = storage.config;
+  const share = shareSockets(devices);
   const prove = prover();
 
   const noChain = () => new DaemonError(403, "project_forbidden", "added computers do not chain");
@@ -115,6 +117,10 @@ export function listen(context: ListenerOptions) {
   ) {
     const [, , resource, id, action, scheme, ...rest] = url.pathname.split("/");
     switch (resource) {
+      case "share":
+        if (url.pathname !== "/api/share") throw notFound();
+        allow(request, "GET");
+        return share.upgrade(server as Bun.Server<unknown>, request, device.id, renew);
       case "session": {
         allow(request, "GET");
         const { version, protocolVersion, epoch } = context.hello();
@@ -321,6 +327,7 @@ export function listen(context: ListenerOptions) {
           );
           presence.open(ws as Bun.ServerWebSocket<ComputerSocketData>);
         } else if ("link" in ws.data) link?.open(ws as Bun.ServerWebSocket<LinkData>);
+        else if ("share" in ws.data) share.open(ws as Bun.ServerWebSocket<ShareData>);
         else sockets.open?.(ws as Bun.ServerWebSocket<SocketData>);
       },
       message(ws, raw) {
@@ -328,6 +335,7 @@ export function listen(context: ListenerOptions) {
         else if ("computer" in ws.data)
           presence.message(ws as Bun.ServerWebSocket<ComputerSocketData>, raw);
         else if ("link" in ws.data) return link?.message(ws as Bun.ServerWebSocket<LinkData>, raw);
+        else if ("share" in ws.data) share.message(ws as Bun.ServerWebSocket<ShareData>, raw);
         else sockets.message?.(ws as Bun.ServerWebSocket<SocketData>, raw);
       },
       drain(ws) {
@@ -339,6 +347,7 @@ export function listen(context: ListenerOptions) {
           ws.data.connection?.detach();
           presence.close(ws as Bun.ServerWebSocket<ComputerSocketData>);
         } else if ("link" in ws.data) link?.close(ws as Bun.ServerWebSocket<LinkData>);
+        else if ("share" in ws.data) share.close(ws as Bun.ServerWebSocket<ShareData>);
         else sockets.close?.(ws as Bun.ServerWebSocket<SocketData>, code, reason);
       },
     },

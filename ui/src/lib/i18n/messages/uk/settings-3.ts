@@ -126,4 +126,20 @@ export default {
     "Контекст додано до чернетки повідомлення. Закрийте налаштування, щоб перевірити та надіслати повідомлення.",
   "The catalog is empty.": "Каталог порожній.",
   Tool: "Інструмент",
+  "Spoken answers": "Відповіді голосом",
+  "Speech synthesis": "Синтез мовлення",
+  "On this computer": "На цьому комп'ютері",
+  "Speech synthesis provider": "Провайдер синтезу",
+  "The reply text is sent to the selected provider.":
+    "Текст відповіді надсилається вибраному провайдеру.",
+  "Speech synthesis model": "Модель синтезу",
+  Voice: "Голос",
+  "Female {0}": ["Жіночий ", 0, ""],
+  "Male {0}": ["Чоловічий ", 0, ""],
+  "Speaking speed": "Швидкість мовлення",
+  "Specify a voice.": "Вкажіть голос.",
+  "Specify Python for local speech synthesis.": "Вкажіть Python для локального синтезу мовлення.",
+  "Python for spoken answers": "Python для відповідей голосом",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "Під час встановлення завантажується близько 400 МБ. Після цього мовлення створюється на цьому комп'ютері.",
 } as const;

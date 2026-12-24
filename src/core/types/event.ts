@@ -41,7 +41,7 @@ export type LeafSessionEvent =
   | {
       type: "usage.unavailable";
       sessionId: SessionId;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress" | "vr_scene";
       provider?: string;
       model?: string;
     }
@@ -88,6 +88,7 @@ export type LeafSessionEvent =
       effort?: SentEffort;
       /** Share of the prompt that was dictated, 0 to 100. */
       voiceShare?: number;
+      surface?: "vr";
       /** When the message reached the model. The model read `note` right after the message. */
       time?: MessageTime;
       /** Mode in force for this run; absent in chats that never left Standard. */
@@ -181,6 +182,7 @@ export type LeafSessionEvent =
       sessionId: SessionId;
       effort?: SentEffort;
       voiceShare?: number;
+      surface?: "vr";
       text: string;
       input?: string;
       time?: MessageTime;
@@ -268,7 +270,7 @@ export type LeafSessionEvent =
       type: "usage";
       sessionId: SessionId;
       usage: Usage;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress" | "vr_scene";
       provider?: string;
       model?: string;
       durationMs?: number;

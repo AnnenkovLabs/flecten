@@ -127,4 +127,20 @@ export default {
     "Context added to the message draft. Close settings to review and send it.",
   "The catalog is empty.": "The catalog is empty.",
   Tool: "Tool",
+  "Spoken answers": "Spoken answers",
+  "Speech synthesis": "Speech synthesis",
+  "On this computer": "On this computer",
+  "Speech synthesis provider": "Speech synthesis provider",
+  "The reply text is sent to the selected provider.":
+    "The reply text is sent to the selected provider.",
+  "Speech synthesis model": "Speech synthesis model",
+  Voice: "Voice",
+  "Female {0}": ["Female ", 0, ""],
+  "Male {0}": ["Male ", 0, ""],
+  "Speaking speed": "Speaking speed",
+  "Specify a voice.": "Specify a voice.",
+  "Specify Python for local speech synthesis.": "Specify Python for local speech synthesis.",
+  "Python for spoken answers": "Python for spoken answers",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "The install downloads about 400 MB. After that, speech is made on this computer.",
 } as const;

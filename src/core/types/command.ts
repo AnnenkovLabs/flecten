@@ -16,6 +16,7 @@ export type Command =
       reasoning?: ReasoningEffort;
       /** Share of the characters that came from voice input, 0 to 100. */
       voiceShare?: number;
+      surface?: "vr";
       /** Absent keeps the mode already in force for the chat. */
       difficulty?: Difficulty;
       sessionId?: string;
@@ -49,6 +50,7 @@ export type Command =
       orchestrator?: string;
       /** Share of the characters that came from voice input, 0 to 100. */
       voiceShare?: number;
+      surface?: "vr";
       attachments?: string[];
       attachmentSnapshot?: AttachmentSnapshot;
       contexts?: ContextReference[];

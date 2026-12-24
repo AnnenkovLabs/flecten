@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stage test</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1a20; color: #f0efed; font: 13px system-ui, sans-serif; }
+      canvas { display: block; }
+      #cases { position: fixed; top: 8px; right: 8px; bottom: 8px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+      #cases li { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 2px; }
+      .pass { color: #8fae7a; }
+      .fail { color: #e2705f; }
+      #caption { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 80%; padding: 6px 14px; border-radius: 10px; background: rgb(27 26 32 / 0.85); font-size: 17px; text-align: center; }
+      #caption:empty { display: none; }
+      .clean #cases { display: none; }
+    </style>
+  </head>
+  <body>
+    <ul id="cases"></ul>
+    <div id="caption"></div>
+    <script type="module" src="/src/stage/test-page.ts"></script>
+  </body>
+</html>

@@ -168,6 +168,7 @@ export function buildSessionStartedEvent(
     ...(reasoning ? { reasoning } : {}),
     effort: reasoning ?? "auto",
     ...(extras.voiceShare === undefined ? {} : { voiceShare: extras.voiceShare }),
+    ...(extras.surface === undefined ? {} : { surface: extras.surface }),
     ...(difficulty ? { difficulty } : {}),
     ...(options.variant ? { variant: options.variant } : {}),
     ...(options.promptStamp && !options.language ? { system: options.promptStamp } : {}),
