@@ -87,6 +87,7 @@ export type LoopEvent =
       time?: MessageTime;
       effort?: SentEffort;
       voiceShare?: number;
+      surface?: "vr";
       queueId?: string;
       actor?: "user" | "twin";
       attachments?: AttachmentReference[];
@@ -232,6 +233,7 @@ export interface SteeringMessage {
   /** When the user wrote it; a busy run takes it later. */
   writtenAt?: number;
   voiceShare?: number;
+  surface?: "vr";
   /** What the user typed, shown in the thread; text may also carry attachment blocks. */
   display?: string;
   attachments?: ImagePart[];

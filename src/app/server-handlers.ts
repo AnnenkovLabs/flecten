@@ -103,6 +103,10 @@ const APP_COMMANDS = [
   "trust.accept",
   "trust.reject",
   "voice.status",
+  "voice.speak",
+  "voice.warm",
+  "vr.scene",
+  "vr.cancel",
   "voice.transcribe",
   "voice.cancel",
   "voice.check",
@@ -436,7 +440,20 @@ function appHandlers(
     }),
     "files.write": async (command) => ({ file: await saveProjectFile(app.info().cwd, command) }),
     "commands.list": async () => ({ commands: await app.listCommands() }),
-    "voice.status": async () => ({ voice: await app.voice.status() }),
+    "voice.status": async () => {
+      const [voice, speech] = await Promise.all([app.voice.status(), app.voice.speechStatus()]);
+      return { voice, speech };
+    },
+    "voice.speak": async (command) => ({ speech: await app.voice.speak(command) }),
+    "voice.warm": () => {
+      app.voice.warm();
+      return {};
+    },
+    "vr.scene": async (command) => ({ scene: await app.vr.scene(command) }),
+    "vr.cancel": (command) => {
+      app.vr.cancel(command.id);
+      return {};
+    },
     "voice.check": async (command) => ({ voiceSetup: await app.voice.setup(command, false) }),
     "voice.prepare": async (command) => ({ voiceSetup: await app.voice.setup(command, true) }),
     "voice.transcribe": async (command) => ({ text: await app.voice.transcribe(command) }),

@@ -1,6 +1,7 @@
 import { lastDifficulty } from "../../shared/difficulty";
 import { createEventBus } from "../core/session/event-bus";
 import { isPersistentEvent, SessionPersistence } from "../core/session/persistence";
+import { charge } from "../core/session/run-accounting";
 import { createSession, type SessionHandle, type SessionOptions } from "../core/session/session";
 import type { Command, Event, RunResult, SessionEvent } from "../core/types";
 import { rateLimitDelayMs } from "../providers/rate-limit";
@@ -366,6 +367,7 @@ export async function createConversation(
   handle = {
     getSessionId: () => parentId,
     getHistory: () => talker.getHistory(),
+    accountUsage: (event, price) => charge(ledger, event, price, publishEvent),
     appendHistory: (...messages) => talker.appendHistory?.(...messages),
     isBusy: () =>
       run.executing ||

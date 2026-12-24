@@ -6,6 +6,7 @@
       "shared/**",
       "tests/**",
       "ui/src/**/*.ts",
+      "vr/src/**",
       "scripts/**",
       "vite.config.ts",
       "ui/svelte.config.js",

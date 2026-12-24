@@ -47,7 +47,7 @@ import type { SessionOptions } from "./options";
 import { SessionPermissionIntent } from "./permission-intent";
 import { isPersistentEvent, SessionPersistence } from "./persistence";
 import { QuestionWaiters } from "./questions";
-import { accountingChanged, runAccounting, taskBudgetEvent } from "./run-accounting";
+import * as accounting from "./run-accounting";
 import { RunClock } from "./run-clock";
 import { prepareSessionInput, promptWithHookContext } from "./run-input";
 import type { ActiveRun, RunExtras, SessionRuntime } from "./runtime";
@@ -121,8 +121,8 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     const changed = statePublisher.note(event);
     bus.emit(event);
     persist(event);
-    if (options.taskBudget && accountingChanged(event)) {
-      const snapshot = taskBudgetEvent(
+    if (options.taskBudget && accounting.accountingChanged(event)) {
+      const snapshot = accounting.taskBudgetEvent(
         event.sessionId ?? currentSessionId ?? "",
         options.taskBudget,
       );
@@ -200,8 +200,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     const assigned = options.clock?.();
     const limits = assigned?.limits(options.budgets) ?? options.budgets ?? {};
     const clock = assigned ?? new RunClock({}, limits.maxWallClockMs);
-    const { writtenAt, voiceShare } = extras;
-    const time = messageTime(history, { writtenAt, voiceShare, limit: clock.brief() });
+    const time = messageTime(history, { ...extras, limit: clock.brief() });
     const budget = new RunBudget(limits, options.price, Date.now, options.taskBudget);
     const state: ActiveRun = {
       sessionId,
@@ -230,7 +229,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
       if (controller.signal.reason !== BUDGET_ABORT) return undefined;
       return budget.reason(budget.exhausted() ?? "wall_clock");
     };
-    const loopEvent = runAccounting(options, state, compaction, emit);
+    const loopEvent = accounting.runAccounting(options, state, compaction, emit);
     let result: RunResult;
     const language = runLanguage(options, state, emit);
     try {
@@ -434,6 +433,7 @@ export function createSession(options: SessionOptions, team?: readonly Event[]):
     waitsFor: (id: string): boolean =>
       approvals.pendingIds().includes(id) || questions.pendingIds().includes(id),
     getHistory: (): readonly Message[] => [...history],
+    accountUsage: (event, price) => accounting.charge(options.taskBudget, event, price, emit),
     appendHistory: (...messages: Message[]): void => void history.push(...messages),
     flush: () => persistence.flush(),
     settled: () => compaction.settled(),

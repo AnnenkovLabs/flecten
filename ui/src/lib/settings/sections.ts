@@ -78,6 +78,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
       return [
         t("Devices"),
         t("Pair a device"),
+        t("VR headset"),
         "Cloudflare",
         "Tailscale",
         t("Notifications on this device"),

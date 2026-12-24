@@ -126,6 +126,7 @@ export interface AppService {
   /** Selection metadata for skills, written only when the user starts it. */
   skillCards: import("./skill-cards").SkillCards;
   reloadSkills(): ReturnType<import("./extension-runtime").ExtensionRuntime["skills"]>;
+  vr: ReturnType<typeof import("./vr-scene").vrScenes>;
   voice: ReturnType<typeof import("./voice").voiceService>;
   /** Every task has its own handle; commands name their session or go to the focused one. */
   session: SessionPool;

@@ -6,6 +6,7 @@
   import { settings } from "../../lib/settings.svelte";
   import SettingsNumber from "./SettingsNumber.svelte";
   import SettingsRow from "./SettingsRow.svelte";
+  import SpeechSettings from "./SpeechSettings.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
 
   const config = $derived(settings.settings);
@@ -51,6 +52,7 @@
     </div>
 
     <VoiceSettings />
+    <SpeechSettings />
 
     {#if config.sessions}
       <div class="st-group">

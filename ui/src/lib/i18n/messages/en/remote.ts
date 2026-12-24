@@ -89,4 +89,21 @@ export default {
     "Could not create a pairing code. Press New code to try again.",
   "No way to connect is working. Close this window to see what is wrong.":
     "No way to connect is working. Close this window to see what is wrong.",
+  "VR headset": "VR headset",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "Put on a Quest headset, sit at a table and talk to your agent.",
+  "Connect a headset": "Connect a headset",
+  "Share a window with the headset": "Share a window with the headset",
+  'Turn on "Allow access from other devices" first.':
+    'Turn on "Allow access from other devices" first.',
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "VR needs a secure address. Turn on Cloudflare or Tailscale above.",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.",
+  "Speech recognition is not set up.": "Speech recognition is not set up.",
+  "Spoken answers are not set up.": "Spoken answers are not set up.",
+  "Speech recognition and spoken answers are not set up.":
+    "Speech recognition and spoken answers are not set up.",
+  "Voice settings": "Voice settings",
+  "Could not open the sharing page. Try again.": "Could not open the sharing page. Try again.",
 } as const;

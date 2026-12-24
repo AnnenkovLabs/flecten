@@ -5,7 +5,7 @@ import { QuestionAnswerSchema } from "../../shared/question";
 import { ChatPostSchema } from "../../shared/subagents";
 import { SummaryInteractionSchema } from "../../shared/summary-interaction";
 import { ContextReferencesSchema } from "../core/context-reference";
-import { VoiceShareSchema } from "../core/message-time";
+import { MessageSurfaceSchema, VoiceShareSchema } from "../core/message-time";
 import type { RoutedCommand } from "../core/types";
 import { isReasoningEffort } from "../core/types";
 import { projectedMessages } from "../lines/delivery";
@@ -78,7 +78,11 @@ export function sessionHandlers(
     const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
     const id = optionalId(input, "id");
     const voiceShare = VoiceShareSchema.optional().parse(input.voiceShare);
-    const voice = voiceShare === undefined ? {} : { voiceShare };
+    const surface = MessageSurfaceSchema.optional().parse(input.surface);
+    const voice = {
+      ...(voiceShare === undefined ? {} : { voiceShare }),
+      ...(surface === undefined ? {} : { surface }),
+    };
     if (app.lines) {
       const line = app.lines.bySession(optionalId(input, "sessionId"));
       const origin = LinesMessageOriginSchema.parse(
@@ -275,6 +279,7 @@ export function sessionHandlers(
         }
         const difficulty = DifficultySchema.optional().parse(input.difficulty);
         const voiceShare = VoiceShareSchema.optional().parse(input.voiceShare);
+        const surface = MessageSurfaceSchema.optional().parse(input.surface);
         const attachments = strings(input.attachments);
         const contexts = ContextReferencesSchema.parse(input.contexts ?? []);
         const inlineImages = InlineImagesSchema.parse(input.inlineImages ?? []);
@@ -285,6 +290,7 @@ export function sessionHandlers(
           ...(reasoning ? { reasoning } : {}),
           ...(difficulty ? { difficulty } : {}),
           ...(voiceShare === undefined ? {} : { voiceShare }),
+          ...(surface === undefined ? {} : { surface }),
           ...(flag(input, "resumed") ? { resumed: true } : {}),
           ...(flag(input, "continuation") ? { continuation: true } : {}),
           ...(attachments.length > 0 ? { attachments } : {}),

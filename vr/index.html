@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flecten VR</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1a20; }
+      canvas { display: block; }
+      #landing {
+        position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 20px;
+        padding: 8px 8px 8px 22px; border-radius: 32px; white-space: nowrap;
+        background: rgb(27 26 32 / 0.86); color: #f0efed;
+        font: 500 15px/1.4 system-ui, sans-serif;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(240 239 237 / 0.08);
+      }
+      #landing[hidden] { display: none; }
+      #enter {
+        min-height: 44px; padding: 0 24px; border: 0; border-radius: 24px; cursor: pointer;
+        background: #e8a45c; color: #1b1a20; font: 600 15px system-ui, sans-serif;
+        transition-property: scale, background-color; transition-duration: 150ms;
+      }
+      #enter:hover { background: #f0b26c; }
+      #enter:active { scale: 0.96; }
+      #enter:focus-visible { outline: 2px solid #b7a1e8; outline-offset: 3px; }
+      #enter:disabled { background: #3a3742; color: #a7a3b0; cursor: default; scale: 1; }
+    </style>
+  </head>
+  <body>
+    <div id="landing">
+      <span id="line">Loading the room.</span>
+      <button id="enter" type="button" disabled>Enter VR</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

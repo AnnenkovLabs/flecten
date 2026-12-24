@@ -9,11 +9,13 @@
   import Dialog from "../Dialog.svelte";
   import "../settings/web-search-settings.css";
 
-  let { api, devices, routes, close }: {
+  let { api, devices, routes, close, vr = false }: {
     api: NonNullable<DesktopBridge["remote"]>;
     devices: RemoteDevice[];
     routes: RemoteRoute[];
     close: () => void;
+    /** Links lead to the VR page. Immersive VR needs a secure address, so plain LAN links are left out. */
+    vr?: boolean;
   } = $props();
   let original = $state<string[]>([]);
   let pairing = $state<RemotePairing>();
@@ -23,13 +25,21 @@
   const connected = $derived(devices.length > original.length && devices.find(device => !original.includes(device.id)));
   const seconds = $derived(pairing ? Math.ceil((Date.parse(pairing.expiresAt) - now) / 1000) : 0);
   const names = $derived({ lan: t("Same Wi-Fi"), tailscale: "Tailscale", "cloudflare-quick": "Cloudflare", "cloudflare-named": "Cloudflare" });
-  const kinds = $derived([...new Set(pairing?.links.map(item => item.route))]);
+  const usable = $derived(vr ? routes.filter(route => route.kind !== "lan") : routes);
+  const links = $derived(!vr ? pairing?.links ?? [] : (pairing?.links ?? []).flatMap(item => {
+    const url = new URL(item.url);
+    url.pathname = "/vr/";
+    return url.protocol === "https:" ? [{ ...item, url: url.href }] : [];
+  }));
+  const kinds = $derived([...new Set(links.map(item => item.route))]);
   let chosen = $state("");
-  const link = $derived(pairing?.links.find(item => item.route === chosen) ?? pairing?.links[0]);
+  const link = $derived(links.find(item => item.route === chosen) ?? links[0]);
+  // What a person types in the headset: the address alone, the code goes in by hand there.
+  const address = $derived(link && link.url.slice(0, link.url.length - new URL(link.url).hash.length));
   const qr = $derived(link && renderSVG(link.url, { border: 4, blackColor: "var(--text)", whiteColor: "var(--surface)" }));
 
-  const starting = $derived(routes.find(route => route.status === "starting"));
-  const urls = $derived(routes.flatMap(route => route.status === "on" && route.url ? [route.url] : []).join(" "));
+  const starting = $derived(usable.find(route => route.status === "starting"));
+  const urls = $derived(usable.flatMap(route => route.status === "on" && route.url ? [route.url] : []).join(" "));
   // The first code waits for every starting route. Later ones follow the addresses, so a failing route's retries keep the shown code.
   const target = $derived(starting && !pairing ? "" : urls);
 
@@ -59,21 +69,28 @@
   });
 </script>
 
-<Dialog title={t("Pair a device")} onDismiss={close}>
+{#snippet code(value:string)}
+  <div class="code">{groupedCode(value)} <CopyButton text={value} label={t("Copy")} /></div>
+{/snippet}
+
+<Dialog title={vr ? t("Connect a headset") : t("Pair a device")} onDismiss={close}>
   {#if connected}
     <p role="status">{t("Connected: {0}", [connected.label])}</p>
   {:else if failed && target}
     <p role="alert">{t("Could not create a pairing code. Press New code to try again.")}</p>
-  {:else if !target && !starting && routes.some(route => route.status === "error")}
+  {:else if !target && !starting && usable.some(route => route.status === "error")}
     <p role="alert">{t("No way to connect is working. Close this window to see what is wrong.")}</p>
   {:else if !target && !starting}
-    <p class="st-hint">{t("Pick a way to connect first.")}</p>
+    <p class="st-hint">{vr ? t("VR needs a secure address. Turn on Cloudflare or Tailscale above.") : t("Pick a way to connect first.")}</p>
   {:else if !target || !link}
     <div class="loading" role="status">
       <span class="spinner" aria-hidden="true"></span>
       <span class="st-hint">{starting?.detail === "downloading" ? t("Downloading Cloudflare tunnel") : t("Starting")}</span>
     </div>
   {:else if pairing && seconds > 0}
+    {#if vr}
+      <p class="steps">{t("In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.")}</p>
+    {/if}
     {#if kinds.length > 1}
       <div class="ways">
         <div class="ws-segmented" role="group" aria-label={t("Where can you connect from?")}>
@@ -83,9 +100,13 @@
         </div>
       </div>
     {/if}
+    {#if vr}
+      <div class="address">{address}</div>
+      {@render code(pairing.code)}
+    {/if}
     <div class="qr">{@html qr}</div>
-    <div class="code">{groupedCode(pairing.code)} <CopyButton text={pairing.code} label={t("Copy")} /></div>
-    {#each pairing.links.filter(item => item.route === link?.route) as item (item.url)}
+    {#if !vr}{@render code(pairing.code)}{/if}
+    {#each links.filter(item => item.route === link?.route) as item (item.url)}
       <div class="link"><span>{item.url}</span><CopyButton text={item.url} label={t("Copy")} /></div>
     {/each}
     <p class="st-hint">{t("Expires in {0}", [Math.floor(seconds/60) + ":" + String(seconds%60).padStart(2, "0")])}</p>
@@ -108,6 +129,8 @@
   .ways { display:flex; justify-content:center; }
   .code,.link { display:flex; gap:8px; align-items:center; justify-content:center; }
   .code { font:22px var(--mono); }
+  .address { font:600 20px/1.35 var(--mono); text-align:center; overflow-wrap:anywhere; text-wrap:balance; }
+  .steps { text-wrap:pretty; }
   .link { font:12px var(--mono); color:var(--text-2); overflow-wrap:anywhere; }
   p { text-align:center; font-variant-numeric:tabular-nums; }
 </style>

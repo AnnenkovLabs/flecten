@@ -4,6 +4,7 @@ import template from "../../prompts/time/message.md" with { type: "text" };
 import previous from "../../prompts/time/previous.md" with { type: "text" };
 import queued from "../../prompts/time/queued.md" with { type: "text" };
 import dictated from "../../prompts/voice-note.md" with { type: "text" };
+import vrNote from "../../prompts/vr-note.md" with { type: "text" };
 import {
   durationText,
   localDate,
@@ -15,6 +16,7 @@ import type { Message } from "./types";
 
 const MINUTE = 60_000;
 
+export const MessageSurfaceSchema = z.literal("vr");
 export const VoiceShareSchema = z.number().int().min(0).max(100);
 /** Below this share of dictated text the remark would only confuse the model. */
 export const VOICE_SHARE_MIN = 7;
@@ -42,10 +44,12 @@ export function messageTime(
     writtenAt,
     limit,
     voiceShare = 0,
+    surface,
   }: {
     writtenAt?: number | undefined;
     limit?: string | undefined;
     voiceShare?: number | undefined;
+    surface?: "vr" | undefined;
   } = {},
 ): MessageTime {
   const now = Date.now();
@@ -63,7 +67,8 @@ export function messageTime(
   const note = sentences.join(" ");
   const voice =
     voiceShare >= VOICE_SHARE_MIN && dictated.trim().replace("{{share}}", String(voiceShare));
-  return { sentAt: now, note: [limit, note, voice].filter(Boolean).join("\n\n") };
+  const vr = surface === "vr" && vrNote.trim();
+  return { sentAt: now, note: [limit, note, voice, vr].filter(Boolean).join("\n\n") };
 }
 
 /** The note follows the message and is added after translation, which it must not trigger. */

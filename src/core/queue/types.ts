@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AttachmentSnapshotSchema } from "../attachment-reference";
 import { ContextReferencesSchema } from "../context-reference";
-import { VoiceShareSchema } from "../message-time";
+import { MessageSurfaceSchema, VoiceShareSchema } from "../message-time";
 
 export const AttachmentsSchema = z.array(z.string().min(1)).min(1);
 
@@ -20,6 +20,7 @@ export const QueueItemSchema = z.object({
   attachmentSnapshot: AttachmentSnapshotSchema.optional(),
   contexts: ContextReferencesSchema.optional(),
   voiceShare: VoiceShareSchema.optional(),
+  surface: MessageSurfaceSchema.optional(),
   state: QueueItemStateSchema,
 });
 

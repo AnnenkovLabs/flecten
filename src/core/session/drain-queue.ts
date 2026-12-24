@@ -81,6 +81,7 @@ function launchQueueItem(
     queueId: next.id,
     writtenAt: next.createdAt,
     ...(next.voiceShare === undefined ? {} : { voiceShare: next.voiceShare }),
+    ...(next.surface === undefined ? {} : { surface: next.surface }),
     ...(next.actor ? { actor: next.actor } : {}),
     ...(next.attachmentSnapshot ? { attachmentSnapshot: next.attachmentSnapshot } : {}),
     ...(next.contexts ? { contexts: next.contexts } : {}),

@@ -17,6 +17,7 @@ export interface WireCommand {
  * `sandboxes.apply` walks the whole repository: every hop has to wait that long for them.
  */
 export function commandTimeout(type: unknown, otherwise: number) {
+  if (type === "vr.scene" || type === "voice.speak") return Math.max(otherwise, 125_000);
   return type === "sandboxes.create" || type === "sandboxes.apply" ? 35 * 60_000 : otherwise;
 }
 

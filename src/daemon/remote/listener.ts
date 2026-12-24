@@ -16,6 +16,7 @@ import { type SocketData, socketHandlers } from "../socket";
 import { cookie, type Devices } from "./devices";
 import { protocol, ui, upload } from "./files";
 import { type GitHubHook, receiveWebhook } from "./github";
+import { type ShareData, shareSockets } from "./share";
 import type { Device, Storage } from "./storage";
 
 const Pair = z.object({
@@ -66,13 +67,16 @@ export interface ListenerOptions extends WorkspaceContext {
   github?: GitHubHook | undefined;
 }
 
+type RemoteSocketData = SocketData | LinkData | ShareData;
+
 export function listen(context: ListenerOptions) {
   const { devices, profile, storage, registry } = context;
   const { lan, port } = storage.config;
+  const share = shareSockets(devices);
 
   async function api(
     request: Request,
-    server: Bun.Server<SocketData | LinkData>,
+    server: Bun.Server<RemoteSocketData>,
     url: URL,
     device: Device,
     secure: boolean,
@@ -80,6 +84,10 @@ export function listen(context: ListenerOptions) {
   ) {
     const [, , resource, id, action, scheme, ...rest] = url.pathname.split("/");
     switch (resource) {
+      case "share":
+        if (url.pathname !== "/api/share") throw notFound();
+        allow(request, "GET");
+        return share.upgrade(server as Bun.Server<unknown>, request, device.id, renew);
       case "session": {
         allow(request, "GET");
         const { version, protocolVersion, epoch } = context.hello();
@@ -171,8 +179,9 @@ export function listen(context: ListenerOptions) {
 
   const sockets = socketHandlers();
   const link = context.link;
-  const isLink = (data: SocketData | LinkData): data is LinkData => "link" in data;
-  return Bun.serve<SocketData | LinkData>({
+  const isLink = (data: RemoteSocketData): data is LinkData => "link" in data;
+  const isShare = (data: RemoteSocketData): data is ShareData => "share" in data;
+  return Bun.serve<RemoteSocketData>({
     hostname: lan ? "0.0.0.0" : "127.0.0.1",
     port,
     idleTimeout: 30,
@@ -180,20 +189,27 @@ export function listen(context: ListenerOptions) {
     websocket: {
       ...sockets,
       open: (ws) =>
-        isLink(ws.data)
-          ? link?.open(ws as Bun.ServerWebSocket<LinkData>)
-          : sockets.open?.(ws as Bun.ServerWebSocket<SocketData>),
+        isShare(ws.data)
+          ? share.open(ws as Bun.ServerWebSocket<ShareData>)
+          : isLink(ws.data)
+            ? link?.open(ws as Bun.ServerWebSocket<LinkData>)
+            : sockets.open?.(ws as Bun.ServerWebSocket<SocketData>),
       message: (ws, raw) =>
-        isLink(ws.data)
-          ? link?.message(ws as Bun.ServerWebSocket<LinkData>, raw)
-          : sockets.message?.(ws as Bun.ServerWebSocket<SocketData>, raw),
+        isShare(ws.data)
+          ? share.message(ws as Bun.ServerWebSocket<ShareData>, raw)
+          : isLink(ws.data)
+            ? link?.message(ws as Bun.ServerWebSocket<LinkData>, raw)
+            : sockets.message?.(ws as Bun.ServerWebSocket<SocketData>, raw),
       drain: (ws) => {
-        if (!isLink(ws.data)) sockets.drain?.(ws as Bun.ServerWebSocket<SocketData>);
+        if (!isLink(ws.data) && !isShare(ws.data))
+          sockets.drain?.(ws as Bun.ServerWebSocket<SocketData>);
       },
       close: (ws, code, reason) =>
-        isLink(ws.data)
-          ? link?.close(ws as Bun.ServerWebSocket<LinkData>)
-          : sockets.close?.(ws as Bun.ServerWebSocket<SocketData>, code, reason),
+        isShare(ws.data)
+          ? share.close(ws as Bun.ServerWebSocket<ShareData>)
+          : isLink(ws.data)
+            ? link?.close(ws as Bun.ServerWebSocket<LinkData>)
+            : sockets.close?.(ws as Bun.ServerWebSocket<SocketData>, code, reason),
     },
     async fetch(request, server) {
       let renew: string | undefined;

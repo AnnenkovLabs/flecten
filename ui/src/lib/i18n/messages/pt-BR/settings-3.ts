@@ -131,4 +131,20 @@ export default {
     "O contexto foi adicionado ao rascunho da mensagem. Feche as configurações para revisar e enviar.",
   "The catalog is empty.": "O catálogo está vazio.",
   Tool: "Ferramenta",
+  "Spoken answers": "Respostas faladas",
+  "Speech synthesis": "Síntese de fala",
+  "On this computer": "Neste computador",
+  "Speech synthesis provider": "Provedor de síntese",
+  "The reply text is sent to the selected provider.":
+    "O texto da resposta é enviado ao provedor selecionado.",
+  "Speech synthesis model": "Modelo de síntese",
+  Voice: "Voz",
+  "Female {0}": ["Feminina ", 0, ""],
+  "Male {0}": ["Masculina ", 0, ""],
+  "Speaking speed": "Velocidade da fala",
+  "Specify a voice.": "Informe uma voz.",
+  "Specify Python for local speech synthesis.": "Informe o Python para a síntese de fala local.",
+  "Python for spoken answers": "Python para respostas faladas",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "A instalação baixa cerca de 400 MB. Depois disso, a fala é gerada neste computador.",
 } as const;

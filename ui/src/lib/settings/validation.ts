@@ -4,6 +4,7 @@ import { canDescribeImages } from "../../../../shared/vision";
 import { t } from "../i18n.svelte";
 import { cleanSettings, clone, contextIssue } from "../settings-utils";
 import type { HarnessSettings, ModelInfo, ProviderSettings } from "../types";
+import { SPEECH_SPEED } from "../voice-settings";
 import { hookEventLabel, hookIssue } from "./hooks";
 import { imageIssue } from "./images";
 import { agentModelIssue } from "./model-defaults";
@@ -80,6 +81,16 @@ export function settingsIssue(config: HarnessSettings): string {
     !config.voice.local.python.trim()
   )
     return t("Specify Python for local speech recognition.");
+  const speech = config.voice?.speech;
+  if (speech) {
+    // An empty number field holds NaN, which would be saved as null.
+    const [min, max] = SPEECH_SPEED[speech.engine];
+    const speed = numberIssue(speech.speed, min, max, false);
+    if (speed) return `${t("Speaking speed")}: ${speed}`;
+    if (!speech.voice.trim()) return t("Specify a voice.");
+    if (speech.engine === "supertonic" && !config.voice?.local?.python.trim())
+      return t("Specify Python for local speech synthesis.");
+  }
   for (const [id, provider] of Object.entries(config.providers)) {
     const issue = providerIssue(provider);
     if (issue) return `${provider.name || id}: ${issue}`;

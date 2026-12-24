@@ -123,4 +123,20 @@ export default {
     "メッセージの下書きにコンテキストを追加しました。設定を閉じて、内容を確認してから送信してください。",
   "The catalog is empty.": "カタログは空です。",
   Tool: "ツール",
+  "Spoken answers": "回答の読み上げ",
+  "Speech synthesis": "音声合成",
+  "On this computer": "このコンピューター",
+  "Speech synthesis provider": "音声合成プロバイダー",
+  "The reply text is sent to the selected provider.":
+    "回答のテキストは選択したプロバイダーに送信されます。",
+  "Speech synthesis model": "音声合成モデル",
+  Voice: "声",
+  "Female {0}": ["女性 ", 0, ""],
+  "Male {0}": ["男性 ", 0, ""],
+  "Speaking speed": "話す速さ",
+  "Specify a voice.": "声を指定してください。",
+  "Specify Python for local speech synthesis.": "ローカル音声合成に使うPythonを指定してください。",
+  "Python for spoken answers": "読み上げ用のPython",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "インストール時に約400 MBをダウンロードします。以降、音声はこのコンピューターで生成されます。",
 } as const;

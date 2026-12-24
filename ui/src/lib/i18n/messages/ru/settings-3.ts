@@ -126,4 +126,20 @@ export default {
     "Контекст добавлен в черновик сообщения. Закройте настройки, чтобы проверить и отправить сообщение.",
   "The catalog is empty.": "Каталог пуст.",
   Tool: "Инструмент",
+  "Spoken answers": "Ответы голосом",
+  "Speech synthesis": "Синтез речи",
+  "On this computer": "На этом компьютере",
+  "Speech synthesis provider": "Провайдер синтеза",
+  "The reply text is sent to the selected provider.":
+    "Текст ответа отправляется выбранному провайдеру.",
+  "Speech synthesis model": "Модель синтеза",
+  Voice: "Голос",
+  "Female {0}": ["Женский ", 0, ""],
+  "Male {0}": ["Мужской ", 0, ""],
+  "Speaking speed": "Скорость речи",
+  "Specify a voice.": "Укажите голос.",
+  "Specify Python for local speech synthesis.": "Укажите Python для локального синтеза речи.",
+  "Python for spoken answers": "Python для ответов голосом",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "При установке скачивается около 400 МБ. После этого речь создаётся на этом компьютере.",
 } as const;

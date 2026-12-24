@@ -284,9 +284,11 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
   const incoming = inbox?.notices();
   if (incoming) pushSyntheticNotice(messages, incoming, options);
   for (const steer of steered) {
-    const { writtenAt, voiceShare } = steer;
+    const { writtenAt, voiceShare, surface } = steer;
     const time =
-      steer.kind === "notice" ? undefined : messageTime(messages, { writtenAt, voiceShare });
+      steer.kind === "notice"
+        ? undefined
+        : messageTime(messages, { writtenAt, voiceShare, surface });
     const effort = options.reasoning ?? "auto";
     const input = options.language ? await options.language.input(steer.text) : steer.text;
     messages.push({
@@ -327,6 +329,7 @@ export async function takeSteering(messages: Message[], options: LoopOptions): P
       ...(time ? { time } : {}),
       effort,
       ...(voiceShare === undefined ? {} : { voiceShare }),
+      ...(surface === undefined ? {} : { surface }),
       ...(steer.queueId ? { queueId: steer.queueId } : {}),
       ...(steer.actor ? { actor: steer.actor } : {}),
       ...(steer.attachmentRefs?.length ? { attachments: steer.attachmentRefs } : {}),

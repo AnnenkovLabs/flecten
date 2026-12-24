@@ -4,6 +4,7 @@ import type { SummaryInteraction } from "../../shared/summary-interaction";
 import { createEventBus } from "../core/session/event-bus";
 import type { SessionHandle, SessionOptions } from "../core/session/session";
 import type { Command, Event, Message, RoutedCommand, SessionId } from "../core/types";
+import { isWaiterCommand, type WaiterCommand } from "./conversation-helpers";
 import { EventJournal, type JournalReplay, type StampedEvent } from "./event-journal";
 import { SummaryInteractions } from "./summary-interactions";
 
@@ -33,28 +34,6 @@ export interface SessionActivity {
 }
 
 const MAX_IDLE_HANDLES = 8;
-
-type WaiterCommand = Extract<
-  Command,
-  {
-    type:
-      | "approval.respond"
-      | "approval.allowAll"
-      | "approval.denyAll"
-      | "question.respond"
-      | "question.dismiss";
-  }
->;
-
-function isWaiterCommand(command: Command): command is WaiterCommand {
-  return (
-    command.type === "approval.respond" ||
-    command.type === "approval.allowAll" ||
-    command.type === "approval.denyAll" ||
-    command.type === "question.respond" ||
-    command.type === "question.dismiss"
-  );
-}
 
 /**
  * One handle per session: each task has its own run, queue, approvals and terminals, so a
@@ -111,6 +90,15 @@ export class SessionPool implements SessionHandle {
   send(command: RoutedCommand): Promise<unknown> {
     const target = command.sessionId ?? this.#focused?.getSessionId();
     return this.#withSession(target, () => this.#dispatch(command, target));
+  }
+
+  withHandle<T>(id: SessionId, operation: (handle: SessionHandle) => Promise<T>): Promise<T> {
+    return this.#withSession(id, async () => {
+      if (this.#editing.has(id)) throw new Error("Conversation history is changing");
+      const handle = await this.#handleFor(id);
+      if (this.#editing.has(id)) throw new Error("Conversation history is changing");
+      return operation(handle);
+    });
   }
 
   async #dispatch(command: RoutedCommand, target: SessionId | undefined): Promise<unknown> {

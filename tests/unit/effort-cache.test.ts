@@ -158,6 +158,37 @@ describe("a new effort level keeps the cached prefix", () => {
     }
   });
 
+  test("keeps VR notes after dictation notes in runs and queued steers", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "flecten-effort-"));
+    const requests: ModelRequest[] = [];
+    const events: Event[] = [];
+    const session = recorded(cwd, requests, events, {}, async () =>
+      session.send({
+        type: "queue.add",
+        text: "also this",
+        mode: "steer",
+        voiceShare: 90,
+        surface: "vr",
+      }),
+    );
+    try {
+      await session.send({ type: "run", prompt: "start", surface: "vr" });
+      const started = events.find((event) => event.type === "session.started");
+      const steered = events.find((event) => event.type === "steer.applied");
+      expect(started).toMatchObject({ prompt: "start", surface: "vr" });
+      expect(steered).toMatchObject({ text: "also this", surface: "vr" });
+      expect(started?.time?.note).toContain("The person is wearing a VR headset");
+      expect(steered?.time?.note?.split("\n\n").slice(-2)).toEqual([
+        expect.stringContaining("About 90% of this message was dictated"),
+        expect.stringContaining("The person is wearing a VR headset"),
+      ]);
+      expect(requests[0]?.messages.at(-1)?.content).toContain("The person is wearing a VR headset");
+    } finally {
+      await session.dispose();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   const asked = (...efforts: ("auto" | ReasoningEffort)[]): ModelRequest => {
     const messages: Message[] = efforts.map((effort, index) => ({
       role: "user",

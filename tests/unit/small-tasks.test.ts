@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHandlers } from "../../src/app/server-handlers";
+import { createAppService } from "../../src/app/service";
 import {
   cleanSmallTaskOutput,
   extractShellCommand,
@@ -63,7 +65,7 @@ function configWithSmallTasks(baseUrl: string): HarnessConfig {
         baseUrl,
         apiKey: "test-key",
         models: {
-          "main-model": { name: "Main", context: 128_000, output: 4096 },
+          "main-model": { name: "Main", context: 128_000, output: 4096, reasoning: false },
         },
       },
       helper: {
@@ -399,4 +401,82 @@ describe("SmallTasksRuntime", () => {
     expect(scanned[0]?.title).toBe("My custom title");
     expect(scanned[0]?.customTitle).toBe(true);
   });
+});
+
+test("builds a VR scene in one tool-free request and records its usage in the chat", async () => {
+  const cwd = await tempDir();
+  const requests: Record<string, unknown>[] = [];
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      requests.push((await req.json()) as Record<string, unknown>);
+      return sseResponse("A table scene.\n\n```js\nplaceCube();\n```\n\n```js\nignored();\n```");
+    },
+  });
+  servers.push(server);
+  const config = configWithSmallTasks(`http://127.0.0.1:${server.port}/v1`);
+  await Bun.write(
+    join(cwd, "flecten.config.json"),
+    JSON.stringify({
+      ...config,
+      useDefaults: false,
+      catalog: { autoRefresh: false },
+      conversation: { enabled: false },
+      vr: { scene: { provider: "helper", model: "mini-model" } },
+    }),
+  );
+  const app = await createAppService(cwd, null);
+  try {
+    const handlers = createHandlers(app, () => undefined);
+    const events: Event[] = [];
+    app.session.subscribe((event) => events.push(event));
+    const sessionId = "s_vr_scene";
+    expect(
+      await handlers["vr.scene"]({
+        type: "vr.scene",
+        id: crypto.randomUUID(),
+        sessionId,
+        question: "Show a cube.",
+        answer: "Here it is.",
+        previous: { code: "oldCube();", error: "Unknown function." },
+        language: "en-GB",
+      }),
+    ).toEqual({ scene: { code: "placeCube();" } });
+    const prompt = await Bun.file(join(import.meta.dir, "../../prompts/vr-scene.md")).text();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      model: "mini-model",
+      max_tokens: 1024,
+      messages: [
+        { role: "system", content: prompt.trim() },
+        {
+          role: "user",
+          content:
+            "## The person said\n\nShow a cube.\n\n## You answered\n\nHere it is." +
+            "\n\n## Your previous scene\n\n```js\noldCube();\n```\n\n## It failed with" +
+            "\n\nUnknown function.\n\n## Language\n\nen-GB",
+        },
+      ],
+    });
+    expect(requests[0]?.tools).toBeUndefined();
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "usage",
+        purpose: "vr_scene",
+        sessionId,
+        model: "mini-model",
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "task.budget",
+        sessionId,
+        budget: expect.objectContaining({
+          spent: expect.objectContaining({ tokens: 16 }),
+        }),
+      }),
+    );
+  } finally {
+    await app.dispose();
+  }
 });

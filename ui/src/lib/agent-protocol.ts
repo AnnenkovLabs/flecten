@@ -202,7 +202,7 @@ type AgentLeafEvent =
       usage: AgentUsage;
       provider?: string;
       model?: string;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "vr_scene" | "progress";
     }
   | ({ type: "context.usage"; sessionId: string } & ContextUsage)
   | { type: "hook.finished"; sessionId: string; hook: import("../../../shared/hooks").HookRun }
@@ -375,7 +375,7 @@ export type AgentCommand =
       type: "voice.check" | "voice.prepare";
       requestId: string;
       id: string;
-      engine: "faster-whisper" | "vosk";
+      engine: "faster-whisper" | "vosk" | "supertonic";
       local: import("./voice-settings").LocalVoiceOptions;
     }
   | RunCommand

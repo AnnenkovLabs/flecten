@@ -94,4 +94,22 @@ export default {
     "ペアリングコードを作成できませんでした。「新しいコード」を押して、もう一度お試しください。",
   "No way to connect is working. Close this window to see what is wrong.":
     "使える接続方法がありません。このウィンドウを閉じて原因を確認してください。",
+  "VR headset": "VRヘッドセット",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "Questヘッドセットを着けて、テーブルに座り、エージェントと話しましょう。",
+  "Connect a headset": "ヘッドセットを接続",
+  "Share a window with the headset": "ウィンドウをヘッドセットに共有",
+  'Turn on "Allow access from other devices" first.':
+    "先に「他のデバイスからのアクセスを許可」をオンにしてください。",
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "VRには安全なアドレスが必要です。上でCloudflareかTailscaleをオンにしてください。",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "ヘッドセットでBrowserを開き、このアドレスを入力してEnter VRを押します。次にテーブルでコードを入力します。",
+  "Speech recognition is not set up.": "音声認識が設定されていません。",
+  "Spoken answers are not set up.": "読み上げが設定されていません。",
+  "Speech recognition and spoken answers are not set up.":
+    "音声認識と読み上げが設定されていません。",
+  "Voice settings": "音声の設定",
+  "Could not open the sharing page. Try again.":
+    "共有ページを開けませんでした。もう一度お試しください。",
 } as const;

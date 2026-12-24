@@ -22,7 +22,7 @@ import { SessionGrantSchema } from "../../security/session-grant";
 import { AttachmentReferencesSchema, AttachmentSnapshotSchema } from "../attachment-reference";
 import { ContextReferencesSchema } from "../context-reference";
 import { MemoryReferencesSchema } from "../memory/command";
-import { VoiceShareSchema } from "../message-time";
+import { MessageSurfaceSchema, VoiceShareSchema } from "../message-time";
 import { ContextSummarySchema } from "../pages/summary";
 import { REASONING_EFFORTS } from "./index";
 
@@ -165,6 +165,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     reasoning: z.enum(REASONING_EFFORTS).optional(),
     effort: z.enum([...REASONING_EFFORTS, "auto"]).optional(),
     voiceShare: VoiceShareSchema.optional(),
+    surface: MessageSurfaceSchema.optional(),
     difficulty: DifficultySchema.optional(),
     variant: z.string().optional(),
     system: z.unknown().optional(),
@@ -224,6 +225,7 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     sessionId: z.string(),
     effort: z.enum([...REASONING_EFFORTS, "auto"]).optional(),
     voiceShare: VoiceShareSchema.optional(),
+    surface: MessageSurfaceSchema.optional(),
     text: z.string(),
     input: z.string().optional(),
     time: MessageTimeSchema.optional(),
@@ -357,7 +359,9 @@ const sessionEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("usage.unavailable"),
     sessionId: z.string(),
-    purpose: z.enum(["translation", "vision", "compaction", "small_tasks", "progress"]).optional(),
+    purpose: z
+      .enum(["translation", "vision", "compaction", "small_tasks", "progress", "vr_scene"])
+      .optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
   }),
@@ -365,7 +369,9 @@ const sessionEventSchema = z.discriminatedUnion("type", [
     type: z.literal("usage"),
     sessionId: z.string(),
     usage: usageSchema,
-    purpose: z.enum(["translation", "vision", "compaction", "small_tasks", "progress"]).optional(),
+    purpose: z
+      .enum(["translation", "vision", "compaction", "small_tasks", "progress", "vr_scene"])
+      .optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
     durationMs: z.number().optional(),

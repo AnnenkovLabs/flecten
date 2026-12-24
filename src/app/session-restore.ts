@@ -6,6 +6,7 @@ import type { LinesRuntime } from "../lines/runtime";
 import { readSession } from "../store/events/read";
 import { restoredQueue } from "../store/queue";
 import { createConversation } from "./conversation";
+import { conversationBudget } from "./conversation-budget";
 import { conversationOptions } from "./conversation-options";
 import type { PromptStability } from "./prompt-stability";
 import type { sessionModels } from "./session-models";
@@ -61,7 +62,11 @@ export async function openSession(
   const base = app.sessionOptions(sessionId);
   const options = { ...base, ...(await restoredSession(base.cwd, sessionId, logs)) };
   const events = sessionId ? await logs.read(sessionId) : [];
-  if (line) return line.voice.session(options, events);
+  if (line)
+    return line.voice.session(
+      { ...options, taskBudget: conversationBudget(options, events) },
+      events,
+    );
   if (!models.conversation(app.config(), sessionId))
     return createSingleSession({ ...options, twin }, events);
   return createConversation(options, {

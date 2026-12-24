@@ -96,4 +96,22 @@ export default {
     "Não foi possível criar o código de pareamento. Toque em Novo código para tentar de novo.",
   "No way to connect is working. Close this window to see what is wrong.":
     "Nenhuma forma de conexão está funcionando. Feche esta janela para ver o que há de errado.",
+  "VR headset": "Headset VR",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "Coloque um headset Quest, sente-se a uma mesa e converse com seu agente.",
+  "Connect a headset": "Conectar um headset",
+  "Share a window with the headset": "Compartilhar uma janela com o headset",
+  'Turn on "Allow access from other devices" first.':
+    'Primeiro ative "Permitir acesso de outros dispositivos".',
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "A VR precisa de um endereço seguro. Ative o Cloudflare ou o Tailscale acima.",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "No headset, abra o Browser, digite este endereço e toque em Enter VR. Depois digite o código na mesa.",
+  "Speech recognition is not set up.": "O reconhecimento de fala não está configurado.",
+  "Spoken answers are not set up.": "As respostas faladas não estão configuradas.",
+  "Speech recognition and spoken answers are not set up.":
+    "O reconhecimento de fala e as respostas faladas não estão configurados.",
+  "Voice settings": "Configurações de voz",
+  "Could not open the sharing page. Try again.":
+    "Não foi possível abrir a página de compartilhamento. Tente novamente.",
 } as const;

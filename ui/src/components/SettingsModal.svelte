@@ -6,7 +6,7 @@
   import BrowserSettings from "./remote/BrowserSettings.svelte";
   import PhoneAppearance from "./remote/PhoneAppearance.svelte";
   import ServerSection from "./server/ServerSection.svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { moveInList } from "../lib/settings/navigation";
   import SettingsSearch from "./settings/SettingsSearch.svelte";
   import type { HookRun } from "../../../shared/hooks";
@@ -137,6 +137,14 @@
     }
     if (settings.open && phone.current && !matches.some(entry => entry.id === section)) section = matches[0]?.id ?? "about";
     wasOpen = settings.open;
+  });
+
+  // A button inside one section leads to another while the dialog is open.
+  $effect(() => {
+    const requested = settings.requestedSection;
+    if (!settings.open || !wasOpen || !requested) return;
+    settings.requestedSection = null;
+    untrack(() => selectSection(requested));
   });
 
   $effect(() => {

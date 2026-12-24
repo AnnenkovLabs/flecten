@@ -24,7 +24,7 @@
 </script>
 
 {#if config}
-  <div class="st-group">
+  <div class="st-group" id="voice-input">
     <h3 class="st-group-title">{t("Voice input")}</h3>
     <div class="st-card">
       <SettingsRow title={t("Speech recognition")}>
