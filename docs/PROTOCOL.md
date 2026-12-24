@@ -252,11 +252,11 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `settings.get` | no | none | `settings` |
 | `access.set` | no | `mode: agent/confirm/full` | `info`; followed by `status` |
 | `agent.ui.result` | no | `result` (`id`, `ok`, `data?`, `error?`) | no body; a window answers an `agent.ui` message, and the first answer counts |
-| `voice.status` | no | none | `voice`: `engine`, `providerId`, provider/engine label, `model`, `language`, plus local install readiness |
-| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
-| `voice.cancel` | no | `id` | aborts transcription or setup and kills its process tree |
-| `voice.check` | no | `id` (UUID), `engine` (`faster-whisper` or `vosk`), `local` (`python`, `whisperModel`, `voskModel`, `device`) | `voiceSetup`: `ready`, `message` |
-| `voice.prepare` | no | `id` (UUID), `engine`, `local` | installs Python runtime and downloads model; returns `voiceSetup`: `ready`, `message` |
+| `voice.status` | no | none | `voice`: `engine` (`api` or `local`), `providerId`, provider or model name, `model`, `language`, `live` (a local model keeps up with speech). A local model starts loading; an error says what is not installed |
+| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `live?` (the words so far: the local model stays loaded for the next request), `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
+| `voice.cancel` | no | `id` | stops a transcription with its process, or a download, which can be continued |
+| `voice.check` | no | `id` (UUID), `language` (`auto` or an ISO 639 code) | `voiceSetup`: `engine` (installed or not), `languages`, `device?`, `recommended?`, `models` (`id`, `name`, `bytes`, `languages`, `missing`, `error?`, `installed`, `speed`), `download?` (`model?`, `received`, `total`) |
+| `voice.prepare` | no | `id` (UUID), `language`, `model?` | downloads the recognition engine and the given model; returns `voiceSetup` |
 | `chatgpt.status` | no | `refresh?` | `chatgpt`: `ChatGptState` of `shared/chatgpt.ts` (accounts with plan, priority, state and usage windows, `activeId`, sign-in progress). `refresh` asks for new usage, at most once a minute. |
 | `chatgpt.login` | no | none | `chatgpt` with `login.state` `pending` and the browser `url`; completion arrives as `chatgpt.changed` |
 | `chatgpt.login.cancel` | no | none | `chatgpt` |

@@ -1,15 +1,13 @@
 import { z } from "zod";
 import type { HarnessConfig } from "../config/schema";
-import { LocalVoiceOptionsSchema, LocalVoiceRequestSchema } from "../config/voice";
+import { VoiceLanguageSchema } from "../config/voice";
 import { chatGptPool } from "../providers/chatgpt/pool";
 import { resolveApiKey } from "../providers/registry";
 import { createProviderFetch } from "../providers/transport";
-import {
-  checkLocalVoice,
-  localModel,
-  prepareLocalVoice,
-  transcribeLocalVoice,
-} from "./voice/local";
+import { engineInstalled, modelInstalled } from "./voice/install";
+import { localSpeech } from "./voice/local";
+import { knows, modelLanguage, type VoiceModel, voiceModel } from "./voice/models";
+import { localSetup } from "./voice/setup";
 
 const AudioInput = z.object({
   id: z.string().uuid(),
@@ -25,12 +23,14 @@ const AudioInput = z.object({
     "audio/mp4",
     "audio/wav",
   ]),
+  /** The words so far, while the user is still talking; only a local model answers these. */
+  live: z.boolean().default(false),
   destination: z
     .object({
       providerId: z.string().min(1).max(200),
-      engine: z.enum(["api", "faster-whisper", "vosk"]).default("api"),
+      engine: z.enum(["api", "local"]).default("api"),
       model: z.string().trim().min(1).max(200),
-      language: z.enum(["auto", "ru", "uk", "en"]),
+      language: VoiceLanguageSchema,
     })
     .optional(),
 });
@@ -59,9 +59,29 @@ async function transcribeChatGpt(bytes: Buffer, mimeType: string, signal: AbortS
 }
 
 /** Audio is transient: never written to the conversation, filesystem or model context. */
-export function voiceService(config: () => HarnessConfig) {
+export function voiceService(config: () => HarnessConfig, command?: readonly string[]) {
   const pending = new Map<string, AbortController>();
   const lifetime = new AbortController();
+  const speech = localSpeech(command);
+  const setup = localSetup(speech, lifetime.signal);
+
+  function installedModel(id: string | undefined): VoiceModel {
+    const model = voiceModel(id);
+    if (!model) throw new Error("Choose a speech model in Settings -> General -> Voice input.");
+    if (!engineInstalled() || !modelInstalled(model)) {
+      throw new Error(
+        "The speech model is not downloaded. Open Settings -> General -> Voice input.",
+      );
+    }
+    return model;
+  }
+
+  /** What a local model is told to expect; "auto" lets it hear the language itself. */
+  async function spokenLanguage(model: VoiceModel, language: string, signal: AbortSignal) {
+    const spoken = language === "auto" ? await setup.languages(signal) : [language];
+    const [only, ...others] = spoken.map(modelLanguage);
+    return only && others.length === 0 && knows(model, only) ? only : "auto";
+  }
 
   function target(providerId?: string) {
     const current = config();
@@ -79,20 +99,22 @@ export function voiceService(config: () => HarnessConfig) {
     async status() {
       const currentConfig = config();
       const engine = currentConfig.voice?.engine ?? "api";
-      if (engine !== "api") {
-        const options = LocalVoiceOptionsSchema.parse(currentConfig.voice?.local ?? {});
-        const ready = await checkLocalVoice(
-          engine,
-          options,
-          AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]),
-        );
-        if (!ready.ready) throw new Error(ready.message);
+      if (engine === "local") {
+        const model = installedModel(currentConfig.voice?.local.model);
+        const language = currentConfig.voice?.language ?? "auto";
+        const spoken = await spokenLanguage(model, language, lifetime.signal);
+        // Asking for the graphics card starts a process too. Two at once compete for the cache of
+        // the driver, and the loser compiles for half a minute what the warm-up had prepared.
+        const live = await setup.live(model, lifetime.signal);
+        lifetime.signal.throwIfAborted();
+        speech.preload(model, spoken);
         return {
           engine,
           providerId: engine,
-          provider: engine === "vosk" ? "Vosk · local" : "faster-whisper · local",
-          model: localModel(engine, options),
-          language: currentConfig.voice?.language ?? "auto",
+          provider: model.name,
+          model: model.id,
+          language,
+          live,
         };
       }
       const { current, id, provider } = target();
@@ -106,7 +128,7 @@ export function voiceService(config: () => HarnessConfig) {
       };
     },
     async transcribe(input: unknown): Promise<string> {
-      const { id: recordingId, audio, mimeType, destination } = AudioInput.parse(input);
+      const { id: recordingId, audio, mimeType, live, destination } = AudioInput.parse(input);
       if (pending.size > 0) throw new Error("Transcription already in progress.");
       const currentConfig = config();
       const engine = destination?.engine ?? currentConfig.voice?.engine ?? "api";
@@ -123,16 +145,17 @@ export function voiceService(config: () => HarnessConfig) {
         if (engine !== "api") {
           if (mimeType !== "audio/wav")
             throw new Error("Local speech recognition requires 16 kHz mono PCM16 WAV.");
-          const options = LocalVoiceOptionsSchema.parse(currentConfig.voice?.local ?? {});
-          return await transcribeLocalVoice(
-            engine,
-            options,
-            bytes,
-            AbortSignal.any([controller.signal, lifetime.signal, AbortSignal.timeout(300_000)]),
-            destination?.model ?? localModel(engine, options),
-            destination?.language ?? currentConfig.voice?.language ?? "auto",
-          );
+          const model = installedModel(destination?.model ?? currentConfig.voice?.local.model);
+          const language = destination?.language ?? currentConfig.voice?.language ?? "auto";
+          const signal = AbortSignal.any([
+            controller.signal,
+            lifetime.signal,
+            AbortSignal.timeout(300_000),
+          ]);
+          const spoken = await spokenLanguage(model, language, signal);
+          return await speech.transcribe(model, spoken, bytes, signal, live);
         }
+        if (live) throw new Error("Live text needs a speech model on this computer.");
         const { current, id, provider } = target(destination?.providerId);
         if (provider.signIn) {
           return await transcribeChatGpt(bytes, mimeType, controller.signal);
@@ -180,34 +203,15 @@ export function voiceService(config: () => HarnessConfig) {
         pending.delete(recordingId);
       }
     },
-    async setup(input: unknown, prepare: boolean) {
-      const { id, ...options } = LocalVoiceRequestSchema.extend({ id: z.string().uuid() }).parse(
-        input,
-      );
-      if (pending.size > 0) throw new Error("Voice setup or transcription is already running.");
-      const controller = new AbortController();
-      pending.set(id, controller);
-      try {
-        const signal = AbortSignal.any([
-          controller.signal,
-          lifetime.signal,
-          AbortSignal.timeout(prepare ? 900_000 : 15_000),
-        ]);
-        return await (prepare ? prepareLocalVoice : checkLocalVoice)(
-          options.engine,
-          options.local,
-          signal,
-        );
-      } finally {
-        pending.delete(id);
-      }
-    },
+    setup: setup.run,
     cancel(id: string) {
       pending.get(id)?.abort();
+      setup.cancel(id);
     },
     dispose() {
       lifetime.abort();
       for (const controller of pending.values()) controller.abort();
+      speech.dispose();
     },
   };
 }

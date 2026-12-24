@@ -73,13 +73,6 @@ export function settingsIssue(config: HarnessSettings): string {
   }
   if (config.voice && (config.voice.engine ?? "api") === "api" && !config.voice.model.trim())
     return t("Specify a speech recognition model.");
-  if (
-    config.voice?.engine &&
-    config.voice.engine !== "api" &&
-    config.voice.local &&
-    !config.voice.local.python.trim()
-  )
-    return t("Specify Python for local speech recognition.");
   for (const [id, provider] of Object.entries(config.providers)) {
     const issue = providerIssue(provider);
     if (issue) return `${provider.name || id}: ${issue}`;

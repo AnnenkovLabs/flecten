@@ -56,18 +56,16 @@ export const SETTABLE: ReadonlyMap<string, Setting> = new Map([
   entry("general", "ui.followUpBehavior", "A message sent while working", choice("queue", "steer")),
   entry("general", "sessions.autoResume", "Resume a run a crash interrupted", flag),
   entry("general", "sessions.maxConcurrent", "Tasks running at the same time", number(1, 16)),
+  entry("general", "voice.engine", "Speech recognition engine", choice("api", "local"), {
+    fallback: "api",
+  }),
   entry(
     "general",
-    "voice.engine",
-    "Speech recognition engine",
-    choice("api", "faster-whisper", "vosk"),
-    {
-      fallback: "api",
-    },
+    "voice.language",
+    "Spoken language, auto or an ISO 639 code",
+    { type: "text" },
+    { fallback: "auto" },
   ),
-  entry("general", "voice.language", "Spoken language", choice("auto", "ru", "uk", "en"), {
-    fallback: "auto",
-  }),
   entry("models", "model", "Main model for new chats", { type: "model" }, { path: [] }),
   entry("models", "reasoning", "Reasoning level of the main model", choice(...REASONING_EFFORTS), {
     removable: true,

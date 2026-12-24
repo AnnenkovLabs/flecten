@@ -56,7 +56,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "请指定回复语言：auto、ru、uk、en 或其他语言代码。",
   "Specify a speech recognition model.": "请指定语音识别模型。",
-  "Specify Python for local speech recognition.": "请指定用于本地语音识别的 Python。",
   "{0}: MCP only supports http and https.": [0, "：MCP 仅支持 http 和 https。"],
   "{0}: enter the full MCP URL.": [0, "：请填写完整的 MCP 地址。"],
   "{0}: enter an MCP command.": [0, "：请填写 MCP 命令。"],

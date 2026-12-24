@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createHandlers } from "../../src/app/server-handlers";
 import { createAppService } from "../../src/app/service";
+import { voiceService } from "../../src/app/voice";
+import { engineDir, libraryName, modelPath } from "../../src/app/voice/install";
+import { voiceModel } from "../../src/app/voice/models";
+import { VoiceConfigSchema } from "../../src/config/voice";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -131,10 +135,7 @@ describe("voice through the app and sidecar handlers", () => {
   });
 });
 
-test("local engines validate setup, keep audio off the provider and cancel the worker", async () => {
-  if (process.platform === "win32") return; // Executable fixture uses a POSIX shebang.
-  const { chmod, mkdir, readFile } = await import("node:fs/promises");
-  const { resolve } = await import("node:path");
+test("the local engine names what is missing, keeps audio off the provider and cancels", async () => {
   const home = await mkdtemp(join(tmpdir(), "flecten-local-voice-"));
   const previous = process.env.FLECTEN_VOICE_HOME;
   process.env.FLECTEN_VOICE_HOME = home;
@@ -144,80 +145,98 @@ test("local engines validate setup, keep audio off the provider and cancel the w
     await rm(home, { recursive: true, force: true });
   });
   let cloudCalls = 0;
-  const { app, handlers } = await appFor(() => {
+  const { app } = await appFor(() => {
     cloudCalls++;
     return Response.json({ text: "cloud" });
   });
-  const config = app.settings().config;
-  config.voice = {
-    engine: "vosk",
-    provider: "speech",
-    model: "whisper-1",
-    language: "ru",
-    local: {
-      python: "python3",
-      whisperModel: "small",
-      voskModel: "vosk-model-small-ru-0.22",
-      device: "cpu",
-    },
+  const voice = voiceService(
+    () => app.settings().config,
+    [process.execPath, resolve("tests/fixtures/voice-runtime.ts")],
+  );
+  cleanups.push(async () => voice.dispose());
+  const choose = async (local: { model?: string }) => {
+    const config = app.settings().config;
+    config.voice = { ...VoiceConfigSchema.parse({ engine: "local", language: "ru" }), local };
+    await app.saveSettings({ config });
   };
-  await app.saveSettings({ config });
-  const options = { id: crypto.randomUUID(), engine: "vosk", local: config.voice.local };
-  expect(await handlers["voice.check"]({ type: "voice.check", ...options })).toMatchObject({
-    voiceSetup: { ready: false },
-  });
-  await expect(handlers["voice.status"]({ type: "voice.status" })).rejects.toThrow(
-    "Engine not installed",
-  );
-  await expect(
-    handlers["voice.prepare"]({ type: "voice.prepare", ...options, engine: "other" }),
-  ).rejects.toThrow();
-
-  const runtime = join(home, "runtimes/vosk/bin/python");
-  await mkdir(join(home, "runtimes/vosk/bin"), { recursive: true });
-  await Bun.write(
-    runtime,
-    `#!${process.execPath}\nimport ${JSON.stringify(resolve("tests/fixtures/voice-runtime.ts"))};\n`,
-  );
-  await chmod(runtime, 0o755);
-  expect(await handlers["voice.status"]({ type: "voice.status" })).toMatchObject({
-    voice: { engine: "vosk", model: "vosk-model-small-ru-0.22" },
-  });
-  await expect(handlers["voice.transcribe"](recording())).rejects.toThrow("WAV");
-  const local = {
+  const wav = (bytes: number[]) => ({
     ...recording(),
     mimeType: "audio/wav",
-    audio: Buffer.from([1, 2, 3]).toString("base64"),
-  };
-  expect(await handlers["voice.transcribe"](local)).toEqual({ text: "Локальная диктовка." });
+    audio: Buffer.from(bytes).toString("base64"),
+  });
+
+  await choose({});
+  await expect(voice.status()).rejects.toThrow("Choose a speech model");
+  await choose({ model: "parakeet-ultra" });
+  await expect(voice.status()).rejects.toThrow("not downloaded");
+  await expect(voice.transcribe(wav([1]))).rejects.toThrow("not downloaded");
+  const check = { id: crypto.randomUUID(), language: "ru" };
+  expect(await voice.setup(check, false)).toMatchObject({ engine: false, languages: ["ru"] });
+
+  const model = voiceModel("parakeet-ultra");
+  if (!model) throw new Error("The catalog has no parakeet-ultra");
+  await mkdir(engineDir(), { recursive: true });
+  await Bun.write(join(engineDir(), libraryName()), "fixture");
+  await mkdir(dirname(modelPath(model)), { recursive: true });
+  // A sparse file of the pinned size takes no disk space.
+  await Bun.write(modelPath(model), "");
+  await truncate(modelPath(model), model.bytes);
+
+  const ready = await voice.setup(check, false);
+  expect(ready).toMatchObject({ engine: true, device: "Fixture GPU" });
+  expect(ready.recommended).toBeDefined();
+  expect(ready.models.find(({ id }) => id === model.id)).toMatchObject({
+    installed: true,
+    missing: [],
+    speed: "fast",
+  });
+  await expect(voice.setup({ ...check, model: "other" }, true)).rejects.toThrow("Unknown");
+
+  const destination = await voice.status();
+  expect(destination).toEqual({
+    engine: "local",
+    providerId: "local",
+    provider: model.name,
+    model: model.id,
+    language: "ru",
+    live: true,
+  });
+  await expect(voice.transcribe(recording())).rejects.toThrow("WAV");
+  expect(await voice.transcribe({ ...wav([1, 2, 3]), destination })).toBe("Локальная диктовка.");
   const captured = JSON.parse(await readFile(join(home, "started.json"), "utf8"));
   expect(captured.audio).toEqual([1, 2, 3]);
-  expect(captured.args).toContain("vosk-model-small-ru-0.22");
-  expect(captured.args).toContain("--language");
+  expect(captured.args.slice(1)).toEqual([modelPath(model), "ru"]);
+
+  // The words while talking and the final ones come from one loaded model.
+  const started = async () => JSON.parse(await readFile(join(home, "started.json"), "utf8"));
+  await voice.transcribe({ ...wav([4]), live: true });
+  const { pid: talking } = await started();
+  await voice.transcribe(wav([4, 5]));
+  expect(await started()).toMatchObject({ pid: talking, audio: [4, 5], answers: 2 });
+  expect(() => process.kill(talking, 0)).toThrow();
+  expect(await voice.transcribe(wav([9]))).toBe("Локальная диктовка.");
+  expect(await started()).toMatchObject({ audio: [9], backends: "cpu" });
+
   await rm(join(home, "started.json"));
-  const input = { ...local, id: crypto.randomUUID(), audio: "AAAA" };
-  const result = Promise.resolve(handlers["voice.transcribe"](input)).then(
+  const input = wav([0, 0, 0]);
+  const result = voice.transcribe(input).then(
     () => "resolved",
     () => "cancelled",
   );
   let worker: { pid: number } | undefined;
-  for (let attempt = 0; attempt < 300; attempt++) {
+  for (let attempt = 0; attempt < 600 && !worker; attempt++) {
     try {
       worker = JSON.parse(await readFile(join(home, "started.json"), "utf8"));
-      break;
     } catch {
       await Bun.sleep(5);
     }
   }
-  expect(worker).toBeDefined();
-  await handlers["voice.cancel"]({ type: "voice.cancel", id: input.id });
-  expect(await result).toBe("cancelled");
   if (!worker) throw new Error("Local worker did not start");
-  const pid = worker.pid;
+  voice.cancel(input.id);
+  expect(await result).toBe("cancelled");
+  const { pid } = worker;
   expect(() => process.kill(pid, 0)).toThrow();
-  expect(await handlers["voice.transcribe"]({ ...local, id: crypto.randomUUID() })).toEqual({
-    text: "Локальная диктовка.",
-  });
+  expect(await voice.transcribe(wav([1]))).toBe("Локальная диктовка.");
   expect(cloudCalls).toBe(0);
   expect((await app.listSessions()).length).toBe(0);
 });

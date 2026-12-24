@@ -52,7 +52,17 @@ describe("local recording PCM encoding", () => {
   });
 });
 
-it("preserves legacy API settings and fills local options for a minimal saved config", async () => {
+it("splits long live speech at its pause and leaves short speech whole", async () => {
+  const { quietCut } = await import("../../ui/src/lib/composer/voice-wav");
+  const speech = new Float32Array(16 * 16000).fill(0.5);
+  expect(quietCut(speech.subarray(0, 15 * 16000))).toBeUndefined();
+  speech.fill(0, 12 * 16000, 12.5 * 16000);
+  const cut = quietCut(speech) ?? 0;
+  expect(cut).toBeGreaterThan(12 * 16000);
+  expect(cut).toBeLessThan(12.5 * 16000);
+});
+
+it("preserves legacy API settings and drops the removed local options", async () => {
   const { VoiceConfigSchema } = await import("../../src/config/voice");
   const legacy = VoiceConfigSchema.parse({
     provider: "speech",
@@ -61,11 +71,6 @@ it("preserves legacy API settings and fills local options for a minimal saved co
   });
   expect(legacy.engine ?? "api").toBe("api");
   expect(legacy.provider).toBe("speech");
-  const local = VoiceConfigSchema.parse({ engine: "vosk" });
-  expect(local.local).toEqual({
-    python: "python3",
-    whisperModel: "small",
-    voskModel: "vosk-model-small-ru-0.22",
-    device: "cpu",
-  });
+  const local = VoiceConfigSchema.parse({ engine: "local", local: { python: "python3" } });
+  expect(local.local).toEqual({});
 });

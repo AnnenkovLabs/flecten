@@ -57,8 +57,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "回答の言語を auto、ru、uk、en などの言語コードで指定してください。",
   "Specify a speech recognition model.": "音声認識モデルを指定してください。",
-  "Specify Python for local speech recognition.":
-    "ローカル音声認識に使う Python を指定してください。",
   "{0}: MCP only supports http and https.": [0, ": MCP は http と https のみに対応しています。"],
   "{0}: enter the full MCP URL.": [0, ": MCP の完全なアドレスを入力してください。"],
   "{0}: enter an MCP command.": [0, ": MCP のコマンドを指定してください。"],

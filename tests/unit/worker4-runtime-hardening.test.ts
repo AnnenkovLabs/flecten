@@ -15,7 +15,7 @@ import {
 } from "../../src/app/sidecar-attach";
 import { subagentModelFactory } from "../../src/app/subagent-models";
 import { formatSubagentReport } from "../../src/app/subagent-report";
-import { localVoiceHome } from "../../src/app/voice/local";
+import { voiceHome } from "../../src/app/voice/install";
 import { workspaceGit } from "../../src/app/workspace-git";
 import { defaultConfig } from "../../src/config/defaults";
 import { loadConfig, saveConfig } from "../../src/config/load";
@@ -431,11 +431,11 @@ describe("D9: Project lock Linux zombie/PID-reuse and concurrent takeover", () =
 });
 
 describe("Item 10: Local voice empty env and workspace-git bounded diff", () => {
-  test("localVoiceHome treats empty/whitespace XDG_CACHE_HOME as unset", () => {
+  test("voiceHome treats empty/whitespace XDG_CACHE_HOME as unset", () => {
     if (process.platform !== "linux") return;
     process.env.FLECTEN_VOICE_HOME = "   ";
     process.env.XDG_CACHE_HOME = "   ";
-    const resolved = localVoiceHome();
+    const resolved = voiceHome();
     expect(
       resolved === join(homedir(), ".cache", "flecten", "voice") ||
         resolved === join(homedir(), ".cache", "liquid-harness", "voice"),

@@ -17,6 +17,7 @@
   import { copiedSelection } from "../../lib/composer/prompt-clipboard";
   import { pastePrompt } from "../../lib/composer/prompt-paste";
   import { decorateCommand } from "../../lib/composer/command-tag";
+  import { decorateDictation } from "../../lib/composer/dictation-preview";
   import { openTag } from "../../lib/link-tags/open";
   import { insertTranscript } from "../../lib/voice";
   import "./prompt-editor.css";
@@ -32,6 +33,8 @@
     attachments?: readonly Attachment[];
     commands?: readonly SkillCommand[];
     placeholder: string;
+    /** Words heard so far, drawn at the caret; they are not part of the text yet. */
+    dictation?: string;
     menu?: "mention" | "slash" | undefined;
     oninput: () => void;
     onselection?: (() => void) | undefined;
@@ -45,7 +48,7 @@
   }
   let {
     id = "prompt", label = t("Message the agent"),
-    value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], commands = [], placeholder, menu,
+    value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], commands = [], placeholder, dictation = "", menu,
     oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
     onImageClick,
   }: Props = $props();
@@ -90,7 +93,7 @@
     const { doc } = current.state;
     const first = doc.firstChild;
     current.view.dom.dataset.empty = String(
-      doc.childCount === 1 && first?.type.name === "paragraph" && !first.childCount,
+      !dictation && doc.childCount === 1 && first?.type.name === "paragraph" && !first.childCount,
     );
   }
 
@@ -131,7 +134,7 @@
       enableInputRules: false,
       enablePasteRules: false,
       editorProps: {
-        decorations: (state) => decorateCommand(state.doc, commands),
+        decorations: (state) => decorateDictation(decorateCommand(state.doc, commands), state, dictation),
         attributes: {
           id, class: "prompt-editor prompt-rich", role: "textbox",
           "aria-label": label, "aria-multiline": "true",
@@ -248,8 +251,14 @@
 
   $effect(() => {
     void commands;
-    // The list of commands arrives after the text: its tag is drawn again.
-    untrack(() => editor?.view.updateState(editor.state));
+    void dictation;
+    // Commands and dictated words arrive apart from the text: what they draw is drawn again.
+    untrack(() => {
+      if (!editor) return;
+      editor.view.updateState(editor.state);
+      markEmpty(editor);
+      smoothCaret?.queue();
+    });
   });
 
   $effect(() => {

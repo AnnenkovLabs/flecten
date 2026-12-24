@@ -213,6 +213,7 @@
     bind:value
     bind:mentions
     {placeholder}
+    dictation={voice.live}
     menu={mentionOpen ? "mention" : undefined}
     oninput={updateMention}
     onselection={updateMention}

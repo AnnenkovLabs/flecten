@@ -48,6 +48,11 @@ export class VoiceRecorder {
     }
   }
 
+  /** The recording so far, while it goes on. */
+  recorded(): Blob {
+    return new Blob(this.#chunks, { type: this.#recorder?.mimeType ?? "" });
+  }
+
   stop(): Promise<Blob> {
     const recorder = this.#recorder;
     if (!recorder || recorder.state === "inactive")

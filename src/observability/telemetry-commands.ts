@@ -222,13 +222,13 @@ export function trackCommandTelemetry(
     case "voice.transcribe":
     case "voice.prepare":
     case "voice.cancel": {
+      // One dictation is one event, not one per live pass.
+      if (input.live === true) return;
       const destination = isObject(input.destination) ? input.destination : undefined;
-      const local = isObject(input.local) ? input.local : undefined;
       const engine =
         stringField(destination ?? {}, "engine") ??
-        stringField(input, "engine") ??
-        config.voice?.engine ??
-        "api";
+        // Only local speech has something to download; the setting may not be saved yet.
+        (input.type === "voice.prepare" ? "local" : (config.voice?.engine ?? "api"));
       const language =
         stringField(destination ?? {}, "language") ?? config.voice?.language ?? "auto";
       const audio = stringField(input, "audio");
@@ -243,9 +243,6 @@ export function trackCommandTelemetry(
         action,
         engine,
         language,
-        ...(local && stringField(local, "whisperModel")
-          ? { model_size: stringField(local, "whisperModel") }
-          : {}),
         ...(audioKb !== undefined ? { audio_kb: audioKb } : {}),
         duration_ms: Math.round(outcome.durationMs),
         ok: outcome.ok,

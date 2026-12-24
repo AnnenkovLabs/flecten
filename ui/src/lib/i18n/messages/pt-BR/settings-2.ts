@@ -135,6 +135,4 @@ export default {
   "Speech recognition": "Reconhecimento de fala",
   "Recognition engine": "Mecanismo de reconhecimento",
   "Via provider": "No provedor",
-  "On this computer · Whisper": "No computador · Whisper",
-  "On this computer · Vosk": "No computador · Vosk",
 } as const;

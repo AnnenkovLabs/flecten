@@ -248,7 +248,7 @@ type AgentLeafEvent =
       contextReference?: ContextReference;
       attachedContext?: import("./settings/extension-types").ExtensionContext;
       voice?: import("./voice-settings").VoiceDestination & { provider: string };
-      voiceSetup?: { ready: boolean; message: string };
+      voiceSetup?: import("./voice-settings").VoiceSetup;
       settings?: {
         config: HarnessSettings;
         info: AgentInfo;
@@ -371,16 +371,13 @@ export type AgentCommand =
       id: string;
       audio: string;
       mimeType: string;
+      /** The words so far; the final request follows with the whole recording. */
+      live?: boolean;
       destination?: import("./voice-settings").VoiceDestination;
     }
   | { type: "voice.cancel"; requestId: string; id: string }
-  | {
-      type: "voice.check" | "voice.prepare";
-      requestId: string;
-      id: string;
-      engine: "faster-whisper" | "vosk";
-      local: import("./voice-settings").LocalVoiceOptions;
-    }
+  | { type: "voice.check"; requestId: string; id: string; language: string }
+  | { type: "voice.prepare"; requestId: string; id: string; language: string; model?: string }
   | RunCommand
   | ((RunCommand | PlanCommand) & { requestId: string })
   | {

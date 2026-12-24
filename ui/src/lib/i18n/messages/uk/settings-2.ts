@@ -134,6 +134,4 @@ export default {
   "Speech recognition": "Розпізнавання мовлення",
   "Recognition engine": "Рушій розпізнавання",
   "Via provider": "У провайдера",
-  "On this computer · Whisper": "На комп’ютері · Whisper",
-  "On this computer · Vosk": "На комп’ютері · Vosk",
 } as const;

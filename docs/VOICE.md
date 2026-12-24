@@ -6,45 +6,70 @@ Clicking the microphone button in the composer records up to 90 seconds of speec
 
 Configure under **Settings > General > Voice Input > Speech Recognition**:
 
-| Mode | Best for | Execution |
+| Mode | What it needs | Where speech is processed |
 | --- | --- | --- |
-| Provider API | Zero local setup via an `/audio/transcriptions` endpoint | Remote server of selected `voice.provider` |
-| `faster-whisper` | High accuracy, multilingual dictation, complex technical terms | Local CPU (`int8`) or NVIDIA CUDA (`float16`) |
-| `Vosk` | Compact models, low-spec CPUs, single preselected language | Local CPU |
+| Via provider | A provider with an `/audio/transcriptions` endpoint, or a ChatGPT sign-in | Remote server of the selected `voice.provider` |
+| On this computer | One download of a model, 0.5 to 2.4 GB | This computer, offline |
 
-`faster-whisper` offers `tiny`, `base`, `small`, `medium`, `large-v3-turbo`, and `large-v3` (start with `small`, or `tiny`/`base` on constrained hardware; larger weights improve accuracy at the cost of RAM and latency, and displayed sizes exclude Python runtime packages).
+## Speech Recognition on This Computer
 
-`Vosk` offers compact single-language models (Russian 45 MB, English 40 MB, Ukrainian `nano` 73 MB) with no automatic language detection and simpler punctuation on free-form dictation than Whisper.
+1. Choose **On this computer** and click **Pick a model**. Flecten downloads the recognition engine, [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0 (2 to 23 MB depending on the system), which reports the graphics card and its memory. Python is not needed.
+2. Flecten marks one model as recommended. Click **Download** next to it, or next to any other that fits, then **Save**. A canceled or interrupted download continues from the same place.
 
-## Installing a Local Engine
+### Models
 
-1. Install Python `3.9+` with `venv` and `pip`, and set the executable name (`python3`, `python` on Windows, or an absolute path).
-2. Pick an engine (`faster-whisper` or `Vosk`), model size, and device (`CPU` or `CUDA`; CUDA requires an NVIDIA GPU with CUDA 12, cuBLAS, and cuDNN 9 visible to Python; use `CPU` on macOS).
-3. Click **Install engine and model** to provision an isolated app virtualenv and download model weights (cancellable; previously downloaded models are reused on retry).
-4. Click **Check installation** (verifies Python package + model files on disk; CUDA runtime libraries are verified during actual transcription) and then **Save**.
+Errors are the share of wrong words on the public FLEURS recordings (wrong characters for Japanese), measured by transcribe.cpp on the same files Flecten downloads. **Live talk** is the share on private conversations in English from the [Open ASR Leaderboard](https://hf-audio-open-asr-leaderboard.hf.space/), December 2026. Lower is better; `no` means the model does not know the language.
 
-Network access is used only when installing packages or downloading weights: during dictation, audio stays strictly in local memory and local engine errors surface directly rather than silently falling back to a cloud API. If `pip` lacks prebuilt wheels for your platform or Python version, try Python `3.12` or `3.13`; if CUDA fails to load, install matching CUDA 12 / cuDNN 9 libraries per `faster-whisper` docs or switch to `CPU` (both engines are verified on Linux CPU in CI; CUDA, macOS, and Windows require on-device verification).
+| Model | Size | Languages | English | Russian | Ukrainian | Spanish | Japanese | Live talk | License |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [NVIDIA Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) | 740 MB | 25 | 4.3 | 5.6 | 5.7 | 3.1 | no | 13.0 | CC-BY-4.0 |
+| [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | 528 MB | 14 | 4.0 | no | no | 3.3 | 4.6 | 12.3 | Apache-2.0 |
+| [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | 2.4 GB | 14 | 3.3 | no | no | 2.9 | 3.1 | 11.6 | Apache-2.0 |
+| [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | 2.2 GB | 30 | 3.2 | 6.2 | no | 3.3 | 5.3 | 12.3 | Apache-2.0 |
+| [Whisper Large v3](https://huggingface.co/openai/whisper-large-v3) | 1.7 GB | 100 | 4.0 | 5.0 | 6.3 | 2.7 | 4.8 | 15.7 | Apache-2.0 |
+
+All of them are full multilingual models. Versions distilled or tuned for a single language are left out on purpose: they lose slang and words borrowed from other languages. Parakeet Ultra is NVIDIA's Parakeet TDT 0.6B v3 trained further by Moondream.
+
+### How the Recommendation Works
+
+- **Languages.** With **Speech language** set to **Auto**, Flecten reads the languages of the system and of the keyboard layouts. If you choose one language, only that one counts.
+- **Computer.** Models that do not fit in memory are left out, and models that answer slowly on this computer are used only when no faster one knows the languages.
+- **Quality.** Of the models that know the most of your languages, the one with the lowest sum of errors in them and in live talk wins. Within 0.3 points the faster one wins.
+
+Keyboard layouts are read from Hyprland, GNOME, KDE Plasma and X11 on Linux, from the language list on Windows, and from the input sources on macOS. If they cannot be read, the system languages are used.
+
+With **Auto**, a computer with one language passes it to the model; with several, the model hears the language itself, so you can switch languages between recordings.
+
+### Speed
+
+Models run on the graphics card through Vulkan (Linux, Windows) or Metal (Apple silicon). Without a card that holds the model, or when it fails because a game took its memory, they run on the processor. The first run on a graphics card can take a minute or more while the driver prepares it, so Flecten does this right after the download; a driver update can make it happen once more. The model is loaded when you press the microphone button and leaves memory after the recording is transcribed.
+
+### Words While You Talk
+
+The words appear in gray at the caret while you talk. The model recognizes the last seconds again and again, so they may change until you stop; then the whole recording is recognized once more and the final text replaces them. This works with every model that Flecten does not mark as slow on this computer, and needs no second download. It is not available through a provider, where every pass would be a paid request.
+
+Audio never leaves the computer in this mode, and an error is shown instead of falling back to a cloud API.
 
 ## Cache Layout and Cleanup
 
-Runtimes and downloaded weights are shared across workspaces:
+The engine and the models are shared across workspaces:
 
 - **Linux**: `$XDG_CACHE_HOME/flecten/voice` or `~/.cache/flecten/voice`
 - **macOS**: `~/Library/Caches/flecten/voice`
 - **Windows**: `%LOCALAPPDATA%/flecten/voice`
 
-Virtualenvs live under `runtimes/<engine>` and weights under `models/<engine>/<model>` (no user audio recordings are ever written here; `FLECTEN_VOICE_HOME` overrides the cache root in tests). Quit Flecten before deleting individual models or the entire `voice` directory; if a `Vosk` install was interrupted mid-extraction, delete only that incomplete `models/vosk/<model>` folder before retrying.
+The engine lives in `runtimes/transcribe-0.6.0` and the models in `models/transcribe`. No recordings are ever written here; `FLECTEN_VOICE_HOME` overrides the folder in tests. Quit Flecten before deleting a model.
+
+Before 0.2.12 this mode used Python with `faster-whisper` or `Vosk`. Flecten no longer uses `runtimes/faster-whisper`, `runtimes/vosk`, `models/faster-whisper` and `models/vosk` and does not delete them; you can. After the update choose a model once in the settings.
 
 ## Live Engine Smoke Tests
 
-Standard test runs never download Python wheels or speech models. With a populated cache containing Whisper `tiny` and Vosk small English, run the end-to-end integration and headless Electron suites against real local engines:
+Standard test runs never download the engine or models. With a populated folder and a mono 16 kHz PCM16 recording, run the real engine through the app:
 
 ```bash
-FLECTEN_VOICE_HOME=/path/to/voice-cache \
-FLECTEN_VOICE_SMOKE_AUDIO=/path/to/mono-16khz-pcm16.wav \
+FLECTEN_VOICE_HOME=/path/to/voice \
+FLECTEN_VOICE_SMOKE_AUDIO=/path/to/speech.wav \
 bun test tests/integration/local-voice.test.ts
 ```
 
-Passing the same environment variables to `tests/e2e/local-voice.spec.ts` injects [Vosk's public English `test.wav`](https://github.com/alphacep/vosk-api/blob/master/python/example/test.wav) into the renderer capture path, converts it in-browser, and verifies live Vosk transcription into the composer.
-
-Upstream repositories and licenses: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Vosk](https://github.com/alphacep/vosk-api), [Vosk models](https://alphacephei.com/vosk/models), [Whisper models](https://huggingface.co/Systran).
+The same variables make `tests/e2e/local-voice.spec.ts` play the recording into the microphone of the window and check the text in the composer.

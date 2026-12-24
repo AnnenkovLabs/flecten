@@ -58,7 +58,6 @@ export default {
   "Enter a response language: auto, ru, uk, en, or another language code.":
     "Укажите язык ответа: auto, ru, uk, en или другой код языка.",
   "Specify a speech recognition model.": "Укажите модель распознавания речи.",
-  "Specify Python for local speech recognition.": "Укажите Python для локального распознавания.",
   "{0}: MCP only supports http and https.": [0, ": MCP поддерживает только http и https."],
   "{0}: enter the full MCP URL.": [0, ": укажите полный адрес MCP."],
   "{0}: enter an MCP command.": [0, ": укажите команду MCP."],

@@ -48,7 +48,7 @@ A schedule runs a prompt once or by cron while Flecten is open. The user sees th
 
 ## Voice input
 
-Microphone in the composer, up to 90 seconds; the text lands in the draft unsent, `Escape` cancels. Set up in Settings, General: a provider API, or local `faster-whisper` or `Vosk` (needs Python 3.9+; install, check, save).
+Microphone in the composer, up to 90 seconds; the text lands in the draft unsent, `Escape` cancels. Set up in Settings, General: through a provider, or on this computer: **Pick a model**, **Download** next to the recommended one, Save. The recommendation follows the system languages, keyboard layouts, memory and graphics card.
 
 ## Undo
 
@@ -78,5 +78,5 @@ File tools record checkpoints and shell commands are snapshotted outside git, so
 | Sandbox unavailable on Linux | Install `bubblewrap` |
 | Project hooks, MCP or modules do not run | Trust the folder; modules also need **Trust this version** in Settings, Modules |
 | Writing `flecten.config.json` or `.env` is denied | The sandbox protects them; the user changes these in Settings or the IDE |
-| Local voice fails on CUDA | Check CUDA 12, cuBLAS and cuDNN 9, or set the device to CPU |
+| Local voice fails on the graphics card | Flecten repeats it on the processor by itself; if that is slow, update the driver or pick NVIDIA Parakeet Ultra or Cohere Transcribe 2 Nano, the lightest models |
 | A module broke the layout | `Ctrl+Shift+F12`, then turn the module off |

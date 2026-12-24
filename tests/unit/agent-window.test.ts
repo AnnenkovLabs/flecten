@@ -177,7 +177,7 @@ describe("settings an agent may change", () => {
       "providers.p.apiKey",
       "providers.p.baseUrl",
       "terminal.shell",
-      "voice.local.python",
+      "voice.local.model",
       "update.feedUrl",
       "__proto__.x",
     ];
