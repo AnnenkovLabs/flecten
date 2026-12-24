@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { realpath, rename, stat, utimes } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { REMOTE_UPLOAD_MAX_BYTES } from "../../../shared/remote";
 import { handleMcpAppProtocol } from "../../../shell/mcp-app-protocol.mjs";
@@ -19,21 +19,35 @@ function resourceRoot() {
 }
 
 const root = resourceRoot();
+const mimeTypes: Readonly<Record<string, string>> = {
+  ".wasm": "application/wasm",
+  ".onnx": "application/octet-stream",
+  ".mjs": "text/javascript; charset=utf-8",
+};
 
 export async function ui(pathname: string, dir = process.env.FLECTEN_UI_DIR) {
+  if (pathname === "/vr") return new Response(null, { status: 308, headers: { location: "/vr/" } });
   const directory = await realpath(dir || join(root, "ui/dist")).catch(() => null);
   if (!directory) return new Response("Flecten UI is unavailable", { status: 503 });
   const path = await realpath(join(directory, decodeURIComponent(pathname))).catch(() => null);
-  const file =
-    path?.startsWith(directory + sep) && (await stat(path)).isFile()
-      ? path
-      : join(directory, "index.html");
+  let file = join(directory, "index.html");
+  if (path?.startsWith(directory + sep)) {
+    const kind = await stat(path);
+    if (kind.isFile()) {
+      file = path;
+    } else if (kind.isDirectory()) {
+      const index = await realpath(join(path, "index.html")).catch(() => null);
+      if (index?.startsWith(directory + sep) && (await stat(index)).isFile()) file = index;
+    }
+  }
   const asset = Bun.file(file);
   if (!(await asset.exists())) return new Response("Flecten UI is unavailable", { status: 503 });
   const cache = file.startsWith(join(directory, "assets") + sep)
     ? "public, max-age=31536000, immutable"
     : "no-cache";
-  return new Response(asset, { headers: { "cache-control": cache, "content-type": asset.type } });
+  return new Response(asset, {
+    headers: { "cache-control": cache, "content-type": mimeTypes[extname(file)] ?? asset.type },
+  });
 }
 
 export function protocol(

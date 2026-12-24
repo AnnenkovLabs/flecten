@@ -87,4 +87,19 @@ export default {
     "无法生成配对码。请点按“新配对码”重试。",
   "No way to connect is working. Close this window to see what is wrong.":
     "没有可用的连接方式。请关闭此窗口查看原因。",
+  "VR headset": "VR 头显",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "戴上 Quest 头显，坐到桌前，和你的智能体对话。",
+  "Connect a headset": "连接头显",
+  "Share a window with the headset": "向头显共享窗口",
+  'Turn on "Allow access from other devices" first.': "请先开启“允许其他设备访问”。",
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "VR 需要安全地址。请在上方开启 Cloudflare 或 Tailscale。",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "在头显中打开 Browser，输入此地址并按 Enter VR。然后在桌上输入代码。",
+  "Speech recognition is not set up.": "语音识别尚未设置。",
+  "Spoken answers are not set up.": "语音回答尚未设置。",
+  "Speech recognition and spoken answers are not set up.": "语音识别和语音回答尚未设置。",
+  "Voice settings": "语音设置",
+  "Could not open the sharing page. Try again.": "无法打开共享页面。请重试。",
 } as const;

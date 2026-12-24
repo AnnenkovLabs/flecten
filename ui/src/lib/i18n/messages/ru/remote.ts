@@ -97,4 +97,22 @@ export default {
     "Не удалось получить код подключения. Нажмите «Новый код», чтобы попробовать ещё раз.",
   "No way to connect is working. Close this window to see what is wrong.":
     "Ни один способ подключения не работает. Закройте это окно, чтобы увидеть причину.",
+  "VR headset": "VR-шлем",
+  "Put on a Quest headset, sit at a table and talk to your agent.":
+    "Наденьте шлем Quest, сядьте за стол и поговорите с агентом.",
+  "Connect a headset": "Подключить шлем",
+  "Share a window with the headset": "Показать окно в шлеме",
+  'Turn on "Allow access from other devices" first.':
+    "Сначала включите «Разрешить доступ с других устройств».",
+  "VR needs a secure address. Turn on Cloudflare or Tailscale above.":
+    "Для VR нужен защищённый адрес. Включите выше Cloudflare или Tailscale.",
+  "In the headset, open Browser, enter this address and press Enter VR. Then type the code at the table.":
+    "В шлеме откройте Browser, введите этот адрес и нажмите Enter VR. Затем наберите код за столом.",
+  "Speech recognition is not set up.": "Распознавание речи не настроено.",
+  "Spoken answers are not set up.": "Ответы голосом не настроены.",
+  "Speech recognition and spoken answers are not set up.":
+    "Распознавание речи и ответы голосом не настроены.",
+  "Voice settings": "Настройки голоса",
+  "Could not open the sharing page. Try again.":
+    "Не удалось открыть страницу показа. Попробуйте ещё раз.",
 } as const;

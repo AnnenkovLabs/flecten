@@ -63,7 +63,7 @@ function configWithSmallTasks(baseUrl: string): HarnessConfig {
         baseUrl,
         apiKey: "test-key",
         models: {
-          "main-model": { name: "Main", context: 128_000, output: 4096 },
+          "main-model": { name: "Main", context: 128_000, output: 4096, reasoning: false },
         },
       },
       helper: {

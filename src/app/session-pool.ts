@@ -84,15 +84,21 @@ export class SessionPool implements SessionHandle {
   }
 
   activity(): SessionActivity[] {
-    return [...this.#handles.entries()].map(([sessionId, handle]) => {
-      const status = handle.peek();
-      return { sessionId, ...status };
-    });
+    return [...this.#handles].map(([sessionId, handle]) => ({ sessionId, ...handle.peek() }));
   }
 
   send(command: RoutedCommand): Promise<unknown> {
     const target = command.sessionId ?? this.#focused?.getSessionId();
     return this.#withSession(target, () => this.#dispatch(command, target));
+  }
+
+  withHandle<T>(id: SessionId, operation: (handle: SessionHandle) => Promise<T>): Promise<T> {
+    return this.#withSession(id, async () => {
+      if (this.#editing.has(id)) throw new Error("Conversation history is changing");
+      const handle = await this.#handleFor(id);
+      if (this.#editing.has(id)) throw new Error("Conversation history is changing");
+      return operation(handle);
+    });
   }
 
   async #dispatch(command: RoutedCommand, target: SessionId | undefined): Promise<unknown> {

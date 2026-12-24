@@ -253,7 +253,12 @@
   "voice.cancel",
   "voice.check",
   "voice.prepare",
+  "voice.speak",
+  "voice.speech.prepare",
   "voice.status",
   "voice.transcribe",
+  "voice.warm",
+  "vr.cancel",
+  "vr.scene",
   "websearch.test"
 ]

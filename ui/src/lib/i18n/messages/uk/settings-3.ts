@@ -74,4 +74,18 @@ export default {
   "Context added to the message draft. Close settings to review and send it.":
     "Контекст додано до чернетки повідомлення. Закрийте налаштування, щоб перевірити та надіслати повідомлення.",
   Tool: "Інструмент",
+  "Spoken answers": "Відповіді голосом",
+  "Speech synthesis": "Синтез мовлення",
+  "Speech synthesis provider": "Провайдер синтезу",
+  "The reply text is sent to the selected provider.":
+    "Текст відповіді надсилається вибраному провайдеру.",
+  "Speech synthesis model": "Модель синтезу",
+  Voice: "Голос",
+  "Female {0}": ["Жіночий ", 0, ""],
+  "Male {0}": ["Чоловічий ", 0, ""],
+  "Voice engine": "Рушій озвучення",
+  "Speaking speed": "Швидкість мовлення",
+  "Specify a voice.": "Вкажіть голос.",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "Під час встановлення завантажується близько 400 МБ. Після цього мовлення створюється на цьому комп'ютері.",
 } as const;

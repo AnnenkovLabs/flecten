@@ -19,6 +19,10 @@ flecten host remote disable
 
 A local build needs `bun run build:ui`. The daemon reads `FLECTEN_UI_DIR` when set. Otherwise it serves `ui/dist` from the checkout or the unpacked application resources. A missing build returns HTTP 503 on the home page. The API remains available.
 
+The VR page lives at `/vr/`. A request to `/vr` redirects to it with HTTP 308. The listener serves the directory's own `index.html` and serves the bundled WebAssembly, ONNX and JavaScript modules with their corresponding content types.
+
+Paired browsers can open `GET /api/share` as a WebSocket using the same device cookie and matching origin required by workspace sockets. Each text frame of up to 64 KiB, including JSON WebRTC signaling, is forwarded to every other share socket of the same profile. On open and close the daemon sends `{ "type": "peers", "count": n }` to all connected share sockets. A profile can have up to eight share sockets. Revoking a device closes its connections.
+
 ## Choose a route
 
 | Route | When to use it | Exposure |
@@ -40,6 +44,20 @@ Each browser gets a separate device entry. Signing out removes its entry. Revoke
 A phone or a browser paired with one computer also works in the folders and chats of the [computers](COMPUTERS.md) that one has added. Pick the computer above the project list. Commands, uploads and pictures pass through the paired computer, so only it needs to be reachable from the phone. **Settings, Computers** works there too; on a phone it adds by link only, and adding over SSH or removing a computer is left to a larger screen.
 
 `POST /api/workspaces` with `location` (the id of an added computer) opens a folder that computer lists. `GET /api/projects` stays the local list. A device of kind `computer` gets 403 for such a folder: added computers do not chain. While the paired computer is reachable, the last known folders and chats of an offline computer stay listed. The browser keeps no copy of its own.
+
+## VR headset
+
+The VR page puts you at a table with the agent in the browser of a Meta Quest headset.
+
+1. Turn on remote control, then turn on Cloudflare or Tailscale. Immersive VR runs only at a secure (HTTPS) address, so a plain HTTP address on the local network does not work in the headset.
+2. In desktop settings, Remote access, choose **Connect a headset**. The window shows the address, the pairing code, a QR code and the full link.
+3. In the headset, open Browser, enter the address and press **Enter VR**. Type the code on the keyboard at the table. Opening the full link instead pairs the headset without typing.
+
+The stand on the table opens everything else: a new chat, the projects Flecten already knows, chat history with search, rename, copy and delete, the model and its thinking level, the work mode, access and context. Access applies to all projects, as on the computer. A folder Flecten has never opened has to be opened on the computer once.
+
+**Share a window with the headset** opens `/vr/share.html` on the computer in its default browser, already paired with a fresh code. Pick the window there. The picture goes straight from the computer to the headset over WebRTC with no relay server, so both must be on the same network.
+
+Talking needs speech recognition, and the teammate's voice needs spoken answers. Both are under [Settings, General](VOICE.md), and the VR card says when one of them is not set up.
 
 ## Notifications and power
 

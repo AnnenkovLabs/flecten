@@ -231,11 +231,11 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `mcp.elicitation.respond` | no | `id`, `response` | `answered`: validates and submits server elicitation form response |
 | `hello` | no | none | no `response`; sidecar emits `status` |
 | `status` | optional | `sessionId?`, `forRestart?` | with `sessionId`: session `state` and `info`; followed by global `status`. Internal `forRestart: true` instead returns only `restartable` and, while something is scheduled, `scheduled` in the response, without a broadcast. |
-| `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?`, `origin?`, `voiceShare?` | acknowledges `requestId` if present; streams task events |
+| `run` | yes | `prompt`, `reasoning?`, `difficulty?`, `sessionId?`, `clientId?`, `attachments?`, `inlineImages?`, `contexts?`, `resumed?`, `continuation?`, `origin?`, `voiceShare?`, `surface?` | acknowledges `requestId` if present; streams task events |
 | `summary.interaction` | yes | `sessionId`, `summaryId`, `interaction` (delivery policy, named value, or trigger) | no `response`; delivers interaction payload into the same chat per policy |
 | `stop` | yes | `sessionId?`, `mode?: graceful / force`, `target?: worker` | `result`, `state`; run concludes with `session.finished` |
-| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `origin?`, `voiceShare?` | `result`; injects message into active run (`steer.applied`) |
-| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `voiceShare?` | `result`; enqueues message for next run |
+| `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `origin?`, `voiceShare?`, `surface?` | `result`; injects message into active run (`steer.applied`) |
+| `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `voiceShare?`, `surface?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
 | `queue.remove` | yes | `id` | `result` |
 | `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
@@ -258,7 +258,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `sessions.list` | no | `query?`, `limit?`, `offset?` | `sessions`; one that moved between computers carries `moved` (`state`: `leaving`, `left`, `arrived`; `peer`: `location`, `name`, `cwd`), as in `projects.list` |
 | `sessions.search` | no | `query`, `limit?`, `offset?` | `sessions` |
 | `sessions.get` | no | `id`, `paged?`, `pageToken?`, `versionsOnly?` | `events`, `messageVersions` for the active branch (or `messageVersions` only when `versionsOnly: true`; `nextPage` when `paged: true` spans multiple responses) |
-| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `voiceShare?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
+| `sessions.edit` | no | `id`, `messageId`, `text`, `reasoning?`, `difficulty?`, `attachments?`, `inlineImages?`, `contexts?`, `retainedAttachments?`, `voiceShare?`, `surface?`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); launches the edited branch automatically |
 | `sessions.branch` | no | `id`, `messageId`, `variantId`, `acknowledgeOnly?` | `events`, `messageVersions` (or empty object when `acknowledgeOnly: true`); activates a saved continuation variant |
 | `sessions.rename` | no | `id`, `title` | `session` |
 | `sessions.delete` | no | `id`, `confirm: true` | deletion result |
@@ -266,11 +266,16 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `settings.get` | no | none | `settings` |
 | `access.set` | no | `mode: agent/confirm/full` | `info`; followed by `status` |
 | `agent.ui.result` | no | `result` (`id`, `ok`, `data?`, `error?`) | no body; a window answers an `agent.ui` message, and the first answer counts |
-| `voice.status` | no | none | `voice`: `engine` (`api` or `local`), `providerId`, provider or model name, `model`, `language`, `live` (a local model keeps up with speech). A local model starts loading; an error says what is not installed |
-| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `live?` (the words so far: the local model stays loaded for the next request), `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
-| `voice.cancel` | no | `id` | stops a transcription with its process, or a download, which can be continued |
+| `voice.status` | no | none | `voice`: `engine` (`api` or `local`), `providerId`, provider or model name, `model`, `language`, `live` (a local model keeps up with speech). A local model starts loading; an error says what is not installed. `speech`: `engine`, `voice`, `ready`, `message?` |
+| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `live?` (another recording follows soon: the local model stays loaded for it), `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
+| `voice.cancel` | no | `id` | stops a transcription or synthesis with its process, or a download, which can be continued |
 | `voice.check` | no | `id` (UUID), `language` (`auto` or an ISO 639 code) | `voiceSetup`: `engine` (installed or not), `languages`, `device?`, `recommended?`, `models` (`id`, `name`, `bytes`, `languages`, `missing`, `error?`, `installed`, `speed`), `download?` (`model?`, `received`, `total`) |
 | `voice.prepare` | no | `id` (UUID), `language`, `model?` | downloads the recognition engine and the given model; returns `voiceSetup` |
+| `voice.speak` | no | `id` (UUID), `text` (up to 1,000 characters), `language` (BCP 47, up to 35 characters) | `speech`: base64 mono PCM16 WAV in `audio`, plus `sampleRate` |
+| `voice.speech.prepare` | no | `id` (UUID) | installs the local synthesis engine and its voices; returns `speechSetup`: `ready`, `message` |
+| `voice.warm` | no | none | ACK while configured local speech and recognition models load |
+| `vr.scene` | yes | `id` (UUID), `sessionId`, `question` (up to 8,000 characters), `answer` (up to 20,000), `materials?` (up to 12,000: real pictures and changed lines the scene may show), `previous?` with `code` (up to 60,000) and `error` (up to 4,000), `language?` (BCP 47, up to 35 characters) | `scene`: `code` (first fenced block or trimmed response, null for empty output or `none`) |
+| `vr.cancel` | no | `id` (UUID) | aborts the scene request |
 | `chatgpt.status` | no | `refresh?` | `chatgpt`: `ChatGptState` of `shared/chatgpt.ts` (accounts with plan, priority, state and usage windows, `activeId`, sign-in progress). `refresh` asks for new usage, at most once a minute. |
 | `chatgpt.login` | no | none | `chatgpt` with `login.state` `pending` and the browser `url`; completion arrives as `chatgpt.changed` |
 | `chatgpt.login.cancel` | no | none | `chatgpt` |
@@ -351,7 +356,10 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 Field semantics:
 
 - `reasoning`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`; defaults to config when omitted and clamps to the nearest level supported by the model.
+- `surface`: `"vr"` adds the VR speech note to `time.note` after the dictation note when present. The user's stored words stay verbatim. Queued messages and message branches preserve the field under the same rules as `voiceShare`.
 - `voiceShare`: whole percent, 0 to 100, of a message that was dictated. From 7 up the model reads a note about it after the message (part of `time.note`); the stored words stay verbatim. A line keeps it in `origin.voiceShare`, and `origin.input` is `voice` from 7 up.
+- A live transcription replaces a pending live transcription. See [Voice Input](VOICE.md) for engine behavior, setup and speech configuration.
+- `vr.scene` sends one tool-free request with a 120-second timeout. Set `vr.scene` in config to `{ provider, model, reasoning?, variant? }` to select a model. An unset or unavailable target uses the chat's model. Usage is recorded in the chat's `task.budget` and reported with `purpose: "vr_scene"`.
 - `difficulty`: `standard`, `cardinal`, `flash`, `ux-overthink`, `crash-test`, or `persistent`. When omitted, the chat keeps the mode already in force. `session.started.difficulty` reports it and is absent in chats that never left Standard.
 - `files.read`: project-relative path with symlinks resolved prior to boundary checks (external paths, FIFOs, and device nodes are rejected). Returns up to 512 KiB of secret-redacted UTF-8 text aligned to a line boundary (`truncated: true`), or `binary: true` with empty `text` for binary files; backs both the file viewer and full tool-log inspection.
 - `files.write`: atomically updates an existing UTF-8 file up to 512 KiB while preserving permissions and BOM. `expectedHash` must match the latest `files.read` (on mismatch, write rejects and prompts reloading). Binary, truncated, redacted, UTF-16, and protected `.git`/`.flecten` files omit `hash` and expose `readOnlyReason` instead; external paths are rejected.
@@ -381,7 +389,7 @@ Field semantics:
 
 | Event | Payload |
 |---|---|
-| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `actor?`, `orchestrator?`, `startedBy?` (`chat`, `model`), `budget?` |
+| `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `surface?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `actor?`, `orchestrator?`, `startedBy?` (`chat`, `model`), `budget?` |
 | `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
@@ -406,7 +414,7 @@ Field semantics:
 | `tool.explained` | `callId`, `explanation`: short 2-5 word plain-language command description generated by the small-tasks model |
 | `session.titled` | `title`, `source` (`auto` / `user`): updated session title from small-tasks generation or manual rename |
 | `tool.finished` | `call`, `result` |
-| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `effort?`, `voiceShare?`, `queueId?`, `actor?`, `orchestrator?` |
+| `steer.applied` | `text`, `input?`, `time?` (`sentAt`, `note`), `effort?`, `voiceShare?`, `surface?`, `queueId?`, `actor?`, `orchestrator?` |
 | `clock.applied` | `text` |
 | `notice.applied` | `text`, `skillReferences?` |
 | `job.started` | `job` |
@@ -422,7 +430,7 @@ Field semantics:
 | `context.rewound` | `summary`, `next`, `focus?` |
 | `context.usage` | `used`, `window`, `reserve`, `source` |
 | `memory.context` | `text`, `references`: array of `{ id, revision, level }` (`index`, `full`, `invalidated`) |
-| `usage` | `usage`, `purpose?`, `provider?`, `model?`, `durationMs?`. Progress samples use `purpose: "progress"` |
+| `usage` | `usage`, `purpose?`, `provider?`, `model?`, `durationMs?`. Progress samples use `purpose: "progress"`. VR scenes use `purpose: "vr_scene"` |
 | `usage.unavailable` | `purpose?`, `provider?`, `model?` when upstream omitted usage receipts |
 | `input.translated` | `input`, `language`, `system?` |
 | `translation.failed` | `message` |

@@ -4,6 +4,7 @@ import type { AgentEvent } from "./types";
 import type { VoiceSetup } from "./voice-settings";
 
 type Response = Extract<AgentEvent, { type: "response" }>;
+const SPEECH_TIMEOUT_MS = 16 * 60 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 
 /** Kept outside the settings panel: closing it must not lose a running download or its Cancel. */
@@ -79,4 +80,34 @@ export function cancelVoice(): void {
   void requestAgent({ type: "voice.cancel", id: job.id }).catch(() => undefined);
   voiceSetup.paused = job.model;
   finish();
+}
+
+/** Installs the engine of spoken answers; it has no steps to report, only an end. */
+export const speechSetup = $state({ job: null as string | null, ready: false, failure: "" });
+
+export async function prepareSpeech(): Promise<void> {
+  if (speechSetup.job) return;
+  const id = crypto.randomUUID();
+  Object.assign(speechSetup, { job: id, ready: false, failure: "" });
+  try {
+    const response = await requestAgent<Response>(
+      { type: "voice.speech.prepare", id },
+      SPEECH_TIMEOUT_MS,
+    );
+    if (speechSetup.job !== id) return;
+    speechSetup.ready = response.speechSetup?.ready ?? false;
+    if (!speechSetup.ready)
+      speechSetup.failure =
+        response.speechSetup?.message ?? t("Could not set up the local engine.");
+  } catch (error) {
+    if (speechSetup.job !== id) return;
+    speechSetup.failure = reason(error, t("Could not set up the local engine."));
+  }
+  speechSetup.job = null;
+}
+
+export function cancelSpeech(): void {
+  if (!speechSetup.job) return;
+  void requestAgent({ type: "voice.cancel", id: speechSetup.job }).catch(() => undefined);
+  speechSetup.job = null;
 }

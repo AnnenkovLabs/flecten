@@ -50,6 +50,15 @@ The words appear in gray at the caret while you talk. The model recognizes the l
 
 Audio never leaves the computer in this mode, and an error is shown instead of falling back to a cloud API.
 
+## Spoken Answers
+
+Off by default. **Settings > General > Spoken answers** turns them on for conversations in the VR headset: on this computer or through a provider.
+
+- **On this computer.** Supertonic 3 speaks on the processor. **Download** creates an isolated Python environment and downloads the engine with its voices, about 400 MB; it needs Python `3.9+` with `venv` and `pip`, reachable as `python3` (`python` on Windows). Another executable goes to `voice.speech.python` in the config file. After that no text leaves the computer.
+- **Via provider.** The text goes to `/audio/speech` of the selected OpenAI-compatible provider; the default model is `tts-1`. A ChatGPT sign-in has no speech synthesis.
+
+The model stays loaded for ten minutes after the last answer. `voice.warm` loads both local models before a conversation starts.
+
 ## Cache Layout and Cleanup
 
 The engine and the models are shared across workspaces:
@@ -58,7 +67,7 @@ The engine and the models are shared across workspaces:
 - **macOS**: `~/Library/Caches/flecten/voice`
 - **Windows**: `%LOCALAPPDATA%/flecten/voice`
 
-The engine lives in `runtimes/transcribe-0.6.0` and the models in `models/transcribe`. No recordings are ever written here; `FLECTEN_VOICE_HOME` overrides the folder in tests. Quit Flecten before deleting a model.
+The engine lives in `runtimes/transcribe-0.6.0` and the models in `models/transcribe`; spoken answers use `runtimes/supertonic` and `models/supertonic`. No recordings are ever written here; `FLECTEN_VOICE_HOME` overrides the folder in tests. Quit Flecten before deleting a model.
 
 Before 0.2.12 this mode used Python with `faster-whisper` or `Vosk`. Flecten no longer uses `runtimes/faster-whisper`, `runtimes/vosk`, `models/faster-whisper` and `models/vosk` and does not delete them; you can. After the update choose a model once in the settings.
 

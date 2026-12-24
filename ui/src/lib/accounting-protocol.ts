@@ -6,7 +6,7 @@ export type AccountingEvent =
   | {
       type: "usage.unavailable";
       sessionId: string;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "vr_scene" | "progress";
       provider?: string;
       model?: string;
     };

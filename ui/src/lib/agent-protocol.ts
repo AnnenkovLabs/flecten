@@ -203,7 +203,7 @@ type AgentLeafEvent =
       usage: AgentUsage;
       provider?: string;
       model?: string;
-      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "progress";
+      purpose?: "translation" | "vision" | "compaction" | "small_tasks" | "vr_scene" | "progress";
     }
   | ({ type: "context.usage"; sessionId: string } & ContextUsage)
   | { type: "hook.finished"; sessionId: string; hook: import("../../../shared/hooks").HookRun }
@@ -249,6 +249,7 @@ type AgentLeafEvent =
         attachedContext?: import("./settings/extension-types").ExtensionContext;
         voice?: import("./voice-settings").VoiceDestination & { provider: string };
         voiceSetup?: import("./voice-settings").VoiceSetup;
+        speechSetup?: { ready: boolean; message: string };
         settings?: {
           config: HarnessSettings;
           info: AgentInfo;
@@ -363,13 +364,14 @@ export type AgentCommand =
       id: string;
       audio: string;
       mimeType: string;
-      /** The words so far; the final request follows with the whole recording. */
+      /** Another recording follows soon; the final one carries the whole speech. */
       live?: boolean;
       destination?: import("./voice-settings").VoiceDestination;
     }
   | { type: "voice.cancel"; requestId: string; id: string }
   | { type: "voice.check"; requestId: string; id: string; language: string }
   | { type: "voice.prepare"; requestId: string; id: string; language: string; model?: string }
+  | { type: "voice.speech.prepare"; requestId: string; id: string }
   | RunCommand
   | ((RunCommand | PlanCommand) & { requestId: string })
   | {

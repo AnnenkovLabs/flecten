@@ -10,6 +10,7 @@ import { restorePlanHold } from "../security/holds";
 import { readSession } from "../store/events/read";
 import { restoredQueue } from "../store/queue";
 import { createConversation } from "./conversation";
+import { conversationBudget } from "./conversation-budget";
 import { conversationOptions } from "./conversation-options";
 import type { PromptStability } from "./prompt-stability";
 import { chatSandboxScope } from "./sandbox-session";
@@ -92,7 +93,11 @@ export async function openSession(
     ...(await restoredSession(base.cwd, sessionId, { read: async () => events })),
   };
   if (sessionId) restorePlanHold(sessionId, events);
-  if (line) return line.voice.session(options, events);
+  if (line)
+    return line.voice.session(
+      { ...options, taskBudget: conversationBudget(options, events) },
+      events,
+    );
   const guard = <T extends Pick<SessionHandle, "send">>(handle: T) =>
     sessionId ? staysHere(options.cwd, sessionId, handle) : handle;
   const moved = async (folder: string) => {

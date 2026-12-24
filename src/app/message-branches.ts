@@ -3,7 +3,7 @@ import { DifficultySchema } from "../../shared/difficulty";
 import { InlineImagesSchema } from "../../shared/inline-images";
 import type { MessageVersion } from "../../shared/message-branches";
 import { ContextReferencesSchema } from "../core/context-reference";
-import { VoiceShareSchema } from "../core/message-time";
+import { MessageSurfaceSchema, VoiceShareSchema } from "../core/message-time";
 import type { SessionOptions } from "../core/session/options";
 import type { Event, ReasoningEffort } from "../core/types";
 import { projectBranches } from "../store/events/branches";
@@ -19,6 +19,7 @@ export const MessageEditOptionsSchema = z.object({
   inlineImages: InlineImagesSchema.optional(),
   retainedAttachments: z.array(z.string().min(1).max(256)).max(130).optional(),
   voiceShare: VoiceShareSchema.optional(),
+  surface: MessageSurfaceSchema.optional(),
 });
 export type MessageEditOptions = z.infer<typeof MessageEditOptionsSchema>;
 
@@ -99,6 +100,7 @@ export function messageBranches(
         const before = target.type === "session.started" ? target.prompt : target.text;
         const voiceShare =
           replacement.voiceShare ?? (text === before ? target.voiceShare : undefined);
+        const surface = replacement.surface ?? (text === before ? target.surface : undefined);
         const branchId = `v_${crypto.randomUUID()}`;
         await storage.persist({
           type: "history.edited",
@@ -127,6 +129,7 @@ export function messageBranches(
             ...(reasoning ? { reasoning } : {}),
             ...(replacement.difficulty ? { difficulty: replacement.difficulty } : {}),
             ...(voiceShare === undefined ? {} : { voiceShare }),
+            ...(surface === undefined ? {} : { surface }),
           }).catch(reject);
         });
         try {

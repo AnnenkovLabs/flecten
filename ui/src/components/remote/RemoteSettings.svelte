@@ -9,10 +9,11 @@
   import DeviceList from "./DeviceList.svelte";
   import PairDialog from "./PairDialog.svelte";
   import RemoteRoutes from "./RemoteRoutes.svelte";
+  import VrCard from "./VrCard.svelte";
 
   const api = getDesktop()?.remote;
   let snapshot = $state<RemoteState>();
-  let pairing = $state(false);
+  let pairing = $state<"device" | "headset">();
   let failed = $state<MessageKey>();
   let reached = $state<number>();
   const reachable = $derived(!!snapshot?.routes.some(route => route.status === "on"));
@@ -78,9 +79,10 @@
     {#if snapshot.enabled}
       <RemoteRoutes {snapshot} {change} />
     {/if}
-    <DeviceList devices={snapshot.devices} revoke={id => apply(api.revoke(id), "Could not disconnect the device. Try again.")} add={snapshot.enabled ? () => { pairing = true; } : undefined} />
+    <VrCard {api} {snapshot} connect={() => { pairing = "headset"; }} />
+    <DeviceList devices={snapshot.devices} revoke={id => apply(api.revoke(id), "Could not disconnect the device. Try again.")} add={snapshot.enabled ? () => { pairing = "device"; } : undefined} />
     {#if pairing && snapshot.enabled}
-      <PairDialog {api} devices={snapshot.devices} routes={snapshot.routes} close={() => pairing = false} />
+      <PairDialog {api} devices={snapshot.devices} routes={snapshot.routes} vr={pairing === "headset"} close={() => pairing = undefined} />
     {/if}
     {#if snapshot.enabled && snapshot.devices.some(device => device.push)}
       <div class="actions">

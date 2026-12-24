@@ -5,6 +5,7 @@
   import { shortcutLabel } from "../../lib/platform";
   import { settings } from "../../lib/settings.svelte";
   import SettingsRow from "./SettingsRow.svelte";
+  import SpeechSettings from "./SpeechSettings.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
 
   const config = $derived(settings.settings);
@@ -50,5 +51,6 @@
     </div>
 
     <VoiceSettings />
+    <SpeechSettings />
   </section>
 {/if}

@@ -23,12 +23,12 @@ const ENTRIES = [
 ];
 const PRODUCT_DIRS = ["src", "ui/src"];
 /** shared/ is product code too, or a regex escapes the rule by moving there. */
-const REGEX_DIRS = [...PRODUCT_DIRS, "shared"];
+const REGEX_DIRS = [...PRODUCT_DIRS, "shared", "vr/src"];
 /** Module package content is loaded by the module runtime, not imported by the harness. */
 const CONTENT_PREFIXES = ["tests/fixtures/modules/"];
 const isContent = (file) => CONTENT_PREFIXES.some((prefix) => rel(file).startsWith(prefix));
-const SIZE_DIRS = ["src", "ui/src", "shell", "scripts", "tests"];
-const TEXT_DIRS = ["docs", "prompts", "ui/src", "src", "shell"];
+const SIZE_DIRS = ["src", "ui/src", "vr/src", "shell", "scripts", "tests"];
+const TEXT_DIRS = ["docs", "prompts", "ui/src", "vr/src", "src", "shell"];
 const TEXT_FILES = ["README.md", "AGENTS.md", "CHANGELOG.md", "design.md", "CONTRIBUTING.md"];
 const EM_DASH = String.fromCharCode(0x2014);
 /** Third-party text kept word for word. */
@@ -152,7 +152,8 @@ function emDash() {
   const out = new Map();
   const files = [
     ...TEXT_FILES.map((name) => `${process.cwd()}/${name}`),
-    ...TEXT_DIRS.flatMap((dir) => walk(dir, () => true)),
+    // A recording is not text, but its bytes can spell a dash.
+    ...TEXT_DIRS.flatMap((dir) => walk(dir, (file) => !file.endsWith(".ogg"))),
   ];
   for (const file of files) {
     let text;

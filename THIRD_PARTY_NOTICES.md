@@ -94,4 +94,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Various Slaps
+
+The slap sounds in `vr/src/whip/slaps.ogg` are cut from "Various Slaps" by BuddyGuyTrask,
+released into the public domain under CC0 1.0.
+
+Source: https://freesound.org/people/BuddyGuyTrask/sounds/326954
+
+## Music of the VR rounds
+
+The tracks in `vr/src/games/tracks/` are shortened to the length of a round, faded out at the end, brought to one loudness and re-encoded. The game shows title, author and license before each round.
+
+- "Another Step Back" by Of Far Different Nature, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://opengameart.org/content/another-step-back
+- "Furious Freak" and "Neon Laser Horizon" by Kevin MacLeod (incompetech.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://incompetech.com
+- "Elevate" by Fupi, CC0 1.0. Source: https://opengameart.org/content/elevate-instrument-tracks
+
+## Blade sounds of the VR rounds
+
+`vr/src/sound/cuts.ogg` is mixed from CC0 1.0 recordings: "Swishes Sound Pack" (https://opengameart.org/content/swishes-sound-pack), "8 wet squish, slurp impacts" (https://opengameart.org/content/8-wet-squish-slurp-impacts) and "2 wooden squish splatter sequences" (https://opengameart.org/content/2-wooden-squish-splatter-sequences) by Independent.nu.
+
 The service logos in `ui/public/mcp-logos` come from Simple Icons (CC0-1.0, https://github.com/simple-icons/simple-icons), gilbarbara/logos (CC0-1.0, https://github.com/gilbarbara/logos) and svgl (MIT, https://github.com/pheralb/svgl). `scripts/sync-mcp-logos.mjs` downloads them. The marks belong to their owners and only show which service a server connects to.

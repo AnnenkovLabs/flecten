@@ -74,4 +74,18 @@ export default {
   "Context added to the message draft. Close settings to review and send it.":
     "Контекст добавлен в черновик сообщения. Закройте настройки, чтобы проверить и отправить сообщение.",
   Tool: "Инструмент",
+  "Spoken answers": "Ответы голосом",
+  "Speech synthesis": "Синтез речи",
+  "Speech synthesis provider": "Провайдер синтеза",
+  "The reply text is sent to the selected provider.":
+    "Текст ответа отправляется выбранному провайдеру.",
+  "Speech synthesis model": "Модель синтеза",
+  Voice: "Голос",
+  "Female {0}": ["Женский ", 0, ""],
+  "Male {0}": ["Мужской ", 0, ""],
+  "Voice engine": "Движок озвучки",
+  "Speaking speed": "Скорость речи",
+  "Specify a voice.": "Укажите голос.",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "При установке скачивается около 400 МБ. После этого речь создаётся на этом компьютере.",
 } as const;

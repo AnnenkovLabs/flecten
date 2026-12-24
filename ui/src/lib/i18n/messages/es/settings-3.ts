@@ -78,4 +78,18 @@ export default {
   "Context added to the message draft. Close settings to review and send it.":
     "El contexto se ha añadido al borrador del mensaje. Cierra los ajustes para revisarlo y enviarlo.",
   Tool: "Herramienta",
+  "Spoken answers": "Respuestas habladas",
+  "Speech synthesis": "Síntesis de voz",
+  "Speech synthesis provider": "Proveedor de síntesis",
+  "The reply text is sent to the selected provider.":
+    "El texto de la respuesta se envía al proveedor seleccionado.",
+  "Speech synthesis model": "Modelo de síntesis",
+  Voice: "Voz",
+  "Female {0}": ["Femenina ", 0, ""],
+  "Male {0}": ["Masculina ", 0, ""],
+  "Voice engine": "Motor de voz",
+  "Speaking speed": "Velocidad del habla",
+  "Specify a voice.": "Indica una voz.",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "La instalación descarga unos 400 MB. Después, la voz se genera en este equipo.",
 } as const;

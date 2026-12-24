@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ImagesConfigSchema } from "../../shared/image-generation";
 import { LinesSettingsSchema } from "../../shared/lines";
+import { ModelChoiceSchema } from "../../shared/model-choice";
 import { ProviderProtectionSchema } from "../../shared/provider-protection";
 import { canDescribeImages } from "../../shared/vision";
 import { WebSearchConfigSchema } from "../../shared/web-search";
@@ -331,6 +332,7 @@ export const HarnessConfigSchema = z
     reasoning: ReasoningEffortSchema.optional(),
     providers: z.record(z.string(), ProviderConfigSchema).default({}),
     voice: VoiceConfigSchema.optional(),
+    vr: z.object({ scene: ModelChoiceSchema.optional() }).optional(),
     vision: VisionConfigSchema.optional(),
     webSearch: WebSearchConfigSchema.optional(),
     images: ImagesConfigSchema.optional(),

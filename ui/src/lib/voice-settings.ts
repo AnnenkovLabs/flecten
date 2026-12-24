@@ -9,7 +9,26 @@ export interface VoiceSettingsConfig {
   /** "auto" or an ISO 639 code. */
   language: string;
   local?: LocalVoiceOptions;
+  speech?: SpeechSettingsConfig;
 }
+export type SpeechEngine = "off" | "supertonic" | "api";
+export interface SpeechSettingsConfig {
+  engine: SpeechEngine;
+  voice: string;
+  speed: number;
+  provider?: string;
+  model?: string | undefined;
+}
+export function speechDefaults(): SpeechSettingsConfig {
+  return { engine: "off", voice: "F1", speed: 1.05 };
+}
+/** The voice styles that ship with Supertonic: F is female, M is male. */
+export const SUPERTONIC_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+export const SPEECH_SPEED = {
+  off: [0.25, 4],
+  supertonic: [0.7, 2],
+  api: [0.25, 4],
+} as const;
 export interface VoiceDestination {
   engine?: VoiceEngine;
   providerId: string;

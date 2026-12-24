@@ -28,6 +28,7 @@ export interface RunExtras {
   /** When a queued message was written. */
   writtenAt?: number;
   voiceShare?: number;
+  surface?: "vr";
   difficulty?: Difficulty;
   contexts?: ContextReference[];
   inlineImages?: import("../../../shared/inline-images").InlineImage[];

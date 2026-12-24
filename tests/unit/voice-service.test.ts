@@ -82,6 +82,7 @@ describe("voice through the app and sidecar handlers", () => {
         model: "whisper-test",
         language: "uk",
       },
+      speech: { engine: "off", voice: "F1", ready: false },
     });
     const destination = await app.voice.status();
     const next = app.settings().config;

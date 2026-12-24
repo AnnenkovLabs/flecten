@@ -120,8 +120,8 @@ Every section below lives at the top level of `flecten.config.json` (prefer `set
 ```
 - `shell`: enable/disable `.flecten/shadow` Git-independent snapshots around `bash`/`terminal` commands.
 
-### Local Voice (`voice.local`)
-- `python`: executable that creates the local voice environment (default `python3`), a name on `PATH` or an absolute path. Config file only.
+### Spoken Answers (`voice.speech`)
+- `python`: executable that creates the environment of the local voice (default `python3`), a name on `PATH` or an absolute path. Config file only.
 
 ### Sessions & Concurrency (`sessions`)
 ```json

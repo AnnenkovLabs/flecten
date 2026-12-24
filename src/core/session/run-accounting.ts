@@ -1,8 +1,9 @@
 import type { LoopEvent } from "../loop/types";
 import type { Event } from "../types";
 import { addUsage } from "../types/message";
-import type { RunBudget } from "./budget";
+import type { RunBudget, UsagePrice } from "./budget";
 import type { SessionCompaction } from "./compaction";
+import type { AuxiliaryUsage } from "./handle";
 import { mapLoopEvent } from "./loop-events";
 import type { SessionOptions } from "./options";
 import type { ActiveRun } from "./runtime";
@@ -10,6 +11,19 @@ import type { ActiveRun } from "./runtime";
 /** Budget events follow the ledger mutation; usage events precede it. */
 export function accountingChanged(event: Event): boolean {
   return event.type === "budget";
+}
+
+export function charge(
+  budget: RunBudget | undefined,
+  event: AuxiliaryUsage,
+  price: UsagePrice,
+  emit: (event: Event) => void,
+): void {
+  emit(event);
+  if (!budget) return;
+  if (event.type === "usage") budget.add(event.usage, price);
+  else budget.unavailable();
+  emit(taskBudgetEvent(event.sessionId, budget));
 }
 
 export function taskBudgetEvent(sessionId: string, budget: RunBudget): Event {

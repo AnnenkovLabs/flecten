@@ -50,6 +50,7 @@ import { exportSession } from "./session-export";
 import { inspectSqliteFile } from "./sqlite-viewer";
 import { STORAGE_COMMANDS, type StorageCommandType } from "./storage-bootstrap";
 import { TWIN_COMMANDS, type TwinCommandType, twinHandlers } from "./twin-handlers";
+import { VOICE_COMMANDS, type VoiceCommandType, voiceHandlers } from "./voice-handlers";
 import { parseWebSearchTestCommand } from "./web-search-ops";
 import { listWorkspaceFiles } from "./workspace";
 import { changeWorkspaceFile } from "./workspace-files";
@@ -111,11 +112,6 @@ const APP_COMMANDS = [
   "status",
   "trust.accept",
   "trust.reject",
-  "voice.status",
-  "voice.transcribe",
-  "voice.cancel",
-  "voice.check",
-  "voice.prepare",
   "websearch.test",
   "images.models",
 ] as const;
@@ -134,6 +130,7 @@ const runtimeCommands = [
   ...TWIN_COMMANDS,
   ...REVIEW_COMMANDS,
   ...SANDBOX_COMMANDS,
+  ...VOICE_COMMANDS,
   ...SERVER_COMMANDS,
   ...SCHEDULE_COMMANDS,
   ...STORAGE_COMMANDS,
@@ -156,6 +153,7 @@ export type CommandType =
   | TwinCommandType
   | ReviewCommandType
   | SandboxCommandType
+  | VoiceCommandType
   | ServerCommandType
   | ScheduleCommandType
   | MoveCommandType
@@ -202,6 +200,7 @@ export function createHandlers(
     ...twinHandlers(app),
     ...reviewHandlers(app),
     ...sandboxHandlers(app),
+    ...voiceHandlers(app),
     ...serverHandlers(app),
     ...scheduleHandlers(app),
     ...moveHandlers(app),
@@ -469,14 +468,6 @@ function appHandlers(
     }),
     "files.write": async (command) => ({ file: await saveProjectFile(app.info().cwd, command) }),
     "commands.list": async () => ({ commands: await app.listCommands() }),
-    "voice.status": async () => ({ voice: await app.voice.status() }),
-    "voice.check": async (command) => ({ voiceSetup: await app.voice.setup(command, false) }),
-    "voice.prepare": async (command) => ({ voiceSetup: await app.voice.setup(command, true) }),
-    "voice.transcribe": async (command) => ({ text: await app.voice.transcribe(command) }),
-    "voice.cancel": (command) => {
-      app.voice.cancel(required(command, "id"));
-      return {};
-    },
     "images.models": async (command) => ({ result: await app.imageModels(command) }),
     "websearch.test": async (command) => ({
       result: await app.testWebSearch(parseWebSearchTestCommand(command)),

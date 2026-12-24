@@ -72,4 +72,17 @@ export default {
   "Context added to the message draft. Close settings to review and send it.":
     "上下文已添加到消息草稿。请关闭设置以检查并发送。",
   Tool: "工具",
+  "Spoken answers": "语音回答",
+  "Speech synthesis": "语音合成",
+  "Speech synthesis provider": "语音合成提供商",
+  "The reply text is sent to the selected provider.": "回答文本会发送给所选提供商。",
+  "Speech synthesis model": "语音合成模型",
+  Voice: "音色",
+  "Female {0}": ["女声 ", 0, ""],
+  "Male {0}": ["男声 ", 0, ""],
+  "Voice engine": "语音引擎",
+  "Speaking speed": "语速",
+  "Specify a voice.": "请指定音色。",
+  "The install downloads about 400 MB. After that, speech is made on this computer.":
+    "安装时会下载约 400 MB。之后语音在本机生成。",
 } as const;
