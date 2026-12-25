@@ -28,3 +28,25 @@ jobs:
             while read -r label; do
               gh issue edit "$ISSUE" --add-label "$label"
             done
+
+  reply:
+    name: mark as under review and reply
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - run: |
+          gh issue edit "$ISSUE" --add-label "status: investigating"
+      # A re-run must not post twice, and a failed label must not hold back the reply.
+      - if: ${{ !cancelled() }}
+        env:
+          REPLY: |
+            Thanks for the report! It's under review, and updates will be posted here.
+
+            Спасибо за репорт! Взяли на рассмотрение, новости будут здесь.
+        run: |
+          replied=$(gh api "repos/$GH_REPO/issues/$ISSUE/comments?per_page=100" --jq 'any(.[]; .user.login == "github-actions[bot]")')
+          [ "$replied" = true ] || gh issue comment "$ISSUE" --body "$REPLY"
