@@ -27,10 +27,10 @@ Load every playbook whose trigger surface intersects the target diff (or load al
 
 | ID | Playbook | Trigger surface | Core anti-slop target |
 | --- | --- | --- | --- |
-| `P1` | [playbooks/01-ux-ceilings.md](playbooks/01-ux-ceilings.md) | `src/core/`, `src/app/`, `src/config/`, `shared/`, `prompts/` | Hardcoded turn/round/time caps and rigid prompt rituals crippling agent UX |
-| `P2` | [playbooks/02-kv-cache.md](playbooks/02-kv-cache.md) | `src/providers/`, `src/core/prompt.ts`, `src/core/loop/`, `src/context/`, `src/tools/`, `src/app/` | Mid-session prefix mutations, floating thinking budgets, tool-list churn |
-| `P3` | [playbooks/03-tool-contracts.md](playbooks/03-tool-contracts.md) | `src/tools/`, `src/providers/schema.ts`, `src/core/session/`, `prompts/`, `docs/TOOLS.md` | Schema vs `prepare`/repair vs `run()` vs prompt drift, `null` strict-mode failures |
-| `P4` | [playbooks/04-ssd-wear.md](playbooks/04-ssd-wear.md) | `src/store/`, `src/app/`, `src/observability/`, `src/twin/`, `shell/`, `ui/src/lib/` | Full-file rewrite-from-zero loops, `fsync` storms, unthrottled storage churn |
+| `P1` | [playbooks/01-ux-ceilings.md](playbooks/01-ux-ceilings.md) | `crates/session/`, `crates/app/`, `crates/agent-services/`, `crates/config/`, `shared/`, `prompts/` | Hardcoded turn/round/time caps and rigid prompt rituals crippling agent UX |
+| `P2` | [playbooks/02-kv-cache.md](playbooks/02-kv-cache.md) | `crates/provider-protocols/`, `crates/provider-runtime/`, `crates/provider-wire/`, `crates/prompt/src/prompt.rs`, `crates/agent-context/`, `crates/tool-exec/`, `crates/loop/`, `crates/context/`, `crates/tools-session/`, `crates/tools-shell/`, `crates/app/`, `crates/agent-services/` | Mid-session prefix mutations, floating thinking budgets, tool-list churn |
+| `P3` | [playbooks/03-tool-contracts.md](playbooks/03-tool-contracts.md) | `crates/tools-session/`, `crates/tools-shell/`, `crates/provider-protocols/src/schema.rs`, `crates/session/`, `prompts/`, `docs/TOOLS.md` | Schema vs `prepare`/repair vs `run()` vs prompt drift, `null` strict-mode failures |
+| `P4` | [playbooks/04-ssd-wear.md](playbooks/04-ssd-wear.md) | `crates/store/`, `crates/checkpoints/`, `crates/app/`, `crates/agent-services/`, `crates/observability/`, `crates/twin-data/`, `crates/twin-agent/`, `shell/`, `ui/src/lib/` | Full-file rewrite-from-zero loops, `fsync` storms, unthrottled storage churn |
 | `P5` | [playbooks/05-pseudo-engineering.md](playbooks/05-pseudo-engineering.md) | `src/`, `shared/`, `shell/`, `prompts/`, `tests/`, `scripts/` | `.includes()` string heuristics bypassing regex ban, prompt-patching, mock-only tests |
 | `P6` | [playbooks/06-hot-path-scale.md](playbooks/06-hot-path-scale.md) | `src/`, `shell/`, `ui/src/` | Subprocess storms, multi-MB IPC dumps, `O(N)` per chunk/token, main-thread/WebGL freezes |
 | `P7` | [playbooks/07-ui-unslop.md](playbooks/07-ui-unslop.md) | `ui/`, `design.md`, `web/`, `shell/dialog-copy.mjs` | Lazy HTML inputs/selects instead of tactile controls, `var(--mono)` misuse, `unslop-ui` `U1..U25` and 7-locale copy slop |
@@ -67,7 +67,7 @@ State the target (git range or paths) and show playbook coverage:
 
 | Playbook | Files inspected | Status |
 | --- | --- | --- |
-| `P1` UX ceilings | `src/core/subagents/builtin.ts`, ... | `Clear` / `N findings` / `Skipped (out of scope)` |
+| `P1` UX ceilings | `crates/delegation/src/subagents/builtin.rs`, ... | `Clear` / `N findings` / `Skipped (out of scope)` |
 
 ### 2. Findings
 
@@ -75,7 +75,7 @@ Order by severity (`CRITICAL` -> `LOW`), then by blast radius. Omit the table if
 
 | Severity | Rule | Location | Evidence / Before | Fix / After | Blast radius |
 | --- | --- | --- | --- | --- | --- |
-| `CRITICAL` | `P4.1` | `src/store/events/index.ts:295-337` | `await writeIndexFile(cwd, sessions)` on every `message.finished` | Coalesce derived index flushes on a debounce timer and lifecycle boundaries | Rewrites entire workspace session index + 2 `fsync` calls per message |
+| `CRITICAL` | `P4.1` | `crates/store/src/events.rs` | `await writeIndexFile(cwd, sessions)` on every `message.finished` | Coalesce derived index flushes on a debounce timer and lifecycle boundaries | Rewrites entire workspace session index + 2 `fsync` calls per message |
 
 ### 3. Gate verdict
 

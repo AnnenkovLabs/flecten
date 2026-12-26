@@ -4,7 +4,7 @@
 
 ## 准备
 
-需要 Bun 1.5.0 和 Node 22.12 或更新版本。Node 仅用于 Electron。
+需要 Bun 1.5.0、稳定版 Rust 和 Node 22.12 或更新版本。Node 仅用于 Electron。
 
 ```bash
 bun install
@@ -16,11 +16,12 @@ bun run app:dev
 运行所有检查：
 
 ```bash
+bun run build:agent
 bun test
 bun run check
+bun run check:rust
 bun run lint
 bun run build:ui
-bun run build:agent
 ```
 
 如果改动了窗口，请附上截图，或描述在 1480x940 和 1180x640 下的浏览器检查。检查这些状态：空、加载、停止、reduced motion。

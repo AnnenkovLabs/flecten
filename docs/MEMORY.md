@@ -14,7 +14,7 @@ Runtime validation enforces provenance rather than semantic truth: `preference` 
 
 ## Lifecycle
 
-1. `src/app/memory.ts` instantiates one project-scoped `MemoryStore` and injects it into sessions via `MemoryPort`; `core` never imports `store`.
+1. `crates/app/src/ports/memory.rs` instantiates one project-scoped `MemoryStore` and injects it into sessions via `MemoryPort`; `core` never imports `store`.
 2. `MemoryRuntime` binds to the session, message history, and system instructions. Before every standard provider request, it reloads active entries and computes a bounded delta.
 3. The delta is appended after conversation history as a dedicated context message carrying `memoryReferences`, marked as historical data subordinate to current user and project instructions. The system prompt prefix is never rebuilt from memory contents.
 4. The model reads full bodies via `memory`, saves verified corrections during regular turns, and may finish without writing anything. There is no post-run finalizer, background observer, or extraction timer.
@@ -110,12 +110,11 @@ Compaction checkpoints are skipped on deterministic fallback, invalid summaries,
 
 ## Implementation and Tests
 
-- `src/core/memory/runtime.ts`, `delivery.ts`, `sources.ts`, `command.ts`, `schema.ts`, `context.ts`: tool execution, evidence checks, limits, and visibility tracking.
-- `src/store/memory.ts`, `src/app/memory.ts`: durable storage, CAS, v1 migration, and shared project port.
-- `src/core/loop/stream.ts`, `context.ts`, `tool-message.ts`, `src/core/session/session.ts`: delta injection and loop integration.
-- `src/core/pages/writer.ts`, `prompts/memory-checkpoint.md`: piggybacked compaction checkpoint.
-- `src/store/events/replay.ts`: reconstruction of source and reference metadata on reopen.
-- `tests/unit/memory-store.test.ts`, `memory-runtime.test.ts`, `page-memory-checkpoint.test.ts`: store invariants and full session/run paths with scripted providers.
-- `tests/unit/memory-navigation.test.ts`, `memory-completion.test.ts`, `memory-withdrawal.test.ts`: topics, batch reads, `done` capture, and bulk invalidation before requests and across replay.
+- `crates/memory/src/runtime.rs`, `delivery.rs`, `sources.rs`, `execute.rs`: tool execution, evidence checks, limits, and visibility tracking.
+- `crates/store/src/memory.rs`, `crates/app/src/ports/memory.rs`: durable storage, CAS, v1 migration, and shared project port.
+- `crates/loop/src/stream/`, `crates/agent-context/`, `crates/session/src/session.rs`: delta injection and loop integration.
+- `crates/memory/src/pages/writer.rs`, `prompts/memory-checkpoint.md`: piggybacked compaction checkpoint.
+- `crates/store/src/events/replay.rs`: reconstruction of source and reference metadata on reopen.
+- `crates/memory/tests/`: store invariants, full session and run paths with scripted providers, topics, batch reads, `done` capture, and bulk invalidation before requests and across replay.
 
 Automated suites prove deterministic boundaries and delivery mechanics against scripted responses rather than live-model recall quality or cost savings; live-model smoke results are tracked separately in internal engineering notes.

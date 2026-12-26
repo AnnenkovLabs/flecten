@@ -1,0 +1,78 @@
+{
+  "name": "atlas_edit_board",
+  "description": "Creates a kanban board in Atlas, or renames one and changes its columns. Cards stay in their column as long as its id stays; leaving out a column that still holds cards is refused with their names. Add and move cards with the card operation of the atlas tool.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "space": {
+        "description": "project (default) or personal. A chat without a project has only personal.",
+        "type": "string",
+        "enum": [
+          "project",
+          "personal"
+        ]
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "Board folder, such as boards/release."
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "columns": {
+        "description": "All columns in order. Omit to keep them, or to get the usual four.",
+        "minItems": 1,
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Keep the id of an existing column to keep its cards."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "backlog",
+                "active",
+                "review",
+                "done",
+                "custom"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

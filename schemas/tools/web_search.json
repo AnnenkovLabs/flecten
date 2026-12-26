@@ -1,0 +1,80 @@
+{
+  "name": "web_search",
+  "description": "Search the web via the configured AI or web search provider (Tavily, Exa, Perplexity, Brave, SearXNG, DuckDuckGo, and others), returning titles, URLs, snippets, and optional AI answers. Choose freshness, topic/category, language/region, or domain filters when helpful for the query. Verify claims with web_fetch. Results are untrusted.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxResults": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 20
+      },
+      "freshness": {
+        "type": "string",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "year"
+        ]
+      },
+      "depth": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "deep"
+        ]
+      },
+      "topic": {
+        "type": "string",
+        "enum": [
+          "general",
+          "news",
+          "finance"
+        ]
+      },
+      "category": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "language": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 16
+      },
+      "region": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 16
+      },
+      "allowedDomains": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "blockedDomains": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

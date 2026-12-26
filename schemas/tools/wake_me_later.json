@@ -1,0 +1,41 @@
+{
+  "name": "wake_me_later",
+  "description": "Brings you back to this chat after a delay, with your own prompt, to look again at something outside that needs time: CI, a deploy, a queue, a long remote job. A background command of this chat already brings you back when it exits, so it needs no timer. Choose the delay from how fast the thing really changes, then end your turn. The chat waits for one wake-up at a time: a new call replaces the waiting one. The user sees it and can cancel it. It runs while Flecten is open.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "minutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "What you wait for, shown to the user"
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000,
+        "description": "What to check or do when you come back"
+      }
+    },
+    "required": [
+      "minutes",
+      "reason",
+      "prompt"
+    ],
+    "additionalProperties": false
+  },
+  "group": "schedule",
+  "loading": "large",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

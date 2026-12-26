@@ -1,0 +1,24 @@
+{
+  "name": "twin_list_rules",
+  "description": "Shows what Twin, the user's personal judge, has learned about their taste: rules, patterns and cases with their ids. Use it when the user asks what Twin knows or why it objected.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "description": "Only entries that mention this.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

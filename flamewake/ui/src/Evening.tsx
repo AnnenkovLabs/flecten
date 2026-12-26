@@ -66,7 +66,9 @@ export function EveningBar() {
   const forward = (disabled = false) => <button type="button" className="btn primary" disabled={disabled} onClick={(e) => goto(list[i + 1]!, e.currentTarget)}>{w.evening.next}</button>;
   const skip = <button type="button" className="btn ghost" onClick={(e) => goto(list[i + 1]!, e.currentTarget)}>{w.evening.study.skip}</button>;
   let right;
-  if (view === "e2") right = forward(!has);
+  // Without a model the evening cannot go on, so it can be put off: the engine goes out and Flecten comes back.
+  const putOff = () => { enable(false); send({ type: "leave" }); };
+  if (view === "e2") right = <>{!has && <button type="button" className="btn ghost" onClick={putOff}>{w.evening.later}</button>}{forward(!has)}</>;
   else if (view === "e3") {
     right = phase === "done" ? forward() : (
       <>

@@ -1,0 +1,173 @@
+{
+  "name": "criterion",
+  "description": "Use `operation: \"list\"` to inspect criteria. For `operation: \"report\"`, send one `report` or an array of `reports`. Each needs `criterionId` and `status`. Use `open` for unfinished work. A `blocked` report needs `reason` with the next action. A `met` report needs `evidence` with `kind` and `statement`. For `tool_result`, include a successful `callId` from this assignment (or a tool name or `latest`). Use `model_assertion` only where permitted. Reporting evidence does not independently verify a claim.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "report"
+        ]
+      },
+      "report": {
+        "type": "object",
+        "properties": {
+          "criterionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "met",
+              "blocked"
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "tool_result"
+                  },
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "callId",
+                  "statement"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "model_assertion"
+                  },
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "statement"
+                ]
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "criterionId",
+          "status"
+        ]
+      },
+      "reports": {
+        "minItems": 1,
+        "maxItems": 32,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "criterionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "met",
+                "blocked"
+              ]
+            },
+            "evidence": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "tool_result"
+                    },
+                    "callId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 8000
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "callId",
+                    "statement"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "model_assertion"
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 8000
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "statement"
+                  ]
+                }
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "required": [
+            "criterionId",
+            "status"
+          ]
+        }
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

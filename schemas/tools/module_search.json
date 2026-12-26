@@ -1,0 +1,27 @@
+{
+  "name": "module_search",
+  "description": "Searches Flecten modules in the connected catalogs and among the installed ones. Use it when a task looks like something a module would take over or make repeatable, or when the user asks what modules exist. Returns for each module its id, title, publisher, what it does, and whether it is installed and enabled. It installs nothing; show a module to the user with module_suggest. An empty catalog is reported as such, together with where the user adds one.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Words about the task or module; empty lists everything"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
+  "group": "cards",
+  "loading": "large",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

@@ -25,4 +25,5 @@ export default {
   "Start migration": "Start migration",
   "Migration in progress": "Migration in progress",
   "Retry migration": "Retry migration",
+  "Open another project": "Open another project",
 } as const;

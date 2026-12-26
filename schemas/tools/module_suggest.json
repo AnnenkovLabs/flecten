@@ -1,0 +1,40 @@
+{
+  "name": "module_suggest",
+  "description": "Shows the user a card for one to four modules, with what each does and an Install button. Offer a module when the task at hand is one it would take over or make repeatable, at most once per chat, and then continue the task without waiting. The card explains the module, so keep your text from repeating it. Installing and turning it on are the user's own steps. Use ids from module_search.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "modules": {
+        "minItems": 1,
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": "Ids from module_search"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "One sentence for the user: why this fits the task at hand"
+      }
+    },
+    "required": [
+      "modules",
+      "reason"
+    ],
+    "additionalProperties": false
+  },
+  "group": "cards",
+  "loading": "large",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

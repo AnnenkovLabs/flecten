@@ -1,0 +1,27 @@
+[package]
+name = "fl-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+serde.workspace = true
+rustc-hash.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
+
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

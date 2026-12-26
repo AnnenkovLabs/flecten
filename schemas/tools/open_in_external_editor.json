@@ -1,0 +1,33 @@
+{
+  "name": "open_in_external_editor",
+  "description": "Opens a file of this project, optionally at a line, in the person's own editor: VS Code, Cursor, Windsurf or Zed, whichever is installed. Use it when they ask for their editor; for Flecten's editor use window_open_pane with pane ide. Returns the editor that opened, or says that none was found.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "line": {
+        "description": "Line number, starting at 1.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

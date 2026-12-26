@@ -1,13 +1,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import type { Event } from "../../src/core/types";
+import type { AgentEvent } from "../../ui/src/lib/types";
 import { environmentProblem, launchApp } from "./fixtures";
 
 async function seedHistory(cwd: string, count = 400): Promise<void> {
   const sessionId = "s_virtual_history";
   const ts = new Date().toISOString();
-  const events: Event[] = [];
+  const events: AgentEvent[] = [];
   for (let index = 0; index < count; index += 1) {
     const marker = String(index).padStart(4, "0");
     events.push(

@@ -1,14 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { CLOUDFLARED_VERSION } from "../../src/daemon/remote/cloudflared";
 import { environmentProblem, launchApp } from "./fixtures";
 
 const problem = environmentProblem();
 test.skip(problem !== undefined, problem);
 test.skip(process.platform === "win32", "The stand-in cloudflared is a script");
+
+/** The version whose program the daemon takes from its folder instead of downloading it. */
+function cloudflaredVersion(): string {
+  const source = join(import.meta.dirname, "../../crates/daemon-remote/src/cloudflared.rs");
+  const [, version] = readFileSync(source, "utf8").split('CLOUDFLARED_VERSION: &str = "');
+  if (!version) throw new Error(`${source} names no version`);
+  return version.slice(0, version.indexOf('"'));
+}
 
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -31,7 +38,7 @@ test("pairing shows a loader until the tunnel is connected, then the code", asyn
   );
   // Like the real one, it knows its hostname before the tunnel is connected.
   writeFileSync(
-    join(bin, `cloudflared-${CLOUDFLARED_VERSION}`),
+    join(bin, `cloudflared-${cloudflaredVersion()}`),
     `#!/usr/bin/env bun
 const [hostname, port] = process.argv[process.argv.indexOf("--metrics") + 1].split(":");
 Bun.serve({ hostname, port, fetch: async (request) =>

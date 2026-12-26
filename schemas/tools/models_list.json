@@ -1,0 +1,24 @@
+{
+  "name": "models_list",
+  "description": "Lists the models connected in Flecten with context size, price per million tokens, picture support and effort levels. Use it to answer which models are available or to find the exact name of one. Advice on which model suits which work is in the chats tool.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "description": "Part of a provider or model name.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

@@ -1,0 +1,32 @@
+{
+  "name": "chat_delete",
+  "description": "Move chats of this project to the trash. The first call only lists the titles that would go; call again with the same chatIds after the user wants exactly those, and the user is asked to confirm. Chats in the trash are removed for good after the retention time from the settings. A running chat and this chat are kept.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatIds": {
+        "minItems": 1,
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "required": [
+      "chatIds"
+    ],
+    "additionalProperties": false
+  },
+  "group": "chat",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

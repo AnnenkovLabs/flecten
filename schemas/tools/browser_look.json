@@ -1,0 +1,31 @@
+{
+  "name": "browser_look",
+  "description": "The page as an outline of its headings, text and controls, with a ref such as `e12` for each element. Use `find` for the part that matches a word, or `ref` for one element and what is inside it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "find": {
+        "description": "Only the lines with this text.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "ref": {
+        "description": "Element from browser_look.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "all": {
+        "description": "The long outline, up to 40,000 characters.",
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

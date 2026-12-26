@@ -1,0 +1,26 @@
+{
+  "name": "chat_export",
+  "description": "Save a copy of a chat, with its attachments, as files in the project state folder. Use it when the user wants to keep or hand on the record of a conversation. Returns the path of the written file.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "description": "Id of the chat. Leave out for this chat.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "chat",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

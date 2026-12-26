@@ -5,7 +5,6 @@ node_modules/
 # Build output
 dist/
 release/
-/native/target/
 /flamewake/target/
 /flamewake/plugin/hyprland/*.so
 *.tsbuildinfo
@@ -67,3 +66,5 @@ AGENT-PLAYBOOK.md
 
 # Generated benchmark runs; keep curated acceptance evidence
 /bench/results/20*/
+/target/
+/node_modules

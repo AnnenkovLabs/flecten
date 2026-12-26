@@ -32,6 +32,10 @@ harbor run \
   -m anthropic/claude-sonnet-4-6
 ```
 
+## What Runs in the Container
+
+The adapter installs the built program as `/usr/local/bin/flecten`. With `FLECTEN_REPO_DIR` set in the container it links `dist/flecten-agent` of that mounted checkout (run `bun run build:agent` on Linux first). Otherwise it downloads the server archive of the version in `package.json` from the GitHub release and checks it against `SHA256SUMS.txt`; the image then needs `curl`.
+
 ## Environment Variables
 
 Forwarded automatically from host environment into the container run:

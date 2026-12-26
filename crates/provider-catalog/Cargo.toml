@@ -1,0 +1,37 @@
+[package]
+name = "fl-provider-catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-proto.workspace = true
+fl-config.workspace = true
+fl-provider-wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+bytes.workspace = true
+indexmap.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+url.workspace = true
+sha2.workspace = true
+html5ever.workspace = true
+markup5ever_rcdom.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+fl-base.workspace = true
+
+[lints]
+workspace = true

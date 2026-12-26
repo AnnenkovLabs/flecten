@@ -1,0 +1,57 @@
+{
+  "name": "window_open_pane",
+  "description": "Puts a pane of Flecten in front of the person: changes, a file at a line, terminal, IDE, code review, Twin, Atlas page, kanban board, pull request, checkpoint history, the browser or a subagent chat. Use it when they ask to see or open something, or when showing it is clearer than describing it. In split view a file, an Atlas page or a board opens as a tab beside the conversation. Returns the new layout. It is refused while they are typing or looking at another chat, and the reason says what to do.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "pane": {
+        "type": "string",
+        "enum": [
+          "changes",
+          "file",
+          "terminal",
+          "ide",
+          "review",
+          "twin",
+          "atlas",
+          "kanban",
+          "pull",
+          "history",
+          "subagent",
+          "browser"
+        ]
+      },
+      "path": {
+        "description": "File for file and ide, relative to the project. Page or board for atlas and kanban.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "line": {
+        "description": "Line number, starting at 1.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "id": {
+        "description": "Subagent id, terminal tab id, or pull request number for pull.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "pane"
+    ],
+    "additionalProperties": false
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

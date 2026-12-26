@@ -1,0 +1,29 @@
+{
+  "name": "skill_propose",
+  "description": "Propose a skill: a short how-to for a kind of work, saved for every later run once the person accepts it. Propose one only when the person corrected how a kind of work should be done, or a non-obvious technique worked that later runs will need again; never for a one-off choice.\n\n- `name`: lowercase words joined by hyphens, naming the kind of work.\n- `description`: one plain sentence on when to use it. The person reads it on the card and decides by it.\n- `body`: the steps or rules in plain Markdown, in the person's words where they gave them, with the reason for each rule.\n\nThe person sees the proposal as a card and adds or discards it. Do not mention it again unless they ask.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1
+      },
+      "body": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "name",
+      "description",
+      "body"
+    ]
+  },
+  "mutating": true,
+  "source": "builtin"
+}

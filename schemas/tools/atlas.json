@@ -1,0 +1,91 @@
+{
+  "name": "atlas",
+  "description": "Atlas holds the project's shared notes, specs, plans, milestones, canvases and boards, written by the user and agents. Read it before planning work in a project that has an Atlas and whenever the user names a page or a [[link]].\n\nUse operation list to see both spaces, search for literal text, or read a page, canvas or board by path. Paths are relative to the selected space. The default is project, or personal in a projectless chat.\n\nPages nest by path. A page `Auth.md` holds its subpages in the folder `Auth/`, for example `Auth/Sessions.md`. Name a file after its title. Set `icon` in the frontmatter to one emoji when it helps people recognize the page.\n\nUse write when the user asks or to keep a plan or spec current after finishing work it describes. Send the full Markdown page with YAML frontmatter or JSON canvas as text and a short summary of the change. Edits to the user's pages become proposals for their review. Never dump logs into Atlas. Use card with a board path, title, column ID as status, description and priority. To update a card send its id and only the fields that change; the rest stays. Only status can change on a user's card.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "read",
+          "search",
+          "write",
+          "card"
+        ]
+      },
+      "space": {
+        "type": "string",
+        "enum": [
+          "project",
+          "personal"
+        ]
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "text": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "status": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 20000
+      },
+      "priority": {
+        "type": "string",
+        "enum": [
+          "low",
+          "normal",
+          "high"
+        ]
+      },
+      "milestone": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "board": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      }
+    },
+    "required": [
+      "operation"
+    ]
+  },
+  "group": "atlas",
+  "loading": "large",
+  "mutating": true,
+  "source": "builtin"
+}

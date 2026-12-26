@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
@@ -7,30 +7,14 @@ import { join } from "node:path";
 import type { Move } from "../../shared/moves";
 import { readProjectIndex, selectProject } from "../../shared/project-index.cjs";
 import { RemotePairingSchema } from "../../shared/remote";
-import { runtimeCommand } from "../../src/daemon/runtime-process";
-import {
-  cleanupDaemons,
-  runningWorkspace,
-  tempDirectory,
-  testDaemon,
-  waitFor,
-} from "../helpers/daemon";
+import { runningWorkspace, tempDirectory, waitFor } from "../helpers/daemon-client";
+import { cleanupHosts, startHost } from "../helpers/host";
 
-const RUNTIME = [process.execPath, join(import.meta.dir, "../helpers/move-runtime.ts")];
 const proxies: { close(): void }[] = [];
-const home = process.env.HOME;
-/** `~/Flecten` of the daemons in this process. */
-let people: string;
 
-beforeEach(async () => {
-  people = await realpath(await tempDirectory("flecten-home-"));
-  process.env.HOME = people;
-});
 afterEach(async () => {
-  await cleanupDaemons();
+  await cleanupHosts();
   for (const proxy of proxies.splice(0)) proxy.close();
-  if (home === undefined) delete process.env.HOME;
-  else process.env.HOME = home;
 });
 
 /** A TCP forwarder that can lose the network, also after a number of bytes towards the target. */
@@ -89,8 +73,9 @@ async function tcpProxy(target: number) {
   return proxy;
 }
 
-async function computer(name: string, runtime: readonly string[] = RUNTIME) {
-  const profile = await tempDirectory(`flecten-${name}-`);
+/** A computer whose runtimes are scripted, unless the test moves a real chat. */
+async function computer(name: string, scripted = true) {
+  const profile = await realpath(await tempDirectory(`flecten-${name}-`));
   const project = await realpath(await tempDirectory(`flecten-${name}-project-`));
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null) });
   const port = probe.port ?? 0;
@@ -99,15 +84,8 @@ async function computer(name: string, runtime: readonly string[] = RUNTIME) {
     createPath: true,
   });
   selectProject(profile, project);
-  const env = {
-    PATH: process.env.PATH,
-    HOME: profile,
-    FLECTEN_TELEMETRY: "0",
-    FLECTEN_NO_REPO_MAP: "1",
-    FLECTEN_SANDBOX_HOME: join(profile, "sandboxes"),
-  };
-  const options = { profile, port: 0, env };
-  const start = () => testDaemon({ ...options, runtime });
+  const env = { FLECTEN_NO_REPO_MAP: "1", FLECTEN_SANDBOX_HOME: join(profile, "sandboxes") };
+  const start = () => startHost({ profile, env, ...(scripted && { runtime: "move-runtime" }) });
   const asked = (type: string) => {
     const log = join(profile, "asked.log");
     if (!existsSync(log)) return [];
@@ -128,19 +106,15 @@ async function hubWith(...peers: Computer[]) {
 
 async function hubOf(hub: Computer, peers: Computer[]) {
   const control = await tempDirectory("flecten-control-");
-  let daemon = { client: hub.client, daemon: hub.daemon };
+  let daemon: Pick<Computer, "client" | "stop"> = hub;
   let workspace = (await daemon.client.open(control)).id;
-  const ask = async (command: Record<string, unknown>) =>
-    (await daemon.client.call("POST", `/v1/workspaces/${workspace}/commands`, command)) as Record<
-      string,
-      unknown
-    >;
+  const ask = (command: Record<string, unknown>) => daemon.client.send(workspace, command);
   const added = [];
   for (const peer of peers) {
     const proxy = await tcpProxy(peer.port);
-    const pairing = await fetch(`${peer.daemon.record.url}/v1/remote/pairings`, {
+    const pairing = await fetch(`${peer.record.url}/v1/remote/pairings`, {
       method: "POST",
-      headers: { authorization: `Bearer ${peer.daemon.record.token}` },
+      headers: { authorization: `Bearer ${peer.record.token}` },
     });
     const { code } = RemotePairingSchema.parse(await pairing.json());
     const reply = await ask({ type: "computers.pair", url: `${proxy.url}/pair#code=${code}` });
@@ -164,7 +138,7 @@ async function hubOf(hub: Computer, peers: Computer[]) {
   };
   const done = (id: string) => until(id, (move) => move.state === "done");
   const restart = async () => {
-    await daemon.daemon.stop();
+    await daemon.stop();
     daemon = await hub.start();
     workspace = (await daemon.client.open(control)).id;
   };
@@ -184,7 +158,7 @@ test("a chat moves into a new folder there and back into the folder it came from
   const there = added[0]?.id ?? "";
   const moved = await done(await move({ cwd: hub.project }, { location: there }));
   const folder = moved.to.cwd ?? "";
-  expect(folder).toStartWith(join(people, "Flecten", "flecten-hub-project-"));
+  expect(folder).toStartWith(join(peer.profile, "Flecten", "flecten-hub-project-"));
   expect(existsSync(join(folder, ".git"))).toBe(true);
   expect(readProjectIndex(peer.profile).projects).toContainEqual(
     expect.objectContaining({ path: folder, trust: "trusted" }),
@@ -309,9 +283,8 @@ test("a chat moves between two added computers through this one, which keeps no 
 }, 60_000);
 
 test("real runtimes carry a chat with its uncommitted work there and back", async () => {
-  const real = runtimeCommand();
-  const peer = await computer("peer", real);
-  const hub = await computer("hub", real);
+  const peer = await computer("peer", false);
+  const hub = await computer("hub", false);
   const git = (cwd: string, ...args: string[]) =>
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
       cwd,
@@ -330,7 +303,13 @@ test("real runtimes carry a chat with its uncommitted work there and back", asyn
   const session = join(hub.project, ".flecten", "sessions", "s_1");
   await mkdir(session, { recursive: true });
   const events = [
-    { type: "session.started", sessionId: "s_1", prompt: "Fix the parser", model: "m" },
+    {
+      type: "session.started",
+      sessionId: "s_1",
+      provider: "p",
+      model: "m",
+      prompt: "Fix the parser",
+    },
     {
       type: "session.finished",
       sessionId: "s_1",

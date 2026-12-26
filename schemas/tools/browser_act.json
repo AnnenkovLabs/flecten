@@ -1,0 +1,167 @@
+{
+  "name": "browser_act",
+  "description": "Do 1 to 20 steps on the page in one call, such as fill, click, press and wait. It stops at the first step that fails and returns only what changed on the page. Refs come from browser_look. The `handoff` step asks the person for the one job only they can do on the page and waits for them: `ask` names it (`sign-in`, `code` for a one-time code, `verification` for a CAPTCHA or identity check, `payment`, `choice`, `review` to check and send, or `other`), and `text` is one short request in the person's language saying what to do and what for. Bring the page to that exact place first, and do the work that does not need this page before asking. Afterwards check on the page that the job is done.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "steps": {
+        "minItems": 1,
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "enum": [
+                "click",
+                "fill",
+                "type",
+                "press",
+                "select",
+                "check",
+                "hover",
+                "drag",
+                "scroll",
+                "upload",
+                "wait",
+                "dialog",
+                "point",
+                "handoff"
+              ],
+              "description": "What to do."
+            },
+            "ref": {
+              "description": "Element from browser_look, such as e12.",
+              "type": "string",
+              "maxLength": 32
+            },
+            "text": {
+              "description": "fill, type: the text. wait: text to appear. handoff: what the person should do.",
+              "type": "string",
+              "maxLength": 100000
+            },
+            "key": {
+              "description": "press: a key name such as Enter or Control+a.",
+              "type": "string",
+              "maxLength": 64
+            },
+            "options": {
+              "description": "select: option labels or values.",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "on": {
+              "description": "check: the wanted state, true by default.",
+              "type": "boolean"
+            },
+            "to": {
+              "description": "drag: ref to drop on.",
+              "type": "string",
+              "maxLength": 32
+            },
+            "button": {
+              "description": "click: mouse button.",
+              "type": "string",
+              "enum": [
+                "left",
+                "right",
+                "middle"
+              ]
+            },
+            "double": {
+              "description": "click: double click.",
+              "type": "boolean"
+            },
+            "keys": {
+              "description": "click: keys held down.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Alt",
+                  "Control",
+                  "Meta",
+                  "Shift"
+                ]
+              }
+            },
+            "by": {
+              "description": "scroll: pixels down, negative is up.",
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "paths": {
+              "description": "upload: file paths.",
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "gone": {
+              "description": "wait: text to disappear.",
+              "type": "string",
+              "maxLength": 500
+            },
+            "url": {
+              "description": "wait: text the address must contain.",
+              "type": "string",
+              "maxLength": 2000
+            },
+            "ms": {
+              "description": "wait: milliseconds.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30000
+            },
+            "x": {
+              "description": "point: pixels from the left of the page.",
+              "type": "number"
+            },
+            "y": {
+              "description": "point: pixels from the top of the page.",
+              "type": "number"
+            },
+            "accept": {
+              "description": "dialog: accept it, or dismiss with false.",
+              "type": "boolean"
+            },
+            "ask": {
+              "description": "handoff: the kind of job for the person.",
+              "type": "string",
+              "enum": [
+                "sign-in",
+                "code",
+                "verification",
+                "payment",
+                "choice",
+                "review",
+                "other"
+              ]
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "additionalProperties": false
+        },
+        "description": "Done in this order."
+      }
+    },
+    "required": [
+      "steps"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

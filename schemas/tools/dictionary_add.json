@@ -1,0 +1,32 @@
+{
+  "name": "dictionary_add",
+  "description": "Adds a term and its meaning to the project's local dictionary, which Flecten then explains to agents whenever the term appears. Use it when the user defines their own word, acronym or jargon and wants it remembered. An existing term gets the new meaning.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "term": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "meaning": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "term",
+      "meaning"
+    ],
+    "additionalProperties": false
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

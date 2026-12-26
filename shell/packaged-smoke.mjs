@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 /** Runs inside the packaged renderer, exercising the actual preload bridge both ways. */
@@ -56,7 +56,8 @@ export async function probeRenderer() {
 
 export function bundledAgent(command, resourcesPath, packaged, platform = process.platform) {
   if (!packaged) throw new Error("packaged smoke requires an installed package");
-  const expected = join(resourcesPath, platform === "win32" ? "flecten-agent.exe" : "flecten-agent");
+  const suffix = platform === "win32" ? ".exe" : "";
+  const expected = join(resourcesPath, `flecten-agent${suffix}`);
   const actualPath = realpathSync(command);
   const expectedPath = realpathSync(expected);
   const same =
@@ -65,6 +66,9 @@ export function bundledAgent(command, resourcesPath, packaged, platform = proces
       : actualPath === expectedPath;
   if (!same) {
     throw new Error("packaged smoke must run the bundled agent executable");
+  }
+  if (!existsSync(join(resourcesPath, `flecten-js${suffix}`))) {
+    throw new Error("the package has no flecten-js beside the agent");
   }
   return { command: actualPath, expected: expectedPath, packaged: true };
 }

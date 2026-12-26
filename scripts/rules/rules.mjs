@@ -12,23 +12,25 @@ import {
 } from "./graph.mjs";
 
 export const MAX_LINES = 500;
-// Product entry points plus the documented diagnostics CLI (docs/PRIVACY.md).
-const ENTRIES = [
-  "src/app/server.ts",
-  "src/cli/index.ts",
-  "ui/src/main.ts",
-  "shell/main.mjs",
-  "shell/preload.cjs",
-  "scripts/diagnostics.mjs",
-];
-const PRODUCT_DIRS = ["src", "ui/src"];
+const ENTRIES = ["js/main.ts", "ui/src/main.ts", "shell/main.mjs", "shell/preload.cjs"];
+const PRODUCT_DIRS = ["js", "ui/src"];
 /** shared/ is product code too, or a regex escapes the rule by moving there. */
 const REGEX_DIRS = [...PRODUCT_DIRS, "shared", "vr/src"];
-/** Module package content is loaded by the module runtime, not imported by the harness. */
+/** Module package content is loaded by the module runtime, not imported by the product. */
 const CONTENT_PREFIXES = ["tests/fixtures/modules/"];
 const isContent = (file) => CONTENT_PREFIXES.some((prefix) => rel(file).startsWith(prefix));
-const SIZE_DIRS = ["src", "ui/src", "vr/src", "shell", "scripts", "tests"];
-const TEXT_DIRS = ["docs", "prompts", "ui/src", "vr/src", "src", "shell"];
+const SIZE_DIRS = ["crates", "js", "shared", "ui/src", "vr/src", "shell", "scripts", "tests"];
+const TEXT_DIRS = [
+  "docs",
+  "prompts",
+  "schemas",
+  "ui/src",
+  "vr/src",
+  "crates",
+  "js",
+  "shared",
+  "shell",
+];
 const TEXT_FILES = ["README.md", "AGENTS.md", "CHANGELOG.md", "design.md", "CONTRIBUTING.md"];
 const EM_DASH = String.fromCharCode(0x2014);
 /** Third-party text kept word for word. */
@@ -56,7 +58,7 @@ function deadCode() {
 
 function fileSize() {
   const out = new Map();
-  const accept = (file) => isCodeFile(file) || file.endsWith(".css");
+  const accept = (file) => isCodeFile(file) || file.endsWith(".css") || file.endsWith(".rs");
   for (const dir of SIZE_DIRS) {
     for (const file of walk(dir, accept)) {
       if (isGenerated(file) || isContent(file)) continue;
@@ -68,26 +70,15 @@ function fileSize() {
 }
 
 const FORBIDDEN_IMPORTS = [
-  {
-    from: "src/core/",
-    to: ["src/store/", "ui/", "shell/"],
-    rule: "core does not import store, ui or shell",
-  },
-  {
-    from: "ui/src/",
-    to: ["src/"],
-    rule: "ui talks to the sidecar through the bridge, it does not import src",
-  },
-  {
-    from: "shell/",
-    to: ["src/", "ui/src/"],
-    rule: "shell has no harness logic and does not import src or ui sources",
-  },
+  { from: "ui/src/", to: ["js/", "shell/"] },
+  { from: "shell/", to: ["js/", "ui/src/"] },
+  { from: "js/", to: ["ui/", "shell/"] },
+  { from: "shared/", to: ["js/", "ui/", "shell/"] },
 ];
 
 function boundaries() {
   const out = new Map();
-  for (const dir of ["src/core", "ui/src", "shell"]) {
+  for (const dir of ["ui/src", "shell", "js", "shared"]) {
     for (const file of walk(dir, isCodeFile)) {
       const from = rel(file);
       for (const { target } of localImports(file)) {
@@ -105,25 +96,6 @@ function boundaries() {
 function visit(node, callback) {
   callback(node);
   node.forEachChild((child) => visit(child, callback));
-}
-
-function consoleUse() {
-  const out = new Map();
-  for (const file of walk("src", isCodeFile)) {
-    if (rel(file) === "src/app/server.ts" || isContent(file)) continue;
-    let count = 0;
-    visit(sourceFile(file), (node) => {
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === "console"
-      ) {
-        count += 1;
-      }
-    });
-    if (count > 0) out.set(rel(file), count);
-  }
-  return out;
 }
 
 function regexUse() {
@@ -171,7 +143,7 @@ function emDash() {
 export const RULES = [
   {
     id: "dead-code",
-    title: "Module is not reachable from src/app/server.ts, ui/src/main.ts or shell/main.mjs",
+    title: "Module is not reachable from js/main.ts, ui/src/main.ts or shell/main.mjs",
     fix: "Wire the module into the real product path and test that path, or delete it with its test (AGENTS.md: dead code is forbidden).",
     collect: deadCode,
   },
@@ -184,14 +156,8 @@ export const RULES = [
   {
     id: "boundaries",
     title: "Import crosses a layer boundary",
-    fix: "core does not import store/ui/shell; ui does not import src; shell has no harness logic. Move the shared type or send a typed event instead.",
+    fix: "The window, the shell and the JavaScript helper are separate programs. Move the shared type to shared/ or send a typed event instead.",
     collect: boundaries,
-  },
-  {
-    id: "console",
-    title: "Core code writes to console",
-    fix: "Emit a typed event through the bus or return the error to the caller; only src/app/server.ts writes to the process streams.",
-    collect: consoleUse,
   },
   {
     id: "regex",

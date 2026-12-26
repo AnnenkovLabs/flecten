@@ -1,0 +1,38 @@
+{
+  "name": "browser_tabs",
+  "description": "List, open, switch or close tabs of the browser.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "new",
+          "select",
+          "close"
+        ]
+      },
+      "id": {
+        "description": "Tab to select or close.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "url": {
+        "description": "Address to open.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

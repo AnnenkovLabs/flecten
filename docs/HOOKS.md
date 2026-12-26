@@ -153,4 +153,4 @@ Advanced configuration in `flecten.config.json` stores arrays keyed by event nam
 
 Legacy string `matcher` values remain supported as exact tool-name filters, while the form editor writes structured matcher objects. Up to 64 hooks are allowed per event.
 
-Trusted modules register session-scoped hooks through their module manifest and lifecycle, whereas replacing the agent driver, model stream, tool executor, or compactor uses module platform services (`MODULES.md`). Arbitrary user JavaScript never runs inside the renderer outside sandboxed iframes. Canonical schemas live in `shared/hooks.ts`, the execution engine in `src/core/hooks/`, and manual dry-run testing in `src/app/hook-test.ts`.
+Trusted modules register session-scoped hooks through their module manifest and lifecycle, whereas replacing the agent driver, model stream, tool executor, or compactor uses module platform services (`MODULES.md`). Arbitrary user JavaScript never runs inside the renderer outside sandboxed iframes. Canonical schemas live in `shared/hooks.ts`, the execution engine in `crates/hooks/`, `crates/events/`, and manual dry-run testing in `crates/app/src/commands/hook_test.rs`.

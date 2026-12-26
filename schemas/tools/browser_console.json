@@ -1,0 +1,41 @@
+{
+  "name": "browser_console",
+  "description": "Console messages, uncaught errors and rejections of this tab, collected since the page opened. Errors come first, equal messages are counted once, stack positions are mapped through source maps. Pass id for the arguments and the full stack of one message.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "description": "Only this level.",
+        "type": "string",
+        "enum": [
+          "error",
+          "warning",
+          "info",
+          "log",
+          "debug"
+        ]
+      },
+      "find": {
+        "description": "Only messages containing this text.",
+        "type": "string",
+        "maxLength": 200
+      },
+      "id": {
+        "description": "One message with arguments and stack.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "all": {
+        "description": "Include pages left before the current one.",
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

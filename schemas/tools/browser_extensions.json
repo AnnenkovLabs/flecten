@@ -1,0 +1,62 @@
+{
+  "name": "browser_extensions",
+  "description": "Browser extensions of this person: list them, install one from the Chrome Web Store, addons.mozilla.org or a folder, open its popup or options page, reload one you are building from its folder, or remove it. One installed extension serves both browsers: Chrome in devtools mode, Firefox in browse mode. When nothing says for certain which package the other browser gets, install answers with the choices and installs nothing; call it again with `other` or `browsers`. Installing and removing ask the person.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "install",
+          "open",
+          "reload",
+          "remove"
+        ]
+      },
+      "from": {
+        "description": "With install: Chrome Web Store or addons.mozilla.org address, or a folder.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "id": {
+        "description": "With open, reload and remove.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "page": {
+        "description": "With open; default popup.",
+        "type": "string",
+        "enum": [
+          "popup",
+          "options"
+        ]
+      },
+      "browsers": {
+        "description": "With install: which browsers get it; default both.",
+        "type": "string",
+        "enum": [
+          "both",
+          "chrome",
+          "firefox"
+        ]
+      },
+      "other": {
+        "description": "With install: the other browser's store address or folder, or \"adapt\".",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

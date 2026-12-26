@@ -1,0 +1,33 @@
+{
+  "name": "browser_script",
+  "description": "Run JavaScript in the page and get its value back as JSON. Write an expression, or the body of an async function that returns. Pass refs from the outline to receive those elements as `args[0]`, `args[1]`. Use it to read state (DOM, storage, globals, app data) instead of guessing it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "code": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50000,
+        "description": "An expression, or the body of an async function with return."
+      },
+      "refs": {
+        "description": "Refs of the outline; the elements arrive in args, in this order.",
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

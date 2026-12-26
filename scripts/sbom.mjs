@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { rustCrates } from "./rust-crates";
 
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
 const SPDX_ID = /^[A-Za-z0-9.+-]+$/;
@@ -114,7 +115,24 @@ function purl(name, version) {
   return `pkg:npm/${encodePurlName(name)}@${encodeURIComponent(version)}`;
 }
 
-export function buildSbom({ packageJson, lockText, rootDir = process.cwd(), now = new Date() }) {
+function crateComponent({ name, version, license }) {
+  const ref = `pkg:cargo/${name}@${encodeURIComponent(version)}`;
+  const component = { type: "library", "bom-ref": ref, name, version, purl: ref };
+  if (license) {
+    component.licenses = SPDX_ID.test(license)
+      ? licenseEntries([license])
+      : [{ expression: license }];
+  }
+  return component;
+}
+
+export function buildSbom({
+  packageJson,
+  lockText,
+  crates = [],
+  rootDir = process.cwd(),
+  now = new Date(),
+}) {
   const root = {
     type: "application",
     name: typeof packageJson.name === "string" ? packageJson.name : "flecten",
@@ -136,6 +154,7 @@ export function buildSbom({ packageJson, lockText, rootDir = process.cwd(), now 
     if (licenses.length > 0) component.licenses = licenseEntries(licenses);
     return component;
   });
+  components.push(...crates.map(crateComponent));
 
   return {
     bomFormat: "CycloneDX",
@@ -159,7 +178,8 @@ export function generateSbom({
 } = {}) {
   const packageJson = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8"));
   const lockText = readFileSync(join(rootDir, "bun.lock"), "utf8");
-  const sbom = buildSbom({ packageJson, lockText, rootDir });
+  const crates = existsSync(join(rootDir, "Cargo.lock")) ? rustCrates(rootDir) : [];
+  const sbom = buildSbom({ packageJson, lockText, crates, rootDir });
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(outFile, `${JSON.stringify(sbom, null, 2)}\n`);
   return sbom;

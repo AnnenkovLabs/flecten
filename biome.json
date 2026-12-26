@@ -2,7 +2,7 @@
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "files": {
     "includes": [
-      "src/**",
+      "js/**",
       "shared/**",
       "tests/**",
       "ui/src/**/*.ts",
@@ -13,7 +13,6 @@
       "!!.kilo",
       "!!.claude/worktrees",
       "!!.deploy",
-      "!!src/marketplace",
       "!!tests/fixtures/modules",
       "!!tests/fixtures/clipboard"
     ]

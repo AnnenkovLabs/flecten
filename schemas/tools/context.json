@@ -1,0 +1,116 @@
+{
+  "name": "context",
+  "description": "Choose `op` and put its fields at the top level. Use a nonempty array of strings for `evidence`. `begin` (`title`, `objective`); `complete` (verified `{summary, evidence, next}`, opt `findings`/`openRisks`/`result`/`finalResult`); `compact` (no report = in-context summary, or `{summary, evidence, next}`); `rewind` (resets dead-end exploration in open page via `{summary, next}`, keeps disk files); `block` (`{summary, evidence, next}`); `list` (no fields), `read` (requires `page`, optional `kind`, `offset`, `limit` up to 2000), `search` (requires `query`, optional `page`, `limit` up to 200).",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "op": {
+        "type": "string",
+        "enum": [
+          "compact",
+          "complete",
+          "begin",
+          "block",
+          "rewind",
+          "list",
+          "read",
+          "search"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "objective": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "focus": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "summary": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      },
+      "evidence": {
+        "minItems": 1,
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "next": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      },
+      "findings": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        }
+      },
+      "openRisks": {
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "result": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100000
+      },
+      "finalResult": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100000
+      },
+      "page": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "summary",
+          "transcript"
+        ]
+      },
+      "offset": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "limit": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 2000
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": true,
+  "source": "builtin"
+}

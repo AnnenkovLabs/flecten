@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { environmentProblem, launchApp } from "./fixtures";
 
 const LONG = "src/components/invoice-reconciliation-summary-table.ts";
@@ -359,5 +360,82 @@ test("a second chat, a terminal and a page work beside the conversation", async 
     expect(h.consoleErrors).toEqual([]);
   } finally {
     await h.close();
+  }
+});
+
+test("Ctrl+Shift+T brings back Git closed over the full width", async () => {
+  const problem = environmentProblem();
+  test.skip(Boolean(problem), problem);
+  const h = await launchApp({ locale: "en", reply: "Done." });
+  try {
+    const { page } = h;
+    prepare(h.cwd);
+    await page.locator("#prompt").fill("Hello");
+    await page.locator("#prompt").press("Enter");
+    await expect(page.locator(".run-check").first()).toBeVisible();
+    const git = page.locator('[data-harness-region="header"]').getByRole("tab", { name: "Git" });
+    await page.keyboard.press("Control+t");
+    await page.getByRole("combobox", { name: "Open a file, chat or page" }).fill("git");
+    await page.keyboard.press("Enter");
+    await expect(git).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Control+w");
+    await expect(git).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+T");
+    await expect(git).toHaveAttribute("aria-selected", "true");
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("tabs come back after a restart only with the setting on", async () => {
+  const problem = environmentProblem();
+  test.skip(Boolean(problem), problem);
+  test.setTimeout(240_000);
+  const directory = mkdtempSync(join(tmpdir(), "flecten-tabs-"));
+  const first = await launchApp({ locale: "en", userData: join(directory, "profile") });
+  const tab = (page: Page) =>
+    page
+      .locator('[data-harness-region="header"], [data-testid="right-dock-bar"]')
+      .getByRole("tab", { name: /README\.md/ });
+  // The row belongs to a conversation; the start screen has none.
+  const talk = async (page: Page): Promise<void> => {
+    await page.locator("#prompt").fill("Hello");
+    await page.locator("#prompt").press("Enter");
+    await expect(page.locator(".run-check").first()).toBeVisible();
+  };
+  const open = async (page: Page): Promise<void> => {
+    await page.keyboard.press("Control+t");
+    await page.getByRole("combobox", { name: "Open a file, chat or page" }).fill("README");
+    await page
+      .getByRole("option", { name: /README\.md/ })
+      .first()
+      .click();
+    await expect(tab(page)).toBeVisible();
+  };
+  const again = () =>
+    launchApp({ locale: "en", cwd: first.cwd, userData: join(directory, "profile") });
+  let h = first;
+  try {
+    await talk(h.page);
+    await open(h.page);
+    await h.app.close();
+    h = await again();
+    await talk(h.page);
+    await expect(tab(h.page)).toHaveCount(0);
+    await open(h.page);
+    await h.page.getByRole("button", { name: "Settings", exact: true }).click();
+    const keep = h.page.getByRole("checkbox", { name: "Reopen tabs after a restart" });
+    await h.page.locator("label", { has: keep }).click();
+    await expect(keep).toBeChecked();
+    await h.page.screenshot({ path: test.info().outputPath("setting.png") });
+    await h.app.close();
+    h = await again();
+    await talk(h.page);
+    await expect(tab(h.page)).toBeVisible();
+  } finally {
+    if (h !== first) await h.close();
+    await first.close();
+    rmSync(directory, { recursive: true, force: true });
   }
 });

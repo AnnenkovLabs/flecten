@@ -1,0 +1,290 @@
+{
+  "name": "memory",
+  "description": "Manage project memory. To save a new fact, put these fields at the top level.\n\n```json\n{\"operation\":\"save\",\"key\":\"servers/staging\",\"summary\":\"Staging host\",\"content\":\"Deploy staging to stage.example.org.\",\"reason\":\"The user supplied the host for future deploys.\",\"evidence\":[{\"role\":\"user\",\"quote\":\"Staging runs on stage.example.org\"}]}\n```\n\nUse a lowercase ASCII key. Copy 1-4 exact quotes of 8-1200 characters from user messages or non-memory tool results. Use `sources` if the original wording is missing. Never save credentials.\nNew records default to `kind: \"context\"`, `priority: \"normal\"`, `expectedRevision: 0`. Updates require all three with the current revision.\nBrowse with `topics`, `list` (topic, kind, query) or `read` (id or ids). Use `forget` with id and expectedRevision. Only `reconcile` takes save and forget arrays.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "content": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "cues": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "topics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "appliesWhen": {
+        "type": "string"
+      },
+      "priority": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "critical"
+        ]
+      },
+      "expiresAt": {
+        "type": "string"
+      },
+      "expectedRevision": {
+        "type": "number"
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "type": "string",
+              "enum": [
+                "user",
+                "tool"
+              ]
+            },
+            "quote": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "role",
+            "quote"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "dictionary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "definition": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "clarification": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "definition",
+          "category"
+        ],
+        "additionalProperties": false
+      },
+      "operation": {
+        "type": "string",
+        "enum": [
+          "topics",
+          "list",
+          "read",
+          "sources",
+          "save",
+          "forget",
+          "reconcile"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "topic": {
+        "type": "string"
+      },
+      "save": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "cues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "appliesWhen": {
+              "type": "string"
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "critical"
+              ]
+            },
+            "expiresAt": {
+              "type": "string"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "tool"
+                    ]
+                  },
+                  "quote": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "quote"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "dictionary": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "term": {
+                  "type": "string"
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "clarification": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "term",
+                "definition",
+                "category"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "key",
+            "summary",
+            "content",
+            "reason",
+            "evidence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "forget": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "expectedRevision": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "expectedRevision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "query": {
+        "type": "string"
+      },
+      "cursor": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

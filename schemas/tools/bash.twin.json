@@ -1,0 +1,54 @@
+{
+  "name": "bash",
+  "description": "Run a shell command. The project is read-only; write only inside $TWIN_DESK. Set background=true for a command that should keep running or wait for something: you are told when it exits. Manage background jobs with op='list' | 'read' | 'wait' | 'stop' and id.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "op": {
+        "description": "Operation (default 'run'): run a command, list jobs/terminals, read output, write PTY stdin, wait for a job, or stop a job/terminal",
+        "type": "string",
+        "enum": [
+          "run",
+          "list",
+          "read",
+          "write",
+          "wait",
+          "stop"
+        ]
+      },
+      "command": {
+        "description": "run: shell command to execute; quote paths and arguments",
+        "type": "string"
+      },
+      "cwd": {
+        "description": "Working directory, relative to the project or absolute; default project root",
+        "type": "string"
+      },
+      "timeoutMs": {
+        "description": "Timeout in ms (run default 120000 max 600000; wait max 1800000)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 1800000
+      },
+      "background": {
+        "description": "run: start as a background job and return its id immediately",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "Background job id (e.g. job-1) or interactive PTY tab id (default 'default')",
+        "type": "string",
+        "minLength": 1
+      },
+      "lines": {
+        "description": "read/wait/stop: tail lines for background job logs (default 80)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 2000
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin"
+}

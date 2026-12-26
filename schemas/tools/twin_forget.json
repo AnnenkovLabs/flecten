@@ -1,0 +1,26 @@
+{
+  "name": "twin_forget",
+  "description": "Removes one entry from what Twin learned, after the user confirms. Use it only when the user asks to forget or correct something.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Entry id from twin_list_rules."
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

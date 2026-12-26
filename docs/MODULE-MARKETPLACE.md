@@ -4,7 +4,7 @@
 
 ## Built-In Catalog
 
-`src/marketplace/index.json` ships an empty `Flecten` catalog validated against the same schema as remote HTTPS catalogs and compiled directly into the binary. The `bundled` source makes zero GitHub or network requests, ignores legacy package directories, and stays empty offline. Stale remote caches cannot resurrect removed bundled listings after an app update or **Refresh marketplace**.
+The binary has a built-in `Flecten` catalog without entries (`crates/modules/src/marketplace.rs`). The `bundled` source makes zero GitHub or network requests, ignores legacy package directories, and stays empty offline. Stale remote caches cannot resurrect removed bundled listings after an app update or **Refresh marketplace**.
 
 Historical example modules live exclusively under `tests/fixtures/modules/` to test the SDK, platform services, and module lifecycle; neither the app nor release installers ship them, and the build pipeline cleans up any leftover `dist/module-marketplace` directory.
 
@@ -53,7 +53,7 @@ Each `packageUrl` serves a JSON bundle mapping relative module paths to base64-e
 }
 ```
 
-To package a module directory, call `readModule` from `src/modules/package.ts`, base64-encode each returned file (`Buffer.from(bytes).toString("base64")`), upload the JSON bundle to HTTPS hosting, and copy the exact `manifest` and `revision` returned by `readModule` into your catalog entry (arbitrary tarball hashes will fail verification). Bump both `version` and `revision` whenever any file changes. Publishing requires no changes to Flecten itself.
+To package a module directory, base64-encode each file into the bundle, upload the JSON to HTTPS hosting, and copy the exact `manifest` and `revision` of the module into your catalog entry. The revision is the SHA-256 of all names and bytes that `read_module` in `crates/modules/src/package.rs` computes (arbitrary tarball hashes will fail verification). Bump both `version` and `revision` whenever any file changes. Publishing requires no changes to Flecten itself.
 
 Network fetches enforce a 15-second per-request timeout, a 2 MiB cap on catalogs, a 45 MiB cap on package JSON payloads, and zero HTTP redirects. Decoded bundles must pass all `readModule` limits: max 32 MiB and 5,000 files, with no symlinks, special files, or `..` path traversal. Both the full-package SHA-256 `revision` and the embedded `manifest` must match the catalog entry byte-for-byte before anything is written to disk.
 
@@ -67,4 +67,4 @@ Every newly installed package starts turned off until the user enables its toggl
 
 The `modules.marketplace` sidecar command accepts `action: "list" | "install" | "addSource" | "removeSource"`. `install` takes `source`, `name`, and the inspected `revision`, returning updated `moduleMarketplace` and `moduleState` snapshots. Shared schemas live in `shared/module-marketplace.ts`, UI state in `ui/src/lib/settings/modules.svelte.ts`, and components receive state via props while all filesystem and network I/O stays in the sidecar.
 
-`tests/integration/module-marketplace.test.ts` covers the empty offline built-in catalog, preservation of installed modules, HTTPS catalog management, dependency resolution, trust gates, live agent activation, hash mismatches, path traversal rejection, and upstream failures. `tests/e2e/module-marketplace.spec.ts` covers empty states and catalog management in headless Electron with visual checks at `1480x940` and `1180x640`, while folder installs and trust flows are covered in `tests/e2e/modules.spec.ts`.
+The tests of `crates/modules` cover the empty offline built-in catalog, HTTPS catalog addresses, dependency resolution, trust gates, revisions, and path traversal rejection. `tests/e2e/module-marketplace.spec.ts` covers empty states and catalog management in headless Electron with visual checks at `1480x940` and `1180x640`, while folder installs and trust flows are covered in `tests/e2e/modules.spec.ts`.

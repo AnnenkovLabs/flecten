@@ -4,7 +4,7 @@
 
 ## Підготовка
 
-Потрібні Bun 1.5.0 і Node 22.12 або новіші. Node потрібен лише для Electron.
+Потрібні Bun 1.5.0, стабільний Rust і Node 22.12 або новіші. Node потрібен лише для Electron.
 
 ```bash
 bun install
@@ -16,11 +16,12 @@ bun run app:dev
 Запусти всі перевірки:
 
 ```bash
+bun run build:agent
 bun test
 bun run check
+bun run check:rust
 bun run lint
 bun run build:ui
-bun run build:agent
 ```
 
 Якщо змінював вікно, додай знімок або опиши перевірку в браузері на 1480x940 і 1180x640. Перевір стани: порожній, завантаження, зупинка, reduced motion.

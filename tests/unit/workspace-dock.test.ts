@@ -3,12 +3,9 @@ import { findMentionTrigger } from "../../ui/src/lib/composer/mention-query";
 import { Dock, type DockPlace } from "../../ui/src/lib/dock/dock.svelte";
 import { dockShortcut } from "../../ui/src/lib/dock/keys";
 import { isItemTab } from "../../ui/src/lib/dock/surface-id";
+import { tabMemory, WORKSPACE_DOCK_KEY } from "../../ui/src/lib/dock/tab-memory.svelte";
 import { clampPanelWidth, panelMaxWidth } from "../../ui/src/lib/panel-width";
-import {
-  canSplitWorkspace,
-  WORKSPACE_DOCK_KEY,
-  Workspace,
-} from "../../ui/src/lib/workspace.svelte";
+import { canSplitWorkspace, Workspace } from "../../ui/src/lib/workspace.svelte";
 
 describe("Workspace side-by-side dock", () => {
   test("enforces 1000px workspace width threshold after sidebar", () => {
@@ -95,16 +92,48 @@ describe("Workspace side-by-side dock", () => {
 
 describe("tabs of the row", () => {
   const stored = new Map<string, string>();
-  const original = globalThis.localStorage;
+  const lasting = new Map<string, string>();
+  const original = [globalThis.localStorage, globalThis.sessionStorage] as const;
+  const storage = (map: Map<string, string>) =>
+    ({
+      get length() {
+        return map.size;
+      },
+      key: (at: number) => [...map.keys()][at] ?? null,
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+      removeItem: (key: string) => void map.delete(key),
+    }) as Storage;
   beforeEach(() => {
     stored.clear();
-    globalThis.localStorage = {
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => void stored.set(key, value),
-    } as Storage;
+    lasting.clear();
+    globalThis.sessionStorage = storage(stored);
+    globalThis.localStorage = storage(lasting);
   });
   afterEach(() => {
-    globalThis.localStorage = original;
+    tabMemory.setKeep(false);
+    [globalThis.localStorage, globalThis.sessionStorage] = original;
+  });
+
+  test("tabs outlive the app only when asked to", () => {
+    const reopened = () => {
+      const ws = new Workspace();
+      ws.enterProject("/one");
+      return ws.dockTabs;
+    };
+    lasting.set(`${WORKSPACE_DOCK_KEY}:/old`, "from an earlier version");
+    const ws = new Workspace();
+    ws.enterProject("/one");
+    ws.openInDock("file:a.ts");
+    expect(reopened()).toEqual(["file:a.ts"]);
+    tabMemory.setKeep(true);
+    stored.clear();
+    expect(reopened()).toEqual(["file:a.ts"]);
+    expect(lasting.has(`${WORKSPACE_DOCK_KEY}:/old`)).toBe(false);
+    tabMemory.setKeep(false);
+    expect(reopened()).toEqual(["file:a.ts"]);
+    stored.clear();
+    expect(reopened()).toEqual([]);
   });
 
   test("a preview gives its place to the next one until it is kept", () => {
@@ -133,6 +162,25 @@ describe("tabs of the row", () => {
     expect(ws.dockTabs).toEqual(["git", "file:b.ts"]);
     expect(ws.reopenDockTab(true)).toBe(true);
     expect(ws.reopenDockTab(true)).toBe(false);
+  });
+
+  test("Git closed over the full width comes back before a tab closed earlier", () => {
+    const ws = new Workspace();
+    const dock = new Dock({} as never, ws, {} as never, { split: () => false } as DockPlace);
+    dock.open("chat:c1");
+    dock.closeActive();
+    for (const id of ["git", "pull"] as const) {
+      dock.open(id);
+      dock.closeActive();
+      expect(ws.surface).toBe("thread");
+      dock.reopen();
+      expect(ws.surface).toBe(id);
+      dock.closeActive();
+    }
+    dock.reopen();
+    dock.reopen();
+    dock.reopen();
+    expect([ws.surface, ws.canReopen]).toEqual(["chat:c1", false]);
   });
 
   test("over the full width terminals share one page, beside the conversation each has a tab", () => {

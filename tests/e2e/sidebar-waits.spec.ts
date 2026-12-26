@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { readDaemonRecord } from "../../shared/daemon-protocol.cjs";
 import { setProjectTrust } from "../../shared/project-index.cjs";
-import { DaemonClient } from "../../src/daemon/client";
+import { HostClient } from "../helpers/daemon-client";
 import { launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
@@ -44,7 +44,7 @@ for (const kind of ["question", "approval"] as const) {
         await expect(rows.locator(".waiting")).toHaveCount(1);
         const record = readDaemonRecord(profile);
         if (!record?.owned) throw new Error("Expected isolated desktop service");
-        const client = new DaemonClient(record);
+        const client = new HostClient(record);
         const workspace = (await client.workspaces()).find((w) => w.projectless);
         if (!workspace) throw new Error("Expected a projectless workspace");
         await page.locator(".project-select").hover();

@@ -1,0 +1,25 @@
+{
+  "name": "window_sidebar",
+  "description": "Shows or hides the sidebar of the screen the person is on. Use it when they ask for more room or want the sidebar back. Returns whether the sidebar is now open.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "open": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "open"
+    ],
+    "additionalProperties": false
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

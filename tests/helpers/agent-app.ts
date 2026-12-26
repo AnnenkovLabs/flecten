@@ -1,19 +1,18 @@
-// The app as the sidecar assembles it, driven by a model that follows a script.
+// The agent of a project, driven by a model that follows a script.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHandlers } from "../../src/app/server-handlers";
-import { type AppService, createAppService } from "../../src/app/service";
-import type { Event } from "../../src/core/types";
-import { pause, tempRepo } from "./review";
+import type { AgentEvent } from "../../ui/src/lib/types";
+import { agentEnv, isType, killAgents, startCore } from "./agent-process";
+import { tempRepo } from "./repo";
 
 export type Step = { tool: string; args: unknown } | { say: string };
 
 export function fakeAgent() {
   const dirs: string[] = [];
-  const saved: Record<string, string | undefined> = {};
+  let home = "";
   let server: ReturnType<typeof Bun.serve>;
-  let seen: Event[] = [];
+  let seen: AgentEvent[] = [];
   const fake = {
     /** What the fake model does next, one step for each request of the chat. */
     script: [] as Step[],
@@ -26,12 +25,8 @@ export function fakeAgent() {
     dirs,
 
     async setUp(): Promise<void> {
-      const home = await mkdtemp(join(tmpdir(), "flecten-agent-home-"));
+      home = await mkdtemp(join(tmpdir(), "flecten-agent-home-"));
       dirs.push(home);
-      for (const name of ["FLECTEN_SANDBOX_HOME", "FLECTEN_CONFIG"])
-        saved[name] = process.env[name];
-      process.env.FLECTEN_SANDBOX_HOME = home;
-      process.env.FLECTEN_CONFIG = join(home, "config.json");
       fake.script = [];
       fake.heard = "";
       let calls = 0;
@@ -79,11 +74,8 @@ export function fakeAgent() {
     },
 
     async tearDown(): Promise<void> {
+      await killAgents();
       server.stop(true);
-      for (const [name, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
       await Promise.all(
         dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5 })),
       );
@@ -93,7 +85,7 @@ export function fakeAgent() {
       const repo = await tempRepo({ "README.md": "hello\n" });
       dirs.push(repo);
       await writeFile(
-        process.env.FLECTEN_CONFIG as string,
+        join(home, "config.json"),
         JSON.stringify({
           useDefaults: false,
           conversation: { enabled: false },
@@ -113,20 +105,13 @@ export function fakeAgent() {
       return repo;
     },
 
-    /** Tools reach the same handlers the window uses. */
     async start(cwd: string) {
-      const app: AppService = await createAppService(cwd);
-      const handlers = createHandlers(app, () => {});
-      app.agentHost.attach({
-        command: async (type, args) => handlers[type]({ ...args, type }),
-        broadcast: () => {},
-      });
-      const events: Event[] = [];
+      const env = { FLECTEN_CONFIG: join(home, "config.json"), FLECTEN_SANDBOX_HOME: home };
+      const core = startCore(cwd, agentEnv(home, env));
+      const events = core.messages as unknown as AgentEvent[];
       seen = events;
-      app.session.subscribe((event) => events.push(event));
-      const send = (type: keyof typeof handlers, input: Record<string, unknown>) =>
-        Promise.resolve(handlers[type]({ ...input, type }));
-      return { app, events, send };
+      await core.next(isType("status"));
+      return { events, send: core.send, exit: core.exit };
     },
 
     async until(done: () => boolean): Promise<void> {
@@ -136,12 +121,12 @@ export function fakeAgent() {
           throw new Error(
             `Timed out. ${JSON.stringify(seen.filter((e) => e.type === "error" || e.type === "session.finished"))} ${fake.heard}`,
           );
-        await pause(20);
+        await Bun.sleep(20);
       }
     },
   };
   return fake;
 }
 
-export const finished = (events: readonly Event[]) =>
+export const finished = (events: readonly AgentEvent[]) =>
   events.filter((event) => event.type === "session.finished").length;

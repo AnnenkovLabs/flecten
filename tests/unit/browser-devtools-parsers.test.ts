@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { HeapGraph } from "../../src/browser/devtools/heap-graph";
-import { HeapParser } from "../../src/browser/devtools/heap-parse";
-import { originalPosition, parseSourceMap } from "../../src/browser/devtools/sourcemap";
+import { HeapGraph } from "../../js/browser/devtools/heap-graph";
+import { HeapParser } from "../../js/browser/devtools/heap-parse";
+import { originalPosition, parseSourceMap } from "../../js/browser/devtools/sourcemap";
 
 test("source map positions, with negative and multi-digit VLQ fields", () => {
   // Line 1: column 0 -> a:1:1, column 4 -> a:21:3. Line 2: column 2 -> b:2:1.

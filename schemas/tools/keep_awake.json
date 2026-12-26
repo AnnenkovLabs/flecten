@@ -1,0 +1,27 @@
+{
+  "name": "keep_awake",
+  "description": "Keep this computer from sleeping for a number of minutes while long work runs, and end it early with 0. It ends by itself when the time is over. The screen may still turn off, and closing a laptop lid can still suspend it.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "minutes": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 720,
+        "description": "How long from now. 0 lets the computer sleep again."
+      }
+    },
+    "required": [
+      "minutes"
+    ],
+    "additionalProperties": false
+  },
+  "group": "storage",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

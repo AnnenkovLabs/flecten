@@ -1,0 +1,27 @@
+{
+  "name": "module_install_folder",
+  "description": "Validates a module in a local folder and installs it into this project, for a module you or the user made. The user gets a card that opens it in Settings. The module stays off until the user trusts and turns it on there. It does not install from catalogs or URLs.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Folder that holds the module manifest"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "group": "cards",
+  "loading": "rare",
+  "roles": [
+    "worker",
+    "talker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

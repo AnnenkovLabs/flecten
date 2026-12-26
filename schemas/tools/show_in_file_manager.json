@@ -1,0 +1,27 @@
+{
+  "name": "show_in_file_manager",
+  "description": "Shows a file or folder of this project in the system file manager. Use it when the person asks where a file is or wants to drag it somewhere. It opens no file for reading.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

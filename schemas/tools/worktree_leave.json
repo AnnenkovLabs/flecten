@@ -1,0 +1,33 @@
+{
+  "name": "worktree_leave",
+  "description": "Takes this chat back to the project folder. Use it when the user or the project instructions ask for a worktree to be left or closed. With action keep the copy and its branch stay; with remove they are deleted, and that is refused with a list of the changed files and unmerged commits unless discardChanges is true. The result says whether the move is done or takes effect when your turn ends.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "remove"
+        ]
+      },
+      "discardChanges": {
+        "description": "Delete uncommitted files and unmerged commits for good.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "additionalProperties": false
+  },
+  "group": "worktree",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

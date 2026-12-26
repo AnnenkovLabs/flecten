@@ -25,4 +25,5 @@ export default {
   "Start migration": "开始迁移",
   "Migration in progress": "正在迁移",
   "Retry migration": "重试迁移",
+  "Open another project": "打开其他项目",
 } as const;

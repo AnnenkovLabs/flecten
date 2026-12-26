@@ -4,7 +4,7 @@
 
 ## Setup
 
-You need Bun 1.4.4 and Node 22.12 or newer. Node is only required for Electron.
+You need Bun 1.4.4, stable Rust and Node 22.12 or newer. Node is only required for Electron.
 
 ```bash
 bun install
@@ -16,11 +16,12 @@ bun run app:dev
 Run all checks:
 
 ```bash
+bun run build:agent
 bun test
 bun run check
+bun run check:rust
 bun run lint
 bun run build:ui
-bun run build:agent
 ```
 
 If you changed the window, attach a screenshot or describe a browser check at 1480x940 and 1180x640. Check the states: empty, loading, stopped, reduced motion.

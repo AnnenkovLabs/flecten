@@ -165,7 +165,7 @@ A `workspace` object:
 | `POST /v1/server/calls` | `{project, command}`: one call to a linked computer, refused unless the command is in `LINK_CALLS` and the project is shared |
 | `GET`, `POST`, `DELETE /v1/link` | `ServerLinkState` of this computer, connect with `{url, code}`, disconnect |
 | `GET /v1/link/projects`, `PUT /v1/link/shared`, `POST /v1/link/migrate` | Server projects, the shared local projects, and the move of the local lines to the server |
-| `POST /v1/computers/led` | How a runtime of this computer leads chats on added computers: one `op` of `src/computers/led-wire.ts` (list computers, relay a command, carry a code package, keep `computers/led.json`) |
+| `POST /v1/computers/led` | How a runtime of this computer leads chats on added computers: one `op` of `crates/computers/src/led_wire.rs` (list computers, relay a command, carry a code package, keep `computers/led.json`) |
 
 A workspace opened with `location: "server"` is served through the link by the daemon of the computer; its runtime is the link.
 
@@ -286,7 +286,7 @@ A refusal of `POST /v1/link` also carries `reason`, one of `bad_address`, `unrea
 | `too_large` | 413 | Browser request exceeds its size limit |
 | `internal` | 500 | An unexpected failure |
 
-`bun scripts/docs-check.mjs` compares this table with `PROBLEM_CODES` in `src/daemon/problem.ts` in both directions.
+`bun scripts/docs-check.mjs` compares this table with `ProblemCode` in `crates/daemon-core/src/problem.rs` in both directions.
 
 ## Desktop app
 

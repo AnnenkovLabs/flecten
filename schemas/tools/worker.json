@@ -1,0 +1,190 @@
+{
+  "name": "worker",
+  "description": "Use `operation: \"start\"` to launch a persistent Worker with a dense compiled brief (`task`, focused on taste, user intent, and the real deliverable after resolving slang through dictionary and memory) or structured `assignment`, steer it, resume it, inspect its status, or stop it immediately. Focus briefs and steers on the desired output and taste rather than verification checklists. Start returns immediately and live updates arrive automatically. Only one Worker assignment can be active at a time. It can run multiple subagents in parallel. Use `steer` with `message` to update active work. Use `mode` for the pace and `seconds` for the time. Pass `mode: \"sprint\"` when the user wants speed: the Worker then cuts everything but the result, and `seconds` is a target that never stops it. Without sprint, `seconds` is a limit that stops the Worker and does not make it hurry. From status, use `incidentId` for `kill` or `restart` (restart also requires `message` up to 8000 characters), and `checkpointId` for `rollback`.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "start",
+          "steer",
+          "resume",
+          "status",
+          "stop",
+          "kill",
+          "rollback",
+          "restart"
+        ]
+      },
+      "mode": {
+        "description": "Pace: `sprint` when the user wants speed; it skips tests and checks. Defaults to `standard`.",
+        "type": "string",
+        "enum": [
+          "standard",
+          "sprint"
+        ]
+      },
+      "seconds": {
+        "description": "Time from now. In `sprint` it is a target the Worker may pass; in `standard` it is a limit that stops the Worker.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 86400
+      },
+      "incidentId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "checkpointId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "task": {
+        "description": "Self-contained English brief focused on taste, user intent, and the real end result (what to produce and how it should look, read, or behave). Omit verification checklists or test commands unless the user explicitly requested them.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60000
+      },
+      "assignment": {
+        "description": "Structured assignment when distinct deliverables or step/source boundaries add clarity. Frame expectedOutputs and acceptanceCriteria around the real result and user taste rather than check rituals.",
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60000
+          },
+          "userConstraints": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "currentStep": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "questions": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "sourceScope": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "sufficiency": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "expectedOutputs": {
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            }
+          },
+          "acceptanceCriteria": {
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000
+                },
+                "evidenceRequirement": {
+                  "type": "string",
+                  "enum": [
+                    "tool_result",
+                    "model_assertion"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "description",
+                "evidenceRequirement"
+              ]
+            }
+          }
+        },
+        "required": [
+          "objective",
+          "userConstraints",
+          "expectedOutputs",
+          "acceptanceCriteria"
+        ]
+      },
+      "message": {
+        "description": "Steer direction for a running Worker focused on updated intent, taste, or output changes rather than check checklists.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30000
+      },
+      "attachments": {
+        "description": "Optional attachments to forward to the Worker (each with its temp or session path and an optional comment explaining what to focus on).",
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "Attachment file path (temp or session attachment path shown in the user message)."
+            },
+            "comment": {
+              "description": "Optional Talker note explaining what to focus on or how to use this attachment.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

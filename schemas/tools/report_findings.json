@@ -1,0 +1,72 @@
+{
+  "name": "report_findings",
+  "description": "Shows the user code review findings as cards with file, line, severity, summary and what goes wrong. Use it to deliver the result of a review, most serious first, with only defects you can point to in the code. The file and line open from the card, so keep your text from repeating the findings. It does not run a review or change code.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "findings": {
+        "minItems": 1,
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Path relative to the project"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The defect in one sentence"
+            },
+            "failure": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1500,
+              "description": "What goes wrong: the input or state and the wrong result it leads to"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "severity",
+            "summary",
+            "failure"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "findings"
+    ],
+    "additionalProperties": false
+  },
+  "group": "cards",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

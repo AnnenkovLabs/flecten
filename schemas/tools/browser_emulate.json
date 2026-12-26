@@ -1,0 +1,106 @@
+{
+  "name": "browser_emulate",
+  "description": "Change the conditions the page runs in: a device preset or size, CPU and network speed, colour scheme, reduced motion, forced colours, locale, time zone, location, user agent. Settings add up until reset. The answer says what is in effect and names elements that overflow the width.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "device": {
+        "description": "Screen, touch and user agent.",
+        "type": "string",
+        "enum": [
+          "iphone-se",
+          "iphone-15-pro",
+          "pixel-8",
+          "ipad",
+          "laptop",
+          "desktop-1440",
+          "desktop-1920"
+        ]
+      },
+      "width": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 4000
+      },
+      "height": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 4000
+      },
+      "scale": {
+        "description": "Device pixel ratio.",
+        "type": "number",
+        "minimum": 0.5,
+        "maximum": 5
+      },
+      "touch": {
+        "type": "boolean"
+      },
+      "cpuSlowdown": {
+        "description": "1 is full speed.",
+        "type": "number",
+        "minimum": 1,
+        "maximum": 20
+      },
+      "network": {
+        "type": "string",
+        "enum": [
+          "offline",
+          "slow-3g",
+          "fast-3g",
+          "slow-4g",
+          "none"
+        ]
+      },
+      "colorScheme": {
+        "type": "string",
+        "enum": [
+          "light",
+          "dark"
+        ]
+      },
+      "reducedMotion": {
+        "type": "boolean"
+      },
+      "forcedColors": {
+        "type": "boolean"
+      },
+      "locale": {
+        "description": "Such as de-DE.",
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 35
+      },
+      "timezone": {
+        "description": "Such as Asia/Tokyo.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "latitude": {
+        "type": "number",
+        "minimum": -90,
+        "maximum": 90
+      },
+      "longitude": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      },
+      "userAgent": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "reset": {
+        "description": "Undo all emulation first.",
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

@@ -1,0 +1,100 @@
+import { expect, test } from "bun:test";
+import type { ThreadView as Thread } from "../../ui/src/lib/run/thread.svelte";
+import "../helpers/svelte-runes";
+
+const { ThreadView } = (await import("../../ui/src/lib/run/thread.svelte")) as {
+  ThreadView: new () => Thread;
+};
+
+test("a pre-turn compaction notice and the core turn start share one rendered turn", () => {
+  const thread = new ThreadView();
+  thread.beginRun("Continue the long task");
+  thread.note("layers", "Контекст сжат", "", "Earlier history");
+  thread.turnStarted(1);
+  thread.startTool({ id: "read-1", name: "read", args: { path: "README.md" } });
+  const run = thread.items.find((item) => item.kind === "run");
+  if (run?.kind !== "run") throw new Error("run missing");
+  expect(run.summary.turns.map((turn) => turn.index)).toEqual([1]);
+  expect(run.summary.turns[0]?.actions.map((action) => action.label)).toContain("Контекст сжат");
+  thread.turnStarted(1);
+  thread.reasoningDelta("Continue");
+  expect(run.summary.turns.map((turn) => turn.index)).toEqual([1]);
+});
+
+test("repeating a write preserves the last changed diff and later edits replace it", () => {
+  const added = (text: string) => ({ kind: "add", oldLine: null, newLine: 1, text });
+  const removed = (text: string) => ({ kind: "del", oldLine: 1, newLine: null, text });
+  const [hello, goodbye] = ["Hello from the agent", "Goodbye from the agent"];
+  const thread = new ThreadView();
+  thread.beginRun("Write a greeting");
+  // A repeated write changes nothing, so the tool reports no lines.
+  for (const [id, content, state, lines] of [
+    ["first", hello, "A", [added(hello)]],
+    ["repeat", hello, "M", []],
+    ["edit", goodbye, "M", [removed(hello), added(goodbye)]],
+  ] as const) {
+    const path = "greeting.txt";
+    const call = { id, name: "write", args: { path, content: `${content}\n` } };
+    const count = (kind: string) => lines.filter((line) => line.kind === kind).length;
+    const hunks = lines.length ? [{ header: "@@ -1,1 +1,1 @@", lines }] : [];
+    const data = { kind: "file", path, state, add: count("add"), del: count("del"), hunks };
+    thread.startTool(call);
+    thread.finishTool(call, { ok: true, output: `Wrote ${path}.`, data });
+    const shown = thread.changeFiles[0]?.hunks.flatMap((hunk) => hunk.lines) ?? [];
+    expect(shown.filter((line) => line.kind === "add").map((line) => line.text)).toEqual([content]);
+  }
+});
+
+test("single-agent intermediate HTML status blocks split run segments chronologically without marking completion", () => {
+  const thread = new ThreadView();
+  thread.beginRun("Update the renderer");
+
+  thread.turnStarted(1);
+  thread.appendText("<status><p>Reading config</p></status>");
+  const readCall = { id: "call-read", name: "read", args: { path: "README.md" } };
+  thread.finishMessage("<status><p>Reading config</p></status>", "", [readCall]);
+  thread.startTool(readCall);
+  thread.finishTool(readCall, { ok: true, output: "ok" });
+
+  thread.turnStarted(2);
+  thread.appendText("<status><p>Updating styles</p></status>");
+  const editCall = { id: "call-edit", name: "edit", args: { path: "ui/src/app.css" } };
+  thread.finishMessage("<status><p>Updating styles</p></status>", "", [editCall]);
+  thread.startTool(editCall);
+  thread.finishTool(editCall, { ok: true, output: "ok" });
+
+  thread.turnStarted(3);
+  thread.appendText("<summary><p>All updated.</p></summary>");
+  thread.finishMessage("", "", [], "<p>All updated.</p>");
+
+  const kinds = thread.items.map((item) => item.kind);
+  expect(kinds).toEqual(["message", "answer", "run", "answer", "run", "answer"]);
+
+  const firstStatus = thread.items[1];
+  const secondStatus = thread.items[3];
+  const finalAnswer = thread.items[5];
+  expect(firstStatus).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>Reading config</p>",
+    summaryVariant: "status",
+    summaryComplete: true,
+    complete: false,
+  });
+  expect(secondStatus).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>Updating styles</p>",
+    summaryVariant: "status",
+    summaryComplete: true,
+    complete: false,
+  });
+  expect(finalAnswer).toMatchObject({
+    kind: "answer",
+    text: "",
+    summaryHtml: "<p>All updated.</p>",
+    summaryVariant: "summary",
+    summaryComplete: true,
+    complete: true,
+  });
+});

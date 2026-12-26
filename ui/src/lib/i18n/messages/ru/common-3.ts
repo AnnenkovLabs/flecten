@@ -85,6 +85,9 @@ export default {
   Workspace: "Рабочая область",
   "Opening task…": "Открытие задачи…",
   "Interface language": "Язык интерфейса",
+  "Reopen tabs after a restart": "Открывать прежние вкладки при запуске",
+  "Files, chats, and pages from the side panel stay open after you close the app.":
+    "Файлы, чаты и страницы из боковой панели останутся открытыми после закрытия приложения.",
   "The language of buttons, menus, and app messages. The language of agent replies is set separately.":
     "Меняет язык меню и интерфейса; язык ответов агента настраивается отдельно.",
   "Diagram source": "Исходный код диаграммы",

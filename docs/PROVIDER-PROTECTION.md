@@ -6,7 +6,7 @@ The detector identifies observable software fingerprints. It cannot establish na
 
 ## Request and tool boundaries
 
-`src/providers/registry.ts` creates a protection runtime only for an enabled provider. Protected fallback providers share a vault within that active provider chain, while the selected provider controls tool protection. An unprotected provider does not inherit masking merely because another configured provider is protected.
+`crates/provider-runtime/src/registry/mod.rs` creates a protection runtime only for an enabled provider. Protected fallback providers share a vault within that active provider chain, while the selected provider controls tool protection. An unprotected provider does not inherit masking merely because another configured provider is protected.
 
 Before a protected request leaves the process, the vault scans a copy of the system prompt, message history, tool schemas and request options. The final JSON HTTP body is scanned again after protocol-specific extra fields have been merged. Raw user messages remain unchanged in application memory. Authentication still sends the selected API credential in the provider's authentication header: a service must receive its own credential to authenticate the request. This setting protects context secrets, not the credential used to authorize that service.
 

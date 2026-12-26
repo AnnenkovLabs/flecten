@@ -1,0 +1,39 @@
+[package]
+name = "fl-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-browser-extensions.workspace = true
+fl-browser-vault.workspace = true
+fl-events.workspace = true
+fl-context.workspace = true
+fl-ports.workspace = true
+fl-proto.workspace = true
+fl-proto-services.workspace = true
+fl-tool-util.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+url.workspace = true
+indexmap.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+fl-policy.workspace = true
+flate2.workspace = true
+
+[lints]
+workspace = true

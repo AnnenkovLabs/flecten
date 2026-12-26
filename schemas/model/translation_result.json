@@ -1,0 +1,30 @@
+{
+  "name": "translation_result",
+  "description": "Return the faithful translations in source order.",
+  "parameters": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "sourceLanguage": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 35
+      },
+      "allEnglish": {
+        "type": "boolean"
+      },
+      "texts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "sourceLanguage",
+      "allEnglish",
+      "texts"
+    ],
+    "additionalProperties": false
+  }
+}

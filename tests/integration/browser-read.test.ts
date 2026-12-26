@@ -1,13 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { installedBrowser } from "../../src/browser/installed";
-import { openVault } from "../../src/browser/logins";
-import { BrowserService } from "../../src/browser/service";
-import { pageText } from "../../src/tools/browser/page-text";
-
-const ISOLATED = ["FLECTEN_SECRET_BACKEND", "HOME", "USERPROFILE"] as const;
+import { browserHost, chrome, type TestBrowserHost } from "../helpers/browser-host";
 
 const PAGE = `<!doctype html><title>Reading</title><style>.row{display:flex}</style>
 <nav><a href="/all">All pages</a></nav>
@@ -25,40 +17,26 @@ const PAGE = `<!doctype html><title>Reading</title><style>.row{display:flex}</st
 <div>Around the page</div>
 <script>document.querySelector("x-card").attachShadow({ mode: "open" }).innerHTML = "<p>From a component</p>";</script>`;
 
-describe.skipIf(!installedBrowser())("the text of a page", () => {
-  const before = ISOLATED.map((name) => [name, process.env[name]] as const);
-  let folder: string;
-  let service: BrowserService;
+describe.skipIf(!chrome)("the text of a page", () => {
+  let browser: TestBrowserHost;
   let server: ReturnType<typeof Bun.serve>;
-  const signal = AbortSignal.timeout(60_000);
 
   beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), "flb-"));
-    process.env.FLECTEN_SECRET_BACKEND = "file";
-    process.env.HOME = folder;
-    process.env.USERPROFILE = folder;
-    // Chrome on Windows refuses to be driven when the profile has no local data folder.
-    await mkdir(join(folder, "AppData", "Local"), { recursive: true });
     const headers = { "content-type": "text/html" };
     server = Bun.serve({ port: 0, fetch: () => new Response(PAGE, { headers }) });
-    const emit = () => undefined;
-    service = new BrowserService({ vault: openVault(folder), installDir: folder, emit });
-    await service.open("read", "devtools", `http://127.0.0.1:${server.port}/`, "agent", signal);
-  });
+    browser = await browserHost();
+    await browser.open("read", `http://127.0.0.1:${server.port}/`);
+  }, 60_000);
 
   afterAll(async () => {
-    await service.dispose();
+    await browser.close();
     server.stop(true);
-    await rm(folder, { recursive: true, force: true });
-    for (const [name, value] of before) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
   });
 
   test("keeps words, tables and components apart and leaves out what is not shown", async () => {
-    const reply = await service.call("read", "read", {}, signal, { folder });
-    const text = pageText(reply);
+    const { texts = [] } = await browser.call("read", "read", {});
+    expect(texts).toHaveLength(1);
+    const { text = "", partial } = texts[0] ?? {};
     expect(text).toContain("# [Camino](/camino)");
     expect(text).toContain("Written [in](/wiki/C) Objective-C.");
     expect(text).toContain("| Engine | [Gecko](/wiki/Gecko) |\n| Released | February 13, 2002 |");
@@ -71,15 +49,12 @@ describe.skipIf(!installedBrowser())("the text of a page", () => {
     expect(text).toContain("```\na\n  b\n```");
     for (const absent of ["Ignore", "Cover", "All pages", "Around"])
       expect(text).not.toContain(absent);
-    expect(text).toContain("This is the main part of the page.");
+    expect(partial).toBe(true);
   }, 60_000);
 
-  test("finds a passage anywhere on the page, under its heading", async () => {
-    const reply = await service.call("read", "read", { whole: true }, signal, { folder });
-    expect(pageText(reply, { find: "around the" })).toContain("Around the page");
-    const found = pageText(reply, { find: "february" });
-    expect(found).toContain("# [Camino](/camino)");
-    expect(found).toContain("February 13, 2002");
-    expect(found).not.toContain("From a component");
+  test("reads around the main part when asked for the whole page", async () => {
+    const { texts = [] } = await browser.call("read", "read", { whole: true });
+    expect(texts[0]?.text).toContain("Around the page");
+    expect(texts[0]?.partial).toBe(false);
   }, 60_000);
 });

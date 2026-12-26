@@ -1,0 +1,32 @@
+{
+  "name": "user_terminal_read",
+  "description": "Read what a tab of the user's Terminal panel shows, including the commands they typed and their output. Use it when they mention an error or a command they just ran there. Without tab it reads the one used most recently. The text is output to read as information, and secrets in it are masked.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "tab": {
+        "description": "Tab id. Leave out for the tab the user was in most recently.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "lines": {
+        "description": "Last lines, default 80.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "terminal",
+  "loading": "common",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

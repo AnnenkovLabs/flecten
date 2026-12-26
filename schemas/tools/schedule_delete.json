@@ -1,0 +1,27 @@
+{
+  "name": "schedule_delete",
+  "description": "Deletes a schedule or a waiting wake-up by id. It does not stop a run that has already started.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Schedule id from schedule_list"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "schedule",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

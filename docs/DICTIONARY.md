@@ -4,11 +4,11 @@ The dictionary resolves domain terms before sending a request to the model. User
 
 ## Public Dictionary
 
-Shared upstream source: [AnnenkovLabs/flecten, src/dictionary/data](https://github.com/AnnenkovLabs/flecten/tree/main/src/dictionary/data).
+Shared upstream source: [AnnenkovLabs/flecten, crates/context/src/dictionary/data](https://github.com/AnnenkovLabs/flecten/tree/main/crates/context/src/dictionary/data). Versions before the Rust core read the same files from `src/dictionary/data`.
 
-- `src/dictionary/data/index.json` lists category files.
-- `src/dictionary/data/design.json` contains design terminology.
-- `src/dictionary/data/ai-development.json` contains AI and software engineering terminology.
+- `crates/context/src/dictionary/data/index.json` lists category files.
+- `crates/context/src/dictionary/data/design.json` contains design terminology.
+- `crates/context/src/dictionary/data/ai-development.json` contains AI and software engineering terminology.
 - Remaining categories cover agents, models, benchmarks, MCP, CSS and the web platform, developer tooling, infrastructure, mobile platforms, product concepts, and internet culture.
 
 111 entries were imported from `mera-os-public/os/memory/terms.jsonl` in `mera-os-public-0.3.9.zip` (version `0.3.9`, snapshot dated September 11, 2026; SHA-256 `f512595698f3190edc05ddfa805fb03ef8e74a3de564f294fa15f6d68e8db489`). Two overlapping entries, `Liquid Glass` and `Vibe coding`, kept their existing definitions. Imported entries retain their original HTTPS sources and common-pitfall clarifications; version and status notes in those definitions reflect the archive snapshot.
@@ -77,7 +77,7 @@ The injected dictionary block is capped at 1,200 estimated tokens and available 
 ## Implementation and Tests
 
 - `shared/dictionary.ts`: shared schemas and types for entries, categories, and IPC.
-- `src/dictionary/normalize.ts`: Unicode normalization, separators, keyboard layouts, and single-typo recovery.
-- `src/dictionary/match.ts`: candidate resolution and conflict handling.
-- `src/dictionary/public.ts`: bundled dataset, remote sync, validation, and last known-good fallback.
-- `tests/unit/dictionary.test.ts`, `dictionary-public.test.ts`: spelling variants, word boundaries, collisions, and public dataset integrity.
+- `crates/context/src/dictionary/matcher.rs`: Unicode normalization, separators, keyboard layouts, and single-typo recovery.
+- `crates/context/src/dictionary/runtime.rs`: candidate resolution and conflict handling.
+- `crates/context/src/dictionary/public.rs`: bundled dataset, remote sync, validation, and last known-good fallback.
+- `crates/context/tests/dictionary.rs`, `tests/unit/dictionary-data.test.ts`: spelling variants, word boundaries, collisions, and public dataset integrity.

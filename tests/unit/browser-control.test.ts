@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Control } from "../../src/browser/control";
+import { Control } from "../../js/browser/control";
 
 const REQUEST = { kind: "code" as const, text: "Enter the code", site: "a.example", pageId: 1 };
 const nothing = () => undefined;

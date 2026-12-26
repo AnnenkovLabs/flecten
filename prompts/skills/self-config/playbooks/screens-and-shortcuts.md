@@ -30,7 +30,7 @@
 
 | Page | `flecten://settings/...` | Holds |
 |---|---|---|
-| General | `general` | Send key, messages while working, task recovery, concurrent tasks, interface language, voice input |
+| General | `general` | Send key, messages while working, task recovery, concurrent tasks, interface language, reopening tabs after a restart, voice input |
 | Appearance | `appearance` | Interface scale, workspace panels, side by side, progress bar, tag icons, text, summary, code and terminal sizes, chat width |
 | Themes | `themes` | Theme, interface style, colours and palettes |
 | Remote access | `remote` | Paired devices, pairing, notifications |

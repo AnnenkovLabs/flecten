@@ -1,0 +1,54 @@
+{
+  "name": "notebook_edit",
+  "description": "Changes one cell of a Jupyter notebook: replaces its text, inserts a new cell after it, or deletes it. Read the notebook first; read shows the number and id of each cell. A changed code cell loses its old outputs, and the notebook's metadata stays. It does not run cells.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "cellId": {
+        "description": "Cell id shown by read.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "cellNumber": {
+        "description": "Cell number shown by read, for a cell without an id. 0 with insert: first.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "replace",
+          "insert",
+          "delete"
+        ]
+      },
+      "cellType": {
+        "type": "string",
+        "enum": [
+          "code",
+          "markdown",
+          "raw"
+        ]
+      },
+      "source": {
+        "description": "The whole new text of the cell.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "mode"
+    ],
+    "additionalProperties": false
+  },
+  "loading": "rare",
+  "mutating": true,
+  "source": "builtin"
+}

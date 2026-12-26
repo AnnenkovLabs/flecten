@@ -4,7 +4,7 @@ Twin acts as a literal clone of the user. It is a separate background agent with
 
 ## A background agent, not a gate
 
-`src/app/session-twin.ts` decides when to wake Twin and where its words go. `src/app/twin-agent.ts` keeps one agent session per chat. Nobody waits for it: a finished result reaches the chat at once, and a remark arrives later as an ordinary message from the user.
+`crates/conversation/src/` decides when to wake Twin and where its words go. `crates/twin-agent/src/` keeps one agent session per chat. Nobody waits for it: a finished result reaches the chat at once, and a remark arrives later as an ordinary message from the user.
 
 1. **Before work (`prepare`).** When the user gives a task and the library has cases, Twin picks the areas the task belongs to, opens the cases that fit and steers the agent before the work takes shape. With an empty library this look is skipped.
 2. **During work (`checkpoint`).** Twin looks after 6 steps that change something, or after the number of steps it asked for itself (`lookAgainAfter`, 1 to 60). The agent keeps working meanwhile, so a remark about steps that have since moved on is checked once more before it is sent.
@@ -17,7 +17,7 @@ Approvals stay in `PermissionEngine`. No case, pattern or rule can grant one.
 
 ## Tools and boundary
 
-Twin has two general tools, `bash` and `read`, and no tool made for a single action (`src/twin/tools.ts`). A wake message says what changed and where to look; it never pastes the work (`src/twin/wake.ts`).
+Twin has two general tools, `bash` and `read`, and no tool made for a single action (`crates/twin-agent/src/tools.rs`). A wake message says what changed and where to look; it never pastes the work (`crates/twin-agent/src/wake.rs`).
 
 | Twin wants to | It does |
 |---|---|
@@ -27,7 +27,7 @@ Twin has two general tools, `bash` and `read`, and no tool made for a single act
 | Remember within a chat | Writes notes to its desk, `.flecten/twin/<chat>/` |
 | Recall the user's taste | Reads the library folders |
 
-The shell exists only where the OS can confine it. On Linux `src/security/isolated-sandbox.ts` hides the home folder, mounts the project, the session folder and the library read-only, masks protected files such as `.env`, gives Twin its own process namespace and leaves one writable folder, the desk. The project's network setting, denied paths and environment allowlist apply on top. macOS uses a Seatbelt profile with the same roots. Where no OS sandbox is available, including Windows, Twin gets `read`, `grep` and `glob` instead. Learning from imported histories always runs without network access. Twin never downloads a browser; without one it judges files and text only.
+The shell exists only where the OS can confine it. On Linux `crates/exec/src/` hides the home folder, mounts the project, the session folder and the library read-only, masks protected files such as `.env`, gives Twin its own process namespace and leaves one writable folder, the desk. The project's network setting, denied paths and environment allowlist apply on top. macOS uses a Seatbelt profile with the same roots. Where no OS sandbox is available, including Windows, Twin gets `read`, `grep` and `glob` instead. Learning from imported histories always runs without network access. Twin never downloads a browser; without one it judges files and text only.
 
 ## Library
 
@@ -40,13 +40,13 @@ Cases belong to the person, so they live in the profile and every project shares
 | `rule` | Something the user said holds always or never, or wrote by hand | Its own scope |
 | `hint` | A summary from before this version, without the work behind it | Points somewhere, decides nothing |
 
-One event never becomes a principle. The model may propose a pattern, but `src/twin/extraction.ts` keeps it a case unless its basis spans two sessions. Newer words from the user retire a pattern or a hint; cases and stated rules stay until the user removes them.
+One event never becomes a principle. The model may propose a pattern, but `crates/twin-agent/src/extraction.rs` keeps it a case unless its basis spans two sessions. Newer words from the user retire a pattern or a hint; cases and stated rules stay until the user removes them.
 
 Types and subtypes name the kind of work (`web design / landing pages`). They are created as needed and shared by all projects. One chat uses at most 3 types and 4 subtypes, which Twin picks itself and may change as the work changes. An entry without an area applies everywhere.
 
 ## Learning
 
-The unit of learning is an episode: the steps before the user's words, the words, and the steps after them (`src/app/twin-recorder.ts` live, `src/twin/episodes.ts` for imports). Tone only sets `strength`. A changed number, "1080p is enough", an option picked in a question and work accepted without comment count as much as anger. After work even a one-word message is learned; without any work before it, a message needs 12 characters.
+The unit of learning is an episode: the steps before the user's words, the words, and the steps after them (`crates/conversation/src/` live, `crates/twin-data/src/episodes.rs` for imports). Tone only sets `strength`. A changed number, "1080p is enough", an option picked in a question and work accepted without comment count as much as anger. After work even a one-word message is learned; without any work before it, a message needs 12 characters.
 
 Every entry must quote the user exactly. A quote that does not occur in its source is rejected. Imports read the tool calls of JSONL sessions (Flecten, Claude Code, Command Code, Codex, OMP), so "a bit lighter" comes with the value before and after. SQLite stores (OpenCode, Kilo, Hermes) give the previous reply but not the steps yet.
 
@@ -54,7 +54,7 @@ Every entry must quote the user exactly. A quote that does not occur in its sour
 
 The Twin view mirrors the trailer layout: interactive 3D character, discovered transcript and memory sources with live session counts, training model/reasoning/variant selector, cost notice, training flow with subtle expandable agent trace, and trait editor. The character renders in real time via the v12 WebGL2 raymarched SDF shader (volumetric body, fur, eyes, paws, updated violet palette, and extended anger facial/body rig, with zero external mesh assets).
 
-Supported transcript and memory importers (`src/twin/`): **Claude Code** (sessions + `~/.claude/projects/*/memory` and `CLAUDE.md`), **Codex** (`.jsonl` and `.jsonl.zst` sessions + `~/.codex/memories` and `AGENTS.md`), **Cursor** (structured exports + `.cursor/rules`), **OMP** (sessions + `mnemopi.db` memories and `AGENTS.md`), **Kilo** (CLI/Desktop `kilo.db` SQLite, IDE task folders, and `AGENTS.md`/memory), **DeepSeek** (`.jsonl`/`.jsonl.zst`/`.jsonl.zstd` sessions + `~/.dsh/memories`), **OpenCode** (read-only SQLite v1/v2 + `instruction_entry`), **Hermes** (read-only SQLite + `~/.hermes/memories`), **Command Code** (sessions + full global and project `.commandcode/taste` category hierarchy), and **Flecten** (sessions + `.flecten/memory.json`). Discovery and ingestion strictly filter out service sessions, internal prompts, and subagents across all harnesses (such as Claude `subagents/` directories, `isSidechain`, `agentId`, and `sourceToolAssistantUUID` records; Codex `thread_source: "subagent"`, `parent_thread_id`, and non-user provenance blocks; OMP `parentSession` and nested subagent folders; Command Code `isMeta`, `isSidechain`, `isAutomated`, `agentId`, and non-user sources; OpenCode `parent_id` child sessions; Hermes `parent_session_id`, `subagent` sources, and `display_kind` delegation notices; and Flecten `_worker` sessions, `internal` runs, and Twin's own `actor: "twin"` messages).
+Supported transcript and memory importers (`crates/twin-data/`, `crates/twin-agent/`): **Claude Code** (sessions + `~/.claude/projects/*/memory` and `CLAUDE.md`), **Codex** (`.jsonl` and `.jsonl.zst` sessions + `~/.codex/memories` and `AGENTS.md`), **Cursor** (structured exports + `.cursor/rules`), **OMP** (sessions + `mnemopi.db` memories and `AGENTS.md`), **Kilo** (CLI/Desktop `kilo.db` SQLite, IDE task folders, and `AGENTS.md`/memory), **DeepSeek** (`.jsonl`/`.jsonl.zst`/`.jsonl.zstd` sessions + `~/.dsh/memories`), **OpenCode** (read-only SQLite v1/v2 + `instruction_entry`), **Hermes** (read-only SQLite + `~/.hermes/memories`), **Command Code** (sessions + full global and project `.commandcode/taste` category hierarchy), and **Flecten** (sessions + `.flecten/memory.json`). Discovery and ingestion strictly filter out service sessions, internal prompts, and subagents across all harnesses (such as Claude `subagents/` directories, `isSidechain`, `agentId`, and `sourceToolAssistantUUID` records; Codex `thread_source: "subagent"`, `parent_thread_id`, and non-user provenance blocks; OMP `parentSession` and nested subagent folders; Command Code `isMeta`, `isSidechain`, `isAutomated`, `agentId`, and non-user sources; OpenCode `parent_id` child sessions; Hermes `parent_session_id`, `subagent` sources, and `display_kind` delegation notices; and Flecten `_worker` sessions, `internal` runs, and Twin's own `actor: "twin"` messages).
 
 During training, Twin processes all unread user messages and saved memories in batches without artificial session/message/character ceilings. Each batch carries the messages in full with the work around them, plus `bash` and `read` scoped to the project and the selected source directories for sessions that need a closer look.
 

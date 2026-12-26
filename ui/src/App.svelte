@@ -50,7 +50,8 @@
   import { RunStore } from "./lib/run.svelte"; import { showAgentBrowser } from "./lib/browser/reveal.svelte";
   import { settings } from "./lib/settings.svelte";
   import { toast } from "./lib/toast.svelte";
-  import { canSplitWorkspace, Workspace, WORKSPACE_DOCK_KEY, WORKSPACE_LAYOUT_KEY } from "./lib/workspace.svelte";
+  import { canSplitWorkspace, Workspace, WORKSPACE_LAYOUT_KEY } from "./lib/workspace.svelte";
+  import { tabMemory, WORKSPACE_DOCK_KEY } from "./lib/dock/tab-memory.svelte";
   import { buildDockSurfaces } from "./lib/workspace-surfaces";
   import { connectDock } from "./lib/dock/connect.svelte";
   import type { TabId } from "./lib/types";
@@ -286,7 +287,7 @@
     viewportWidth = window.innerWidth;
     workspace.restore(
       readPreference(WORKSPACE_LAYOUT_KEY, "liquid.workspace-layout"),
-      readPreference(WORKSPACE_DOCK_KEY, ""),
+      tabMemory.read(WORKSPACE_DOCK_KEY),
     );
     const detachLines = lines.connect(); const detachAtlas = atlas.connect();
     const detachFlamewake = flamewake.connect();
@@ -448,7 +449,7 @@
 {#if !settings.open}<ServiceRecovery />{/if}
 <TooltipLayer />
 {#if run.migration.snapshot && storageMigrationView.current}
-  <storageMigrationView.current state={run.migration.snapshot} computer={run.front.computer?.name} onStart={run.migration.start} onAccept={run.migration.accept} />
+  <storageMigrationView.current state={run.migration.snapshot} computer={run.front.computer?.name} onStart={run.migration.start} onAccept={run.migration.accept} onOpenOther={browser ? undefined : () => void switchProject("pick")} />
 {:else if showOnboarding && onboardingModalView.current}
   <onboardingModalView.current dismissible={settings.onboardingOpen} onClose={() => { settings.onboardingOpen = false; }} onComplete={() => { settings.onboardingOpen = false; onboardingDone = true; focusToken += 1; }} />
 {/if}

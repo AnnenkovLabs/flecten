@@ -4,7 +4,7 @@
   import { remote } from "../lib/remote/state.svelte";
   import { serviceRecovery } from "../lib/run/service-recovery.svelte";
   import { t } from "../lib/i18n.svelte";
-  import { getContext, onMount, tick } from "svelte";
+  import { getContext, onMount, tick, untrack } from "svelte";
   import { isModifier } from "../lib/platform";
   import { preferences } from "../lib/preferences.svelte";
   import { mentionedPaths, mentionEntries, type PickedFile, promptPaths } from "../lib/composer/attachments";
@@ -211,7 +211,8 @@
     writeComposerDraft(text, mentions, draftTask, rich);
     writeComposerAttachments(draftTask, attachments);
   });
-  $effect(() => { if (focusToken > 0) editor?.focus(); });
+  // Focusing reads the state of the run: tracked, the end of a run would take the focus.
+  $effect(() => { const target = editor; if (focusToken > 0) untrack(() => target?.focus()); });
   function focusTextarea(): void {
     if (editor) return editor.focus();
     requestAnimationFrame(() => editor?.focus());

@@ -1,0 +1,29 @@
+{
+  "name": "browser_go",
+  "description": "Open an address in the current tab, or go back, forward or reload. Returns the outline of the new page with refs.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "description": "Address to open.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      },
+      "to": {
+        "type": "string",
+        "enum": [
+          "back",
+          "forward",
+          "reload"
+        ]
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

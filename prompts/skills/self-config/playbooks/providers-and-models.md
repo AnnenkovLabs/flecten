@@ -10,7 +10,7 @@ Flecten attaches any compatible provider with zero code changes across 4 native 
 3. `"anthropic-messages"` - Anthropic Messages API (native prompt caching, thinking blocks, Claude endpoints/proxies).
 4. `"gemini"` - Google Gemini REST API (`v1beta`, native audio/PDF/image/thinking).
 
-## 2. All 11 Built-In Providers (`src/config/defaults.ts`)
+## 2. All 11 Built-In Providers (`crates/config/src/defaults.rs`)
 
 | Provider ID | Display Name | Protocol | Default `baseUrl` | Default `apiKeyEnv` | Special defaults |
 |---|---|---|---|---|---|

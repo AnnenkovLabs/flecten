@@ -1,9 +1,9 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Led } from "../../src/computers/led";
-import { waitFor } from "../helpers/daemon";
+import { DAEMON_RECORD_FILE } from "../../shared/daemon-protocol.cjs";
+import { waitFor } from "../helpers/daemon-client";
 import {
   chatId,
   closeComputers,
@@ -16,11 +16,7 @@ import {
 
 // Two daemons with real runtimes and several model turns each.
 setDefaultTimeout(180_000);
-const handle = Led.prototype.handle;
-afterEach(async () => {
-  Led.prototype.handle = handle;
-  await closeComputers();
-});
+afterEach(closeComputers);
 
 type Pair = Awaited<ReturnType<typeof pair>>;
 
@@ -101,32 +97,61 @@ test("a leader in its own worktree starts from it and applies there", async () =
 });
 
 /**
- * Stops the leader while the daemon works on the named step of the next start, so the run ends with
- * that step under way. A step is an op of the daemon route or a command it carries. `quiet` says
- * that the step was reached and nothing of the start asks the daemon any more.
+ * Stops the leader while the daemon works on a step of the next start, so the run ends with that
+ * step under way. A step is an op of the daemon route or a command it carries. A runtime reads the
+ * address of its daemon at every call, so an address written there sees and delays its requests.
  */
-function abortAt(h: Pair, step: string) {
-  let armed = true;
+function watchSteps(h: Pair) {
+  let armed: string | undefined;
   let busy = 0;
   let last = Date.now();
-  Led.prototype.handle = async function (input, signal) {
-    const { op, command } = input as { op: string; command?: { type: string } };
-    busy += 1;
-    const result = handle.call(this, input, signal);
-    try {
-      if (armed && (command?.type ?? op) === step) {
-        armed = false;
-        h.stop();
-        await result.catch(() => undefined);
-        await Bun.sleep(200);
+  const proxy = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      const body = await request.text();
+      // The daemon answers only requests that name it.
+      request.headers.delete("host");
+      const forward = () =>
+        fetch(`${h.hub.record.url}${pathname}`, {
+          method: request.method,
+          headers: request.headers,
+          body,
+          signal: request.signal,
+        });
+      if (pathname !== "/v1/computers/led") return forward();
+      const { op, command } = JSON.parse(body) as { op: string; command?: { type: string } };
+      busy += 1;
+      try {
+        const answer = forward();
+        if ((command?.type ?? op) === armed) {
+          armed = undefined;
+          h.stop();
+          await answer.catch(() => undefined);
+          await Bun.sleep(200);
+        }
+        return await answer;
+      } finally {
+        busy -= 1;
+        last = Date.now();
       }
-      return await result;
-    } finally {
-      busy -= 1;
-      last = Date.now();
-    }
+    },
+  });
+  const record = join(h.hub.profile, DAEMON_RECORD_FILE);
+  writeFileSync(record, JSON.stringify({ ...h.hub.record, url: proxy.url.origin }));
+  return {
+    abortAt(step: string) {
+      armed = step;
+    },
+    /** The step was reached and nothing of the start asks the daemon any more. */
+    quiet: () => armed === undefined && busy === 0 && Date.now() - last > 1500,
+    close() {
+      writeFileSync(record, JSON.stringify(h.hub.record));
+      return proxy.stop(true);
+    },
   };
-  return () => !armed && busy === 0 && Date.now() - last > 1500;
 }
 
 const STEPS = [
@@ -141,15 +166,16 @@ const STEPS = [
 
 /** Starts, aborts at each step and expects nothing left on either side. */
 async function abortEverywhere(h: Pair, steps: readonly string[], clean: () => boolean) {
+  const watched = watchSteps(h);
   for (const step of steps) {
-    const quiet = abortAt(h, step);
+    watched.abortAt(step);
     h.say(`abort-${step}`, h.startArgs("BRIEF:copy"));
-    await waitFor(quiet, 60_000);
+    await waitFor(watched.quiet, 60_000);
     await h.idle(h.lead);
     const state = { step, entries: entries(h), refs: refs(h.hub.project), clean: clean() };
     expect(state).toEqual({ step, entries: [], refs: "", clean: true });
   }
-  Led.prototype.handle = handle;
+  await watched.close();
 }
 
 test("an aborted start leaves neither chat, sandbox nor the folder made for it", async () => {

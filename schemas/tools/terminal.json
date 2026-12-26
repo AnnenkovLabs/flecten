@@ -1,0 +1,59 @@
+{
+  "name": "terminal",
+  "description": "Persistent interactive PTY tabs for commands needing interactive stdin, live terminal visibility, or shell state across calls. Prefer grep, glob and read for file inspection and bash for one-shot commands or background jobs. Each distinct id opens its own tab in the user's Terminal panel. run waits for completion (timeout leaves process alive); write sends raw stdin; read returns scrollback; kill closes the tab; list shows active ids.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "op": {
+        "type": "string",
+        "enum": [
+          "run",
+          "write",
+          "read",
+          "kill",
+          "list"
+        ],
+        "description": "Operation"
+      },
+      "id": {
+        "description": "Terminal tab id, default 'default'",
+        "type": "string",
+        "minLength": 1
+      },
+      "title": {
+        "description": "Optional tab label",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "verification": {
+        "description": "Set true for a foreground run that verifies the task (tests, build or checks).",
+        "type": "boolean"
+      },
+      "command": {
+        "description": "run: shell command to execute",
+        "type": "string"
+      },
+      "input": {
+        "description": "write: raw stdin; include newline to submit",
+        "type": "string"
+      },
+      "cwd": {
+        "description": "Working directory when creating a terminal",
+        "type": "string"
+      },
+      "timeoutMs": {
+        "description": "run: wait timeout ms (default from terminal settings, max 600000)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 600000
+      }
+    },
+    "required": [
+      "op"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

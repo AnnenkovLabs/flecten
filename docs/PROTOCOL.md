@@ -11,11 +11,11 @@ interface HarnessService {
 }
 ```
 
-Everything else is an adapter: the runtime process behind the `flectend` daemon and direct in-process calls in tests. All sidecar commands are listed in `shell/agent-commands.json`, and core events are defined by `Event` in `src/core/types/event.ts`. `bun scripts/docs-check.mjs` cross-checks this document against both sources in both directions: any undocumented command/event or stale table row fails CI.
+Everything else is an adapter: the runtime process behind the `flectend` daemon and direct in-process calls in tests. All sidecar commands are listed in `shell/agent-commands.json`, and core events are defined in `crates/events/src/event/kind.rs`. `bun scripts/docs-check.mjs` cross-checks this document against both sources in both directions: any undocumented command/event or stale table row fails CI.
 
 ## Transport
 
-A workspace runtime, the sidecar (`dist/flecten-agent`, or `src/app/server.ts` in dev), speaks newline-delimited JSON on its pipes (one JSON object per line). The `flectend` daemon starts one runtime per open folder and relays the same JSON documents to its clients over HTTP, server-sent events and WebSocket; the Electron shell is one of those clients. Addresses, authentication, cursors, reconnects and daemon refusals are described in [DAEMON.md](DAEMON.md); this document describes the messages themselves.
+A workspace runtime, the sidecar (`dist/flecten-agent`), speaks newline-delimited JSON on its pipes (one JSON object per line). The `flectend` daemon starts one runtime per open folder and relays the same JSON documents to its clients over HTTP, server-sent events and WebSocket; the Electron shell is one of those clients. Addresses, authentication, cursors, reconnects and daemon refusals are described in [DAEMON.md](DAEMON.md); this document describes the messages themselves.
 
 - Commands arrive on `stdin`, events and responses write to `stdout`, and diagnostics write to `stderr`.
 - Any command may carry a string `requestId`. When present, the sidecar replies with a `response` carrying the same `requestId`: `ok: true` plus the fields listed under **Response**, or `ok: false` and `error`.
@@ -37,7 +37,7 @@ A workspace runtime, the sidecar (`dist/flecten-agent`, or `src/app/server.ts` i
 
 Each project is served by a single live core process. On startup, the sidecar acquires `.flecten/sidecar.lock` (PID, token, start timestamp; created atomically via hard link), opens a private local IPC broker (owner-only Unix domain socket or Windows named pipe authenticated by a 32-byte secret and `protocolVersion`), and publishes the endpoint into `sidecar.lock`. A second sidecar on the same workspace attaches to the running broker over that local socket instead of spawning a competing runtime: command responses route strictly to the calling client by `requestId`, while live session events and mutating status updates fan out to all attached clients. If the primary exits while secondary clients remain open, an attached client seamlessly promotes itself to primary (or re-attaches to the new primary). Locks held by dead PIDs are reclaimed immediately; only a live unattachable lock held past 5 seconds emits `error` with code `project_locked` and exits without Electron restart-looping it. On read-only filesystems, the core runs lock-free.
 
-The Electron shell validates every command before forwarding it: JSON object, `type` in `shell/agent-commands.json`, string `requestId`, `prompt` <= 200,000 characters, and raw line <= 4 MiB. The daemon repeats the envelope check (object, known `type`, string `requestId`, body <= 4 MiB) for every client. The sidecar re-validates every field at its own boundary (`src/app/server-input.ts`): `text` and `prompt` <= 200,000 characters, plus typed IDs, numbers, and arrays.
+The Electron shell validates every command before forwarding it: JSON object, `type` in `shell/agent-commands.json`, string `requestId`, `prompt` <= 200,000 characters, and raw line <= 4 MiB. The daemon repeats the envelope check (object, known `type`, string `requestId`, body <= 4 MiB) for every client. The sidecar re-validates every field at its own boundary (`crates/app/src/sidecar/`): `text` and `prompt` <= 200,000 characters, plus typed IDs, numbers, and arrays.
 
 ## Pre-Launch Migration
 
@@ -45,7 +45,7 @@ Before starting the normal core service, the sidecar may emit `storage.migration
 
 The migration transaction log at `.flecten-migration/v1/state.json` advances through `planned`, `backed-up`, `merged`, `verified`, `retiring`, `retired`, `published`, and `ready`. Each source records a content `scope` (`durable` for new plans; legacy transactions without `scope` default to `full`). Prior to `retiring` (while all source stores remain in place and no `retired-*` directory exists), a legacy `full` plan upgrades automatically to a `durable` revision without walking rebuildable trees: the exact prior state is preserved via an immutable `state-N-full.json` link, existing backups stay untouched, and the upgraded plan writes into `originals-N`. Once `retiring` begins, full-scope checks stay pinned. `originals/current` and `originals/legacy` backups are verified by SHA-256 within scope, original directories are preserved intact as `retired-current` and `retired-legacy`, and publication uses atomic directory renames with `fsync`. Interrupted runs resume automatically on restart, unaccepted completions re-open the confirmation screen, remembered accessible projects migrate together without recreating deleted folders, and discovery inspects only metadata directories of selected and remembered roots rather than crawling user trees.
 
-File reads and copies run with bounded concurrency of 16, copying via open Bun file descriptors with per-file `fsync` and directory sync before advancing stages. SHA-256 manifests verify backups, staging, and pre-retirement sources. `durable` plans skip enumerating, hashing, or copying rebuildable `shadow`, `cache`, `diagnostics`, and `sidecar.lock` data, bounding migration time regardless of shadow Git size. Verification caches apply only within a single locked invocation and re-run after restart; `storage.accept` holds locks across all pending stores from verification through durable acceptance writes. Benchmark isolated stores via `bun scripts/measure-storage-migration.ts` (`--source` tests an isolated copy of a target directory).
+File reads and copies run with bounded concurrency of 16, copying via open file descriptors with per-file `fsync` and directory sync before advancing stages. SHA-256 manifests verify backups, staging, and pre-retirement sources. `durable` plans skip enumerating, hashing, or copying rebuildable `shadow`, `cache`, `diagnostics`, and `sidecar.lock` data, bounding migration time regardless of shadow Git size. Verification caches apply only within a single locked invocation and re-run after restart; `storage.accept` holds locks across all pending stores from verification through durable acceptance writes. Benchmark isolated stores via `bun scripts/measure-storage-migration.ts` (`--source` tests an isolated copy of a target directory).
 
 Disjoint sessions merge cleanly, preserving identical files and verified journal prefixes without rewriting user prompts, whereas conflicting substantive files halt migration with paths to preserved originals. Checkpoint objects and manifests are always copied and verified byte-for-byte. Disk-full errors, permission failures, active competing sidecars, or corrupt state transition to `failed` rather than producing an empty store, and `Retry` never resolves data conflicts automatically. Accepted workspaces skip stale manifest checks on subsequent boots, and backup directories are never auto-deleted (crash safety covers `SIGKILL`; power-loss durability depends on OS/drive `fsync` semantics).
 
@@ -393,6 +393,9 @@ Field semantics:
 |---|---|
 | `session.started` | `prompt`, `provider`, `model`, `input?`, `time?` (`sentAt`, `note`), `attachments?` (validated metadata references), `reasoning?`, `effort?`, `voiceShare?`, `surface?`, `difficulty?`, `system?`, `queueId?`, `resumed?`, `continuation?`, `actor?`, `orchestrator?`, `startedBy?` (`chat`, `model`), `budget?` |
 | `session.state` | `sessionId`, `state`: canonical phase, epoch/revision, queue, approvals, pending questions, and jobs |
+| `history.edited` | `branchId`, `parentBranchId`, `messageId`, `targetSequence`: an edited message started a branch |
+| `history.selected` | `branchId`: another branch of the conversation is shown |
+| `model.selected` | `provider`, `model`, `reasoning?`, `variant?`: the choice of this chat |
 | `turn.started` | `turn` |
 | `message.started` | none; anchors the chronological slot of the first assistant text chunk |
 | `message.delta` | `text` |
@@ -465,12 +468,13 @@ Every event (except non-session `error` events) carries `sessionId` plus wire `s
 
 ## Service messages
 
-These messages originate from the sidecar wrapper (`src/app/server.ts`), the daemon (`src/daemon/wire.ts`) or the Electron shell (`shell/main.mjs`) rather than `core`:
+These messages originate from the sidecar wrapper (`crates/app/src/sidecar/`), the daemon (`crates/daemon-core/src/wire.rs`) or the Electron shell (`shell/main.mjs`) rather than `core`:
 
 | Message | Source | Payload |
 |---|---|---|
 | `status` | sidecar | workspace, Git branch, user, default provider/model, context window, providers list, skills, MCP, sandbox, `accessMode`, prompt info, shell snapshots, `telemetry`, `configError?`, `sessions` |
 | `response` | sidecar, daemon and shell | `requestId`, `ok`, response payload fields or `error` |
+| `storage.migration` | sidecar | `migration`: progress of moving project data, before the normal service starts, see above |
 | `sessions.interrupted` | sidecar | `interrupted`, `resumed` |
 | `atlas.changed` | sidecar | `space` and relative `paths`, debounced for 200 ms. An empty array signals a root change. `space` is `project` or `personal` on this computer, and `server` for a change in the personal space of the linked server (never a folder on this computer). |
 | `chatgpt.changed` | sidecar | `state`: the full `ChatGptState`, on every account, limit or sign-in change. Never carries a token. |

@@ -25,7 +25,7 @@ Deleting a session from the UI (`sessions.delete` with `confirm: true`) moves it
 
 ## Redaction
 
-Core redaction rules live in `src/util/redact.ts`, with structured diagnostics wrappers in `src/observability/redact.ts`:
+Core redaction rules live in `crates/base/src/redact.rs`, with structured diagnostics wrappers in `crates/observability/src/redact.rs`:
 
 - Strings are scrubbed for known API key prefixes, `Bearer` tokens, `api_key=`, `api-key:`, AWS/Google/GitHub credentials, JWTs, and PEM blocks.
 - Object keys matching `apiKey`, `authorization`, `cookie`, `headers`, `password`, `token`, `secret`, and their variants are replaced wholesale with `"[redacted]"`.
@@ -48,7 +48,7 @@ If a workspace runtime encounters an unhandled promise rejection, it allows up t
 - recent redacted errors;
 - config structure (field keys and value types only, without values).
 
-Generate a bundle via **Settings > About** (which reveals the local output path and copies a summary) or via CLI: `bun scripts/diagnostics.mjs --out <path> --format directory|tar`. Operational counters and trace IDs stay in a bounded local log excluding prompts and tool outputs. Review the bundle for sensitive filenames or paths before sharing; generating a bundle transmits nothing on its own.
+Generate a bundle via **Settings > About** (which reveals the local output path and copies a summary) or via CLI: `bun scripts/diagnostics.mjs --out <path> --format directory|tar`, which asks the agent in `dist/` for it. Operational counters and trace IDs stay in a bounded local log excluding prompts and tool outputs. Review the bundle for sensitive filenames or paths before sharing; generating a bundle transmits nothing on its own.
 
 ## Privacy Boundaries
 

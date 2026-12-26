@@ -42,6 +42,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
         t("Messages while working"),
         "followUpBehavior",
         t("Interface language"),
+        t("Reopen tabs after a restart"),
         t("English 简体中文 Português Español 日本語 Українська Русский"),
       ];
     },

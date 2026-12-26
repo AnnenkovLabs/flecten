@@ -1,6 +1,6 @@
 import { copyFile, mkdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { rustTargetTriple } from "./build-native";
+import { rustTargetTriple } from "./rust-target";
 
 const root = resolve(import.meta.dir, "..");
 const cwd = join(root, "flamewake");

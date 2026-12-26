@@ -1,0 +1,19 @@
+{
+  "name": "user_terminal_tabs",
+  "description": "List the tabs of the user's Terminal panel: id, title, folder, who opened each and whether a program is running. Use it to find the tab the user means before reading or stopping one. These tabs are separate from your bash tool.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "terminal",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

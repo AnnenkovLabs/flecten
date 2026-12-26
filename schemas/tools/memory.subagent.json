@@ -1,0 +1,58 @@
+{
+  "name": "memory",
+  "description": "Read project memory as historical context. Use `topics` to browse, `list` to filter by topic, kind or query, `read` with id or ids for full records, or `sources` for eligible quotes. Return new findings and evidence to your parent. This session cannot change project memory.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "topics",
+          "list",
+          "read",
+          "sources"
+        ]
+      },
+      "cursor": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "kind": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      },
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "query": {
+        "type": "string",
+        "maxLength": 160
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "ids": {
+        "minItems": 1,
+        "maxItems": 6,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      }
+    },
+    "required": [
+      "operation"
+    ]
+  },
+  "mutating": false,
+  "source": "builtin"
+}

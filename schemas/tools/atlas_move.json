@@ -1,0 +1,43 @@
+{
+  "name": "atlas_move",
+  "description": "Renames or moves a page, board, canvas or folder inside one Atlas space. A page takes its subpages along, and wiki links that named it follow. Use it when the user wants Atlas reorganised or a page renamed; the text of the page stays as it is.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "space": {
+        "description": "project (default) or personal. A chat without a project has only personal.",
+        "type": "string",
+        "enum": [
+          "project",
+          "personal"
+        ]
+      },
+      "from": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "Path relative to the space root, such as specs/auth.md."
+      },
+      "to": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "Path relative to the space root, such as specs/auth.md."
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "additionalProperties": false
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

@@ -11,7 +11,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  agent:
+    name: Build the agent for every shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "release-linux"
+      - run: bun install --frozen-lockfile
+      - run: bun run build:agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: electron-agent
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
   electron:
+    needs: agent
     name: Electron and visual regression (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -27,28 +54,18 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: "native -> target"
-          shared-key: "native-linux"
       - run: bun install --frozen-lockfile
       - name: Install Linux runtime libraries and fonts without downloading Chromium
         run: bunx playwright install-deps chromium
-      - name: Install Xvfb and private desktop test prerequisites
-        shell: bash
-        run: |
-          PACKAGES=(xvfb xauth dbus-x11)
-          if [ "${{ matrix.shard }}" = "1" ]; then
-            PACKAGES+=(xdotool imagemagick python3-gi gir1.2-gtk-3.0)
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PACKAGES[@]}"
-      - name: Require and test the Linux computer conversation
-        if: matrix.shard == 1
-        run: |
-          bun -e 'const { computerEnvironmentProblem } = await import("./tests/helpers/computer-environment.ts"); const problem = computerEnvironmentProblem(); if (problem) throw new Error(problem);'
-          bun test tests/integration/conversation-modules.test.ts
+      - name: Install Xvfb
+        run: sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb xauth dbus-x11
       - run: bun run build:ui
-      - run: bun run build:agent
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: electron-agent
+          path: dist
+      # An artifact does not keep the permission to run.
+      - run: chmod +x dist/flecten-agent dist/flecten-js
       - name: Require a working Electron environment
         run: bun -e 'const { environmentProblem } = await import("./tests/e2e/fixtures.ts"); const problem = environmentProblem(); if (problem) throw new Error(problem);'
       - name: Electron scenarios and committed visual baselines

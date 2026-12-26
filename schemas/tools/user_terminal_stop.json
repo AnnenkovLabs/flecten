@@ -1,0 +1,28 @@
+{
+  "name": "user_terminal_stop",
+  "description": "Stop a terminal tab that user_terminal_run opened, ending its shell and the programs in it. The output stays on screen. Tabs the user opened are theirs to stop.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "tab": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Tab id from user_terminal_tabs."
+      }
+    },
+    "required": [
+      "tab"
+    ],
+    "additionalProperties": false
+  },
+  "group": "terminal",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

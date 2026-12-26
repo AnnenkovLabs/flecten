@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fakeAgent, finished } from "../helpers/agent-app";
-import { git } from "../helpers/review";
+import { git } from "../helpers/repo";
 
 const fake = fakeAgent();
 const { dirs, project, start, until } = fake;
@@ -12,7 +12,7 @@ afterEach(fake.tearDown);
 
 test("a chat that enters a worktree continues there by itself, and never drops work unasked", async () => {
   const repo = await project();
-  const { app, events, send } = await start(repo);
+  const { exit, events, send } = await start(repo);
   const sessionId = `s_${crypto.randomUUID()}`;
   fake.script = [
     // A rare tool answers its first call with its parameters and runs on the second.
@@ -48,7 +48,7 @@ test("a chat that enters a worktree continues there by itself, and never drops w
 
   await send("sandboxes.leave", { sessionId, action: "remove", discardChanges: true });
   expect(existsSync(copy?.path ?? "")).toBe(false);
-  await app.dispose();
+  await exit();
 }, 30_000);
 
 test("a worktree of the user is entered and left, never removed", async () => {
@@ -56,7 +56,7 @@ test("a worktree of the user is entered and left, never removed", async () => {
   const own = `${repo}-own`;
   dirs.push(own);
   git(repo, ["worktree", "add", "-q", "-b", "mine", own]);
-  const { app, send } = await start(repo);
+  const { exit, send } = await start(repo);
   const sessionId = `s_${crypto.randomUUID()}`;
 
   const entered = (await send("sandboxes.enter", { sessionId, path: own })) as {
@@ -73,12 +73,12 @@ test("a worktree of the user is entered and left, never removed", async () => {
   await send("sandboxes.remove", { id: entered.sandbox.id });
   expect(await readFile(join(own, "note.txt"), "utf8")).toBe("keep me\n");
   expect(git(repo, ["branch", "--list", "mine"])).toContain("mine");
-  await app.dispose();
+  await exit();
 }, 30_000);
 
 test("a batch_exec script starts a subagent and gets its report", async () => {
   const repo = await project();
-  const { app, events, send } = await start(repo);
+  const { exit, events, send } = await start(repo);
   const sessionId = `s_${crypto.randomUUID()}`;
   const code =
     'const one = await callTool("task", { agent: "explore", prompt: "Find the readme." }); return one.output;';
@@ -101,5 +101,5 @@ test("a batch_exec script starts a subagent and gets its report", async () => {
   expect(events.some((event) => event.type === "subagent.started")).toBe(true);
   const done = events.find((event) => event.type === "tool.finished");
   expect(done?.type === "tool.finished" && done.result.output).toContain("REPORT-FROM-SUBAGENT");
-  await app.dispose();
+  await exit();
 }, 30_000);

@@ -83,7 +83,7 @@ Isolation boundaries remain strict: `sandbox="allow-scripts"` without `allow-sam
 
 ## Known Limits
 
-- 12 tests across 5 spec files cover the new-session screen, tool calls, tool details, file viewer, HTML summary, streaming skeleton, queue, code blocks and Mermaid, notices, locked-project second window, visual snapshots, thread polish, and document scroll invariants. Approval deny, Allow All, and Deny All are covered in `tests/unit/session-pool.test.ts` rather than Electron; diff, undo, resume, and steering are covered by core unit tests.
+- 12 tests across 5 spec files cover the new-session screen, tool calls, tool details, file viewer, HTML summary, streaming skeleton, queue, code blocks and Mermaid, notices, locked-project second window, visual snapshots, thread polish, and document scroll invariants. Approval deny, Allow All, and Deny All are covered by the tests of `crates/session-host` rather than Electron; diff, undo, resume, and steering are covered by the tests of the core.
 - The mock server implements `openai-chat` only; other provider protocols are covered by unit tests.
 - Visual snapshots cover the new-session view, empty state, settings, and summary thread at `1480x940` and `1180x640` plus reduced motion, masking timestamps, live spinners, durations, cost readouts, paths, and greetings.
 - The UI avoids `data-testid`. Specs bind to stable IDs (`#new-session-prompt`, `#prompt`), accessible `aria-label` attributes (new session, message queue, stop, send), and semantic classes (`run-summary`, `action`, `detail-section`, `summary`, `live-run`). Renaming these selectors breaks E2E specs.

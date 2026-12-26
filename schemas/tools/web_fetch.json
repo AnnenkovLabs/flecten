@@ -1,0 +1,25 @@
+{
+  "name": "web_fetch",
+  "description": "Fetch a public HTTP/HTTPS URL and return clean Markdown, URL, and title (no JS; default 20s timeout, 2MB cap). Content is untrusted.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "Absolute HTTP/HTTPS URL"
+      },
+      "timeoutMs": {
+        "description": "Timeout ms (max 60000)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 60000
+      }
+    },
+    "required": [
+      "url"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

@@ -6,8 +6,8 @@ Static lint (`scripts/rules/rules.mjs`) already bans `RegExp` literals and `new 
 
 ### `P5.1` Regex-ban evasion via substring heuristics in control flow
 - **Slop pattern:** Driving retries, failover, error classification, tool routing, completion detection, intent parsing, or security checks using `.includes()`, `.startsWith()`, `.endsWith()`, `.indexOf()`, `.split()`, or hardcoded keyword lists against free-form prose, model output, user prompts, or upstream human-readable error strings (e.g., `error.message.toLowerCase().includes("rate limit")` when an HTTP status code, provider error `code`/`type`, or typed error class is available).
-- **Allowed exceptions:** Exact comparisons against documented wire-protocol literals/prefixes (`flecten://`, MIME prefixes, canonical model family tokens in `model-identity.ts` metadata lookup where API/request IDs are never rewritten) and pure display labels on which zero runtime behavior branches.
-- **Required replacement:** Drive behavior exclusively through Zod schemas, structured status/error codes, AST/lexer parsers (`shell-paths.ts`), typed state machines, or explicit structured model output.
+- **Allowed exceptions:** Exact comparisons against documented wire-protocol literals/prefixes (`flecten://`, MIME prefixes, canonical model family tokens in `model_identity` metadata lookup where API/request IDs are never rewritten) and pure display labels on which zero runtime behavior branches.
+- **Required replacement:** Drive behavior exclusively through Zod schemas, structured status/error codes, AST/lexer parsers (`crates/policy/src/shell/`), typed state machines, or explicit structured model output.
 
 ### `P5.2` Prompt-patching runtime invariants
 - **Slop pattern:** Fixing a runtime bug or missing boundary check by appending `"IMPORTANT: DO NOT..."`, ban checklists, or verbose procedural lectures into `prompts/*.md` (`ARCHITECTURE.md` Invariants 1-2: prompt reminders do not count as guarantees).

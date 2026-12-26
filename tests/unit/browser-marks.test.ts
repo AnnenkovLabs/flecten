@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { describeMarks, underMark } from "../../js/browser/marks";
+import { outlineLines } from "../../js/browser/outline";
 import type { BrowserMark } from "../../shared/browser";
-import { describeMarks, underMark } from "../../src/browser/marks";
-import { outlineLines } from "../../src/browser/outline";
 
 const LINES = outlineLines(`- main [ref=e1] [box=0,0,800,600]:
   - heading "Price" [level=1] [ref=e2] [box=20,20,200,40]

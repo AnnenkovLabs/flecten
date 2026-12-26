@@ -55,6 +55,8 @@ test("packaged smoke refuses a development or external agent executable", async 
     await writeFile(external, "fixture");
     expect(() => bundledAgent(expected, directory, false)).toThrow("installed package");
     expect(() => bundledAgent(external, directory, true)).toThrow("bundled agent");
+    expect(() => bundledAgent(expected, directory, true)).toThrow("flecten-js");
+    await writeFile(expected.replace("flecten-agent", "flecten-js"), "fixture");
     expect(bundledAgent(expected, directory, true)).toMatchObject({
       command: realpathSync(expected),
       expected: realpathSync(expected),

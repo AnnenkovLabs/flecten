@@ -1,0 +1,27 @@
+{
+  "name": "plan_start",
+  "description": "Begins plan mode and returns the guide to writing a plan. Until the user approves a plan, this chat, its Worker and its subagents explore only: reading, searching and read-only shell commands work, and anything that changes something is refused. Use it when the task can be done in several reasonable ways and a wrong one would cost real rework, or when the user asks for a plan. Small clear work is simply done.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "Why this needs a plan first."
+      }
+    },
+    "required": [
+      "reason"
+    ],
+    "additionalProperties": false
+  },
+  "group": "plan",
+  "loading": "common",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

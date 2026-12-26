@@ -169,13 +169,12 @@ export function buildSpawnSpec(
 }
 
 /**
- * Resolves the bundled agent executable first, falling back to `bun run src/app/server.ts`.
- * `args` are the agent's own arguments; they pass through the same quoting as the launcher's.
+ * Resolves the agent executable: the one named in the environment, the packaged one, or the build
+ * in `dist/`. `args` are the agent's own arguments; they pass through the same quoting as the launcher's.
  */
 export function resolveAgentLaunch({
   repoRoot,
   resourcesPath = process.resourcesPath,
-  devUrl = null,
   explicitBin = null,
   args = [],
   platform = process.platform,
@@ -184,40 +183,16 @@ export function resolveAgentLaunch({
 }) {
   const pathApi = platform === "win32" ? win32 : posix;
   const joinPath = platform === process.platform ? join : pathApi.join;
-  const script = joinPath(repoRoot, "src", "app", "server.ts");
-  if (devUrl) {
-    return {
-      executable: "bun",
-      ...buildSpawnSpec("bun", ["run", script, ...args], { platform, env, exists }),
-    };
+  const name = platform === "win32" ? "flecten-agent.exe" : "flecten-agent";
+  const executable = [
+    explicitBin,
+    resourcesPath && joinPath(resourcesPath, name),
+    joinPath(repoRoot, "dist", name),
+  ].find((path) => path && exists(path));
+  if (!executable) {
+    throw new Error("The Flecten core is missing. Reinstall Flecten, or run `bun run build:agent` in a checkout.");
   }
-  if (explicitBin && exists(explicitBin)) {
-    return {
-      executable: explicitBin,
-      ...buildSpawnSpec(explicitBin, args, { platform, env, exists }),
-    };
-  }
-  const names = platform === "win32" ? ["flecten-agent.exe", "flecten-agent"] : ["flecten-agent"];
-  for (const name of names) {
-    const packaged = resourcesPath ? joinPath(resourcesPath, name) : null;
-    if (packaged && exists(packaged)) {
-      return {
-        executable: packaged,
-        ...buildSpawnSpec(packaged, args, { platform, env, exists }),
-      };
-    }
-    const built = joinPath(repoRoot, "dist", name);
-    if (exists(built)) {
-      return {
-        executable: built,
-        ...buildSpawnSpec(built, args, { platform, env, exists }),
-      };
-    }
-  }
-  return {
-    executable: "bun",
-    ...buildSpawnSpec("bun", ["run", script, ...args], { platform, env, exists }),
-  };
+  return { executable, ...buildSpawnSpec(executable, args, { platform, env, exists }) };
 }
 
 /** Stops the sidecar cleanly; on Windows reaps the process tree so .cmd shims leave no orphan locks. */

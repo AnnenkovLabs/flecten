@@ -4,22 +4,18 @@ import { realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { selectProject, setProjectTrust } from "../../shared/project-index.cjs";
 import { RemotePairingSchema } from "../../shared/remote";
-import { runtimeCommand } from "../../src/daemon/runtime-process";
-import { cleanupDaemons, openSocket, tempDirectory, testDaemon, waitFor } from "./daemon";
+import { openSocket, tempDirectory, waitFor } from "./daemon-client";
+import { cleanupHosts, startHost } from "./host";
 import { closers, fakeModel, LEAD, LED, tcpProxy, textOf } from "./led-chats-net";
 
 export { LED, textOf };
 
 // Two daemons with real runtimes, one fake model: a leading chat here, its chats over there.
 
-const home = process.env.HOME;
-
 /** What a test of this harness runs after each case. */
 export async function closeComputers() {
-  await cleanupDaemons();
+  await cleanupHosts();
   for (const close of closers.splice(0)) await close();
-  if (home === undefined) delete process.env.HOME;
-  else process.env.HOME = home;
 }
 
 const ORIGIN = "https://example.com/team/app.git";
@@ -95,14 +91,11 @@ async function computer(
     setProjectTrust(profile, path, "trusted");
   }
   const env = {
-    PATH: process.env.PATH,
-    HOME: profile,
     FLECTEN_CONFIG: join(profile, "flecten.config.json"),
     FLECTEN_SANDBOX_HOME: join(profile, "sandboxes"),
-    FLECTEN_TELEMETRY: "0",
     FLECTEN_NO_REPO_MAP: "1",
   };
-  const started = await testDaemon({ profile, port: 0, env, runtime: runtimeCommand() });
+  const started = await startHost({ profile, env });
   return { ...started, profile, project, others, port };
 }
 type Computer = Awaited<ReturnType<typeof computer>>;
@@ -112,21 +105,15 @@ export async function pair(options: Options = {}) {
   const model = fakeModel();
   const peer = await computer("peer", model.url, "agent", options);
   const hub = await computer("hub", model.url, options.hub ?? "agent");
-  // The daemons run in this process: a folder made on the peer goes into its home, not a real one.
-  process.env.HOME = peer.profile;
   const proxy = await tcpProxy(peer.port);
   const workspace = (await hub.client.open(hub.project)).id;
-  const socket = await openSocket(hub.daemon.record, workspace);
+  const socket = await openSocket(hub.record, workspace);
   const approved = new Set<string>();
-  const command = async (type: Record<string, unknown>) =>
-    (await hub.client.call("POST", `/v1/workspaces/${workspace}/commands`, type)) as Record<
-      string,
-      unknown
-    >;
+  const command = (type: Record<string, unknown>) => hub.client.send(workspace, type);
   const code = async () => {
-    const response = await fetch(`${peer.daemon.record.url}/v1/remote/pairings`, {
+    const response = await fetch(`${peer.record.url}/v1/remote/pairings`, {
       method: "POST",
-      headers: { authorization: `Bearer ${peer.daemon.record.token}` },
+      headers: { authorization: `Bearer ${peer.record.token}` },
     });
     return RemotePairingSchema.parse(await response.json()).code;
   };

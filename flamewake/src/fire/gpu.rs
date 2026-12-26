@@ -57,6 +57,10 @@ fn buffer(d: &wgpu::Device, size: usize, usage: wgpu::BufferUsages) -> wgpu::Buf
     d.create_buffer(&wgpu::BufferDescriptor { label: None, size: size as u64, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
 }
 
+fn see_through(modes: &[wgpu::CompositeAlphaMode]) -> Option<wgpu::CompositeAlphaMode> {
+    [wgpu::CompositeAlphaMode::PreMultiplied, wgpu::CompositeAlphaMode::Inherit].into_iter().find(|a| modes.contains(a))
+}
+
 impl Gpu {
     pub fn new(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, format: Option<wgpu::TextureFormat>) -> Self {
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -137,11 +141,10 @@ impl Gpu {
         Self { adapter, device, queue, quad, strip, layout, globals, insts, insts_cap: 256, verts, verts_cap: 4096, atlas, atlas_view, sampler, bind, format }
     }
 
-    /// Premultiplied alpha when the compositor allows it, Fifo, one frame of latency.
-    pub fn surface_config(&self, surface: &wgpu::Surface<'_>, w: u32, h: u32) -> wgpu::SurfaceConfiguration {
-        let caps = surface.get_capabilities(&self.adapter);
-        let alpha = [wgpu::CompositeAlphaMode::PreMultiplied, wgpu::CompositeAlphaMode::Inherit].into_iter().find(|a| caps.alpha_modes.contains(a)).unwrap_or(caps.alpha_modes[0]);
-        wgpu::SurfaceConfiguration {
+    /// Fifo, one frame of latency. Nothing when the surface cannot be transparent: it would cover the whole monitor.
+    pub fn surface_config(&self, surface: &wgpu::Surface<'_>, w: u32, h: u32) -> Option<wgpu::SurfaceConfiguration> {
+        let alpha = see_through(&surface.get_capabilities(&self.adapter).alpha_modes)?;
+        Some(wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: self.format,
             color_space: Default::default(),
@@ -151,7 +154,7 @@ impl Gpu {
             desired_maximum_frame_latency: 1,
             alpha_mode: alpha,
             view_formats: vec![],
-        }
+        })
     }
 
     fn rebind(&mut self) {
@@ -229,4 +232,12 @@ fn bind(d: &wgpu::Device, layout: &wgpu::BindGroupLayout, globals: &wgpu::Buffer
             e(3, wgpu::BindingResource::Sampler(sampler)),
         ],
     })
+}
+
+#[test]
+fn an_opaque_surface_is_never_used() {
+    use wgpu::CompositeAlphaMode::{Inherit, Opaque, PreMultiplied};
+    assert_eq!(see_through(&[Opaque]), None);
+    assert_eq!(see_through(&[Opaque, Inherit]), Some(Inherit));
+    assert_eq!(see_through(&[Opaque, Inherit, PreMultiplied]), Some(PreMultiplied));
 }

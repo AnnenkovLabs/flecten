@@ -1,0 +1,47 @@
+[package]
+name = "fl-conversation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-proto.workspace = true
+fl-proto-services.workspace = true
+fl-events.workspace = true
+fl-config.workspace = true
+fl-ports.workspace = true
+fl-context.workspace = true
+fl-store.workspace = true
+fl-policy.workspace = true
+fl-provider-wire.workspace = true
+fl-prompt.workspace = true
+fl-agent-context.workspace = true
+fl-tools-session.workspace = true
+fl-delegation.workspace = true
+fl-session.workspace = true
+fl-app-config.workspace = true
+fl-agent-services.workspace = true
+fl-twin-data.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+fl-checkpoints.workspace = true
+fl-exec.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

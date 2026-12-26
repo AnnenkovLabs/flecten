@@ -1,0 +1,28 @@
+{
+  "name": "connector_sign_in",
+  "description": "Start the sign-in of one MCP server that uses OAuth. Returns a link for the user, who signs in alone in their browser; you never see their password or tokens.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "Server id from connector_status."
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "connector",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

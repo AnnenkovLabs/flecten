@@ -1,0 +1,103 @@
+{
+  "name": "edit",
+  "description": "Replace exact text in one existing file. Read it first and copy source text without displayed line numbers. Pass either one oldString/newString pair or an edits array of non-overlapping replacements against the same original contents. oldString must match once unless replaceAll=true; add surrounding lines to disambiguate. Empty newString deletes the matched text. Preserves line endings and rejects files changed since reading. Use write for a new file. In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start. For .py files prefer standard oldString/newString edits.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "description": "File path, relative to the project or absolute"
+      },
+      "oldString": {
+        "description": "Exact text to replace",
+        "type": "string",
+        "minLength": 1
+      },
+      "newString": {
+        "description": "Replacement text",
+        "type": "string"
+      },
+      "replaceAll": {
+        "description": "Replace every exact occurrence",
+        "type": "boolean"
+      },
+      "edits": {
+        "description": "Several non-overlapping replacements applied together",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "oldString": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Exact text to replace"
+            },
+            "newString": {
+              "type": "string",
+              "description": "Replacement text"
+            },
+            "replaceAll": {
+              "description": "Replace every exact occurrence in this hunk",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "oldString",
+            "newString"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "hashEdits": {
+        "description": "Hashline-anchored edits using LINE:HH references",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "replace",
+                "delete",
+                "insert_after"
+              ],
+              "description": "Hashline edit operation"
+            },
+            "start": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Start line reference in \"LINE:HH\" format"
+            },
+            "end": {
+              "description": "Optional inclusive end line reference in \"LINE:HH\" format",
+              "type": "string",
+              "minLength": 1
+            },
+            "content": {
+              "description": "Replacement or inserted text for replace and insert_after",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "start"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "why": {
+        "description": "Reason for editing outside the project",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

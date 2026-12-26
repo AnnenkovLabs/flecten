@@ -1,0 +1,105 @@
+{
+  "name": "bash",
+  "description": "Unified shell execution, background jobs, and persistent interactive PTY tabs. Default op='run' executes a command (prefer read/grep/glob/edit/write/apply_patch for file ops). Set background=true for servers/long builds (returns job id) or interactive=true for persistent PTY sessions needing stdin or live state across calls. Manage running jobs and PTY tabs with op='list' | 'read' | 'write' | 'wait' | 'stop' and id. Foreground runs snapshot the workspace, kill process trees on timeout, and support expectedOutputs verification.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "op": {
+        "description": "Operation (default 'run'): run a command, list jobs/terminals, read output, write PTY stdin, wait for a job, or stop a job/terminal",
+        "type": "string",
+        "enum": [
+          "run",
+          "list",
+          "read",
+          "write",
+          "wait",
+          "stop"
+        ]
+      },
+      "verification": {
+        "description": "Set true for a foreground run that verifies the task (tests, build or checks).",
+        "type": "boolean"
+      },
+      "command": {
+        "description": "run: shell command to execute; quote paths and arguments",
+        "type": "string"
+      },
+      "cwd": {
+        "description": "Working directory, relative to the project or absolute; default project root",
+        "type": "string"
+      },
+      "timeoutMs": {
+        "description": "Timeout in ms (run default 120000 max 600000; wait max 1800000)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 1800000
+      },
+      "background": {
+        "description": "run: start as a background job and return its id immediately",
+        "type": "boolean"
+      },
+      "interactive": {
+        "description": "run: execute inside a persistent interactive PTY tab (supports op='write')",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "Background job id (e.g. job-1) or interactive PTY tab id (default 'default')",
+        "type": "string",
+        "minLength": 1
+      },
+      "title": {
+        "description": "interactive run: optional tab label",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "input": {
+        "description": "write: raw stdin to send to an interactive PTY",
+        "type": "string"
+      },
+      "lines": {
+        "description": "read/wait/stop: tail lines for background job logs (default 80)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 2000
+      },
+      "offset": {
+        "description": "read: character offset into a background job log",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "expectedOutputs": {
+        "description": "Foreground run only: required output files verified after exit code 0",
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{64}$"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": true,
+  "source": "builtin"
+}

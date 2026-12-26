@@ -80,6 +80,9 @@ export default {
   Workspace: "ワークスペース",
   "Opening task…": "タスクを開いています…",
   "Interface language": "表示言語",
+  "Reopen tabs after a restart": "起動時に前回のタブを開く",
+  "Files, chats, and pages from the side panel stay open after you close the app.":
+    "サイドパネルのファイル、チャット、ページは、アプリを閉じても開いたまま残ります。",
   "The language of buttons, menus, and app messages. The language of agent replies is set separately.":
     "メニューや UI 表示の言語です。エージェントの応答言語とは別に設定されます。",
   "Diagram source": "図のソース",

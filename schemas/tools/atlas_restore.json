@@ -1,0 +1,27 @@
+{
+  "name": "atlas_restore",
+  "description": "Brings a deleted Atlas item back from the trash by its id. If the old name is taken, it comes back under the next free name and the result says which.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Trash id from atlas_list_trash."
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

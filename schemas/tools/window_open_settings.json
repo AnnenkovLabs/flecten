@@ -1,0 +1,43 @@
+{
+  "name": "window_open_settings",
+  "description": "Opens Settings, on the given page when you name one. Use it when the person wants to see or change something themselves, and for everything only they may change, such as access mode, permissions, hooks, MCP servers and provider keys. It changes no setting.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "page": {
+        "type": "string",
+        "enum": [
+          "general",
+          "appearance",
+          "themes",
+          "remote",
+          "computers",
+          "server",
+          "models",
+          "providers",
+          "permissions",
+          "tools",
+          "schedule",
+          "dictionary",
+          "browser",
+          "mcp",
+          "hooks",
+          "skills",
+          "modules",
+          "about"
+        ]
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

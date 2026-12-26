@@ -73,12 +73,10 @@ Before 0.2.12 this mode used Python with `faster-whisper` or `Vosk`. Flecten no 
 
 ## Live Engine Smoke Tests
 
-Standard test runs never download the engine or models. With a populated folder and a mono 16 kHz PCM16 recording, run the real engine through the app:
+Standard test runs never download the engine or models. With a populated folder and a mono 16 kHz PCM16 recording, this test plays the recording into the microphone of the window, runs the real engine and checks the text in the composer:
 
 ```bash
 FLECTEN_VOICE_HOME=/path/to/voice \
 FLECTEN_VOICE_SMOKE_AUDIO=/path/to/speech.wav \
-bun test tests/integration/local-voice.test.ts
+node node_modules/@playwright/test/cli.js test tests/e2e/local-voice.spec.ts
 ```
-
-The same variables make `tests/e2e/local-voice.spec.ts` play the recording into the microphone of the window and check the text in the composer.

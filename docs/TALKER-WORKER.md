@@ -84,7 +84,7 @@ Talker and Worker serialize writes through one shared conversation event queue i
 
 ## Verification
 
-Covered by `tests/integration/worker-supervision.test.ts` (sprint, abort, silent PTY, recovery, rate limit and three parallel worktrees), `tests/integration/conversation.test.ts` (concurrent chat during live shell execution, steering, card cancellation, stop, replay), `tests/integration/conversation-modules.test.ts` (shared Computer runtime, takeover, stop, Talker schema restriction), `tests/unit/worker-mirrors.test.ts` (reference parsing and event projection), and `tests/e2e/conversation.spec.ts` (settings, sidecar, live output streaming, mirrored cards, and session reopen in headless Electron at `1480x940` and `1180x640`).
+Covered by `crates/conversation/tests/supervision.rs` (sprint, abort, silent PTY, recovery, rate limit and three parallel worktrees), `crates/conversation/tests/talker_and_worker.rs` (concurrent chat during live shell execution, steering, card cancellation, stop, replay), `tests/unit/worker-mirrors-ui.test.ts` (reference parsing and event projection), and `tests/e2e/conversation.spec.ts` (settings, sidecar, live output streaming, mirrored cards, and session reopen in headless Electron at `1480x940` and `1180x640`).
 
 ## Worker Context Pages
 

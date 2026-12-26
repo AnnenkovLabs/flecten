@@ -1,0 +1,186 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/agent"]
+exclude = ["flamewake"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+print_stdout = "deny"
+todo = "deny"
+dbg_macro = "deny"
+
+[workspace.dependencies]
+fl-base = { path = "crates/base" }
+fl-text = { path = "crates/text" }
+fl-proto = { path = "crates/proto" }
+fl-proto-services = { path = "crates/proto-services" }
+fl-events = { path = "crates/events" }
+fl-config = { path = "crates/config" }
+fl-ports = { path = "crates/ports" }
+fl-context = { path = "crates/context" }
+fl-checkpoints = { path = "crates/checkpoints" }
+fl-exec = { path = "crates/exec" }
+fl-policy = { path = "crates/policy" }
+fl-store = { path = "crates/store" }
+fl-git = { path = "crates/git" }
+fl-provider-wire = { path = "crates/provider-wire" }
+fl-provider-protocols = { path = "crates/provider-protocols" }
+fl-provider-catalog = { path = "crates/provider-catalog" }
+fl-provider-runtime = { path = "crates/provider-runtime" }
+fl-images = { path = "crates/images" }
+fl-mcp = { path = "crates/mcp" }
+fl-modules = { path = "crates/modules" }
+fl-skills = { path = "crates/skills" }
+fl-memory = { path = "crates/memory" }
+fl-hooks = { path = "crates/hooks" }
+fl-prompt = { path = "crates/prompt" }
+fl-tool-util = { path = "crates/tool-util" }
+fl-diagnostics = { path = "crates/diagnostics" }
+fl-tools-fs = { path = "crates/tools-fs" }
+fl-tools-edit = { path = "crates/tools-edit" }
+fl-tools-shell = { path = "crates/tools-shell" }
+fl-tools-web = { path = "crates/tools-web" }
+fl-tools-session = { path = "crates/tools-session" }
+fl-agent-context = { path = "crates/agent-context" }
+fl-tool-exec = { path = "crates/tool-exec" }
+fl-delegation = { path = "crates/delegation" }
+fl-loop = { path = "crates/loop" }
+fl-session = { path = "crates/session" }
+fl-session-host = { path = "crates/session-host" }
+fl-app-config = { path = "crates/app-config" }
+fl-agent-services = { path = "crates/agent-services" }
+fl-conversation = { path = "crates/conversation" }
+fl-twin-data = { path = "crates/twin-data" }
+fl-twin-agent = { path = "crates/twin-agent" }
+fl-observability = { path = "crates/observability" }
+fl-workspace = { path = "crates/workspace" }
+fl-review = { path = "crates/review" }
+fl-atlas = { path = "crates/atlas" }
+fl-lines = { path = "crates/lines" }
+fl-lines-github = { path = "crates/lines-github" }
+fl-mcp-host = { path = "crates/mcp-host" }
+fl-agent-tools = { path = "crates/agent-tools" }
+fl-orchestration = { path = "crates/orchestration" }
+fl-browser-vault = { path = "crates/browser-vault" }
+fl-browser-extensions = { path = "crates/browser-extensions" }
+fl-browser = { path = "crates/browser" }
+fl-move = { path = "crates/move" }
+fl-daemon-core = { path = "crates/daemon-core" }
+fl-computers = { path = "crates/computers" }
+fl-daemon-remote = { path = "crates/daemon-remote" }
+fl-app = { path = "crates/app" }
+fl-daemon = { path = "crates/daemon" }
+
+aes = "0.9.4"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "json", "query"] }
+base64 = "0.23"
+bytes = "1"
+cbc = { version = "0.2.1", default-features = false, features = ["alloc", "block-padding"] }
+des = "0.9.0"
+emojis = { version = "0.8", default-features = false }
+encoding_rs = "0.8"
+fancy-regex = "0.22.0"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink", "async-await"] }
+globset = "0.4"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+html5ever = "0.40"
+httpdate = "1"
+hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+ignore = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+indexmap = { version = "2", features = ["serde"] }
+jiff = "0.2"
+jsonc-parser = { version = "0.34.2", features = ["serde"] }
+jsonschema = { version = "0.67", default-features = false }
+libc = "0.2"
+markdown = "1"
+markup5ever_rcdom = "0.40.1"
+notify = "8"
+oxc_allocator = "0.164"
+oxc_ast = "0.164"
+oxc_parser = "0.164"
+oxc_span = "0.164"
+portable-pty = "0.9"
+qrcode = { version = "0.15.0", default-features = false }
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "http2", "json", "gzip", "brotli", "socks", "multipart"] }
+ring = "0.17"
+rmcp = { version = "3", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "auth"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+ruzstd = { version = "0.8", default-features = false, features = ["std"] }
+rustc-hash = "2"
+rustix = { version = "1", features = ["process", "fs", "termios"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+scrypt = { version = "0.12.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+serde_norway = "0.9.42"
+sha2 = "0.11"
+sse-stream = "0.2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "net", "sync", "time", "signal", "fs"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-util = { version = "0.7", features = ["io", "codec"] }
+toml = "1.2.3"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+url = "2"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Opening a vault with a password is slow on purpose: without this it takes seconds in tests.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+
+# Half the size of opt-level 3 with 16 units, and the same time to start and to answer.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+# Search, pictures, packed data and the database: small code that runs hot.
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.serde_json]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3

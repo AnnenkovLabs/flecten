@@ -11,7 +11,7 @@ Before writing a single file, check whether the source plugin's idea is already 
 | External plugin category | Flecten native equivalent | Why Flecten's native version is equal or better |
 |---|---|---|
 | Dual-agent / non-blocking chat / background worker | **Talker + Worker** (`conversation.enabled: true`) | Built-in split loop with `< 1 s` Talker responsiveness, live steering, `[[w_...]]` live tool cards, independent role models, and runtime acceptance criteria. |
-| Taste/style learning, "code review critic", user-voice guardrails | **Twin** (`src/twin/`) | 3D digital clone that imports history/memory from 10 AI tools (Claude Code, Codex, Cursor, OMP, Kilo, DeepSeek, OpenCode, Hermes, Command Code, Flecten), learns up to 200 quote-backed traits, watches silently mid-run, and barges into chat in the user's voice. |
+| Taste/style learning, "code review critic", user-voice guardrails | **Twin** (`crates/twin-data/`, `crates/twin-agent/`) | 3D digital clone that imports history/memory from 10 AI tools (Claude Code, Codex, Cursor, OMP, Kilo, DeepSeek, OpenCode, Hermes, Command Code, Flecten), learns up to 200 quote-backed traits, watches silently mid-run, and barges into chat in the user's voice. |
 | Persistent project memory / auto-remembering preferences | **Quote-verified Memory** (`memory` tool, `.flecten/memory.json`) | Primary-model curated, SHA-256 verbatim-quote verified, CAS revisions, topic navigation, zero hallucinated background bots, secret rejection. |
 | Slang/glossary/acronym expander or broken-layout fixer | **Term Dictionary** (`Settings > Memory and dictionary`) | 114-term built-in engineering glossary synced from GitHub + project-local overrides + 0 ms EN/RU/UK wrong-keyboard-layout recovery. |
 | Enhanced grep / AST code search / symbol-aware read | **Sniper Search + Function-Aware Read** (`grep`, `read`) | Native `rg` + AST symbol ranking + top-3 definition expansion + BM25 fallback + enclosing symbol alignment + shared `ReadTracker` across parallel subagents. |
@@ -182,7 +182,7 @@ export default async ({
 };
 ```
 
-Five built-in contracts (`src/core/services/contracts.ts`):
+Five built-in contracts (`js/platform/registry.ts`):
 - `contracts.agent` (`harness.agent@1`): `(prompt, options: LoopOptions) => Promise<LoopResult>` - wrap or replace the agent loop; emit typed `LoopEvent` items via `options.emit`.
 - `contracts.model` (`harness.model@1`): `(request: ModelRequest, signal, provider) => Promise<AsyncIterable<ModelEvent>>` - wrap/route primary model streams (prefix mutations are rejected to protect KV cache).
 - `contracts.tool` (`harness.tool@1`): `(tool, input, context) => Promise<ToolResult>` - wrap/redirect post-validation, post-permission tool execution (e.g., containers/remote hosts).

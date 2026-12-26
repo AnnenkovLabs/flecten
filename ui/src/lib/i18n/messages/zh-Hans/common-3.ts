@@ -79,6 +79,9 @@ export default {
   Workspace: "工作区",
   "Opening task…": "正在打开任务…",
   "Interface language": "界面语言",
+  "Reopen tabs after a restart": "启动时重新打开标签页",
+  "Files, chats, and pages from the side panel stay open after you close the app.":
+    "关闭应用后，侧边面板中的文件、对话和页面仍会保持打开。",
   "The language of buttons, menus, and app messages. The language of agent replies is set separately.":
     "控制菜单与界面文字；智能体回复语言单独设置。",
   "Diagram source": "图表源码",

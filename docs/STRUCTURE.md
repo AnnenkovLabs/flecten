@@ -8,132 +8,118 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 ## Backend
 
+The core is the Cargo workspace in `crates/`; [RUST.md](RUST.md) holds its rules. `js/` is the small JavaScript program that runs the scripts and modules of the user, `schemas/` the tools and answers as a model sees them, `shared/` the contracts of the window.
+
 | Path | Responsibility |
 |---|---|
-| `src/app/server.ts`, `server-handlers.ts`, `sidecar-broker.ts`, `sidecar-attach.ts` | Sidecar JSONL protocol, local IPC broker fan-out, secondary attach/promotion, command schema validation, and responses |
-| `src/daemon/daemon.ts`, `cli.ts`, `client.ts`, `shared/daemon-protocol.cjs` | `flectend` headless core: profile lock, loopback listener, discovery record, `host` commands and their HTTP client; see [DAEMON.md](DAEMON.md) |
-| `shared/flamewake.ts`, `src/daemon/flamewake/`, `flamewake/` | Voice agent contract, child supervision, history, project and line handoffs, desktop tasks and Rust engine |
+| `crates/agent/` | `flecten-agent`: the sidecar behind a window, the daemon and its clients, the command line, and the hosts of scripts and modules. |
+| `crates/agent-context/` | What a run of the agent keeps in the window of the model: the history and its sizes, compaction, rewinding, media for the model, the time of the run and its running calls. |
+| `crates/agent-services/` | What the app builds around its sessions: the parts that follow from the settings, the models of the chats, the small background requests, and the subagents. |
+| `crates/agent-tools/` | The tools that let an agent run Flecten itself: its window, chats, plans, schedules, storage, settings and the rest of the product. |
+| `crates/app/` | The app: every part of the harness put together for one project, its commands and the sidecar. |
+| `crates/app-config/` | The settings as the running app uses them: secrets hidden from and restored for the settings screen, provider checks and model refresh, sign-in, and the parts of a session that follow from the settings. |
+| `crates/atlas/` | Atlas (pages, boards, canvases of a project and of the person) and the stored state of Lines. |
+| `crates/base/` | What every crate of the core stands on: errors, cancellation, tasks, files, paths, text and time. |
+| `crates/browser/` | The browsers of the chats: their tools, permissions, and the process that holds the pages. |
+| `crates/browser-extensions/` | Extensions of the agent browser and the installation of its two browsers. |
+| `crates/browser-vault/` | Logins, profiles, contacts and visited pages of the agent browser, and what a model never reads of them. |
+| `crates/checkpoints/` | Checkpoints of a workspace: what a step changed, kept so that it can be undone and redone. |
+| `crates/computers/` | Other computers: the ones added here (their connections, folders, ports, moves and led chats) and what this computer serves to a computer that added it. |
+| `crates/config/` | Settings: their shape and defaults, loading and saving, stored keys, and the pure questions that several crates ask of them. |
+| `crates/context/` | What goes into the model's window: estimates, budgets, compaction, instructions and terms. |
+| `crates/conversation/` | Chats: one agent, or a Talker who speaks with the user and a Worker who does the work. |
+| `crates/daemon/` | `flectend` with everything only the whole daemon knows (Lines, Flamewake, added computers, remote control, the server link), its `host` command line, and the headless and ACP modes. |
+| `crates/daemon-core/` | The gateway of `flectend`: workspaces with their runtimes, and the HTTP, SSE and WebSocket surface that serves them. |
+| `crates/daemon-remote/` | Remote control of `flectend` (the listener for paired devices, tunnels, notifications) and server mode (the link between a computer and a server, both of its ends). |
+| `crates/delegation/` | Work a chat gives away: subagents with their messages, the fresh look at a finished result, what modules and skills hand to the model, and how far a task is. |
+| `crates/diagnostics/` | Errors in the files a session changes: fast local syntax checks, `tsserver` and language servers, and the notes a writing tool adds to its result. |
+| `crates/events/` | The data language of the core: events, commands, messages and the queue, with the plain types that more than one subsystem reads. Everything that runs lives in the crates above. |
+| `crates/exec/` | Processes of the agent: commands, terminals, background jobs, the sandbox of the system and git worktrees that work as sandboxes. |
+| `crates/git/` | The repository of a chat and its pull requests, through the `git` and `gh` programs. |
+| `crates/hooks/` | Hooks of the user (commands and HTTP endpoints run on events of a session) and the services that modules replace or wrap. |
+| `crates/images/` | Image generation over the APIs of the image services. |
+| `crates/lines/` | Lines: the teammate that keeps threads, watches the person's projects and starts work in them. |
+| `crates/lines-github/` | GitHub as a channel of Lines: one personal App, webhooks on a server, polling elsewhere. |
+| `crates/loop/` | The run of an agent: it asks the model, runs the tools the model calls and goes on until the work is done. |
+| `crates/mcp/` | Client of the Model Context Protocol: connects servers, keeps them healthy and gives their tools, resources, prompts and widgets to the model and the window. |
+| `crates/mcp-host/` | MCP and skills as the app wires them: setup of servers, their sign-ins and secrets, the window's commands, widgets, and the extensions of a session. |
+| `crates/memory/` | Project memory and the pages that take the place of old conversation. |
+| `crates/modules/` | Modules: packages of guides, tools, hooks, pages and services that the user installs into a project and trusts by revision. |
+| `crates/move/` | Carries a chat, its files and its history to another computer. At any moment exactly one copy of the chat can take a turn. |
+| `crates/observability/` | Local diagnostics and anonymous product telemetry. Prompts, outputs, paths and credentials never leave through either. |
+| `crates/orchestration/` | What goes on beside the chat in front of the user: schedules, chats that lead others, and what the chats of a folder know of each other. |
+| `crates/policy/` | What a session may do: the shell reader, the permission rules, the paths of the sandbox and the protection of secrets from a model provider. |
+| `crates/ports/` | Every trait and shared handle through which one subsystem of the harness uses another. |
+| `crates/prompt/` | What opens a run: the system prompt and its environment, attachments, slash commands, the look at the workspace before the first turn, and the rules of goals and retries. |
+| `crates/proto/` | Wire and disk types shared by the runtime and the window, with their validation. |
+| `crates/proto-services/` | Wire and disk types of the product services, with their validation. |
+| `crates/provider-catalog/` | What is known about providers and their models: the public catalogs with their cache, the models a provider lists itself, matching one to the other, and what kind of gateway answers. |
+| `crates/provider-protocols/` | The four protocols that models speak: OpenAI chat completions, OpenAI Responses, Anthropic Messages and Gemini. Each adapter builds the request for one protocol and reads its answer. |
+| `crates/provider-runtime/` | Turns settings into a working model provider: keys, routing per model, failover, the ChatGPT sign-in, images that fit the provider, and the checks of a connection. |
+| `crates/provider-wire/` | The wire to a model provider: HTTP with its limits and retries, server-sent events, the errors that decisions are made on, receipts, and the way from a failing model to its fallback. |
+| `crates/review/` | Code review of a change or an area, and speech recognition. |
+| `crates/session/` | One chat with the model: its state, its queue, its approvals and the runs in it. |
+| `crates/session-host/` | The sessions of a workspace: who runs, what was written down, what goes on after a crash, and how a second process shares them. |
+| `crates/skills/` | Agent Skills: finding them, loading their text, the `skill` tool and its limits, the background choice of skills for a task, and the cards that describe them. |
+| `crates/store/` | What a project keeps on disk: journals of sessions and their list, attachments, pages, the queue, memory, cards of skills, the lock and the trust of the project, and moving older storage over. |
+| `crates/text/` | Pure text algorithms shared by the crates above. |
+| `crates/tool-exec/` | Runs the tool calls of a model: permissions, hooks, locks, reads ahead of time, and the guards that notice when a run goes in circles. |
+| `crates/tool-util/` | What the file tools share: paths, encodings, line references, read tracking, symbols of source files and the repair of tool arguments. |
+| `crates/tools-edit/` | The tools that change existing files: `edit` and `apply_patch`. |
+| `crates/tools-fs/` | The file tools: `read`, `write`, `glob`, `grep` and `notebook_edit`. |
+| `crates/tools-session/` | The tool registry of a session and the tools that work on the session itself. |
+| `crates/tools-shell/` | Tools that run commands: `bash`, `jobs`, `terminal` and `batch_exec`. |
+| `crates/tools-web/` | The `web_fetch` and `web_search` tools. |
+| `crates/twin-agent/` | Twin speaks for the user. It learns their taste from what they wrote to agents, follows a chat in a session of its own and says what they would say about the work. |
+| `crates/twin-data/` | What Twin learns from and where it keeps it: the histories of other agents, this project's settings and the library of cases that every project shares. |
+| `crates/workspace/` | The open project as the window works on it: its files, search and replace, source control, SQLite databases, terminal tabs, and the pull requests of its chats. |
+
+### Contracts and their screens
+
+| Path | Responsibility |
+|---|---|
+| `shared/flamewake.ts`, `flamewake/` | Voice agent contract, child supervision, history, project and line handoffs, desktop tasks and Rust engine |
 | `flamewake/ui/`, `ui/src/components/flamewake/Flamewake.svelte`, `ui/src/lib/flamewake/api.ts`, `store.svelte.ts` | The original React page of Flamewake, built into `ui/dist/flamewake/` and shown in one same-origin frame; the store is only the bridge (`ask` from the page, `tell` and `host` to it), status for the sidebar dot and focus-driven `home` |
 | `shared/browser.ts`, `shared/browser-library.ts`, `shared/browser-placeholders.ts` | Contract of the agent browser with the window, of its passwords, contacts, extensions and history, and the names that hide personal data; see [BROWSER.md](BROWSER.md) |
-| `src/browser/` | Sessions, control, steps, page outline, request card, download and start of the two browsers |
-| `src/browser/logins/`, `passkeys/`, `private-data/` | Encrypted vault, profiles and import; passkeys inside pages; replacing passwords and personal data before a model sees them |
-| `src/browser/extensions/`, `history.ts`, `devtools/` | Extensions for both browsers, visited pages, and the developer tools |
-| `src/tools/browser/`, `prompts/browser/` | The agent's browser tools and the guide of each mode |
+| `prompts/browser/` | The agent's browser tools and the guide of each mode |
 | `ui/src/components/browser/`, `ui/src/components/browser-library/` | The Browser tab, and its section in Settings |
-| `src/lines/desktop.ts`, `ask-person.ts` | Lines desktop tool and the human approval shared with GitHub writes |
-| `shared/remote.ts`, `src/daemon/remote/control.ts`, `storage.ts`, `devices.ts` | Remote schemas, loopback management, settings, pairing, credentials and live device connections |
-| `src/daemon/remote/listener.ts`, `files.ts`, `routes.ts` | Browser API, static files, uploads, workspace protocols, LAN and tunnel lifecycle |
-| `src/server/hub.ts`, `link-client.ts`, `link-store.ts`, `host.ts`, `migrate.ts`, `routes.ts`, `shared/server.ts` | Server mode: the link between a computer and a server, server commands, migration and loopback routes |
-| `shared/computers.ts`, `src/computers/`, `src/git/origin.ts`, `install/computer.sh`, `shell/computer-files.mjs` | Several computers: saved computers and secrets, pairing by link or SSH with installation, presence, remote folders and their relayed runtimes, attachments sent there, and the repository identity that matches folders between computers; see [COMPUTERS.md](COMPUTERS.md) |
-| `shared/moves.ts`, `src/move/` | Moving a chat with its files and history to another computer, the side of the runtime: packing into git bundles, the choice between the old folder, a separate copy and a new one, taking back a land that did not finish, and the mark that holds a chat which left |
-| `src/app/daemon-commands.ts` | Protocol commands the daemon answers itself, before a runtime sees them |
+| `shared/remote.ts` | Remote schemas, loopback management, settings, pairing, credentials and live device connections |
+| `shared/server.ts` | Server mode: the link between a computer and a server, server commands, migration and loopback routes |
+| `shared/computers.ts`, `install/computer.sh`, `shell/computer-files.mjs` | Several computers: saved computers and secrets, pairing by link or SSH with installation, presence, remote folders and their relayed runtimes, attachments sent there, and the repository identity that matches folders between computers; see [COMPUTERS.md](COMPUTERS.md) |
+| `shared/moves.ts` | Moving a chat with its files and history to another computer, the side of the runtime: packing into git bundles, the choice between the old folder, a separate copy and a new one, taking back a land that did not finish, and the mark that holds a chat which left |
 | `ui/src/lib/computers/`, `ui/src/components/computers/`, `ui/src/lib/place.ts` | Computers in the window: settings, sidebar filter, folder browser, chat chip, lost connection notice, and the key of a folder on a given computer |
-| `src/daemon/remote/notifications.ts`, `web-push.ts`, `awake.ts`, `background.ts` | Notification transitions, Web Push delivery, sleep inhibition and user services |
-| `src/daemon/http.ts`, `auth.ts`, `problem.ts`, `schema.ts`, `command-check.ts` | Daemon API routing, request guard (Host, Origin, bearer token), problem details, boundary schemas, and command envelope check |
-| `src/daemon/workspaces.ts`, `workspace.ts`, `runtime-process.ts`, `restart-policy.ts`, `line-pump.ts` | Workspace registry and ids, runtime supervision, reply routing, retention, unattended restarts, and bounded UTF-8 line reading |
-| `src/daemon/sse.ts`, `socket.ts`, `event-ring.ts`, `wire.ts` | Server-sent event and WebSocket transports, bounded replay ring for resumable streams, and daemon-originated messages |
-| `shared/storage-migration.ts`, `src/app/storage-bootstrap.ts`, `src/store/storage-migration/` | Mandatory startup migration gate, typed progress, verified originals, resumable publication, and durable acceptance |
+| `shared/storage-migration.ts` | Mandatory startup migration gate, typed progress, verified originals, resumable publication, and durable acceptance |
 | `ui/src/components/StorageMigration.svelte`, `ui/src/lib/run/storage-migration.svelte.ts` | Non-dismissible migration screen, error retry, and handoff to live runtime status |
-| `shared/review*.ts`, `src/app/review/`, `src/app/review-handlers.ts`, `prompts/review/` | Independent read-only code review tab: git/area scope resolution, single/panel/swarm orchestration, deterministic checks, verification, scoring, and fix handoff; see [REVIEW.md](REVIEW.md) |
+| `shared/review*.ts`, `prompts/review/` | Independent read-only code review tab: git/area scope resolution, single/panel/swarm orchestration, deterministic checks, verification, scoring, and fix handoff; see [REVIEW.md](REVIEW.md) |
 | `ui/src/components/review/`, `ui/src/lib/review/`, `ui/src/lib/i18n/messages/*/review.ts` | Review tab interface: two-column panel with target, lens, mode, and model setup, saved custom lenses, polled run view with findings, coverage, and triage, run history, and seven locale catalogs |
-| `shared/twin*.ts`, `src/app/twin.ts`, `twin-factory.ts`, `twin-handlers.ts` | Twin state, commands, training runs and the wire schemas; see [TWIN.md](TWIN.md) |
-| `src/app/session-twin.ts`, `twin-recorder.ts`, `twin-dispatch.ts` | When Twin wakes in a chat, which words belong to which work, and where its remarks go |
-| `src/app/twin-agent.ts`, `twin-watch.ts`, `src/twin/wake.ts`, `workspace.ts`, `browser.ts`, `tools.ts` | The background agent per chat: model fallback, wake message, confined workspace, `bash` and `read` |
-| `src/twin/library.ts`, `library-view.ts`, `state.ts` | Cases shared by all projects, their Markdown mirror, project switches and migration |
-| `src/twin/extraction.ts`, `inference.ts`, `episodes.ts`, `sources.ts` | Learning: history import with the work around each message, quote checks, and the rule that one event stays a case |
-| `src/security/isolated-sandbox.ts` | Read-only view of selected roots with home hidden, one writable folder and its own process namespace |
-| `src/app/service.ts`, `service-types.ts` | Dependency wiring and public application API |
-| `shared/access-mode.ts`, `src/app/access.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |
-| `src/app/conversation.ts`, `conversation-options.ts`, `worker-tool.ts`, `worker-references.ts` | Independent Talker/Worker sessions, routing, role models, scoped references, and Worker events |
-| `src/app/conversation-budget.ts`, `single-session.ts`, `twin-accounting.ts`, `src/core/session/run-accounting.ts` | Shared durable chat budget, primary and auxiliary call accounting, and missing-receipt tracking |
-| `src/app/worker-run.ts`, `worker-notices.ts`, `worker-watchdog.ts`, `worker-rollback.ts` | Worker execution lifecycle, Talker wake-ups, local incident handles, and checkpoint recovery |
-| `src/core/session/run-clock.ts` | Monotonic clock of every run: deadline, pace, child clocks and the time line after tool batches |
-| `src/core/message-time.ts`, `src/util/local-time.ts` | Local time, pause and date change delivered with each message; formatting in the user's zone |
-| `src/app/worker-recovery.ts`, `conversation-restore.ts` | Operational Worker recovery, session handles, uncertain side effects, and persisted partial progress |
-| `src/app/session-pool.ts`, `recovery.ts`, `session-replay.ts` | Concurrent sessions, crash recovery, and model history reconstruction |
-| `shared/chats.ts`, `shared/actor.ts`, `src/app/chats/`, `src/tools/chats/`, `prompts/chats/`, `prompts/models.yaml` | [Orchestration](ORCHESTRATION.md): the `chats` tool, links between a leading chat and its chats, the wake, and the curated model notes |
-| `shared/model-choice.ts`, `src/app/session-models.ts`, `session-model-options.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
-| `shared/model-variants.ts`, `model-name.ts`, `reasoning-effort.ts`, `src/app/model-families.ts`, `ui/src/lib/models/`, `ui/src/components/models/` | Ids that are levels of one model folded together, the combined model, reasoning and speed popup, and the question before a change that drops the prompt cache |
-| `shared/difficulty.ts`, `src/core/difficulty.ts`, `src/core/subagents/inheritance.ts`, `prompts/difficulty/`, `ui/src/lib/run/difficulty.ts` | Per-chat difficulty mode: prompt delivery, restatement after compaction, Flash inheritance by subagents, and the composer choice; design in [DIFFICULTY.md](DIFFICULTY.md) |
-| `src/core/fresh-look/`, `shared/fresh-look.ts`, `prompts/fresh-look/` | Persistent: an independent read-only look at a finished result, and the loop that returns objections to the author |
-| `shared/task-progress.ts`, `src/core/progress/`, `src/app/task-progress-tracker.ts` | [Task progress](PROGRESS.md) snapshots, evidence, bounded model estimates and per-session lifecycle |
-| `src/app/event-journal.ts`, `session-logs.ts` | Cursor-based live event replay and durable JSONL persistence |
-| `src/app/session-history.ts`, `session-export.ts` | Retention policy, trash, and portable session export |
-| `shared/message-branches.ts`, `src/store/events/branches.ts`, `src/app/message-branches.ts`, `message-attachments.ts`, `session-pages.ts` | Typed message revisions, reused stored attachments, append-only branch selection, branched continuations, and branch-scoped page archives |
-| `src/app/extensions.ts`, `extension-runtime.ts`, `extension-handlers.ts` | MCP/skill lifecycle and UI elicitation requests |
-| `src/app/mcp-service.ts`, `mcp-edit.ts` | The MCP commands of the window: add, import, edit, access, remove, sign-in |
-| `src/app/mcp-widgets.ts`, `mcp-app-context.ts` | MCP widgets: open, call, read, and the note for the next message |
-| `src/app/provider-state.ts`, `provider-ops.ts`, `provider-secrets.ts` | Provider status projection, connectivity probes, catalog sync, and secret redaction |
-| `src/app/provider-auto-refresh.ts`, `src/providers/actualize.ts`, `shared/model-draft.ts`, `ui/src/components/ProviderModelRefresh.svelte` | Hourly model metadata refresh, baseline-preserving manual overrides, open-draft reconciliation, and per-provider settings |
-| `src/config/` | Schema versions, migrations, Zod schemas, defaults, unified global desktop profile, scoped secrets, destination binding, and atomic writes |
-| `src/core/session/` | Canonical session lifecycle, budgets, approvals, run start/stop, and typed events |
-| `src/core/loop/` | Model stream consumption, tool batches, continuation, retries, and emergency compaction |
-| `shared/compaction.ts`, `src/core/session/compact-command.ts`, `src/core/loop/compaction-life.ts`, `src/app/compaction-recovery.ts`, `ui/src/lib/run/compaction-row*.ts`, `ui/src/components/CompactionRow.svelte` | The life of one compaction: typed events, the manual command, the close after a restart, and the single thread row |
-| `src/core/loop/external-access.ts`, `tool-authorization.ts` | Canonical external-directory scopes, chat-wide grants, pre-execution authorization, and logical/OS sandbox updates |
-| `src/core/pages/`, `src/context/` | Typed Worker page lifecycle, archive port, structured summaries, tokenizers, context budget, and pruning |
-| `src/tools/context/run.ts`, `src/store/pages.ts` | `begin`/`complete`/`list`/`read`/`search` context tool and durable segment archive with restore and fork copy |
-| `src/core/queue/`, `goal/`, `subagents/` | Session message queue, goal tracking, and subagent runtime |
-| `shared/hooks.ts`, `src/core/hooks/`, `src/app/hook-test.ts` | Shared hook event catalog and schemas, matcher/executor, and draft dry-run runner; see [HOOKS.md](HOOKS.md) |
-| `src/core/subagents/chat.ts`, `src/tools/task/`, `ui/src/lib/messenger.svelte.ts`, `ui/src/components/AgentChats.svelte`, `AgentDialogue.svelte`, `SubagentChat.svelte` | Agent mailboxes, lifecycle controls, log snapshots, the Chats tab and per-agent history |
-| `src/core/subagents/tasks.ts`, `result.ts`, `src/app/subagent-report.ts` | Independent child task lifecycle, report schema validation, and single tool-free `submit_report` repair pass |
-| `src/core/memory/` | Main-model `memory` tool, topic catalog, batch reads, quote/source verification, schemas, pre-request delivery, and revision visibility |
-| `shared/atlas.ts`, `src/atlas/`, `src/app/atlas-handlers.ts`, `atlas-unfinished.ts`, `src/tools/atlas/` | [Atlas](ATLAS.md) schemas, project and personal files, links, watching, proposals, runtime commands, unfinished sessions and agent tool |
-| `src/lines/github/`, `src/daemon/remote/github.ts`, `site/open/` | The GitHub channel of Lines: the personal App, polling and webhooks, the `github` tool, runtime-made commits for `push` and `open_pr`, progress in the line's comment, Atlas cards with pull requests, and the static page behind "Fix in Flecten" links |
-| `shared/lines-activity.ts`, `ui/src/lib/lines/activity*.ts`, `src/lines/awareness.ts`, `source.ts` | What the person just did in Flecten, as Lines sees it, and where a line finds Flecten's own source |
-| `shared/lines.ts`, `src/lines/`, `src/app/lines-handlers.ts`, `line-origin.ts`, `src/daemon/lines.ts`, `src/tools/lines/` | [Lines](LINES.md) contract, per-line threads, tasks, watches, journal and delivery policy, presence and rhythm, scouts, plugin channels, the daemon observer of task events and incidents, commands and the tools of the Lines session |
-| `src/app/memory.ts`, `src/store/memory.ts`, `memory-mutations.ts` | Workspace-shared `MemoryPort`, CAS updates, atomic reconciliation, metadata cache, audit trail, and legacy migration |
-| `shared/dictionary.ts`, `src/dictionary/`, `src/app/dictionary.ts` | Term schemas, remote category sync, surface-form matching, and project-local memory overrides |
-| `src/core/types/` | Message, event, tool, command, and result types |
-| `src/core/attachments.ts`, `media.ts`, `audio-duration.ts`, `image.ts` | Multimodal content parts, modality checks, image magic-byte detection, and media token estimation |
-| `shared/image-generation.ts`, `src/images/`, `src/tools/image/`, `src/app/image-secrets.ts`, `image-ops.ts` | Image service catalog and settings, one adapter per API format, `generate_image` tool, stored keys and the free connection check |
+| `shared/twin*.ts` | Twin state, commands, training runs and the wire schemas; see [TWIN.md](TWIN.md) |
+| `shared/access-mode.ts` | Shared access-mode catalog, custom-policy detection, and validated security config updates |
+| `shared/chats.ts`, `shared/actor.ts`, `prompts/chats/`, `prompts/models.yaml` | [Orchestration](ORCHESTRATION.md): the `chats` tool, links between a leading chat and its chats, the wake, and the curated model notes |
+| `shared/model-choice.ts` | Per-chat model, reasoning, and variant selection, durable restore, and resolved provider transport options |
+| `shared/model-variants.ts`, `model-name.ts`, `reasoning-effort.ts`, `ui/src/lib/models/`, `ui/src/components/models/` | Ids that are levels of one model folded together, the combined model, reasoning and speed popup, and the question before a change that drops the prompt cache |
+| `shared/difficulty.ts`, `prompts/difficulty/`, `ui/src/lib/run/difficulty.ts` | Per-chat difficulty mode: prompt delivery, restatement after compaction, Flash inheritance by subagents, and the composer choice; design in [DIFFICULTY.md](DIFFICULTY.md) |
+| `shared/fresh-look.ts`, `prompts/fresh-look/` | Persistent: an independent read-only look at a finished result, and the loop that returns objections to the author |
+| `shared/task-progress.ts` | [Task progress](PROGRESS.md) snapshots, evidence, bounded model estimates and per-session lifecycle |
+| `shared/message-branches.ts` | Typed message revisions, reused stored attachments, append-only branch selection, branched continuations, and branch-scoped page archives |
+| `shared/model-draft.ts`, `ui/src/components/ProviderModelRefresh.svelte` | Hourly model metadata refresh, baseline-preserving manual overrides, open-draft reconciliation, and per-provider settings |
+| `shared/compaction.ts`, `ui/src/lib/run/compaction-row*.ts`, `ui/src/components/CompactionRow.svelte` | The life of one compaction: typed events, the manual command, the close after a restart, and the single thread row |
+| `shared/hooks.ts` | Shared hook event catalog and schemas, matcher/executor, and draft dry-run runner; see [HOOKS.md](HOOKS.md) |
+| `ui/src/lib/messenger.svelte.ts`, `ui/src/components/AgentChats.svelte`, `AgentDialogue.svelte`, `SubagentChat.svelte` | Agent mailboxes, lifecycle controls, log snapshots, the Chats tab and per-agent history |
+| `shared/atlas.ts` | [Atlas](ATLAS.md) schemas, project and personal files, links, watching, proposals, runtime commands, unfinished sessions and agent tool |
+| `site/open/` | The static page behind the "Fix in Flecten" links of the GitHub channel |
+| `shared/lines-activity.ts`, `ui/src/lib/lines/activity*.ts` | What the person just did in Flecten, as Lines sees it, and where a line finds Flecten's own source |
+| `shared/lines.ts` | [Lines](LINES.md) contract, per-line threads, tasks, watches, journal and delivery policy, presence and rhythm, scouts, plugin channels, the daemon observer of task events and incidents, commands and the tools of the Lines session |
+| `shared/dictionary.ts` | Term schemas, remote category sync, surface-form matching, and project-local memory overrides |
+| `shared/image-generation.ts` | Image service catalog and settings, one adapter per API format, `generate_image` tool, stored keys and the free connection check |
 | `ui/src/lib/image-sketch/` | Drawing shown while a picture is generated: composition motifs, strokes and their player |
-| `src/app/vision.ts`, `src/core/session/vision.ts`, `src/core/loop/vision.ts` | Vision helper selection, image description fallback for text-only models, caching, and cost accounting |
-| `src/skills/` | Skill discovery, SHA-256 trust, catalog, activation, `allowed-tools` scoping, resources, replay, Scout request, and metadata writer |
-| `src/core/skills/` | Port and step-boundary delivery of background-selected skills |
-| `src/app/skill-scout.ts`, `skill-conversation.ts`, `skill-service.ts` | Background selection lifecycle, the conversation it reads, and service wiring |
-| `src/app/skill-cards.ts`, `src/store/skill-cards.ts` | User-started metadata job and its per-user card file |
-| `src/mcp/` | SDK transports, OAuth PKCE, health checks, tool/resource/prompt catalogs, elicitation, server views and widget pages |
-| `src/mcp/setup/` | Recognizing, finding and searching servers to add, and MCP bundles |
-| `src/config/mcp-secrets.ts` | Keys of MCP servers in the secret store |
 | `scripts/sync-mcp-logos.mjs` | Downloads the service logos in `ui/public/mcp-logos` and writes `ui/src/lib/mcp/logos.generated.ts` |
-| `src/modules/`, `src/core/modules/`, `src/app/modules.ts` | SDK/MCP module bundles, session/project platform services, hot-loading, dependency graph, trust, and append-only context |
-| `src/modules/marketplace.ts`, `marketplace-download.ts`, `shared/module-marketplace.ts` | Built-in and HTTPS module catalogs, package verification, dependency resolution, and marketplace IPC |
-| `src/marketplace/index.json` | Empty built-in catalog compiled into the binary with no implicit remote seeding |
-| `src/core/services/`, `src/app/session-storage.ts` | `replace`/`wrap`/`provide`/`require` typed service container, leases, and unified event-log/index storage |
-| `src/core/types/event-schema.ts` | Shared Zod event schemas for native drivers and durable log readers |
-| `src/commands/` | User-level and project-level slash commands |
-| `src/security/provider-protection.ts`, `src/security/provider-secrets/`, `shared/provider-protection.ts` | Per-provider secret tagging, reversible placeholders, and bounded response checks; see [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md) |
-| `src/providers/gateway-detection.ts`, `gateway-signals.ts` | Unauthenticated detection of public New API / One API gateway signatures |
-| `src/providers/` | Four protocol adapters, HTTP/SSE transport, auth helpers, model catalog, probes, discovery, and failover |
-| `src/providers/chatgpt/`, `shared/chatgpt.ts` | ChatGPT sign-in (`oauth.ts`), stored accounts (`store.ts`), the sticky account pool and its usage limits (`pool.ts`, `account.ts`, `limits.ts`), the streaming request that moves to the next account (`stream.ts`) and the plan's model list (`models.ts`) |
-| `src/app/chatgpt-service.ts`, `chatgpt-handlers.ts` | What a sign-in adds to the settings, and the `chatgpt.*` commands |
-| `src/providers/forced-tools.ts`, `claude-strict-schema.ts`, `src/config/model-compat.ts` | Documented forced tool use limits, the tool choice each request sends, strict schemas within the Claude subset, and per-model compatibility settings |
-| `src/providers/model-metadata.ts`, `ui/src/lib/settings/model-metadata.ts` | Generation-free model capability/limit lookup from provider APIs and catalog |
-| `src/providers/model-identity.ts`, `model-version-order.ts` | Catalog metadata matching across canonical IDs, declared version/tier orders and uncensored/abliterated derivatives, preserving checkpoints and API precedence |
-| `src/translation/`, `src/app/translation.ts` | Streaming Markdown/text node translation, bounded cache, session agent language, localized view projection, and provider routing |
-| `src/tools/` | Tool registry, argument repair, output budgets, log persistence, and built-in tools |
-| `src/tools/tool-search.ts`, `registry.ts`, `src/providers/anthropic-deferred.ts` | Tools that wait until loaded: search, loading, restoration across compaction and reopen, and native loading on the Anthropic API |
-| `src/tools/jobs/remote.ts`, `remote-runner.py`, `ssh-capability.ts` | Durable remote Linux jobs, process identity verification, reconnect, and scoped SSH agent access |
-| `src/tools/util/scratch.ts`, `src/security/session-grant.ts` | Session-scoped scratch directories and owner/policy-versioned grants |
-| `src/tools/grep/line-matcher.ts`, `glob/gitignore.ts`, `read/run.ts` | Interruptible regex worker, nested `.gitignore` scopes, and mid-line/byte-bounded file reads |
-| `src/sandbox/` | Sandboxes: git worktree lifecycle, port leases, include-list copy, project setup, records, and the manager; see [SANDBOXES.md](SANDBOXES.md) |
-| `src/app/agent/plan.ts`, `plan/`, `worktree.ts`, `src/app/sandbox-move.ts`, `src/security/holds.ts`, `read-only-command.ts`, `src/core/loop/carried-plan.ts`, `shared/plan.ts`, `ui/src/components/PlanCard.svelte`, `PlanDock.svelte`, `plan/` | [Plan mode](PLAN.md) and moving a running chat into a worktree: the tools, the plan files, the review, the refusals of the permission layer and the classifier of reading commands |
-| `src/tools/notebook/` | `notebook_edit`: one cell of a Jupyter notebook |
-| `src/app/sandbox-session.ts`, `subagent-sandbox.ts`, `sandbox-handlers.ts` | Session options bound to a sandbox, subagent worktree isolation and folder inheritance, and the `sandboxes.*` commands |
-| `src/app/voice-handlers.ts` | The `voice.*` and `vr.*` commands: dictation, speech and the scenes a headset asks for |
-| `shared/git.ts`, `src/git/`, `src/app/git-service.ts`, `git-handlers.ts` | Git status, commits, push, update and branch switching in the project or chat worktree, with progress and change events |
-| `src/github/`, `src/app/pull-service.ts`, `pull-handlers.ts`, `pull-links.ts`, `pull-watch.ts`, `src/tools/github/` | GitHub CLI transport, pull request details and actions, chat links and watches, and the project GitHub tool |
-| `shared/schedule.ts`, `src/app/schedule/`, `src/app/agent/schedule.ts`, `monitor.ts` | Cron and one-time entries, wake-ups, monitors and the runs that wake a chat; see [SCHEDULE.md](SCHEDULE.md) |
-| `src/terminal/` | Persistent PTY, background jobs, process-tree termination, and resource monitors |
-| `src/terminal/command-completion.ts` | Explicit shell command framing with nonce, exit code, and intact line endings across ConPTY/POSIX |
-| `src/terminal/process-scope.ts`, `native-processes.ts`, `windows-processes.ts` | Inherited Linux process markers, POSIX process/socket metrics, and schema-validated Windows CIM snapshots |
-| `src/security/` | PermissionEngine, workspace trust, OS/logical sandbox, protected paths, and secret backends |
-| `src/security/shell-lexer.ts`, `shell-expansions.ts`, `shell-paths.ts`, `src/tools/util/mutation-path.ts` | Lexer-driven shell path extraction and pre-mutation canonical path re-verification |
-| `src/store/` | Durable event log, message queue, page archives, memory store, and file/shell checkpoints |
-| `src/util/abort.ts`, `mutex.ts`, `atomic.ts` | Abortable IO waits, async mutexes, and deadline-bounded atomic file writes |
-| `src/util/child-pipe.ts` | Child stdin writes whose broken-pipe rejection must never end the agent process |
-| `src/observability/` | Bounded structured logs, counters, trace IDs, crash reports, diagnostic bundles, and opt-in telemetry |
-| `src/util/`, `src/errors/` | Pure utility helpers and typed error hierarchy |
+| `shared/module-marketplace.ts` | Built-in and HTTPS module catalogs, package verification, dependency resolution, and marketplace IPC |
+| `shared/provider-protection.ts` | Per-provider secret tagging, reversible placeholders, and bounded response checks; see [PROVIDER-PROTECTION.md](PROVIDER-PROTECTION.md) |
+| `shared/chatgpt.ts` | ChatGPT sign-in, stored accounts, the sticky account pool and its usage limits, the streaming request that moves to the next account and the plan's model list |
+| `ui/src/lib/settings/model-metadata.ts` | Generation-free model capability/limit lookup from provider APIs and catalog |
+| `shared/plan.ts`, `ui/src/components/PlanCard.svelte`, `PlanDock.svelte`, `plan/` | [Plan mode](PLAN.md) and moving a running chat into a worktree: the tools, the plan files, the review, the refusals of the permission layer and the classifier of reading commands |
+| `shared/git.ts` | Git status, commits, push, update and branch switching in the project or chat worktree, with progress and change events |
+| `shared/schedule.ts` | Cron and one-time entries, wake-ups, monitors and the runs that wake a chat; see [SCHEDULE.md](SCHEDULE.md) |
 
 ## VR client
 
@@ -146,7 +132,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 | `shell/remote-bridge.mjs`, `summary-protocol.mjs`, `summary-protocol.d.mts`, `workspace-media.mjs` | Remote IPC and desktop presence, shared summary, module and media responses |
 | `shell/main.mjs` | Electron lifecycle, window management, and wiring of the daemon bridge to the window |
 | `shell/agent-bridge.mjs`, `daemon-client.mjs`, `daemon-link.mjs`, `workspace-lease.mjs`, `workspace-waits.mjs`, `agent-process.mjs` | Daemon client of the shell: discovery, owned daemon start, workspace attach with cursor resume, busy workspace retention across project switches, and agent launch resolution |
-| `shared/project-index.cjs`, `shell/projects.mjs`, `src/app/project-list.ts`, `project-trust.ts` | Saved workspaces, canonical trust state, active workspace switching, and cross-project session listing |
+| `shared/project-index.cjs`, `shell/projects.mjs` | Saved workspaces, canonical trust state, active workspace switching, and cross-project session listing |
 | `shell/preload.cjs`, `agent-commands.json` | Validated `window.desktop` IPC bridge and command allowlist |
 | `shell/deep-links.mjs`, `window-state.mjs` | Deep-link session routing and monitor-aware window bounds restoration |
 | `shell/updater.mjs` | Ed25519-verified update loop: scheduled checks, background download, and restart/quit installation |
@@ -189,24 +175,23 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 ## Prompts, Tooling, and Verification
 
-`tests/integration/remote.test.ts` covers pairing, workspace access and revocation. `tests/unit/remote-web-push.test.ts` covers the RFC 8291 encryption vector.
-
 - `prompts/`: System prompt Markdown, capability sections, role contracts, and completion protocols; `memory.md`, `memory-checkpoint.md`, and `tool-description-memory.md` define the memory contract.
 - `scripts/`: Build pipelines, lint/architecture rules, docs-as-code checks, coverage, packaged smoke tests, and release tooling.
+- `crates/*/tests/`: Tests of the core, by crate.
 - `tests/unit/`, `tests/integration/`, `tests/smoke.test.ts`, `vr/src/**/*.test.ts`: Tests exercising real services and protocol adapters against local fixtures.
 - `tests/e2e/`: Headless Electron suite with a local mock provider covering core user journeys and visual regression at 1480x940 and 1180x640.
-- `tests/fixtures/modules/`: Reference SDK module packages kept exclusively for tests rather than shipped in builds; `computer-use/` exercises Linux Computer Use (session control, private Xvfb/D-Bus display backend, bounded AT-SPI tree, instructions, and Computer surface) via `tests/integration/computer-use.test.ts`.
+- `tests/fixtures/modules/`: Reference SDK module packages kept exclusively for tests rather than shipped in builds.
 - `.github/workflows/`: Reusable quality gates, text/LCOV coverage, Electron visual regression, per-OS packaged smoke tests, signing/release pipelines, and diagnostics.
 - `docs/`: Architecture, wire protocol, tools, extensions, modules, security model, and feature guides.
 
-`docs/MEMORY.md` specifies the memory runtime and token budgets. `src/tools/memory/run.ts` implements the `memory` tool, while compaction checkpoints piggyback on `src/core/pages/writer.ts` without an extra model round-trip.
+`docs/MEMORY.md` specifies the memory runtime and token budgets. `crates/memory/src/execute.rs` implements the `memory` tool, while compaction checkpoints piggyback on `crates/memory/src/pages/writer.rs` without an extra model round-trip.
 
 ## Data Flow
 
 1. Electron attaches to the `flectend` daemon of its profile or starts one, and opens the selected workspace or the profile's `projectless` workspace; the daemon spawns the workspace runtime (the sidecar), which acquires `.flecten/sidecar.lock`.
 2. `app` loads config, secrets, instructions, and extensions, then constructs the tool/provider registries and `SessionPool`.
 3. The renderer dispatches allowlisted commands through `preload.cjs`; the shell forwards them over its WebSocket and the daemon writes them to the runtime's pipe. The renderer never reads files or calls models directly.
-4. `core/session` drives the run loop, message queue, approvals, and tools, emitting typed events.
+4. `crates/session` drives the run loop, message queue, approvals, and tools, emitting typed events.
 5. `app` redacts secrets, fsyncs durable event records, and publishes to the in-memory live journal; the daemon stamps each line with a cursor and fans it out, and the renderer receives session-tagged, sequenced events.
 6. `run.svelte.ts` projects UI state and reconciles canonical snapshots on IPC completion; reopening a chat hydrates from `events.jsonl`, `events.replay`, and live status.
 
@@ -218,9 +203,9 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 - `daemon` owns runtime process supervision and the local API; it relays JSON lines and observes typed session transitions for remote notifications.
 - `providers` translates canonical messages and tool schemas into wire protocols without knowing about the agent loop.
 - `tools` validates schemas, permissions, and canonical paths prior to execution; all tool output is treated as untrusted data.
-- `app` wires domain ports together; new domain capabilities belong in dedicated modules rather than growing `service.ts`.
+- `app` wires domain ports together; new domain capabilities belong in dedicated modules rather than growing `crates/app`.
 
-IDE workspace services: `workspace-files.ts` validates file operations, `workspace-search.ts` runs workspace search, `workspace-replace.ts` applies verified replacement plans, `workspace-git.ts` wraps Git operations, and `ide-terminal.ts` owns the user's interactive PTY. In the renderer, `ide/commands.ts` defines commands and keybindings, `layout.svelte.ts` persists layout preferences, `search.svelte.ts` manages search/replace state, and `git.svelte.ts` projects Git status. IDE components receive workspace state via props and never touch the filesystem directly.
+IDE workspace services: `crates/workspace` validates file operations, runs workspace search, applies verified replacement plans, wraps Git operations, and owns the user's interactive PTY. In the renderer, `ide/commands.ts` defines commands and keybindings, `layout.svelte.ts` persists layout preferences, `search.svelte.ts` manages search/replace state, and `git.svelte.ts` projects Git status. IDE components receive workspace state via props and never touch the filesystem directly.
 
 Talker/Worker UI: `ui/src/lib/run/worker.svelte.ts`, `ui/src/lib/run/thread-segments.ts`, `ui/src/lib/run/internal-tools.ts`, `markdown/tool-references.ts`, and `MirroredMarkdown.svelte` project Talker and Worker into one unified `ThreadView` and `RunGroup` activity trace, hiding internal coordination tools while keeping the composer seamlessly responsive during execution.
 

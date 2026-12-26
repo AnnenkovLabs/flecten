@@ -1,0 +1,22 @@
+[package]
+name = "fl-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "flecten-agent"
+path = "src/main.rs"
+
+[dependencies]
+fl-app.workspace = true
+fl-base.workspace = true
+fl-daemon.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[lints]
+workspace = true

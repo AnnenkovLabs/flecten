@@ -1,0 +1,19 @@
+{
+  "name": "atlas_list_trash",
+  "description": "Lists what was deleted from Atlas in both spaces, newest first, with the id that atlas_restore takes.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

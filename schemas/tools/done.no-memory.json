@@ -1,0 +1,28 @@
+{
+  "name": "done",
+  "description": "Call alone after all tool results when done. Give `summary` and concrete `evidence` (passed checks, changed files). Optionally add <=3 `memoryCandidates` for durable preferences, corrections, or non-obvious facts using verbatim quotes and `expectedRevision`; omit otherwise. Never save progress, own claims, secrets, or duplicates; rejected candidates never block done.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "minLength": 1
+      },
+      "evidence": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "summary",
+      "evidence"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

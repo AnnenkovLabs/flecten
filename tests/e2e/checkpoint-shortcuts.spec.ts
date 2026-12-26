@@ -132,3 +132,23 @@ test("only a visible, selected task can undo or redo freshly listed files", asyn
     await h.close();
   }
 });
+
+test("the end of a run leaves the focus where the person put it", async () => {
+  const h = await launchApp({ locale: "en", reply: "Notes ready.", delayMs: 1500 });
+  const { page } = h;
+  try {
+    await page.getByRole("button", { name: "New task", exact: true }).click();
+    await page.locator("#prompt").fill("Write notes");
+    await page.locator("#prompt").press("Enter");
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    await expect(stop).toBeVisible();
+    await page.locator("#tab-thread").click();
+    await expect(stop).toBeHidden({ timeout: 45_000 });
+    // The composer asks for the focus in the next frames, so the check waits for them.
+    await page.waitForTimeout(500);
+    await expect(page.locator("#tab-thread")).toBeFocused();
+    expect(h.consoleErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});

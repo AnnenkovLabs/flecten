@@ -1,6 +1,6 @@
 # Built-In Tools
 
-Canonical built-in definitions live in `src/tools/builtin.ts`. Models receive exact tool names, descriptions, and JSON Schemas from the active session registry: `task` dynamically lists available subagent roles, `skill` appears when skills are discovered, and external MCP tools register after workspace trust is granted.
+Canonical built-in definitions live in `crates/app/src/`. Models receive exact tool names, descriptions, and JSON Schemas from the active session registry: `task` dynamically lists available subagent roles, `skill` appears when skills are discovered, and external MCP tools register after workspace trust is granted.
 
 ## Catalog
 
@@ -36,7 +36,7 @@ Canonical built-in definitions live in `src/tools/builtin.ts`. Models receive ex
 
 ## Running Flecten
 
-Tools an agent uses on Flecten itself (`src/app/agent`).
+Tools an agent uses on Flecten itself (`crates/agent-tools/`).
 
 | Tool | Arguments | Contract and limits |
 |---|---|---|
@@ -80,7 +80,7 @@ Tools an agent uses on Flecten itself (`src/app/agent`).
 | `write_draft_in_prompt_input` | `text` | Rare. Puts an unsent draft into the message field of this chat, below what is already there. Works while the person reads another chat of the project; refused while they type in this one. |
 | `appearance_read`, `appearance_change` | `theme?`, `language?`, `scale?` | Common. Only existing values; an error lists them. |
 | `settings_read` | `section?` | Common. Permission `read`. Settable values with their meaning; no secrets. |
-| `settings_change` | `setting`, `currentValue`, `value?`, `provider?`, `model?` | Common. Permission `write`, always confirmed. One key of a closed list (`src/app/agent/view/settable.ts`); access mode, permissions, sandbox, trust, hooks, MCP, modules and provider keys or addresses are not on it. |
+| `settings_change` | `setting`, `currentValue`, `value?`, `provider?`, `model?` | Common. Permission `write`, always confirmed. One key of a closed list (`crates/agent-tools/src/view/settable.rs`); access mode, permissions, sandbox, trust, hooks, MCP, modules and provider keys or addresses are not on it. |
 | `atlas_move` | `space?`, `from`, `to` | Rare. Talker and Worker. Moves or renames a page or subtree and rewrites wiki links. Permission `write`. |
 | `atlas_delete` | `space?`, `path` | Rare. Talker and Worker. To the Atlas trash, after confirmation. |
 | `atlas_list_trash`, `atlas_restore` | `space?`; `id` | Rare. Talker and Worker. Lists trashed pages and brings one back. |
@@ -189,7 +189,7 @@ Children have a scoped `agent_chat` tool with only `list`, `send`, `history` and
 
 ## Loading tools on demand
 
-A waiting tool is known by name before it is loaded. Every MCP tool waits, and a built-in tool waits by its `loading` mark: `rare` waits for every model, `common` for frontier models, and `large` only for a model with a context window of up to 100,000 tokens (`SMALL_CONTEXT_WINDOW` in `src/core/session/model-profile.ts`), for which `common` tools wait too. Tools without a mark are always loaded. Schemas share the prompt budget with the skill catalog, so a tool that few chats need is `rare`.
+A waiting tool is known by name before it is loaded. Every MCP tool waits, and a built-in tool waits by its `loading` mark: `rare` waits for every model, `common` for frontier models, and `large` only for a model with a context window of up to 100,000 tokens (`SMALL_CONTEXT_WINDOW` in `crates/session/src/model_profile.rs`), for which `common` tools wait too. Tools without a mark are always loaded. Schemas share the prompt budget with the skill catalog, so a tool that few chats need is `rare`.
 
 - The `tool_search` description lists every waiting tool by name, grouped by group or MCP server. A short system prompt section asks the model to read the names and load what fits, and for other than frontier models it names up to two waiting groups.
 - `tool_search` takes `names`, `query`, or both. A query ranks names highest, then group, description and argument text, and loads 5 matches unless `limit` says otherwise. A query that names a group of up to 8 tools loads the whole group.
@@ -239,7 +239,7 @@ The registry resolves tool names (supporting explicit recovery aliases like `rea
 
 The loop records validated calls with canonical names and arguments so page state and external tool activation survive replay. Successful repairs set the diagnostic flag `repaired` without adding any text to the model's tool result. The tool's own notices and errors are preserved. Rejected calls retain their original arguments for correction. Invalid context arguments count toward the same three-step correction limit as other invalid inputs.
 
-Operation-specific rules stay in the runtime schema even when a provider requires a flat object. The registry builds schemas from accepted inputs so defaulted fields remain optional. Shared conversion in `src/util/schema-flatten.ts` exposes the fields of each operation for strict-mode null handling.
+Operation-specific rules stay in the runtime schema even when a provider requires a flat object. The registry builds schemas from accepted inputs so defaulted fields remain optional. Shared conversion in `crates/base/src/` exposes the fields of each operation for strict-mode null handling.
 
 ## Permissions, Retries, and Cancellation
 

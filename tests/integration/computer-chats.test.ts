@@ -2,7 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { waitFor } from "../helpers/daemon";
+import { waitFor } from "../helpers/daemon-client";
 import {
   chatId,
   closeComputers,

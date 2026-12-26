@@ -1,0 +1,46 @@
+{
+  "name": "user_terminal_run",
+  "description": "Type one command line into a terminal tab the user can watch and stop. Use it for dev servers, watchers and other things that should keep running in front of them; use bash for commands whose result you only need yourself. It opens a new tab, or reuses one it opened before when that tab is at an empty prompt. Returns what the tab shows after a moment, without waiting for the command to finish.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "command": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000,
+        "description": "One line, typed as is and sent with Enter."
+      },
+      "tab": {
+        "description": "A tab user_terminal_run opened earlier. Leave out to open a new one.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "title": {
+        "description": "Title of a new tab.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "cwd": {
+        "description": "Folder of a new tab.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "required": [
+      "command"
+    ],
+    "additionalProperties": false
+  },
+  "group": "terminal",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

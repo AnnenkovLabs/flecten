@@ -1,0 +1,43 @@
+{
+  "name": "browser_styles",
+  "description": "Explain how an element looks: its box, computed values, and for each the CSS rule that wins with file and line, and the rules it overrides. Pass state to see the hover, focus or active styles.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "description": "Ref of the element in the outline."
+      },
+      "properties": {
+        "description": "CSS properties to explain; default is all that a rule sets.",
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        }
+      },
+      "state": {
+        "description": "Force this state while reading.",
+        "type": "string",
+        "enum": [
+          "hover",
+          "focus",
+          "active",
+          "focus-visible"
+        ]
+      }
+    },
+    "required": [
+      "ref"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

@@ -1,0 +1,137 @@
+{
+  "name": "watch",
+  "description": "Create and manage watches: background checks that run on a schedule or on an event, only look and read, and report to you when they find something new. You decide what the person hears.\n\nUse one for anything that has to be looked at again later without the person asking each time: a result that depends on something that has not happened yet, a look worth repeating on a rhythm, or work that now waits on something outside it. Decide by what the work needs, not by the words they used. Tell them what it checks and how often. Never say you will keep an eye on something before the watch exists.\n\nThe `title` is for the person: what you look after for them, in up to eight ordinary words of their language.\n\nA watch runs fresh, without this conversation, so write the rest for that reader:\n- `instruction`: what to look at and where the original lives (the PR, branch, page, task), and to look everywhere the news could show up, not one thread.\n- `news`: what counts as worth reporting.\n- `until`: when to stop. Every watch ends when its condition is met, its thread closes, or after 14 days without news.\n\nLook for an existing watch that does the job before you create one. `list`, `create`, `update`, `pause`, `resume`, `delete`, `run_now`.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "create",
+          "update",
+          "pause",
+          "resume",
+          "delete",
+          "run_now"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "watch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "instruction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "news": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "until": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "every": {
+                    "type": "object",
+                    "properties": {
+                      "minutes": {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 10080
+                      }
+                    },
+                    "required": [
+                      "minutes"
+                    ]
+                  }
+                },
+                "required": [
+                  "every"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "properties": {
+                      "time": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                          },
+                          {
+                            "type": "string",
+                            "const": "rest_end"
+                          }
+                        ]
+                      },
+                      "days": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 6
+                        }
+                      }
+                    },
+                    "required": [
+                      "time",
+                      "days"
+                    ]
+                  }
+                },
+                "required": [
+                  "daily"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "event"
+                ]
+              }
+            ]
+          },
+          "respectRest": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

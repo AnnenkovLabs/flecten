@@ -31,7 +31,7 @@ better-trailer/
   timeline.html
 ```
 
-Only `schemaVersion`, `name`, `version`, and `description` are required; all other fields are optional and strictly validated by `src/modules/manifest.ts`. Authors define arbitrary `capabilities` tags; the harness contains no hardcoded task classifier or module taxonomy.
+Only `schemaVersion`, `name`, `version`, and `description` are required; all other fields are optional and strictly validated by `crates/modules/src/manifest.rs`. Authors define arbitrary `capabilities` tags; the harness contains no hardcoded task classifier or module taxonomy.
 
 ```json
 {
@@ -78,7 +78,7 @@ export default ({ apiVersion, server, z, workspace, moduleRoot }) => {
 };
 ```
 
-`ModuleHost` and `ModuleSetup` types live in `src/modules/sdk.ts` (`apiVersion` is `1`). `server` is a standard `@modelcontextprotocol` `McpServer` supporting tools, resources, prompts, and catalog-change notifications, exposed through the module gateway.
+`ModuleHost` and `ModuleSetup` types live in `js/sdk.ts` (`apiVersion` is `1`). `server` is a standard `@modelcontextprotocol` `McpServer` supporting tools, resources, prompts, and catalog-change notifications, exposed through the module gateway.
 
 Optional `runtime.readOnlyTools` lists exact canonical tool names (for example, `mcp_module_computer-use__runtime_status`) covered by the trusted revision's SHA-256. Listed tools evaluate against the `read` permission policy rather than mutating `mcp` policy (external MCP `readOnlyHint` annotations alone never grant this), while explicit `mcp` deny rules, parent restrictions, and human checkpoints still take precedence. Changing `readOnlyTools` invalidates the revision hash and requires re-trusting; authors remain responsible for ensuring listed tools have no side effects, as trusted native processes run with the user's OS account privileges.
 
@@ -102,7 +102,7 @@ A module can also declare `platform.entry` to wrap or replace internal core serv
 
 `scope: "session"` activates within the current chat (driver replacements take effect on the next run; model, tool, and compaction overrides apply before their next invocation). `scope: "project"` loads after both project and revision trust are granted, prior to session history recovery, and is surfaced explicitly in Settings before trusting; `harness.storage@1` requires `scope: "project"`.
 
-Types live in `src/modules/platform-sdk.ts`. Setup receives `{ workspace, moduleRoot, sessionId, signal, z, defineService, contracts, services, effect }` and runs in-process inside the sidecar with full sidecar privileges. Schema validation and permission checks do not sandbox in-process code: authors must honor `AbortSignal`, emit valid protocol events, respect resource limits, and write state outside `moduleRoot`.
+Types live in `js/platform-sdk.ts`. Setup receives `{ workspace, moduleRoot, sessionId, signal, z, defineService, contracts, services, effect }` and runs in a `flecten-js` process of its own with the full rights of the user ([RUST-JS-HOST.md](RUST-JS-HOST.md)). Schema validation and permission checks do not sandbox this code: authors must honor `AbortSignal`, emit valid protocol events, respect resource limits, and write state outside `moduleRoot`.
 
 | Contract | Replaced seam |
 |---|---|
@@ -144,7 +144,7 @@ const result = await measure({ seconds: 2, fps: 24 }, signal);
 
 Every service call validates inputs and outputs with Zod. Schema mismatches, missing dependencies, or duplicate `provide` registrations abort activation atomically. `effect` cleanups run in reverse order on rollback or unload before deleting source snapshots, surfacing any cleanup errors in module status.
 
-Each in-flight call leases a consistent snapshot of composed services until its `Promise` or async stream settles, so hot-reloading a dependency mid-call affects only subsequent calls and cancels the old lifecycle `signal` once the last lease drains. Note that synchronous infinite loops inside in-process JS cannot be preempted, and Bun retains imported ESM modules in process memory until sidecar restart (offload frequently reloaded heavy code to a worker or `runtime.entry`).
+Each in-flight call leases a consistent snapshot of composed services until its `Promise` or async stream settles, so hot-reloading a dependency mid-call affects only subsequent calls and cancels the old lifecycle `signal` once the last lease drains. Each loaded revision has a process of its own, so a reload frees all of its memory and a crash or an endless loop does not stop the core. A process that ended is started again before the next turn.
 
 Custom `contracts.agent` drivers return a validated `LoopResult` and emit typed `LoopEvent` items via `options.emit` to share UI projection, budgets, and durable logging. See [frame-workflow](../tests/fixtures/modules/frame-workflow/) (paired with [frame-service](../tests/fixtures/modules/frame-service/)) and [sqlite-journal](../tests/fixtures/modules/sqlite-journal/) (`bun:sqlite` storage backend in `.flecten/module-journal.sqlite`). Active service owners, IDs, and modes appear in Settings and `module status`, consuming zero prompt tokens when no instructions are attached.
 
@@ -300,9 +300,9 @@ Defaults allow up to 16 active modules (`modules.maxActive`) and 32,000 combined
 
 ## Implementation and Tests
 
-- `src/modules/`: manifests, snapshots, catalog/watcher, dependency solver, runtime generations, and MCP gateway.
-- `src/core/modules/`: session port and append-only context delivery.
-- `src/app/modules.ts`, `module-handlers.ts`: installation, trust, and sidecar RPC handlers.
+- `crates/modules/`: manifests, snapshots, catalog/watcher, dependency solver, runtime generations, and MCP gateway.
+- `crates/delegation/`: session port and append-only context delivery.
+- `crates/modules/src/service.rs`, `commands.rs`: installation, trust, and sidecar RPC handlers.
 - `ui/src/components/settings/ModulesSettings.svelte`, `ModuleSurface.svelte`: settings UI and sandboxed surfaces.
-- `src/core/services/`, `src/modules/platform.ts`, `project-platforms.ts`, `src/app/session-storage.ts`: typed service contracts, lifecycle leases, atomic project-service publication, and pluggable journal storage.
-- `tests/integration/modules.test.ts`, `module-lifecycle.test.ts`, `conversation-modules.test.ts`, `module-read-only.test.ts`, `module-interface.test.ts`, `module-platform.test.ts`, `module-contracts.test.ts`, `module-journal.test.ts`, plus `tests/e2e/modules.spec.ts` and `tests/e2e/module-interface.spec.ts` (`1480x940` and `1180x640`).
+- `crates/hooks/`, `crates/loop/`, `crates/modules/src/platform/`, `project.rs`, `crates/session-host/src/`: typed service contracts, lifecycle leases, atomic project-service publication, and pluggable journal storage.
+- `crates/modules/tests/`, `crates/app/tests/`, plus `tests/e2e/modules.spec.ts` and `tests/e2e/module-interface.spec.ts` (`1480x940` and `1180x640`).

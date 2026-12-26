@@ -1,9 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { environmentProblem, launchApp, repoRoot } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
@@ -14,10 +13,19 @@ const PAGE = `<!doctype html><title>Shop</title><body style="margin:0;font:20px 
 <h1>Sign in</h1><form action="/in"><input name="user" aria-label="Name" autofocus style="position:fixed;left:100px;top:100px;width:400px;height:60px">
 <button style="position:fixed;left:100px;top:200px;width:400px;height:60px">Go in</button></form>`;
 
-/** The runtime's own search, which needs Bun. */
-const CHROME = 'console.log((await import("./src/browser/installed")).installedBrowser() ?? "")';
-const hasChrome = () =>
-  execFileSync("bun", ["-e", CHROME], { cwd: repoRoot, encoding: "utf8" }).trim() !== "";
+/** Browsers that the runtime would find: on the PATH, or where Windows and macOS install them. */
+const CHROMES = [
+  ...(process.env.PATH ?? "")
+    .split(delimiter)
+    .flatMap((dir) =>
+      ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"].map((name) =>
+        join(dir, name),
+      ),
+    ),
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  join(process.env.ProgramFiles ?? "", "Google/Chrome/Application/chrome.exe"),
+];
+const hasChrome = () => CHROMES.some((path) => existsSync(path));
 
 /** Clicks the page at a position of the page itself, as a person does on its picture. */
 async function clickPage(page: Page, x: number, y: number) {

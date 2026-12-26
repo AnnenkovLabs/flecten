@@ -85,6 +85,9 @@ export default {
   Workspace: "Área de trabalho",
   "Opening task…": "Abrindo tarefa…",
   "Interface language": "Idioma da interface",
+  "Reopen tabs after a restart": "Reabrir as abas ao iniciar",
+  "Files, chats, and pages from the side panel stay open after you close the app.":
+    "Arquivos, conversas e páginas do painel lateral continuam abertos depois que você fecha o aplicativo.",
   "The language of buttons, menus, and app messages. The language of agent replies is set separately.":
     "Define o idioma da interface; o idioma das respostas do agente é separado.",
   "Diagram source": "Código-fonte do diagrama",

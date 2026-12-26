@@ -1,0 +1,19 @@
+{
+  "name": "flecten_status",
+  "description": "Reports how this Flecten is set up right now: version, project and trust, access mode and sandbox, models per role, connected providers, connectors, modules, limits, and what is misconfigured with the settings page that fixes it. Call it before answering questions about the user's own setup or when something does not work. It never includes keys.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

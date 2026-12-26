@@ -1,0 +1,87 @@
+{
+  "name": "grep",
+  "description": "Code-aware content search backed by ripgrep (prefer over bash rg/grep). Ranks symbol definitions and source files first, auto-expands compact definitions, falls back to BM25 identifier search on zero regex hits unless literal=true, respects .gitignore, and primes read tracking for edit. Narrow path/glob/type before raising maxResults.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "pattern": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Regex, BM25 identifier query, or exact text if literal=true"
+      },
+      "literal": {
+        "description": "Exact substring search without regex/BM25",
+        "type": "boolean"
+      },
+      "path": {
+        "description": "Directory or file; default project root",
+        "type": "string"
+      },
+      "glob": {
+        "description": "File glob filter, e.g. *.ts",
+        "type": "string"
+      },
+      "type": {
+        "description": "File type filter, e.g. ts, py, rust",
+        "type": "string",
+        "minLength": 1
+      },
+      "caseSensitive": {
+        "description": "Case-sensitive match (default true)",
+        "type": "boolean"
+      },
+      "multiline": {
+        "description": "Match across line breaks",
+        "type": "boolean"
+      },
+      "context": {
+        "description": "Context lines around matches",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+      },
+      "beforeContext": {
+        "description": "Lines before match (-B)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+      },
+      "afterContext": {
+        "description": "Lines after match (-A)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+      },
+      "offset": {
+        "description": "Skip leading matches/files",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "hidden": {
+        "description": "Include hidden files",
+        "type": "boolean"
+      },
+      "count": {
+        "description": "Per-file match counts",
+        "type": "boolean"
+      },
+      "filesWithMatches": {
+        "description": "Paths only (overrides count)",
+        "type": "boolean"
+      },
+      "maxResults": {
+        "description": "Max matches/files (default 200)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 500
+      }
+    },
+    "required": [
+      "pattern"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

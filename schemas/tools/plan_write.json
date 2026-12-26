@@ -1,0 +1,38 @@
+{
+  "name": "plan_write",
+  "description": "Writes the plan of this chat, a Markdown document kept in `.flecten/plans/`, and returns its path and headings. Without `section` it replaces the whole plan. With `section` it replaces that one heading's section, adds it at the end when the plan has none, and removes it when `text` is empty. Record each finding and decision as you reach it, and revise only the sections that feedback touches. It turns plan mode on. The user reads the plan after plan_submit.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "description": "Title of the plan.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 40000,
+        "description": "Markdown: the whole plan, or the new content of the named section."
+      },
+      "section": {
+        "description": "Exact heading of the one section to replace.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "group": "plan",
+  "loading": "common",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

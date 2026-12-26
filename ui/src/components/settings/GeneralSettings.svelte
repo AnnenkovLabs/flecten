@@ -3,6 +3,7 @@
   import { i18n, setLocale, t } from "../../lib/i18n.svelte";
   import { locales } from "../../lib/i18n/locales";
   import { shortcutLabel } from "../../lib/platform";
+  import { tabMemory } from "../../lib/dock/tab-memory.svelte";
   import { settings } from "../../lib/settings.svelte";
   import SettingsRow from "./SettingsRow.svelte";
   import SpeechSettings from "./SpeechSettings.svelte";
@@ -23,6 +24,14 @@
             options={locales.map((locale) => ({ value: locale.id, label: locale.name, lang: locale.id }))}
             onchange={(value) => setLocale(value)} />
         </SettingsRow>
+        <label class="st-switch st-row">
+          <span class="st-switch-copy">
+            <strong>{t("Reopen tabs after a restart")}</strong>
+            <span>{t("Files, chats, and pages from the side panel stay open after you close the app.")}</span>
+          </span>
+          <input type="checkbox" aria-label={t("Reopen tabs after a restart")} checked={tabMemory.keep} onchange={(event) => tabMemory.setKeep(event.currentTarget.checked)} />
+          <span class="st-switch-track" aria-hidden="true"></span>
+        </label>
       </div>
     </div>
 

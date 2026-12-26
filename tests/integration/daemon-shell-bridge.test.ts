@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { type DaemonRecord, readDaemonRecord } from "../../shared/daemon-protocol.cjs";
+import { AGENT, agentEnv } from "../helpers/agent-process";
 import {
-  cleanupDaemons,
+  type HostClient,
   runningWorkspace,
   tempDirectory,
-  testDaemon,
   waitFor,
   waitForState,
-} from "../helpers/daemon";
+} from "../helpers/daemon-client";
+import { cleanupHosts, startHost } from "../helpers/host";
 import { processAlive } from "../helpers/process-alive";
 
 type Message = Record<string, unknown>;
@@ -61,13 +62,24 @@ function folder(path: unknown): string {
 
 afterEach(async () => {
   for (const bridge of bridges.splice(0)) await bridge.shutdown();
-  await cleanupDaemons();
+  await cleanupHosts();
 });
 
-/** The agent entry run from source, as the shell runs it in development. */
-function sourceLaunch(args: string[]): Launch {
-  return { command: process.execPath, args: [resolve("src/app/server.ts"), ...args], options: {} };
-}
+const agentLaunch = (args: string[]): Launch => ({ command: AGENT, args, options: {} });
+
+/** A daemon with scripted runtimes, which end when no window needs them. */
+const scriptedHost = (profile?: string) =>
+  startHost({
+    args: ["--retain", "clients"],
+    runtime: "fake-runtime",
+    ...(profile && { profile }),
+  });
+
+/** A window has let go: the daemon ends such a runtime after a while. */
+const released = (client: HostClient, id: string) =>
+  waitFor(async () =>
+    (await client.workspaces()).some((one) => one.id === id && one.clients === 0),
+  );
 
 function bridgeTo(
   profile: string,
@@ -81,7 +93,7 @@ function bridgeTo(
   const bridge = createAgentBridge({
     profile,
     launch,
-    env: () => ({ ...process.env, FLECTEN_SECRET_BACKEND: "file", FLECTEN_CONFIG: "" }),
+    env: () => agentEnv(profile),
     workspace: () => ({ cwd: cwd(), projectless: false }),
     message: (message) => {
       messages.push(message);
@@ -107,7 +119,7 @@ function bridgeTo(
 
 describe("shell bridge", () => {
   test("joins a running workspace live and lets go of it on detach", async () => {
-    const { client, profile } = await testDaemon({ retain: "clients" });
+    const { client, profile } = await scriptedHost();
     const cwd = await tempDirectory("flecten-bridge-live-");
     const { id } = await runningWorkspace(client, cwd);
     const { bridge, messages, lost, reply } = bridgeTo(profile, () => cwd);
@@ -119,12 +131,13 @@ describe("shell bridge", () => {
     expect(bridge.active()).toBe(true);
 
     bridge.detach();
-    await waitForState(client, id, "stopped");
+    // The daemon gives a window that comes back ten seconds.
+    await waitForState(client, id, "stopped", 20_000);
     expect([bridge.active(), lost]).toEqual([false, []]);
-  });
+  }, 40_000);
 
   test("reads a starting runtime from its first line and follows the selected project", async () => {
-    const { client, profile } = await testDaemon({ retain: "clients" });
+    const { client, profile } = await scriptedHost();
     const first = await tempDirectory("flecten-bridge-first-");
     const second = await tempDirectory("flecten-bridge-second-");
     let selected = first;
@@ -143,13 +156,13 @@ describe("shell bridge", () => {
     const latest = messages.filter((message) => message.type === "status").at(-1);
     expect(folder(latest?.cwd)).toBe(basename(second));
     await waitFor(async () => {
-      const states = (await client.workspaces()).map((workspace) => workspace.state);
-      return states.join() === "stopped,running";
+      const clients = (await client.workspaces()).map((workspace) => workspace.clients);
+      return clients.join() === "0,1";
     });
   });
 
   test("project navigation isolates background events, reuses a live workspace and releases idle ones", async () => {
-    const { client, profile } = await testDaemon({ retain: "clients" });
+    const { client, profile } = await scriptedHost();
     const first = await tempDirectory("flecten-bridge-first-");
     const second = await tempDirectory("flecten-bridge-second-");
     await Bun.write(join(first, "busy.flag"), "");
@@ -174,7 +187,7 @@ describe("shell bridge", () => {
     bridge.park();
     bridge.send({ type: "hello", requestId: "back" });
     await reply("back");
-    await waitForState(client, current.id, "stopped");
+    await released(client, current.id);
     expect((await client.workspaces())[0]).toMatchObject({ pid: initial.pid, clients: 1 });
     expect(messages.some((event) => event.type === "message.delta")).toBe(false);
     expect(
@@ -193,12 +206,12 @@ describe("shell bridge", () => {
     expect(lost).toEqual([]);
     bridge.park();
     await bridge.shutdown();
-    await waitForState(client, initial.id, "stopped");
+    await released(client, initial.id);
     expect(bridge.active()).toBe(false);
   });
 
   test("parked approvals and Worker questions send counts only, through timeout, stop and refocus", async () => {
-    const { client, profile } = await testDaemon({ retain: "clients" });
+    const { client, profile } = await scriptedHost();
     const first = await tempDirectory("flecten-waiting-");
     const second = await tempDirectory("flecten-foreground-");
     await Bun.write(join(first, "busy.flag"), "");
@@ -291,17 +304,17 @@ describe("shell bridge", () => {
   });
 
   test("reports a lost core and connects again on the next command", async () => {
-    const first = await testDaemon({ retain: "clients" });
+    const first = await scriptedHost();
     const cwd = await tempDirectory("flecten-bridge-lost-");
     const { bridge, lost, reply } = bridgeTo(first.profile, () => cwd);
     bridge.send({ type: "status", requestId: "before" });
     await reply("before");
 
-    await first.daemon.stop();
+    await first.stop();
     await waitFor(() => lost.length === 1);
     expect(lost).toEqual(["the connection to the core was lost"]);
 
-    await testDaemon({ retain: "clients", profile: first.profile });
+    await scriptedHost(first.profile);
     bridge.send({ type: "status", requestId: "after" });
     expect(await reply("after")).toMatchObject({ ok: true });
   });
@@ -309,7 +322,7 @@ describe("shell bridge", () => {
   test("starts its own daemon with the real core and takes it down on shutdown", async () => {
     const profile = await tempDirectory("flecten-bridge-profile-");
     const cwd = await tempDirectory("flecten-bridge-own-");
-    const { bridge, messages, lost, reply } = bridgeTo(profile, () => cwd, sourceLaunch);
+    const { bridge, messages, lost, reply } = bridgeTo(profile, () => cwd, agentLaunch);
 
     bridge.send({ type: "hello", requestId: "hello-1" });
     // `hello` streams its result as `status`; the correlated command is still acknowledged.
@@ -354,8 +367,8 @@ describe("shell daemon client", () => {
     const empty = await tempDirectory("flecten-bridge-empty-");
     expect(await locateDaemon(empty)).toBeNull();
 
-    const { daemon, profile } = await testDaemon();
-    expect((await locateDaemon(profile))?.record.pid).toBe(daemon.record.pid);
+    const { record, profile } = await startHost();
+    expect((await locateDaemon(profile))?.record.pid).toBe(record.pid);
 
     const unreachable = async (): Promise<Response> => {
       throw new Error("connection refused");

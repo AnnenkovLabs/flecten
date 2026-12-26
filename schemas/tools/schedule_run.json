@@ -1,0 +1,27 @@
+{
+  "name": "schedule_run",
+  "description": "Runs a saved schedule once, now, without changing its planned times. The run starts as soon as its chat is free; a one-time entry is removed after it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Schedule id from schedule_list"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "schedule",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

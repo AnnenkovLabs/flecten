@@ -60,7 +60,7 @@ Key invariants:
 - **Actions:** `"read" | "write" | "shell" | "network" | "mcp" | "skill" | "external_path"`.
 - **Rule precedence:** Explicit `deny` always wins, then `humanOnly` / `checkpoint: true`, then highest specificity (`requestKey` > `pathPrefix` > `tool`), then longest `pathPrefix`, then strictest policy (`deny` > `ask` > `allow` > `auto`).
 - **`approvalTimeoutMs`:** `10000..86400000` ms (default `300000` = 5 minutes). Expired prompts deny cleanly without hanging the session.
-- **Destructive shell detection:** Driven by a real shell lexer (`src/security/shell-lexer.ts`, `destructive.ts`). Detects force pushes, recursive deletes outside workspace, raw disk writes, etc.
+- **Destructive shell detection:** Driven by a real shell lexer (`crates/policy/src/shell/`, `destructive/`). Detects force pushes, recursive deletes outside workspace, raw disk writes, etc.
 
 ## 3. External Directory Access (`external_path`)
 

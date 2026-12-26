@@ -6,7 +6,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type ElectronApplication, _electron as electron, type Page } from "@playwright/test";
 import { selectProject, setProjectTrust } from "../../shared/project-index.cjs";
-import type { ModulesConfig } from "../../src/config/modules";
 import type { ModelInfo } from "../../ui/src/lib/types";
 import {
   type MockCall,
@@ -185,7 +184,7 @@ export interface LaunchOptions {
   models?: Record<string, ModelInfo>;
   permissionRules?: Array<Record<string, unknown>>;
   /** Existing modules must be present at startup to exercise the project trust gate. */
-  modules?: Pick<ModulesConfig, "dirs" | "trusted">;
+  modules?: { dirs?: string[]; trusted?: Record<string, string> };
   /** Background skill selection stays off unless a test covers it: the mock would answer it too. */
   skills?: Record<string, unknown>;
   images?: Record<string, unknown>;

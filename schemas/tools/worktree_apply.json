@@ -1,0 +1,28 @@
+{
+  "name": "worktree_apply",
+  "description": "Brings the work of one copy into the project folder as uncommitted changes, all of it or nothing. Use it when the user wants that work in their folder. A conflict changes nothing and is reported. A worktree the user made is merged with git instead.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Sandbox id from worktree_list, like sb_1a2b3c4d."
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "worktree",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

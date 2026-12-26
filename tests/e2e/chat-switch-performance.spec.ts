@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import type { Event } from "../../src/core/types";
+import type { AgentEvent } from "../../ui/src/lib/types";
 import { environmentProblem, launchApp } from "./fixtures";
 
 const SESSION_ID = "s_tool_history";
@@ -11,7 +11,7 @@ const ANSWER = "Large chat restored completely";
 async function seedHistory(cwd: string): Promise<void> {
   const timestamp = Date.now() - 60_000;
   const ts = new Date(timestamp).toISOString();
-  const events: Event[] = [
+  const events: AgentEvent[] = [
     {
       type: "session.started",
       sessionId: SESSION_ID,

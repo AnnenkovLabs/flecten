@@ -1,6 +1,6 @@
 # Prompts
 
-Prompt templates live in `prompts/`, and system context assembly lives in `src/core/prompt.ts`. Model-facing context uses standard Markdown, unabbreviated field names, and native provider tool calls.
+Prompt templates live in `prompts/`, and system context assembly lives in `crates/prompt/src/prompt.rs`. Model-facing context uses standard Markdown, unabbreviated field names, and native provider tool calls.
 
 ## System Context Assembly
 
@@ -16,11 +16,11 @@ Tool names, descriptions, and input JSON Schemas pass through native provider to
 
 ## Time
 
-Every time the model reads is in the user's local zone, which is the system zone of the runtime (`src/util/local-time.ts`). Texts live in `prompts/time/`.
+Every time the model reads is in the user's local zone, which is the system zone of the runtime (`crates/base/src/`). Texts live in `prompts/time/`.
 
 - **Message time.** Each human message, assignment and steer ends with a note naming the local time, the zone, the pause since the previous message and, for a queued message, how long it waited. When the calendar day changed since the previous message, the note says so and gives the new date. The system prompt stays frozen for the prompt cache, so this is how a chat left open for days learns today's date.
 - **Storage.** `session.started.time` and `steer.applied.time` hold `sentAt` and the exact `note`. The user's words stay verbatim in `prompt` and `text`. The note is added after translation.
-- **Run clock.** Every run has a `RunClock` (`src/core/session/run-clock.ts`). A line like `[time: now=2026-12-19 01:04, elapsed=42s, left=1m18s, mode=standard]` follows the last result of each tool batch and is journaled as `clock.applied`, so replay rebuilds the same history.
+- **Run clock.** Every run has a `RunClock` (`crates/agent-context/src/run_clock.rs`). A line like `[time: now=2026-12-19 01:04, elapsed=42s, left=1m18s, mode=standard]` follows the last result of each tool batch and is journaled as `clock.applied`, so replay rebuilds the same history.
 - **Limit.** A run with a wall-clock limit is told about it before its first request. A sprint gets a target instead, which the runtime never enforces. A subagent starts with the time its parent has left.
 
 ## Tool Contracts
@@ -29,7 +29,7 @@ Each tool's authoritative contract lives in its description and JSON Schema in t
 
 ## Project Instructions and Trust
 
-`src/context/instructions.ts` loads instruction files in tier order:
+`crates/context/src/instructions/mod.rs` loads instruction files in tier order:
 
 - **Managed**: system-wide `AGENTS.md` (`/etc/flecten/AGENTS.md` on Linux).
 - **User**: `~/.config/flecten/AGENTS.md` and `~/.flecten/AGENTS.md`.

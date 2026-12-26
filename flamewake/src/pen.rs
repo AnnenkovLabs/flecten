@@ -240,10 +240,19 @@ fn run(glass: Glass, lang: Lang, calm: bool, rx: Receiver<Msg>) {
     let scale = glass.scale as f32;
     let size = v2(glass.w as f32 / scale, glass.h as f32 / scale);
     // OpenGL is left out: its driver objects outlive the display when the program ends.
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::PRIMARY, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    // On Windows a surface made from the window itself is always opaque, one made from a visual can be transparent.
+    let mut options = wgpu::BackendOptions::default();
+    options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
+    options.vulkan.swapchain_kind = wgpu::VulkanSwapchainKind::DxgiFromVisual;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::PRIMARY, backend_options: options, ..wgpu::InstanceDescriptor::new_without_display_handle() });
     let surface = instance.create_surface(glass.pane.clone()).expect("surface");
     let mut gpu = Gpu::new(&instance, Some(&surface), None);
-    let config = gpu.surface_config(&surface, glass.w, glass.h);
+    let Some(config) = gpu.surface_config(&surface, glass.w, glass.h) else {
+        // The window stays hidden but alive: on Windows the keyboard is heard through it.
+        eprintln!("The overlay cannot be transparent on this computer, so it is not drawn.");
+        while !matches!(rx.recv(), Ok(Msg::End) | Err(_)) {}
+        return;
+    };
     surface.configure(&gpu.device, &config);
     let mut sim = Sim::new(size, scale, calm);
     sim.set_lang(fire_lang(lang));

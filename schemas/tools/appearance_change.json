@@ -1,0 +1,35 @@
+{
+  "name": "appearance_change",
+  "description": "Changes the theme, interface language or interface scale of this window, immediately. Give only what should change; use values from appearance_read. The language of your replies is a separate matter. Returns the values now in effect.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "theme": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "language": {
+        "description": "Locale id such as en or uk.",
+        "type": "string",
+        "maxLength": 20
+      },
+      "scale": {
+        "description": "Interface scale in percent.",
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "settings",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

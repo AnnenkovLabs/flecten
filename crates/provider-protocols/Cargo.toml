@@ -1,0 +1,33 @@
+[package]
+name = "fl-provider-protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-ports.workspace = true
+fl-provider-wire.workspace = true
+fl-proto.workspace = true
+fl-events.workspace = true
+fl-config.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

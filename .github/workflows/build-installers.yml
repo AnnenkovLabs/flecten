@@ -16,7 +16,7 @@ jobs:
   package:
     name: package (${{ matrix.artifact }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -52,10 +52,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
-            native -> target
+            . -> target
             flamewake -> target
-          shared-key: "native-${{ matrix.artifact }}"
+          shared-key: "release-${{ matrix.artifact }}"
       - run: bun install --frozen-lockfile
+      - name: Install zig, which links the agent for old glibc versions
+        if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
       - name: Pin update verification key in the application
         if: inputs.candidate || github.event_name == 'workflow_dispatch'
         env:
@@ -175,7 +180,7 @@ jobs:
     name: server (${{ matrix.arch }})
     if: inputs.candidate || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -194,7 +199,14 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "release-server-${{ matrix.arch }}"
       - run: bun install --frozen-lockfile
+      - name: Install zig, which links the agent for old glibc versions
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
       - name: Pack the server
         env:
           POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY || secrets.POSTHOG_API_KEY || '' }}

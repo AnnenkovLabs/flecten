@@ -1,0 +1,74 @@
+{
+  "name": "jobs",
+  "description": "Inspect `bash background=true` jobs or detached SSH jobs. Local auto-notifies; remote needs `status`/`wait` (started != success). `submit` takes `remote` (abs Linux `cwd`) + `argv` and saves `id` first: reuse `id` on error, never resubmit blindly. `status|output|wait|stop` need `id`.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "op": {
+        "type": "string",
+        "enum": [
+          "list",
+          "submit",
+          "status",
+          "output",
+          "wait",
+          "stop"
+        ]
+      },
+      "remote": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Absolute Linux path"
+          },
+          "python": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "cwd"
+        ],
+        "additionalProperties": false
+      },
+      "argv": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "id": {
+        "type": "string"
+      },
+      "lines": {
+        "description": "default 80",
+        "type": "number"
+      },
+      "offset": {
+        "type": "number"
+      },
+      "timeoutMs": {
+        "description": "wait: max ms (default from terminal settings, max 1800000)",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 1800000
+      }
+    },
+    "required": [
+      "op"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

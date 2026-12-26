@@ -58,15 +58,14 @@ test("mandatory upgrade keeps focus, retries and resumes after restart before ac
         true,
       );
     }
-    // A recoverable filesystem failure stays in the same mandatory screen.
-    await writeFile(
-      join(cwd, ".flecten-migration/v1/engine.lock"),
-      JSON.stringify({ pid: process.pid, token: "test-holder" }),
-    );
+    // A recoverable failure stays in the same mandatory screen, names the file and has a way out.
+    const record = join(cwd, ".flecten-migration/v1/state.json");
+    await writeFile(record, "{broken");
     await dialog.getByRole("button", { name: "Start migration", exact: true }).click();
     await expect(dialog.getByRole("heading")).toHaveText("Storage upgrade paused");
-    await expect(dialog.getByRole("alert")).toContainText("already running");
-    await rm(join(cwd, ".flecten-migration/v1/engine.lock"));
+    await expect(dialog.getByRole("alert")).toContainText(record);
+    await expect(dialog.getByRole("button", { name: "Open another project" })).toBeEnabled();
+    await rm(record);
     await dialog.getByRole("button", { name: "Retry migration", exact: true }).click();
     await expect(dialog.getByRole("heading")).toHaveText("Session storage upgraded");
     await page.keyboard.press("Escape");

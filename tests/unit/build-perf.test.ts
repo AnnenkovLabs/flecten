@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  AGENT_SIZE_BUDGET_BYTES,
-  agentSizeBudget,
-  bunBuildTarget,
-  checkAgentSize,
-} from "../../scripts/build-agent";
-import { rustTargetTriple } from "../../scripts/build-native";
+import { bunBuildTarget } from "../../scripts/build-agent";
+import { checkGlibc, newestGlibc, zigEnv } from "../../scripts/glibc";
+import { type RustCrate, rustNotices } from "../../scripts/rust-crates";
+import { rustTargetTriple } from "../../scripts/rust-target";
+import { AGENT_SIZE_BUDGET_BYTES, checkSize, jsSizeBudget } from "../../scripts/size-budget";
 
 const require = createRequire(import.meta.url);
 const { checkArtifactSize, INSTALLER_BUDGET_BYTES } =
@@ -71,34 +69,74 @@ describe("cross-compilation target helpers", () => {
   });
 });
 
-describe("agent size budget", () => {
-  test("larger runtime builds do not increase the limit on smaller targets", () => {
-    // CI sizes of 0.2.9 plus the measured 2,150,400 bytes of 0.2.10 and 17 MiB of the browser.
-    const browser = 17 * 1024 * 1024;
-    const windowsBytes = 133_145_088 + browser;
-    const macIntelBytes = 117_587_424 + browser;
-    expect(checkAgentSize(windowsBytes, agentSizeBudget("win32", "x64")).ok).toBe(true);
-    expect(checkAgentSize(windowsBytes, agentSizeBudget("linux", "x64")).ok).toBe(false);
-    expect(checkAgentSize(macIntelBytes, agentSizeBudget("darwin", "x64")).ok).toBe(true);
-    expect(checkAgentSize(130 * 1024 * 1024 + 1, agentSizeBudget("darwin", "x64")).ok).toBe(false);
-    expect(checkAgentSize(macIntelBytes, agentSizeBudget("darwin", "arm64")).ok).toBe(false);
+describe("glibc of a Linux release", () => {
+  const needs = (...versions: string[]) =>
+    `required from libc.so.6:\n${versions.map((version) => `    0x0 0x00 19 GLIBC_${version}`).join("\n")}\n    0x0 0x00 20 GLIBC_PRIVATE\n`;
+
+  test("compares versions as numbers", () => {
+    expect(newestGlibc(needs("2.2.5", "2.17", "2.9"))).toBe("2.17");
+    expect(newestGlibc("static program")).toBeUndefined();
   });
 
-  test("accepts a binary at the budget", () => {
-    const check = checkAgentSize(AGENT_SIZE_BUDGET_BYTES);
-    expect(check.ok).toBe(true);
-    expect(check.message).toContain(
-      `within the ${(AGENT_SIZE_BUDGET_BYTES / 1024 / 1024).toFixed(1)} MiB budget`,
+  test("refuses to package an agent that needs a newer one", () => {
+    expect(checkGlibc("dist/flecten-agent", needs("2.2.5", "2.28"))).toBe("2.28");
+    expect(() => checkGlibc("dist/flecten-agent", needs("2.17", "2.34"))).toThrow(
+      "dist/flecten-agent needs glibc 2.34",
     );
   });
 
-  test("rejects a binary over the budget with a clear message", () => {
-    const check = checkAgentSize(AGENT_SIZE_BUDGET_BYTES + 1);
-    expect(check.ok).toBe(false);
-    expect(check.message).toContain(
-      `over the ${(AGENT_SIZE_BUDGET_BYTES / 1024 / 1024).toFixed(1)} MiB budget`,
-    );
-    expect(check.message).toContain("Remove build inputs");
+  test("hands zig to cargo as compiler and linker of the target", () => {
+    const env = zigEnv("arm64");
+    expect(env.FLECTEN_ZIG_TARGET).toBe("aarch64-linux-gnu.2.28");
+    expect(env.CC_aarch64_unknown_linux_gnu).toEndWith("zig-cc.sh");
+    expect(env.CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER).toEndWith("zig-cc.sh");
+  });
+});
+
+test("the notices name every crate and hold each licence text once", () => {
+  const root = mkdtempSync(join(tmpdir(), "flecten-notices-"));
+  dirs.push(root);
+  const crate = (name: string, license: string, files: Record<string, string> = {}): RustCrate => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
+    return {
+      name,
+      version: "1.0.0",
+      license,
+      authors: ["Ann"],
+      repository: `https://x/${name}`,
+      dir,
+    };
+  };
+  const own = crate("own", "MIT", { "LICENSE-MIT": "Copyright Own\nterms" });
+  const part = { ...crate("own-part", "MIT"), repository: own.repository };
+  const same = crate("same", "MIT", { LICENCE: "Copyright  Own\r\nterms\n" });
+  const notices = rustNotices([own, part, same, crate("bare", "Apache-2.0 OR MIT")]);
+  expect(notices).toContain("- own-part 1.0.0: MIT, https://x/own");
+  expect(notices).toContain("### own 1.0.0, own-part 1.0.0, same 1.0.0");
+  expect(notices.split("Copyright Own").length).toBe(2);
+  expect(notices).toContain("Copyright (c) Ann");
+  expect(() => rustNotices([crate("strange", "Zlib")])).toThrow("strange 1.0.0");
+});
+
+describe("size budgets", () => {
+  test("a larger Bun runtime does not raise the limit on smaller targets", () => {
+    const linux = jsSizeBudget("linux", "x64");
+    expect(jsSizeBudget("win32", "x64")).toBeGreaterThan(linux);
+    expect(jsSizeBudget("darwin", "x64")).toBeLessThan(linux);
+    expect(jsSizeBudget("darwin", "arm64")).toBeLessThan(jsSizeBudget("darwin", "x64"));
+  });
+
+  test("a program at the budget is accepted and one byte more is not", () => {
+    const budget = `the ${(AGENT_SIZE_BUDGET_BYTES / 1024 / 1024).toFixed(1)} MiB budget`;
+    const fits = checkSize("flecten-agent", AGENT_SIZE_BUDGET_BYTES, AGENT_SIZE_BUDGET_BYTES);
+    expect(fits.ok).toBe(true);
+    expect(fits.message).toContain(`within ${budget}`);
+    const over = checkSize("flecten-agent", AGENT_SIZE_BUDGET_BYTES + 1, AGENT_SIZE_BUDGET_BYTES);
+    expect(over.ok).toBe(false);
+    expect(over.message).toContain(`over ${budget}`);
+    expect(over.message).toContain("Remove build inputs");
   });
 });
 

@@ -27,7 +27,7 @@ Project skills override user skills, and user/project skills override built-in s
 
 ### Background Selection
 
-When the user sends a message, the Scout (`src/app/skill-scout.ts`) asks a model which skills fit. This is a separate request with its own cached prefix, so the chat's prefix does not change. In dual-role chats it runs while Talker writes the brief, and the Worker receives the result; in single-agent chats the agent itself does. Nothing waits for the answer.
+When the user sends a message, the Scout (`crates/skills/src/`) asks a model which skills fit. This is a separate request with its own cached prefix, so the chat's prefix does not change. In dual-role chats it runs while Talker writes the brief, and the Worker receives the result; in single-agent chats the agent itself does. Nothing waits for the answer.
 
 - Chosen skills are appended as one `# Working knowledge for this task` message, after the task or at the next step boundary. It is never presented as a tool call the model made. The author's text goes in verbatim; a skill that does not fit in 15% of the role's context is only named.
 - A new message replaces a selection still in progress. A correction, a continued Worker run, or a brief can add skills; those already delivered are not repeated, and compaction restores the ones it removed.

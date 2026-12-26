@@ -1,0 +1,25 @@
+{
+  "name": "browser_shot",
+  "description": "A picture of the visible page, of the whole page with `full`, or of one element with `ref`. Use it for how the page looks; browser_look tells what is on it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "ref": {
+        "description": "Element from browser_look.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "full": {
+        "description": "The whole page.",
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

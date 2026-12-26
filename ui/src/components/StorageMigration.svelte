@@ -6,12 +6,14 @@
   import Icon from "./Icon.svelte";
   import "./focus-dialog.css";
 
-  let { state: migration, computer, onStart, onAccept }: {
+  let { state: migration, computer, onStart, onAccept, onOpenOther }: {
     state: StorageMigrationState;
     /** Name of the computer that has the chats, when it is not this one. */
     computer?: string | undefined;
     onStart: () => Promise<void>;
     onAccept: () => Promise<void>;
+    /** Asks for another folder; absent where the window cannot choose one. */
+    onOpenOther?: (() => void) | undefined;
   } = $props();
   let dialog: HTMLDialogElement;
   let action: HTMLButtonElement;
@@ -110,6 +112,9 @@
           : busy
             ? t("Migration in progress")
             : t("Start migration")}</button>
+      {#if onOpenOther && migration.phase === "failed"}
+        <button class="migration-secondary" type="button" disabled={busy} onclick={onOpenOther}>{t("Open another project")}</button>
+      {/if}
     </div>
   </section>
 </dialog>
@@ -130,5 +135,6 @@
   .migration-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
   .migration-actions button { min-height: 40px; padding: 10px 18px; border: 0; border-radius: calc(8px * var(--round)); font: inherit; font-size: 14px; font-weight: 600; }
   .migration-primary { color: var(--on-primary); background: var(--primary); }
+  .migration-secondary { color: var(--text); background: var(--surface); }
   .migration-error { color: var(--error); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 </style>

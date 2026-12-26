@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { createServer } from "vite";
+import { agentRestarter, appProfile, watchCore } from "./dev-agent.mjs";
 
 const server = await createServer();
 await server.listen();
@@ -16,11 +17,8 @@ const main = fileURLToPath(new URL("../shell/main.mjs", import.meta.url));
 const env = { ...process.env, FLECTEN_DEV_URL: url };
 delete env.ELECTRON_RUN_AS_NODE;
 
-const child = spawn(electron, [main], {
-  stdio: "inherit",
-  env,
-});
-
+const restart = agentRestarter(appProfile());
+let child;
 let closing = false;
 
 async function shutdown(code) {
@@ -30,13 +28,18 @@ async function shutdown(code) {
   process.exit(code);
 }
 
-child.on("exit", (code) => {
-  shutdown(code ?? 0);
+// The first good build opens the window; every later one replaces the agent behind it.
+watchCore(() => {
+  if (child) return void restart();
+  child = spawn(electron, [main], { stdio: "inherit", env });
+  child.on("exit", (code) => {
+    shutdown(code ?? 0);
+  });
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
-    child.kill(signal);
+    child?.kill(signal);
     shutdown(0);
   });
 }

@@ -262,11 +262,8 @@ export class Dock {
     }
     const { surface } = workspace;
     if (surface === "thread") return;
-    if (isItemTab(surface)) workspace.closeDockTab(surface);
-    else if (surface === "git" || surface === "pull") {
+    if (isItemTab(surface) || surface === "git" || surface === "pull")
       workspace.closeDockTab(surface);
-      workspace.select("thread");
-    }
   }
 
   reopen(): void {

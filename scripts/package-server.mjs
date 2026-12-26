@@ -1,7 +1,8 @@
-// Packs the headless server: the agent, its native addon, the web UI and the installer, for one Linux architecture.
+// Packs the headless server: the agent, its JavaScript helper, the web UI and the installer, for one Linux architecture.
 import { cp, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { checkGlibc } from "./glibc";
 
 const root = resolve(import.meta.dir, "..");
 const { version } = await Bun.file(join(root, "package.json")).json();
@@ -13,11 +14,15 @@ const tarball = join(release, `flecten-server-${version}-linux-${arch}.tar.gz`);
 const stage = await mkdtemp(join(tmpdir(), "flecten-server-"));
 try {
   await mkdir(join(stage, "install"));
-  await cp(join(root, "dist/flecten-agent"), join(stage, "flecten-agent"));
-  // The addon is optional, as in build-agent.ts.
-  await cp(join(root, "dist/flecten-native.node"), join(stage, "flecten-native.node")).catch(
-    () => undefined,
-  );
+  for (const name of ["flecten-agent", "flecten-js"]) {
+    checkGlibc(join(root, "dist", name));
+    await cp(join(root, "dist", name), join(stage, name));
+  }
+  for (const [from, to] of [
+    ["LICENSE", "LICENSE"],
+    ["dist/THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"],
+  ])
+    await cp(join(root, from), join(stage, "licenses", to));
   await cp(join(root, "ui/dist"), join(stage, "ui/dist"), { recursive: true });
   // Flecten's own source for the lines: the desktop's `source/` resources, listed once.
   const builder = Bun.YAML.parse(await Bun.file(join(root, "electron-builder.yml")).text());

@@ -1,0 +1,33 @@
+{
+  "name": "browser_login",
+  "description": "Sign in on the current page with a login the person saved. The password and the one-time code are filled in without being shown. When several accounts are saved, it lists their names to choose with `username`. With `create` it makes a strong password for a new account, fills the sign-up form and saves it. With `passkey` it answers the passkey request the page is waiting on.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "username": {
+        "description": "Which saved account.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 320
+      },
+      "submit": {
+        "description": "Send the form, true by default.",
+        "type": "boolean"
+      },
+      "create": {
+        "description": "Sign up with a new strong password.",
+        "type": "boolean"
+      },
+      "passkey": {
+        "description": "Answer the passkey request of the page.",
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": true,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

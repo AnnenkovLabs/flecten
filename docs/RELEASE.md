@@ -12,7 +12,7 @@ bun run package
 bun run smoke:packaged
 ```
 
-`verify` runs unit/integration tests, typechecking, lint, and both UI and sidecar builds. `package` builds the unpacked Electron app under `release/`. `smoke:packaged` boots the packaged binary with an isolated profile (scrubbing dev/agent env overrides), waits for an editable composer and live preload bridge, queries `status` from the renderer, and verifies both the rendered model and the embedded sidecar executable path.
+`verify` runs unit/integration tests, typechecking, the Rust checks (`check:rust`), lint, and both UI and sidecar builds. `package` builds the unpacked Electron app under `release/`. `smoke:packaged` boots the packaged binary with an isolated profile (scrubbing dev/agent env overrides), waits for an editable composer and live preload bridge, queries `status` from the renderer, and verifies both the rendered model and the embedded sidecar executable path.
 
 Measure cold-window startup after packaging with `bun scripts/measure-desktop-startup.mjs release/linux-unpacked/flecten` (substitute your platform binary; prefix with `xvfb-run -a` on headless Linux). The benchmark runs five hidden launches with fresh profiles, waiting for backend `status`, rendered model label, editable composer, loaded fonts, and two animation frames; P95 must stay <= 8s (warm OS page cache). `scripts/measure-startup.mjs` separately benchmarks compiled sidecar time-to-first-`status`.
 
@@ -22,11 +22,15 @@ Measure cold-window startup after packaging with `bun scripts/measure-desktop-st
 
 `bun run build:flamewake` builds the Rust desktop engine from `flamewake/Cargo.lock` and copies it to `dist/flecten-flamewake` (`.exe` on Windows). Linux needs PipeWire and Wayland development files, Vulkan, glslc, shaderc, SPIR-V headers, Clang and CMake. Speech recognition builds with Vulkan on Linux, Metal on macOS and CPU support on Windows. Desktop launch scripts, `bun run package` and the installer workflow use `--optional`. A missing Cargo or failed build removes any earlier binary, says so and allows packaging to continue without Flamewake, so an engine in `dist` always matches its source. For a local `bun run release`, build the engine first.
 
-Electron Builder includes the engine alongside `flecten-agent` when present. Both use the same signing configuration. The Flamewake and Geologica licenses ship under `licenses/`.
+`bun run build:agent` builds the core from `crates/` into `dist/flecten-agent` and its JavaScript helper from `js/` into `dist/flecten-js`; both are required. It needs a stable Rust toolchain. A Windows build links the C runtime into the core, because Windows does not come with it.
+
+A Linux release starts with glibc 2.28 (Debian 10, Ubuntu 20.04, RHEL 8) and newer. For that, `build:agent` compiles C and links with [zig](https://ziglang.org) through `scripts/zig-cc.sh` when zig is installed; the installer workflow installs it. Without zig the build links for the glibc of the machine. That is enough to work on Flecten, but `bun run release`, `bun run package:server` and every package made in CI stop when `flecten-agent` or `flecten-js` needs a newer glibc (`scripts/glibc.ts`).
+
+Electron Builder includes the engine alongside `flecten-agent` and `flecten-js` when present. All use the same signing configuration. The Flamewake and Geologica licenses ship under `licenses/`.
 
 ## Server Archives
 
-`bun run package:server` (`scripts/package-server.mjs`) builds `release/flecten-server-<version>-linux-<arch>.tar.gz` with `flecten-agent`, its native addon, `ui/dist` and `install/server.sh`. The `server` job of `build-installers.yml` runs it for x64 and arm64 and uploads the archives as candidate artifacts. The x64 job also uploads `server.sh` as a release asset of its own, because the one-line install downloads it. Both archives and `server.sh` are plain files in `release/`, so `SHA256SUMS.txt` covers them and the release job publishes them with the rest, without building anything. See [Server](SERVER.md).
+`bun run package:server` (`scripts/package-server.mjs`) builds `release/flecten-server-<version>-linux-<arch>.tar.gz` with `flecten-agent`, `flecten-js`, `ui/dist` and `install/server.sh`. The `server` job of `build-installers.yml` runs it for x64 and arm64 and uploads the archives as candidate artifacts. The x64 job also uploads `server.sh` as a release asset of its own, because the one-line install downloads it. Both archives and `server.sh` are plain files in `release/`, so `SHA256SUMS.txt` covers them and the release job publishes them with the rest, without building anything. See [Server](SERVER.md).
 
 ## Auto-Update
 
@@ -54,7 +58,7 @@ macOS updates require consistent Apple Developer ID signatures for Squirrel.Mac,
 bun run sbom
 ```
 
-`scripts/sbom.mjs` generates a CycloneDX `1.5` SBOM at `release/sbom.json` offline from `package.json`, `bun.lock`, and installed `node_modules/<name>/package.json` license fields, with zero extra dependencies. `bun run checksums` (`scripts/release-checksums.mjs`) runs `sbom` first so `release/SHA256SUMS.txt` covers `sbom.json`.
+`scripts/sbom.mjs` generates a CycloneDX `1.5` SBOM at `release/sbom.json` offline from `package.json`, `bun.lock`, installed `node_modules/<name>/package.json` license fields, and the crates that `cargo metadata` names as linked into `flecten-agent` on any released platform, with zero extra dependencies. `build:agent` writes `dist/THIRD_PARTY_NOTICES.md` from `THIRD_PARTY_NOTICES.md` and the licence texts of these crates in the local cargo registry (`scripts/rust-crates.ts`); the packages ship that file. The weekly dependency audit runs `bun audit` and `cargo audit` over both `Cargo.lock` files. `bun run checksums` (`scripts/release-checksums.mjs`) runs `sbom` first so `release/SHA256SUMS.txt` covers `sbom.json`.
 
 ## Two-Phase Fast Release
 
@@ -101,6 +105,6 @@ Run `bun run verify` once on the finished change (plus visual inspection at `148
 
 CI variable `UPDATE_SIGNING_PUBLIC_KEY` (Ed25519 public PEM) is pinned into `shell/update-public-key.pem` at package time via `bun scripts/sign-update-manifests.mjs --pin` (git-ignored; never read from feeds or runtime env). `UPDATE_SIGNING_PRIVATE_KEY` is exposed solely to `ready to release` on `main` to produce `*.signed.json` manifests; builds without keys emit `UNSIGNED-updates.txt` and are rejected by both the updater and CI release gates. Differential and web installers are disabled.
 
-Size budgets: <= 370 MiB per installer (including 20 MiB for Flamewake, measured at 19.69 MiB with ZIP Deflate on Linux x64). The Bun `1.5.0` sidecar is compiled with `--trim`, which leaves unused parts of the runtime out. Its caps are 123 MiB on Linux, 129 MiB on Windows x64, 113 MiB on macOS Intel, and 104 MiB on macOS Apple Silicon. `app-builder-lib` and `@electron/universal` pin `minimatch` `11.0.22` via scoped overrides while `@electron/asar` and `glob` retain their compatible v3/callable branches, and `tar` is pinned to `^8.2.0` (`npmRebuild: false`).
+Size budgets: <= 370 MiB per installer (including 20 MiB for Flamewake, measured at 19.69 MiB with ZIP Deflate on Linux x64). `flecten-agent` is optimized for size with full link-time optimization, which halves it and costs no time at start or in a chat: 49.0 MiB on Linux x64, with a cap of 60 MiB on every platform. That build takes about 10 minutes on three cores and the compiler needs up to 5.5 GB of memory. `flecten-js` is compiled with Bun's `--trim`, which leaves unused parts of the runtime out: 80.7 MiB on Linux x64, with caps of 90 MiB on Linux, 96 MiB on Windows x64, 80 MiB on macOS Intel, and 71 MiB on macOS Apple Silicon. `bun run build:agent` fails above a cap (`scripts/size-budget.ts`). `app-builder-lib` and `@electron/universal` pin `minimatch` `11.0.22` via scoped overrides while `@electron/asar` and `glob` retain their compatible v3/callable branches, and `tar` is pinned to `^8.2.0` (`npmRebuild: false`).
 
 Scoped overrides for `electron-updater` and `app-builder-lib` select `semver` 7.8.6 in place of 7.7.4 ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)). As of December 22, 2026, `bun audit --production` reports zero known vulnerabilities across all 265 production packages; full `bun audit` flags only dev-only [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) in `plist` `3.1.0` and `3.1.1` (via `electron-builder`).

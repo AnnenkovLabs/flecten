@@ -1,0 +1,39 @@
+{
+  "extensions": [
+    {
+      "id": "fmfohellnegeccklaacmcolblopdogcm",
+      "name": "Invented",
+      "description": "Made up",
+      "enabled": true,
+      "builds": [
+        {
+          "version": "2.5",
+          "permissions": [
+            {
+              "id": "sites",
+              "sites": [
+                "a.invalid"
+              ]
+            },
+            {
+              "id": "tabs"
+            },
+            {
+              "id": "history"
+            }
+          ],
+          "hasPopup": true,
+          "hasOptions": false,
+          "popup": "p.html",
+          "mode": "devtools",
+          "source": "chrome-web-store",
+          "from": "https://chromewebstore.google.com/detail/fmfohellnegeccklaacmcolblopdogcm",
+          "key": "fmfohellnegeccklaacmcolblopdogcm",
+          "match": "original",
+          "path": "/invented/profile/extensions/fmfohellnegeccklaacmcolblopdogcm/devtools",
+          "stamp": "6f677395-c2af-4e73-913c-ac40aaedea75"
+        }
+      ]
+    }
+  ]
+}

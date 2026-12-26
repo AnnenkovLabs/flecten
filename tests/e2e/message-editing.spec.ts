@@ -1,8 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import type { Event } from "../../src/core/types";
-import type { ModelInfo } from "../../ui/src/lib/types";
+import type { AgentEvent, ModelInfo } from "../../ui/src/lib/types";
 import { type AppHarness, environmentProblem, launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
@@ -76,7 +75,12 @@ async function noOverflow(page: Page): Promise<void> {
   ).toEqual({ horizontal: false, vertical: false });
 }
 
-async function savedEvents(h: AppHarness): Promise<Event[]> {
+/** An event as the session file holds it, with the texts of the attachments. */
+type SavedEvent = AgentEvent & {
+  attachmentSnapshot?: { media: { id: string }[]; blocks: string[] };
+};
+
+async function savedEvents(h: AppHarness): Promise<SavedEvent[]> {
   const entries = await readdir(join(h.cwd, ".flecten/sessions"), { withFileTypes: true });
   const session = entries.find((entry) => entry.isDirectory());
   if (!session) throw new Error("No saved conversation");
@@ -87,7 +91,7 @@ async function savedEvents(h: AppHarness): Promise<Event[]> {
   return text
     .trim()
     .split("\n")
-    .map((line) => (JSON.parse(line) as { event: Event }).event);
+    .map((line) => (JSON.parse(line) as { event: SavedEvent }).event);
 }
 
 async function selectRevisionModel(page: Page): Promise<void> {

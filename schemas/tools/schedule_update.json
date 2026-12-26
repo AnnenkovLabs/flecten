@@ -1,0 +1,61 @@
+{
+  "name": "schedule_update",
+  "description": "Changes a saved schedule by id. Pass only what changes. `enabled` pauses or resumes it; resuming clears the failure count. Passing `cron` or `at` replaces the time.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Schedule id from schedule_list"
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "Short name the user sees in the list"
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000,
+        "description": "What to do when it runs"
+      },
+      "cron": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Repeats: five cron fields in the user's local time, numbers only, e.g. 0 9 * * 1-5"
+      },
+      "at": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Runs once: ISO 8601 with offset, e.g. 2026-12-24T09:00:00+02:00"
+      },
+      "newChat": {
+        "type": "boolean",
+        "description": "A new chat for each run instead of this one"
+      },
+      "model": {
+        "type": "string",
+        "minLength": 1,
+        "description": "provider/model for a new chat"
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "schedule",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

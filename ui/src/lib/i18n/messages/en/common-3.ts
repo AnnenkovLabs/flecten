@@ -85,6 +85,9 @@ export default {
   Workspace: "Workspace",
   "Opening task…": "Opening task…",
   "Interface language": "Interface language",
+  "Reopen tabs after a restart": "Reopen tabs after a restart",
+  "Files, chats, and pages from the side panel stay open after you close the app.":
+    "Files, chats, and pages from the side panel stay open after you close the app.",
   "The language of buttons, menus, and app messages. The language of agent replies is set separately.":
     "Controls menus and UI labels; agent reply language is configured separately.",
   "Diagram source": "Diagram source",

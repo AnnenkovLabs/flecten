@@ -1,40 +1,15 @@
 #!/usr/bin/env bun
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { configPath as projectConfigPath } from "../src/config/load.ts";
-import { buildDiagnosticsBundle } from "../src/observability/diagnostics.ts";
+import { createInterface } from "node:readline";
+import { resolveAgentLaunch } from "../shell/agent-process.mjs";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(`--${name}`);
   const value = index >= 0 ? process.argv[index + 1] : undefined;
   return value === undefined || value.startsWith("--") ? fallback : value;
-}
-
-async function readJson(path) {
-  try {
-    return JSON.parse(await readFile(path, "utf8"));
-  } catch (error) {
-    console.error(`cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    return {};
-  }
-}
-
-async function readRecentErrors(path) {
-  if (!existsSync(path)) return [];
-  const text = await readFile(path, "utf8");
-  return text
-    .split("\n")
-    .filter((line) => line.trim().length > 0)
-    .slice(-20)
-    .map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch {
-        return line;
-      }
-    });
 }
 
 function gitCommit(cwd) {
@@ -57,40 +32,57 @@ if (format !== "directory" && format !== "tar") {
   process.exit(2);
 }
 
-const packageJson = await readJson(join(cwd, "package.json"));
-const configPath = resolve(argument("config", projectConfigPath(cwd)));
-const config = existsSync(configPath) ? await readJson(configPath) : {};
-const configObject = config && typeof config === "object" && !Array.isArray(config) ? config : {};
-const source = configObject.providers;
-const providers =
-  source && typeof source === "object" && !Array.isArray(source)
-    ? Object.entries(source)
-        .filter(([, value]) => value && typeof value === "object" && !Array.isArray(value))
-        .map(([name, value]) => ({ name, ...value }))
-    : [];
+/** The bundle of `Settings > About`, from a runtime of this folder. */
+async function exportBundle() {
+  const config = argument("config");
+  const launch = resolveAgentLaunch({
+    repoRoot: resolve(import.meta.dir, ".."),
+    explicitBin: process.env.FLECTEN_AGENT_BIN,
+  });
+  const child = spawn(launch.command, launch.args, {
+    cwd,
+    env: {
+      ...process.env,
+      DO_NOT_TRACK: "1",
+      FLECTEN_CWD: cwd,
+      FLECTEN_COMMIT: gitCommit(cwd),
+      ...(config ? { FLECTEN_CONFIG: resolve(config) } : {}),
+    },
+    stdio: ["pipe", "pipe", "inherit"],
+    ...launch.options,
+  });
+  const timer = setTimeout(() => child.kill(), 30_000);
+  const request = { type: "diagnostics.export", requestId: "bundle" };
+  let asked = false;
+  try {
+    for await (const line of createInterface({ input: child.stdout })) {
+      const message = JSON.parse(line);
+      if (message.type === "status" && !asked) {
+        asked = true;
+        child.stdin.write(`${JSON.stringify(request)}\n`);
+      }
+      if (message.type === "error" && !asked) throw new Error(message.message);
+      if (message.type === "storage.migration" && message.migration.phase === "required")
+        throw new Error("Open Flecten once to move the data of this folder, then try again.");
+      if (message.type !== "response" || message.requestId !== request.requestId) continue;
+      if (!message.ok) throw new Error(message.error);
+      return message.diagnostics;
+    }
+    throw new Error("The agent ended without a bundle.");
+  } finally {
+    clearTimeout(timer);
+    child.stdin.end();
+  }
+}
 
-const bundle = buildDiagnosticsBundle({
-  version: typeof packageJson.version === "string" ? packageJson.version : "unknown",
-  commit: gitCommit(cwd),
-  paths: {
-    workingDirectory: cwd,
-    config: configPath,
-    sessions: join(cwd, ".flecten", "sessions"),
-    logs: join(cwd, ".flecten", "logs"),
-    diagnostics: join(cwd, ".flecten", "diagnostics"),
-  },
-  providers,
-  recentErrors: await readRecentErrors(join(cwd, ".flecten", "diagnostics", "recent-errors.jsonl")),
-  config: configObject,
-  now,
-  platform: process.platform,
-});
+const { path, report } = await exportBundle();
+await rm(path, { force: true });
 
 async function writeBundle(directory) {
   await mkdir(directory, { recursive: true });
   await writeFile(
     join(directory, "diagnostics.json"),
-    `${JSON.stringify(bundle, null, 2)}\n`,
+    `${JSON.stringify(report, null, 2)}\n`,
     "utf8",
   );
 }

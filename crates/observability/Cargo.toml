@@ -1,0 +1,35 @@
+[package]
+name = "fl-observability"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-config.workspace = true
+fl-events.workspace = true
+fl-ports.workspace = true
+fl-proto.workspace = true
+indexmap.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

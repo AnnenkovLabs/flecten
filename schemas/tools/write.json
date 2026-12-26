@@ -1,0 +1,29 @@
+{
+  "name": "write",
+  "description": "Create a text file or replace its complete contents. Parent directories are created automatically. Read an existing file first; overwrites are rejected if it is unread or changed since reading. Prefer edit for a targeted replacement. Pass why for a path outside the project; this does not grant permission.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "description": "File path, relative to the project or absolute"
+      },
+      "content": {
+        "type": "string",
+        "description": "Complete file content"
+      },
+      "why": {
+        "description": "Reason for writing outside the project",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "content"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

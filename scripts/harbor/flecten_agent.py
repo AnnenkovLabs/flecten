@@ -66,6 +66,33 @@ FORWARDED_ENV_VARS = (
 )
 
 
+VERSION = json.loads((Path(__file__).parents[2] / "package.json").read_text(encoding="utf-8"))["version"]
+
+# The program of a mounted checkout, else the server archive of this version, checked against its sums.
+INSTALL = r"""set -euo pipefail
+command -v flecten >/dev/null 2>&1 && exit 0
+if [ -n "${FLECTEN_REPO_DIR:-}" ]; then
+  program="$FLECTEN_REPO_DIR/dist/flecten-agent"
+  [ -x "$program" ] || { echo "$program is missing: run bun run build:agent first" >&2; exit 1; }
+else
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+    *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+  esac
+  archive="flecten-server-@VERSION@-linux-$arch.tar.gz"
+  release="https://github.com/AnnenkovLabs/flecten/releases/download/v@VERSION@"
+  mkdir -p /opt/flecten && cd /opt/flecten
+  curl -fsSLO --proto '=https' "$release/$archive" -O "$release/SHA256SUMS.txt"
+  awk -v name="$archive" '$2 == name || $2 == "*" name' SHA256SUMS.txt >archive.sum
+  sha256sum --check --strict archive.sum
+  tar -xzf "$archive" --no-same-owner
+  program=/opt/flecten/flecten-agent
+fi
+ln -s "$program" /usr/local/bin/flecten
+""".replace("@VERSION@", VERSION)
+
+
 class FlectenAgent(BaseInstalledAgent):
     """Harbor adapter invoking `flecten` in kinetic `--benchmark` mode with ATIF output."""
 
@@ -102,21 +129,7 @@ class FlectenAgent(BaseInstalledAgent):
         return "flecten"
 
     async def install(self, environment: BaseEnvironment) -> None:
-        install_cmd = (
-            "set -euo pipefail; "
-            "if ! command -v bun >/dev/null 2>&1; then "
-            "curl -fsSL https://bun.sh/install | bash && "
-            'export PATH="$HOME/.bun/bin:$PATH"; '
-            "fi; "
-            "if ! command -v flecten >/dev/null 2>&1; then "
-            "if [ -n \"${FLECTEN_REPO_DIR:-}\" ] && [ -d \"${FLECTEN_REPO_DIR}\" ]; then "
-            "cd \"${FLECTEN_REPO_DIR}\" && bun install --frozen-lockfile && bun link; "
-            "else "
-            "bun add -g flecten; "
-            "fi; "
-            "fi"
-        )
-        await environment.exec(command=f"bash -lc {shlex.quote(install_cmd)}")
+        await environment.exec(command=f"bash -c {shlex.quote(INSTALL)}")
 
     def _build_env(self) -> dict[str, str]:
         env: dict[str, str] = {"FLECTEN_BENCHMARK": "1"}
@@ -162,7 +175,6 @@ class FlectenAgent(BaseInstalledAgent):
 
         quoted = " ".join(shlex.quote(part) for part in cmd_parts)
         shell_cmd = (
-            'export PATH="$HOME/.bun/bin:$PATH"; '
             f"mkdir -p {shlex.quote(str(agent_dir))} {shlex.quote(self.STATE_DIR)} && "
             f"set +e; {quoted} > {shlex.quote(str(trajectory_path))} 2> {shlex.quote(str(stderr_path))}; "
             "rc=$?; "

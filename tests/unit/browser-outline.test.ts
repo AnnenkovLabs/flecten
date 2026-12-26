@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { outlineChanges, outlineLines, renderOutline } from "../../src/browser/outline";
+import { outlineChanges, outlineLines, renderOutline } from "../../js/browser/outline";
 
 // Recorded from `page.ariaSnapshot({ mode: "ai" })` of Playwright 1.60 in Chrome.
 const SNAPSHOT = `- generic [active] [ref=e1]:

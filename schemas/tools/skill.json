@@ -1,0 +1,39 @@
+{
+  "name": "skill",
+  "description": "Load an installed Agent Skill's instructions by `name`, describe know-how you lack via `need` to get the best matching skills, read a bundled resource file via `resource`, or release an active skill with `action: \"deactivate\"`.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "description": "Skill name from the Available skills catalog (required for activate/resource; omit with action: \"deactivate\" to deactivate all active skills)",
+        "type": "string",
+        "enum": [
+          "example-skill"
+        ]
+      },
+      "need": {
+        "description": "The know-how your next step needs, in one or two sentences. Use it alone, when no skill name is an obvious match.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "action": {
+        "description": "Defaults to \"activate\". Pass \"deactivate\" when finished with a skill to unload it and release its allowed-tools restriction.",
+        "type": "string",
+        "enum": [
+          "activate",
+          "deactivate"
+        ]
+      },
+      "resource": {
+        "description": "Optional relative resource path from the skill's Resources list to read",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "required": []
+  },
+  "mutating": true,
+  "source": "skill"
+}

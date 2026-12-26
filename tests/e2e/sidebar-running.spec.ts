@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { readDaemonRecord } from "../../shared/daemon-protocol.cjs";
 import { setProjectTrust } from "../../shared/project-index.cjs";
-import { DaemonClient } from "../../src/daemon/client";
+import { HostClient } from "../helpers/daemon-client";
 import { launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 
@@ -42,7 +42,7 @@ test("switching between a project and Separate chats keeps both runs and sidebar
       await start("Independent request");
       const daemon = readDaemonRecord(profile);
       if (!daemon?.owned) throw new Error("Expected isolated desktop service");
-      const client = new DaemonClient(daemon);
+      const client = new HostClient(daemon);
       const worker = async () => (await client.workspaces()).find((w) => w.projectless)?.pid;
       const original = await worker();
       expect(original).toBeTruthy();

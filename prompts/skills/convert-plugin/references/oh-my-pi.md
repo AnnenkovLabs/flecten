@@ -66,7 +66,7 @@ Many OMP plugins overlap with Flecten's native features or exist for terminal-on
 | `python` persistent kernel / notebook tool | **Not built-in** (Flecten has persistent shell PTY `terminal`, not a Jupyter kernel). | **Genuine value!** Port cleanly as a Module `runtime.entry` managing a persistent Python worker process (with cleanup callback on unload!). |
 | `lsp` / `dap` integrations | Flecten has IDE syntax/symbols and configurable formatters/LSP hooks, not a standalone DAP debugger tool. | Port DAP or specialized language-server tools as a Module `runtime.entry` (marking read-only queries in `runtime.readOnlyTools`). |
 | `tts` / voice notification / dictation | Flecten has **Voice Input** (API or local models), not TTS speech output. | Voice-input plugins: **Notify user** (already built-in). TTS output notifications: can port as an async `hooks.stop` / `hooks.notification` command hook! |
-| `ssh` remote runner | **Built-in**: Flecten has remote SSH jobs with `SSH_AUTH_SOCK` + verified `known_hosts` preflight (`src/tools/jobs/remote.ts`). | **Notify user.** Do not duplicate SSH execution. |
+| `ssh` remote runner | **Built-in**: Flecten has remote SSH jobs with `SSH_AUTH_SOCK` + verified `known_hosts` preflight (`crates/tools-shell/src/jobs/remote.rs`). | **Notify user.** Do not duplicate SSH execution. |
 | `web_search` / `fetch` plugins | **Built-in**: `web_search` and `web_fetch` tools. | **Notify user.** Only port specialized search backends (e.g. Exa, Tavily, internal wiki) as an MCP server or Module. |
 | TUI widgets / keymaps / ANSI renderers | Desktop app (Svelte 5 + HTML summaries + Module `surfaces`). | Redesign useful visual state as an HTML `surface` tab or HTML `<summary>` output; drop terminal-only chrome. |
 

@@ -1,0 +1,33 @@
+{
+  "name": "chat_rename",
+  "description": "Give a chat a new title, this one unless chatId names another. The title shows in the sidebar and stays until someone renames the chat again.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "description": "Id of the chat. Leave out for this chat.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 72
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "group": "chat",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

@@ -1,0 +1,32 @@
+{
+  "name": "lines_send_message",
+  "description": "Sends a message to one of the user's Lines, marked as coming from this chat. Use it when the user asks to pass something to a line or to have it keep an eye on something. The line answers in Lines, not here.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "line": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Name or id of the line."
+      },
+      "message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      }
+    },
+    "required": [
+      "line",
+      "message"
+    ],
+    "additionalProperties": false
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

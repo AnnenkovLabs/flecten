@@ -25,4 +25,5 @@ export default {
   "Start migration": "Начать перенос",
   "Migration in progress": "Идёт перенос",
   "Retry migration": "Повторить перенос",
+  "Open another project": "Открыть другой проект",
 } as const;

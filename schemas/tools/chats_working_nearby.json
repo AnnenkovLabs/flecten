@@ -1,0 +1,19 @@
+{
+  "name": "chats_working_nearby",
+  "description": "Shows the other chats of this project that are working now or were active in the last hour, as equals to this one. Use it before changing files others may be changing, or to learn who else could already know what you need. For each chat you get its chatId, state, latest request and step, the files it changed in the last hour, its worktree, and which of those files you changed too. To find who changed one file or line, use `who_changed_file`. Chats this one leads, or is led by, are in the `chats` tool.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "chat",
+  "loading": "common",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

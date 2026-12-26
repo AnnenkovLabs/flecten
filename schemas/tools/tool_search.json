@@ -1,0 +1,36 @@
+{
+  "name": "tool_search",
+  "description": "At the start of a task, load every tool below that fits in one call. These are not loaded yet: load one before calling it, by exact `names` or by `query` words (best 5, or `limit`; a group name loads its group of up to 8). Loaded tools stay loaded. Every call still follows the usual approvals.\n\n- atlas: atlas_card_delete, atlas_delete, atlas_edit_board, atlas_link_chat, atlas_list_proposals, atlas_list_trash, atlas_move, atlas_restore, atlas_unfinished\n- cards: mark_chapter, module_install_folder, report_findings\n- chat: chat_change_model, chat_delete, chat_export, chat_fork, chat_rename, chat_tokens_and_cost\n- connector: connector_list_resources, connector_reconnect, connector_sign_in, connector_status\n- flecten: dictionary_add, flecten_status, lines_list, lines_send_message, list_slash_commands, models_list, provider_test, report_problem, review_results, review_start, twin_forget, twin_list_rules, twin_teach\n- other: notebook_edit\n- schedule: schedule_delete, schedule_run, schedule_update\n- settings: appearance_change, appearance_read, settings_change, settings_read\n- storage: keep_awake, storage_cleanup, storage_usage\n- terminal: user_terminal_run, user_terminal_stop, user_terminal_tabs\n- window: notify_user, open_in_external_editor, show_in_file_manager, window_close_pane, window_open_chat, window_open_pane, window_open_settings, window_sidebar, write_draft_in_prompt_input\n- worktree: worktree_apply, worktree_enter, worktree_leave, worktree_list, worktree_remove",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "names": {
+        "description": "Exact names from the list.",
+        "minItems": 1,
+        "maxItems": 80,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "query": {
+        "description": "What you need.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "limit": {
+        "description": "Query matches to load, 5 by default.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin"
+}

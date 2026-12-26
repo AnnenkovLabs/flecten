@@ -1,21 +1,29 @@
-import { execFileSync } from "node:child_process";
+import { createHash, type Hash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { launchApp, repoRoot } from "./fixtures";
 
+/** Adds the files of a module to the hash that says which revision of it the user trusts. */
+function hashModule(root: string, hash: Hash, folder = ""): Hash {
+  const entries = readdirSync(join(root, folder), { withFileTypes: true });
+  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) hashModule(root, hash, path);
+    else
+      hash
+        .update(`${path}\0`)
+        .update(readFileSync(join(root, path)))
+        .update("\0");
+  }
+  return hash;
+}
+
 test("project trust appears on entry, confirms refusal and can be changed before activating a module", async () => {
   const path = join(repoRoot, "tests/fixtures/modules/better-trailer");
-  const revision = execFileSync(
-    "bun",
-    [
-      "-e",
-      "import { readModule } from './src/modules/package'; console.log((await readModule(process.argv[1])).revision)",
-      path,
-    ],
-    { cwd: repoRoot, encoding: "utf8" },
-  ).trim();
+  const revision = hashModule(path, createHash("sha256")).digest("hex");
   const h = await launchApp({
     locale: "en",
     projectTrust: "unknown",

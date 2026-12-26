@@ -1,23 +1,20 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Frame, firefox } from "playwright-core";
-import { installedBrowser } from "../../src/browser/installed";
-import { openVault } from "../../src/browser/logins";
-import { installPasskeys, type PasskeyRequest } from "../../src/browser/passkeys";
+import { installPasskeys, type PasskeyRequest } from "../../js/browser/passkeys";
+import { authenticator } from "../helpers/authenticator";
+import { chrome } from "../helpers/browser-host";
 
 const CAMOUFOX =
   process.env.FLECTEN_CAMOUFOX_PATH ??
   join(homedir(), ".cache/camoufox/browsers/official/159.0-beta.48-712e6b1c/camoucat-bin");
 const engines = [
-  { name: "Chrome", type: chromium, path: installedBrowser() },
+  { name: "Chrome", type: chromium, path: chrome },
   { name: "Camoufox", type: firefox, path: existsSync(CAMOUFOX) ? CAMOUFOX : undefined },
 ];
-/** The vault must never reach the system keychain from a test. */
-const before = process.env.FLECTEN_SECRET_BACKEND;
 
 const text = (value: string) => Buffer.from(value, "base64url");
 
@@ -75,15 +72,12 @@ async function press(frame: Frame, id: string) {
 
 for (const { name, type, path } of engines) {
   describe.skipIf(!path)(`passkeys in ${name}`, () => {
-    let folder: string;
     let server: ReturnType<typeof Bun.serve>;
     let browser: Browser;
     let origin: string;
     const asked: Pick<PasskeyRequest, "origin" | "conditional">[] = [];
 
     beforeAll(async () => {
-      process.env.FLECTEN_SECRET_BACKEND = "file";
-      folder = await mkdtemp(join(tmpdir(), "flpk-"));
       server = Bun.serve({
         port: 0,
         hostname: "127.0.0.1",
@@ -110,21 +104,18 @@ for (const { name, type, path } of engines) {
     afterAll(async () => {
       await browser?.close();
       server?.stop(true);
-      if (before === undefined) delete process.env.FLECTEN_SECRET_BACKEND;
-      else process.env.FLECTEN_SECRET_BACKEND = before;
-      await rm(folder, { recursive: true, force: true });
     }, 30_000);
 
     test("registers, signs in from the page and a frame, and waits when conditional", async () => {
-      const vault = openVault(folder);
+      const passkey = authenticator("localhost", "u1");
       const context = await browser.newContext();
       const chosen = Promise.withResolvers<void>();
       await installPasskeys(context, {
-        create: (request) => vault.createPasskey(request.options, request.origin),
+        create: async (request) => passkey.create(request.options, request.origin),
         get: async (request) => {
           asked.push({ origin: request.origin, conditional: request.conditional });
           if (request.conditional) await chosen.promise;
-          return vault.signPasskey(request.options, request.origin);
+          return passkey.get(request.options, request.origin);
         },
       });
       const page = await context.newPage();

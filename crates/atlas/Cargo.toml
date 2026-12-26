@@ -1,0 +1,35 @@
+[package]
+name = "fl-atlas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "atlas"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-proto.workspace = true
+fl-proto-services.workspace = true
+fl-ports.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+markdown.workspace = true
+indexmap.workspace = true
+jiff.workspace = true
+unicode-normalization.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+serde_norway.workspace = true
+
+[lints]
+workspace = true

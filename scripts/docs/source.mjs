@@ -1,4 +1,4 @@
-// TypeScript AST readers for docs-check: what the code really sends, without regexes over code.
+// Source readers for docs-check: what the shell, the window and the Rust core really send.
 
 function parse(ts, source, fileName) {
   const kind = fileName.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
@@ -63,26 +63,6 @@ export function extractUnionMembers(ts, source, typeName, fileName, referencedSo
   return members;
 }
 
-/** Members of a union of string literals, for example `type ErrorCode = "a" | "b"`. */
-export function extractStringUnion(ts, source, typeName, fileName) {
-  const out = new Set();
-  const collect = (node) => {
-    if (ts.isUnionTypeNode(node)) node.types.forEach(collect);
-    else if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) {
-      out.add(node.literal.text);
-    }
-  };
-  const visit = (node) => {
-    if (ts.isTypeAliasDeclaration(node) && node.name.text === typeName) {
-      collect(node.type);
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(parse(ts, source, fileName));
-  return [...out];
-}
-
 /**
  * String values of `key` in object literals of a file, for example every `type: "status"` the
  * sidecar writes. With `callee`, only object literals inside the arguments of that function.
@@ -125,4 +105,19 @@ export function objectLiteralStrings(ts, source, fileName, key, callee) {
   if (callee === undefined) take(file);
   else visit(file);
   return [...out];
+}
+
+/** The names a Rust macro call or enum block declares, such as `event_kinds! { "usage" Usage(..) }`. */
+export function rustNames(source, opening, entry) {
+  const start = source.indexOf(`${opening} {`);
+  if (start < 0) return [];
+  const block = source.slice(start, source.indexOf("\n}", start));
+  return [...block.matchAll(entry)].map((match) => match[1]);
+}
+
+/** String values of `key` in the JSON that Rust code writes, without its tests. */
+export function rustJsonStrings(source, key) {
+  const [code] = source.split("#[cfg(test)]");
+  const written = new RegExp(`"${key}"(?:: |\\.into\\(\\), )"([^"]+)"`, "g");
+  return [...code.matchAll(written)].map((match) => match[1]);
 }

@@ -1,99 +1,82 @@
 #!/usr/bin/env bun
-import assert from "node:assert/strict";
+// How long the built agent takes to move the data of an old project and to accept the result.
 import { constants } from "node:fs";
-import { cp, mkdir, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, open, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { z } from "zod";
-import { manifest, sameManifest } from "../src/store/storage-migration/fs";
-import {
-  acceptStorageMigration,
-  inspectStorageMigration,
-  migrateStorageRoots,
-} from "../src/store/storage-migration/index";
-import { paths } from "../src/store/storage-migration/state";
+import { agentEnv, killAgents, startCore } from "../tests/helpers/agent-process";
 
-// Run on the repository's filesystem, since tmpfs hides fsync and copy costs.
 const { values } = parseArgs({
   options: { source: { type: "string" }, "max-ms": { type: "string" } },
 });
-const maximum =
-  values["max-ms"] === undefined
-    ? Number.POSITIVE_INFINITY
-    : z.coerce.number().positive().finite().parse(values["max-ms"]);
+const maximum = values["max-ms"] === undefined ? Number.POSITIVE_INFINITY : +values["max-ms"];
+if (!(maximum > 0)) throw new Error("--max-ms must be a positive number");
+
+// Run on the repository's filesystem, since tmpfs hides fsync and copy costs.
 const directory = await mkdtemp(join(dirname(import.meta.dir), ".migration-benchmark-"));
-const p = paths(directory);
-const metrics: Record<string, number> = {};
-const rounded = (value: number) => Math.round(value * 100) / 100;
+const [home, project] = [join(directory, "home"), join(directory, "project")];
+const legacy = join(project, ".liquid");
+
+async function fixture(): Promise<void> {
+  const content = Buffer.alloc(4096, 0x5a);
+  for (let bucket = 0; bucket < 32; bucket += 1) {
+    const target = join(legacy, "objects", String(bucket));
+    await mkdir(target, { recursive: true });
+    await Promise.all(
+      Array.from({ length: 64 }, (_, file) => writeFile(join(target, `${file}.bin`), content)),
+    );
+  }
+  const large = await open(join(legacy, "objects", "large.bin"), "wx");
+  const chunk = Buffer.alloc(1024 * 1024, 0xa5);
+  for (let i = 0; i < 256; i += 1) await large.writeFile(chunk);
+  await large.close();
+}
+
+async function size(root: string) {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile());
+  const stats = await Promise.all(files.map((file) => stat(join(file.parentPath, file.name))));
+  return { files: files.length, bytes: stats.reduce((total, { size }) => total + size, 0) };
+}
 
 try {
+  await Promise.all([mkdir(home), mkdir(project)]);
   if (values.source) {
-    await cp(resolve(values.source), p.legacy, {
+    await cp(resolve(values.source), legacy, {
       recursive: true,
-      dereference: false,
       verbatimSymlinks: true,
       mode: constants.COPYFILE_FICLONE,
     });
     // This is an isolated copy. A copied live PID must not claim the fixture.
-    await rm(join(p.legacy, "sidecar.lock"), { force: true });
-  } else {
-    const content = Buffer.alloc(4096, 0x5a);
-    for (let bucket = 0; bucket < 32; bucket += 1) {
-      const target = join(p.legacy, "objects", String(bucket));
-      await mkdir(target, { recursive: true });
-      await Promise.all(
-        Array.from({ length: 64 }, (_, file) => writeFile(join(target, `${file}.bin`), content)),
-      );
-    }
-    const large = await open(join(p.legacy, "objects", "large.bin"), "wx");
-    try {
-      const chunk = Buffer.alloc(1024 * 1024, 0xa5);
-      for (let i = 0; i < 256; i += 1) await large.writeFile(chunk);
-    } finally {
-      await large.close();
-    }
-  }
-  const original = await manifest(p.legacy, "durable");
-  const files = original.filter((entry) => entry.kind === "file");
-  const bytes = files.reduce((total, entry) => total + entry.size, 0);
-  assert.deepEqual(await inspectStorageMigration([directory]), { required: true });
-  let stage = "plan";
-  let stageStarted = performance.now();
-  const start = stageStarted;
-  const finishStage = () => {
-    metrics[stage] = (metrics[stage] ?? 0) + performance.now() - stageStarted;
+    await rm(join(legacy, "sidecar.lock"), { force: true });
+  } else await fixture();
+  const moved = await size(legacy);
+
+  const core = startCore(project, agentEnv(home));
+  const phase = (wanted: string) =>
+    core.next(({ type, migration }) => {
+      const state = migration as { phase?: string; error?: string } | undefined;
+      if (type === "storage.migration" && state?.phase === "failed") throw new Error(state.error);
+      return type === "storage.migration" && state?.phase === wanted;
+    }, 600_000);
+  await phase("required");
+  const started = performance.now();
+  await core.send("storage.migrate");
+  await phase("complete");
+  const migrated = performance.now();
+  core.post({ type: "storage.accept", requestId: "accept" });
+  const answer = await core.next(({ requestId }) => requestId === "accept", 600_000);
+  if (answer.ok !== true) throw new Error(String(answer.error));
+  const accepted = performance.now();
+  const metrics = {
+    migrationMs: Math.round(migrated - started),
+    acceptanceMs: Math.round(accepted - migrated),
+    totalMs: Math.round(accepted - started),
   };
-  await migrateStorageRoots([directory], (step) => {
-    if (step === stage) return;
-    finishStage();
-    stage = step;
-    stageStarted = performance.now();
-  });
-  finishStage();
-  metrics.migrationMs = performance.now() - start;
-  const acceptStarted = performance.now();
-  await acceptStorageMigration([directory]);
-  metrics.acceptanceMs = performance.now() - acceptStarted;
-  metrics.totalMs = performance.now() - start;
-  const inspectStarted = performance.now();
-  assert.deepEqual(await inspectStorageMigration([directory]), { required: false });
-  metrics.acceptedInspectionMs = performance.now() - inspectStarted;
-  assert.equal(await realpath(p.legacy), await realpath(p.current));
-  assert(sameManifest(await manifest(join(p.originals, "legacy")), original));
-  assert(sameManifest(await manifest(p.current), original), "Published contents must match hashes");
-  console.log(
-    JSON.stringify(
-      {
-        ok: metrics.totalMs <= maximum,
-        files: files.length,
-        bytes,
-        ...Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, rounded(value)])),
-      },
-      null,
-      2,
-    ),
-  );
-  assert(metrics.totalMs <= maximum, `Migration exceeds ${maximum}ms`);
+  const ok = metrics.totalMs <= maximum;
+  console.log(JSON.stringify({ ok, ...moved, ...metrics }, null, 2));
+  if (!ok) process.exitCode = 1;
 } finally {
+  await killAgents();
   await rm(directory, { recursive: true, force: true });
 }

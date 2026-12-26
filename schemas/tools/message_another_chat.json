@@ -1,0 +1,34 @@
+{
+  "name": "message_another_chat",
+  "description": "Writes to another chat that works beside this one. A working chat reads the message at its next step, and one idle for under an hour wakes with it. It pays before you change files another working chat is changing, when a decision here affects the work there, to ask what the other one already found out, and to hand over a fact it needs. When you do not know which chat changed a file, `who_changed_file` says. Start with a clear sentence saying what this is, then give the facts with file paths. Write once and go on with your work: the answer arrives by itself. It does not lead the other chat or approve anything there.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Id of the other chat, from chats_working_nearby or from its message."
+      },
+      "message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      }
+    },
+    "required": [
+      "chatId",
+      "message"
+    ],
+    "additionalProperties": false
+  },
+  "group": "chat",
+  "loading": "common",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

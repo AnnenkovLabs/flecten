@@ -43,7 +43,8 @@ impl Agent {
             self.head = Some(head.clone());
             spawn(async move { head.warm().await }).detach();
         }
-        if self.desk.is_none() && body::needs().iter().all(|(_, ok)| *ok) {
+        // Without a model there is nothing to do on the desktop, and only the page can ask for one.
+        if self.desk.is_none() && self.head.is_some() && body::needs().iter().all(|(_, ok)| *ok) {
             let (send, mut recv) = unbounded();
             match Body::start(send).await.and_then(|b| b.glass().map(|g| (Rc::new(b), g))) {
                 Ok((body, glass)) => {
@@ -58,7 +59,7 @@ impl Agent {
             }
         }
         if let Some(d) = &self.desk { d.hands.sees(self.head.clone(), s.private.clone()) }
-        if self.desk.is_none() && self.needs.is_empty() { self.needs = self.say(Word::NoHands) }
+        if self.desk.is_none() && self.head.is_some() && self.needs.is_empty() { self.needs = self.say(Word::NoHands) }
         if let Some(d) = &self.desk { d.body.talk_key(&s.talk_key); d.pen.calm(s.calm); d.pen.lang(s.lang) }
         let lang = json!(s.lang);
         if self.ears.is_none() && setup::can_listen() {
@@ -648,7 +649,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             else if turn.is_some() || going { Status::Thinking } else if listening || phrase.is_some() { Status::Listening }
             else if busy { Status::Waiting } else { Status::Off };
         if ready || status.as_ref() != Some(&current) {
-            if let Some(d) = &a.desk { d.pen.status(current.clone()) }
+            if let Some(d) = &a.desk { d.pen.status(if a.head.is_some() { current.clone() } else { Status::Off }) }
             crate::tell_state(&room, &current);
             status = Some(current);
         }

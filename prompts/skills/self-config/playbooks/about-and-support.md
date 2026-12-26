@@ -23,7 +23,7 @@ Existing Liquid Harness installations migrate safely without data loss:
 - **Three strict layers:**
   1. **Electron 45 Shell (`shell/`):** OS windowing, single-instance profile lock, allowlisted `preload.cjs` IPC bridge, `flecten://app` + opaque-origin `flecten-summary://` protocols, Ed25519 updater, and sidecar process supervision (auto-restarts on crash with 1, 2, 4, 8, 15 s backoff). Zero harness logic.
   2. **Svelte 5 + Vite Renderer (`ui/`):** Pure UI projection from canonical backend snapshots and events. Zero direct filesystem access, zero direct LLM network calls, zero `core` imports.
-  3. **Bun 1.4 Core Sidecar (`dist/flecten-agent` / `src/app/server.ts`):** Speaks newline-delimited JSON with whoever runs it; a background daemon (`flectend`) keeps one process per workspace and serves Lines, other computers and, only when turned on, the remote access listener. Acquires `.flecten/sidecar.lock` (single sidecar per workspace).
+  3. **Rust Core Sidecar (`dist/flecten-agent` / `crates/app/`):** Speaks newline-delimited JSON with whoever runs it; a background daemon (`flectend`) keeps one process per workspace and serves Lines, other computers and, only when turned on, the remote access listener. Acquires `.flecten/sidecar.lock` (single sidecar per workspace).
 - **Core Goal:** Higher engineering quality at lower token cost through context discipline, byte-stable KV-cache prefixes, quote-verified memory, AST+BM25 search, Talker/Worker separation, Twin taste alignment, and deterministic runtime gates.
 
 ## 4. How to Report a Bug

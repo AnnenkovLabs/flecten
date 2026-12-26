@@ -35,9 +35,8 @@ extraResources:
   - from: dist
     to: .
     filter:
-      - "flecten-agent*"
+      - "flecten-{agent,js}{,.exe}"
       - "flecten-flamewake*"
-      - "flecten-native.node"
   - from: prompts
     to: prompts
   # Flecten's own source, which a line reads to give directions. Text only; package-server.mjs
@@ -50,8 +49,14 @@ extraResources:
       - "**/*.{ts,mts,cts,js,mjs,cjs,svelte,css,md,json,rs,wgsl,glsl,frag,lua,py,tsx}"
       - "!**/*.{test,spec,generated}.*"
       - "!**/{node_modules,target,tests}/**"
-  - from: src
-    to: source/src
+  - from: crates
+    to: source/crates
+    filter: *source
+  - from: schemas
+    to: source/schemas
+    filter: *source
+  - from: js
+    to: source/js
     filter: *source
   - from: shared
     to: source/shared
@@ -79,7 +84,7 @@ extraResources:
     filter: *source
   - from: LICENSE
     to: licenses/LICENSE
-  - from: THIRD_PARTY_NOTICES.md
+  - from: dist/THIRD_PARTY_NOTICES.md
     to: licenses/THIRD_PARTY_NOTICES.md
   - from: ui/src/assets/fonts/OFL-Manrope.txt
     to: licenses/Manrope-OFL.txt

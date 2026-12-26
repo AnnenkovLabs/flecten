@@ -10,7 +10,7 @@ In `bun test`, a fixture has 3 files, 4 messages, and a `1 KB` transcript, so `O
 
 ### `P6.2` Multi-megabyte IPC transfers and line-limit overflows
 - **Slop pattern:** Fetching or broadcasting full session histories (`sessions.get`, `events.replay`, full review/diagnostic logs) after every turn, internal wake-up (`internal: true`), or sidebar refresh when the caller only needs lightweight metadata (such as `messageVersions`, unread counts, or status badges).
-  - Concrete blast radius: a `10+ MiB` session response exceeds the JSONL pipe ceiling (`MAX_IPC_LINE_BYTES` = `4 MiB` / `MAX_RUNTIME_LINE_CHARS` = `8 MiB` in `line-pump.ts`), dropping frames, stalling the bridge, or triggering false protocol errors in the UI.
+  - Concrete blast radius: a `10+ MiB` session response exceeds the JSONL pipe ceiling (`MAX_IPC_LINE_BYTES` = `4 MiB` / `MAX_RUNTIME_LINE_CHARS` = `8 MiB` in `crates/daemon-core/`), dropping frames, stalling the bridge, or triggering false protocol errors in the UI.
 - **Required replacement:** Serve bounded, paginated slices (`offset` / cursor) for full transcripts, expose dedicated lightweight projections for metadata refreshes, and always attach `sessionId` / `clientId` so background session traffic or errors never leak into the active thread.
 
 ### `P6.3` Uncoalesced streaming floods across IPC and reactive stores

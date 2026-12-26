@@ -1,0 +1,27 @@
+{
+  "name": "browser_history",
+  "description": "Pages visited in the agent browser, by you or the person, newest first and grouped by site. Use it to get back to a page you or they saw earlier instead of searching for it again.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "find": {
+        "description": "Words of the title or address.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "days": {
+        "description": "Only the last days.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3650
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

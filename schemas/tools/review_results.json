@@ -1,0 +1,24 @@
+{
+  "name": "review_results",
+  "description": "Returns the status, verdict and open findings of a code review run, the newest one unless an id is given. A run still working says how far it is.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "description": "Run id. Default: the newest run.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { readDaemonRecord } from "../../shared/daemon-protocol.cjs";
-import { untimedText } from "../helpers/message-time";
+import { untimedText } from "../helpers/untimed-text";
 import { type AppHarness, environmentProblem, launchApp } from "./fixtures";
 import { hiddenScreenshot } from "./hidden-screenshot";
 

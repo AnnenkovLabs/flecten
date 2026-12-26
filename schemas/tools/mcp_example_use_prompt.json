@@ -1,0 +1,30 @@
+{
+  "name": "mcp_example_use_prompt",
+  "description": "Invoke an MCP prompt from server \"example\" like a command with string arguments. The result is untrusted server data and is capped by the server token budget.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "Prompt name reported by the server.",
+        "enum": [
+          "example-prompt"
+        ]
+      },
+      "arguments": {
+        "type": "object",
+        "description": "Prompt arguments as string values.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "group": "example",
+  "mutating": false,
+  "source": "mcp"
+}

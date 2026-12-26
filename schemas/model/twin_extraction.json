@@ -1,0 +1,115 @@
+{
+  "name": "twin_extraction",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "candidates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "layer": {
+              "type": "string",
+              "enum": [
+                "case",
+                "pattern",
+                "rule"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "subtype": {
+              "type": "string"
+            },
+            "reaction": {
+              "type": "string",
+              "enum": [
+                "anger",
+                "calm",
+                "like",
+                "delight"
+              ]
+            },
+            "strength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "voice": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "appliesWhen": {
+              "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "after": {
+              "type": "string"
+            },
+            "basis": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "contradicts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sourceMessageId": {
+                    "type": "string"
+                  },
+                  "quote": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sourceMessageId",
+                  "quote"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "layer",
+            "type",
+            "subtype",
+            "reaction",
+            "strength",
+            "voice",
+            "summary",
+            "content",
+            "appliesWhen",
+            "before",
+            "after",
+            "basis",
+            "contradicts",
+            "evidence"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "candidates"
+    ],
+    "additionalProperties": false
+  }
+}

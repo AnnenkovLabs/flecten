@@ -1,0 +1,26 @@
+{
+  "name": "chat_tokens_and_cost",
+  "description": "Report what a chat has used: tokens and cost per model, how full its context is and when it will be compacted. Use it when the user asks about spending, limits or a long conversation. Costs are computed from the configured model prices, so a subscription or an unlisted model can differ from the provider's bill.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "description": "Id of the chat. Leave out for this chat.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "chat",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

@@ -3,14 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, type CDPSession, chromium } from "playwright-core";
-import { watchLogs } from "../../src/browser/devtools/logs";
-import { installedBrowser } from "../../src/browser/installed";
-import { devtoolsTools } from "../../src/tools/browser/devtools";
-import type { DevtoolsTab } from "../../src/tools/browser/devtools-tool";
-import type { ToolContext } from "../../src/tools/types";
-import { ReadTracker } from "../../src/tools/util/read-tracker";
-
-const chrome = installedBrowser();
+import { watchLogs } from "../../js/browser/devtools/logs";
+import { type DevtoolsName, type DevtoolsTab, devtoolsCall } from "../../js/browser/devtools-calls";
+import { chrome } from "../helpers/browser-host";
 
 const PAGE = `<!doctype html><html><head><title>Fixture</title>
 <link rel="stylesheet" href="/app.css"><script src="/slow.js"></script></head><body>
@@ -86,7 +81,6 @@ describe.skipIf(!chrome)("DevTools tools in Chrome", () => {
   let browser: Browser;
   let tab: DevtoolsTab;
   let folder: string;
-  let context: ToolContext;
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "fbd-"));
@@ -104,13 +98,6 @@ describe.skipIf(!chrome)("DevTools tools in Chrome", () => {
       },
       ...watchLogs(page),
     };
-    context = {
-      sessionId: "test",
-      cwd: folder,
-      scratchDir: join(folder, "scratch"),
-      signal: new AbortController().signal,
-      reads: new ReadTracker(),
-    } as ToolContext;
     await page.goto(`http://localhost:${server.port}/`, { waitUntil: "networkidle" });
     await Bun.sleep(300);
   }, 30_000);
@@ -123,12 +110,10 @@ describe.skipIf(!chrome)("DevTools tools in Chrome", () => {
     await rm(folder, { recursive: true, force: true });
   });
 
-  async function run(name: string, args: Record<string, unknown> = {}): Promise<string> {
-    const tool = devtoolsTools({ tab: async () => tab }).find((item) => item.name === name);
-    if (!tool) throw new Error(`no tool ${name}`);
-    const result = await tool.execute(tool.schema.parse(args), context);
-    if (!result.ok) throw new Error(result.error);
-    return result.output;
+  async function run(name: DevtoolsName, args: Record<string, unknown> = {}): Promise<string> {
+    const call = { signal: new AbortController().signal, folder };
+    const reply = await devtoolsCall(tab, name, args as never, call);
+    return "text" in reply ? reply.text : Buffer.from(reply.body, "base64").toString();
   }
 
   const idOf = (text: string, part: string) => {
@@ -137,77 +122,72 @@ describe.skipIf(!chrome)("DevTools tools in Chrome", () => {
   };
 
   test("console and network name the faults and their causes", async () => {
-    const messages = await run("browser_console", { level: "error" });
+    const messages = await run("console", { level: "error" });
     expect(messages).toContain("kaboom");
     expect(messages).toContain("src/app.ts:3:1");
-    const detail = await run("browser_console", { id: idOf(messages, "kaboom") });
+    const detail = await run("console", { id: idOf(messages, "kaboom") });
     expect(detail).toContain("src/app.ts:3:1");
 
-    const requests = await run("browser_network");
+    const requests = await run("network");
     expect(requests).toContain("GET 404");
     expect(requests).toContain("CORS: MissingAllowOriginHeader");
-    const missing = await run("browser_network", { id: idOf(requests, "/missing") });
+    const missing = await run("network", { id: idOf(requests, "/missing") });
     expect(missing).toContain("nothing here");
     expect(missing).toContain("Started by");
-    await run("browser_network", { id: idOf(requests, "/app.css"), saveTo: "saved.css" });
-    expect(await Bun.file(join(folder, "saved.css")).text()).toBe(CSS);
+    expect(await run("network", { id: idOf(requests, "/app.css"), body: true })).toBe(CSS);
   }, 30_000);
 
   test("script, mock and emulation change what the page gets", async () => {
-    expect(await run("browser_script", { code: "document.title" })).toContain('"Fixture"');
-    await run("browser_mock", { operation: "add", match: "**/api/data", status: 503, body: "{}" });
-    const status = await run("browser_script", {
+    expect(await run("script", { code: "document.title" })).toContain('"Fixture"');
+    await run("mock", { operation: "add", match: "**/api/data", status: 503, body: "{}" });
+    const status = await run("script", {
       code: 'const reply = await fetch("/api/data"); return reply.status;',
     });
     expect(status).toContain("503");
-    expect(await run("browser_mock", { operation: "list" })).toContain("hit 1 time");
-    await run("browser_mock", { operation: "remove" });
+    expect(await run("mock", { operation: "list" })).toContain("hit 1 time");
+    await run("mock", { operation: "remove" });
 
     const background = { code: "getComputedStyle(document.body).backgroundColor" };
-    expect(await run("browser_emulate", { colorScheme: "dark", device: "iphone-se" })).toContain(
-      "375x667",
-    );
-    expect(await run("browser_script", background)).toContain("rgb(0, 0, 0)");
-    await run("browser_emulate", { reset: true });
-    expect(await run("browser_script", { code: "innerWidth" })).toContain("1280");
-    expect(await run("browser_script", background)).toContain("rgb(255, 255, 255)");
+    expect(await run("emulate", { colorScheme: "dark", device: "iphone-se" })).toContain("375x667");
+    expect(await run("script", background)).toContain("rgb(0, 0, 0)");
+    await run("emulate", { reset: true });
+    expect(await run("script", { code: "innerWidth" })).toContain("1280");
+    expect(await run("script", background)).toContain("rgb(255, 255, 255)");
   }, 30_000);
 
   test("styles name the winning rule and what it overrides", async () => {
     const outline = await tab.page.ariaSnapshot({ mode: "ai" });
     const line = outline.split("\n").find((item) => item.includes("Faint note")) ?? "";
     const ref = line.slice(line.indexOf("[ref=") + 5).split("]")[0] ?? "";
-    const styles = await run("browser_styles", { ref });
+    const styles = await run("styles", { ref });
     expect(styles).toContain("color: rgb(170, 170, 170)  <- p.note (app.css:3)");
     expect(styles).toContain("overrides .note (app.css:2)");
-    const given = await run("browser_script", { code: "args[0].textContent", refs: [ref] });
+    const given = await run("script", { code: "args[0].textContent", refs: [ref] });
     expect(given).toContain("Faint note");
   }, 30_000);
 
   test("a recorded load finds the largest paint and the blocking script", async () => {
-    const report = await run("browser_performance", { operation: "load" });
+    const report = await run("performance", { operation: "load" });
     expect(report).toContain("LCP");
     expect(report).toContain("slow.js");
     expect(report.length).toBeLessThan(2_500);
-    expect(await run("browser_performance", { operation: "insight", name: "lcp" })).toContain(
-      "hero",
-    );
+    expect(await run("performance", { operation: "insight", name: "lcp" })).toContain("hero");
   }, 60_000);
 
   test("two snapshots show the leaked node and what holds it", async () => {
-    await run("browser_memory", { operation: "snapshot" });
+    await run("memory", { operation: "snapshot" });
     await tab.page.click("#leak");
-    await run("browser_memory", { operation: "snapshot" });
-    const compared = await run("browser_memory", { operation: "compare" });
+    await run("memory", { operation: "snapshot" });
+    const compared = await run("memory", { operation: "compare" });
     expect(compared).toContain("NEW detached");
     expect(compared).toContain("<div>: 1 new, 1 detached");
-    const held = await run("browser_memory", { operation: "retainers", class: "<div>" });
+    const held = await run("memory", { operation: "retainers", class: "<div>" });
     expect(held).toContain("Window [JSGlobalObject] .leaked");
-    expect(await run("browser_memory", { operation: "summary" })).toContain("retained size");
+    expect(await run("memory", { operation: "summary" })).toContain("retained size");
   }, 90_000);
 
   test("the audit reports contrast with the colours", async () => {
-    const report = await run("browser_audit");
+    const report = await run("audit");
     expect(report).toContain("text below AA contrast");
     expect(report).toContain("#aaaaaa on #ffffff");
     expect(report).toContain("no main landmark");

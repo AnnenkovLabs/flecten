@@ -1,0 +1,19 @@
+{
+  "name": "atlas_list_proposals",
+  "description": "Lists changes agents proposed to pages the user wrote that still wait for their review. Accepting or rejecting them stays with the user, in the Atlas view.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

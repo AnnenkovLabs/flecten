@@ -172,21 +172,21 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 |---|---|
 | `shared/review.ts`, `review-run.ts`, `review-protocol.ts` | Zod schemas of targets, lenses, modes, runs, suggestions, and the commands |
 | `shared/review-plan.ts`, `review-findings.ts` | Swarm shards and where a finding is shown, shared by the engine and the interface |
-| `src/app/review-handlers.ts` | The `review.*` commands, registered in `src/app/server-handlers.ts` and `shell/agent-commands.json` |
-| `src/app/review/service.ts`, `storage.ts`, `overview.ts` | One run per project, atomic storage, history, dismissals, and what the tab shows before a run |
-| `src/app/review/git.ts`, `refs.ts`, `change.ts`, `diff.ts` | Bounded read-only git, preset and range resolution, and diff parsing with string operations |
-| `src/app/review/resolve.ts`, `scope.ts`, `filters.ts`, `match.ts`, `sessions.ts` | Target to scope: files, skips, intent, project rules, path patterns, and agent session facts |
-| `src/app/review/plan.ts`, `prompt.ts`, `prompts.ts`, `schemas.ts` | Jobs per mode, prompt assembly within a patch budget, and the report schemas agents must return |
-| `src/app/review/runner.ts`, `agents.ts`, `reviewers.ts`, `verifiers.ts` | The pipeline, budgets and the agent pool, reviewer and verifier stages |
-| `src/app/review/checks.ts`, `merge.ts`, `text.ts` | Deterministic checks of candidates, deduplication, and string helpers |
-| `src/app/review/suggest.ts`, `brief.ts` | Background scope suggestions, and the scope finder of a described scope |
+| `crates/review/src/` | The `review.*` commands, registered in `crates/app/src/` and `shell/agent-commands.json` |
+| `crates/review/src/service/`, `storage/`, `overview.rs` | One run per project, atomic storage, history, dismissals, and what the tab shows before a run |
+| `crates/review/src/scope/git.rs`, `refs.rs`, `change.rs`, `diff.rs` | Bounded read-only git, preset and range resolution, and diff parsing with string operations |
+| `crates/review/src/scope/resolve.rs`, `mod.rs`, `filters.rs`, `patterns.rs`, `crates/review/src/sessions.rs` | Target to scope: files, skips, intent, project rules, path patterns, and agent session facts |
+| `crates/review/src/agents/plan.rs`, `system.rs`, `user.rs`, `reports.rs` | Jobs per mode, prompt assembly within a patch budget, and the report schemas agents must return |
+| `crates/review/src/runner/mod.rs`, `reviewers.rs`, `verifiers.rs` | The pipeline, budgets and the agent pool, reviewer and verifier stages |
+| `crates/review/src/runner/checks.rs`, `merge.rs`, `crates/review/src/text.rs` | Deterministic checks of candidates, deduplication, and string helpers |
+| `crates/review/src/agents/suggest.rs`, `brief.rs` | Background scope suggestions, and the scope finder of a described scope |
 | `ui/src/lib/review/form.svelte.ts`, `setup.ts`, `lenses.ts` | The setup form: scope tab and its memory, target, lenses, suggested and custom lenses, mode, models; the rail order and suggestion freshness |
 | `ui/src/lib/review/store.svelte.ts`, `host.ts`, `labels.ts` | Opening the tab, overview, suggestions, the active run with polling, history, triage, and every label shown |
 | `ui/src/components/review/` | `ReviewPanel` (two columns), `ReviewSetup` with `ReviewScope` (`ReviewChangeRail`, `ReviewPicks`, `ReviewBrief`), `ReviewLenses` and `ReviewStart`, the shared `ReviewSegmented` tumbler, `ReviewRunView`, `ReviewFindingCard`, `ReviewHistory`, and their styles |
 | `ui/src/lib/i18n/messages/*/review.ts`, `review-setup.ts` | The catalogs of the seven locales |
 | `prompts/review/` | Reviewer, mode, lens, verifier, judge, suggester, scope finder, and fix handoff prompts |
 
-Tests: `tests/unit/review.test.ts`, `review-run.test.ts`, and `review-scope.test.ts` run the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form, the store, the rail, and suggestion freshness. `tests/e2e/review.spec.ts` drives the real application through two scenarios: suggestions that arrive on their own with a saved lens, a dismissal, the history and the handoff to an agent, and a swarm picked from the settings toggle that ends with the judge's summary.
+Tests: `crates/review/tests/` runs the engine against real git repositories with a scripted child runner, and `tests/unit/review-ui.test.ts` covers the form, the store, the rail, and suggestion freshness. `tests/e2e/review.spec.ts` drives the real application through two scenarios: suggestions that arrive on their own with a saved lens, a dismissal, the history and the handoff to an agent, and a swarm picked from the settings toggle that ends with the judge's summary.
 
 ## Where the design comes from
 

@@ -1,0 +1,94 @@
+{
+  "name": "settings_change",
+  "description": "Changes one Flecten setting, after the person confirms the old and new value. Read it with settings_read first and pass what it shows as currentValue. A model setting takes provider and model; every other setting takes value. Access mode, permissions, sandbox, trust, hooks, MCP servers, modules and provider keys are changed only by the person in Settings.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "setting": {
+        "type": "string",
+        "enum": [
+          "ui.sendShortcut",
+          "ui.followUpBehavior",
+          "sessions.autoResume",
+          "sessions.maxConcurrent",
+          "voice.engine",
+          "voice.language",
+          "model",
+          "reasoning",
+          "conversation.enabled",
+          "conversation.talker",
+          "conversation.worker",
+          "twin.model",
+          "skills.scout.enabled",
+          "skills.scout.model",
+          "smallTasks",
+          "vision",
+          "translation.enabled",
+          "translation.model",
+          "translation.language",
+          "translation.timeoutMs",
+          "checkpoints.shell",
+          "checkpoints.keep",
+          "checkpoints.maxAgeDays",
+          "checkpoints.maxFiles",
+          "checkpoints.maxMegabytes",
+          "sessions.retentionDays",
+          "sessions.maxSessions",
+          "sessions.trashDays",
+          "terminal.scrollback",
+          "terminal.commandTimeoutMs",
+          "terminal.jobTimeoutMs",
+          "terminal.notifyOnExit",
+          "tools.maxOutputBytes",
+          "tools.maxOutputLines",
+          "tools.bashTimeoutMs",
+          "tools.readLimitLines"
+        ]
+      },
+      "currentValue": {
+        "type": "string",
+        "maxLength": 300,
+        "description": "The value settings_read shows now."
+      },
+      "value": {
+        "description": "New value. Leave out for a model setting; default resets where allowed.",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 100
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "provider": {
+        "description": "Provider id, for a model setting.",
+        "type": "string",
+        "maxLength": 200
+      },
+      "model": {
+        "description": "Model id, for a model setting.",
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "setting",
+      "currentValue"
+    ],
+    "additionalProperties": false
+  },
+  "group": "settings",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

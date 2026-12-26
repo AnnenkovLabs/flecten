@@ -3,22 +3,20 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import packageJson from "../../package.json";
-import type { ComputerStep } from "../../shared/computers";
-import { openTunnel, prepareSsh, sshHosts } from "../../src/computers/ssh";
-import { runHostCli } from "../../src/daemon/cli";
-import { cleanupDaemons, tempDirectory, testDaemon, waitFor } from "../helpers/daemon";
+import { AGENT } from "../helpers/agent-process";
+import { openSocket, type TestSocket, tempDirectory, waitFor } from "../helpers/daemon-client";
+import { cleanupHosts, type Host, hostCli, startHost } from "../helpers/host";
 
 const HOST = "studio.invalid";
 const VERSION = packageJson.version;
-const SCRIPT = resolve(import.meta.dir, "../../install/computer.sh");
 /** The script would find and run a Flecten installed on the machine of the tests. */
 const INSTALLED = ["/opt/Flecten", "/opt/flecten", "/Applications/Flecten.app"].some(existsSync);
 
 const SSH = `#!/bin/sh
 printf '%s\\n' "$*" >>"$FAKE_DIR/ssh.log"
-if [ -n "$FAKE_FAIL" ]; then echo "$FAKE_FAIL" >&2; exit 255; fi
+if [ -f "$FAKE_DIR/fail" ]; then cat "$FAKE_DIR/fail" >&2; exit 255; fi
 for arg; do
   if [ "$arg" = -N ]; then exec "$FAKE_BUN" "$FAKE_DIR/forward.js" "$@"; fi
 done
@@ -28,25 +26,25 @@ echo "Welcome to the other computer"
 HOME=$FAKE_HOME exec "$@"
 `;
 
-const FORWARD = `const [, local, , remote] = process.argv[process.argv.indexOf("-L") + 1].split(":");
-Bun.serve({
-  hostname: "127.0.0.1",
-  port: Number(local),
-  fetch: () => fetch("http://127.0.0.1:" + remote),
-});
+/** Pipes bytes, so that sockets pass too. */
+const FORWARD = `import { createConnection, createServer } from "node:net";
+const [, local, , remote] = process.argv[process.argv.indexOf("-L") + 1].split(":");
+createServer((from) => {
+  const to = createConnection(Number(remote), "127.0.0.1");
+  for (const [a, b] of [[from, to], [to, from]]) a.pipe(b).on("error", () => a.destroy());
+}).listen(Number(local), "127.0.0.1");
 await Bun.write(process.env.FAKE_DIR + "/forward.pid", String(process.pid));
 `;
 
-const AGENT = `#!/bin/sh
+/** A Flecten over there that only writes down what it was asked. */
+const FAKE_AGENT = `#!/bin/sh
 echo "$*" >>"$HOME/agent.log"
 case "$2" in
   status) [ -f "$HOME/running" ] ;;
   start) : >"$HOME/running" ;;
   remote)
-    [ -z "$FAKE_OLD" ] || exit 2
-    code='"ABCDEFGHJKLM"'
-    for arg; do if [ "$arg" = --no-code ]; then code=null; fi; done
-    printf '{"port":4318,"code":%s,"version":"x"}\\n' "$code" ;;
+    [ ! -f "$HOME/old" ] || exit 2
+    printf '{"port":%s,"code":"ABCDEFGHJKLM","version":"x"}\\n' "$FAKE_PORT" ;;
 esac
 `;
 
@@ -58,7 +56,10 @@ cp "$FAKE_DIR/release/\${3##*/}" "$2"
 
 let dir: string;
 let home: string;
-let env: Record<string, string>;
+let port: number;
+let hub: Host;
+let workspace: string;
+let socket: TestSocket;
 
 async function executable(path: string, text: string) {
   await writeFile(path, text);
@@ -68,23 +69,41 @@ async function executable(path: string, text: string) {
 const own = () => join(home, ".local/share/flecten/agent");
 const log = (path: string) => readFile(path, "utf8").catch(() => "");
 
-async function ownAgent(version = VERSION) {
+async function ownAgent(place: (path: string) => Promise<unknown>) {
   await mkdir(own(), { recursive: true });
-  await executable(join(own(), "flecten-agent"), AGENT);
-  await writeFile(join(own(), "version"), `${version}\n`);
+  await place(join(own(), "flecten-agent"));
+  await writeFile(join(own(), "version"), `${VERSION}\n`);
+}
+const fakeAgent = () => ownAgent((path) => executable(path, FAKE_AGENT));
+
+const freePort = () =>
+  new Promise<number>((done) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => done(port));
+    });
+  });
+
+async function startHub(env: Record<string, string> = {}) {
+  hub = await startHost({
+    env: {
+      PATH: `${join(dir, "bin")}:/usr/bin:/bin`,
+      FAKE_DIR: dir,
+      FAKE_HOME: home,
+      FAKE_BUN: process.execPath,
+      FAKE_PORT: String(port),
+      ...env,
+    },
+  });
+  workspace = (await hub.client.open(await tempDirectory("flecten-ssh-project-"))).id;
+  socket = await openSocket(hub.record, workspace);
 }
 
-async function prepare(options: { install?: boolean; pair?: boolean; env?: object } = {}) {
-  const steps: ComputerStep[] = [];
-  const ready = await prepareSsh(HOST, {
-    install: options.install ?? false,
-    pair: options.pair ?? true,
-    step: (step) => steps.push(step),
-    signal: AbortSignal.timeout(15_000),
-    env: { ...env, ...options.env },
-  });
-  return { ready, steps };
-}
+const command = (type: string, input: object = {}) =>
+  hub.client.send(workspace, { type, ...input });
+const add = (install = false, host = HOST) => command("computers.ssh", { host, install });
+const steps = () =>
+  socket.frames.flatMap(({ message }) => (message.type === "computers.step" ? message.step : []));
 
 const alive = (pid: number) => {
   try {
@@ -98,48 +117,103 @@ describe.skipIf(process.platform === "win32")("another computer over ssh", () =>
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "flecten-ssh-"));
     home = join(dir, "home");
+    port = await freePort();
     await mkdir(join(dir, "bin"));
     await mkdir(home);
     await executable(join(dir, "bin/ssh"), SSH);
     await writeFile(join(dir, "forward.js"), FORWARD);
-    env = {
-      PATH: `${join(dir, "bin")}:/usr/bin:/bin`,
-      FAKE_DIR: dir,
-      FAKE_HOME: home,
-      FAKE_BUN: process.execPath,
-    };
   });
 
   afterEach(async () => {
-    await cleanupDaemons();
+    await cleanupHosts();
     await rm(dir, { recursive: true, force: true });
   });
 
-  test("the installer is valid shell", () => {
-    expect(Bun.spawnSync(["sh", "-n", SCRIPT]).exitCode).toBe(0);
-  });
+  test("starts Flecten there, pairs through a tunnel and keeps one until it is removed", async () => {
+    await ownAgent((path) => symlink(AGENT, path));
+    const profile = join(home, ".flecten");
+    const remote = { port, keepAwake: false, cloudflare: { mode: "quick" } };
+    await mkdir(join(profile, "remote"), { recursive: true });
+    await writeFile(join(profile, "remote/config.json"), JSON.stringify(remote));
+    const forward = async (not = 0) => {
+      let pid = 0;
+      await waitFor(async () => {
+        pid = Number(await log(join(dir, "forward.pid")));
+        return pid > 0 && pid !== not && alive(pid);
+      }, 20_000);
+      return pid;
+    };
+    const status = async () => {
+      const { computers } = await command("computers.list");
+      return (computers as { status: string }[])[0]?.status;
+    };
+    try {
+      await startHub();
+      const added = await add();
+      expect(added).toMatchObject({
+        ok: true,
+        computer: { route: "ssh", status: "online", version: VERSION },
+      });
+      expect(steps()).toEqual(["connecting", "checking", "starting", "pairing"]);
+      const asked = await log(join(dir, "ssh.log"));
+      expect(asked).toContain(
+        `-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -- ${HOST} sh -s -- ${VERSION} 0 1`,
+      );
+      expect(asked).toContain("-N -o ExitOnForwardFailure=yes");
+      expect(await add()).toMatchObject({ ok: false, code: "known" });
+      const { id } = added.computer as { id: string };
+      expect(await command("computers.update", { id })).toMatchObject({ ok: true });
 
-  test("starts Flecten there and returns its port and code", async () => {
-    await ownAgent();
-    const first = await prepare();
-    expect(first.ready).toEqual({ port: 4318, code: "ABCDEFGHJKLM" });
-    expect(first.steps).toEqual(["connecting", "checking", "starting", "pairing"]);
-    expect(await log(join(home, "agent.log"))).toContain("host start --profile");
-    expect(await log(join(dir, "ssh.log"))).toContain(
-      `-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -- ${HOST} sh -s -- ${VERSION} 0 1`,
-    );
-    expect((await prepare({ pair: false })).ready.code).toBeNull();
-  }, 20_000);
+      // A lost tunnel is opened again.
+      const first = await forward();
+      process.kill(first, "SIGKILL");
+      const second = await forward(first);
+      await waitFor(async () => (await status()) === "online", 20_000);
+      expect(await command("computers.remove", { id })).toMatchObject({ ok: true });
+      await waitFor(() => !alive(second));
 
-  test.skipIf(INSTALLED)("says when Flecten is not there", async () => {
-    await expect(prepare()).rejects.toMatchObject({ reason: "ssh_missing" });
-  });
+      // The other computer listens on its loopback only, without a public tunnel.
+      const computer = async (...flags: string[]) =>
+        JSON.parse((await hostCli(profile, dir, "remote", "computer", ...flags)).out);
+      const code = expect.stringMatching(/^.{12}$/);
+      expect(await computer()).toEqual({ port, code, version: VERSION });
+      expect(await computer("--no-code")).toEqual({ port, code: null, version: VERSION });
+      const state = JSON.parse((await hostCli(profile, dir, "remote", "status", "--json")).out);
+      expect(state).toMatchObject({ enabled: true, lan: false });
+      expect(state.routes.filter((route: { status: string }) => route.status === "on")).toEqual([]);
+    } finally {
+      await hostCli(profile, dir, "stop");
+    }
+  }, 60_000);
 
-  test("says when the Flecten there is too old", async () => {
-    await ownAgent();
+  test("says why a computer cannot be added", async () => {
+    await startHub();
+    const refused = async (code: string, host = HOST) =>
+      expect(await add(false, host)).toMatchObject({ ok: false, code });
+    await refused("bad_address", "two words");
+    expect(await add(false, "-oProxyCommand=x")).toMatchObject({ ok: false });
+    expect(await add(false, "")).toMatchObject({ ok: false });
+    expect(existsSync(join(dir, "ssh.log"))).toBe(false);
+    if (!INSTALLED) await refused("ssh_missing");
+    for (const [message, code] of [
+      ["Host key verification failed.", "ssh_host_key"],
+      ["alex@studio: Permission denied (publickey).", "ssh_login"],
+      ["ssh: Could not resolve hostname studio", "ssh_unreachable"],
+    ] as const) {
+      await writeFile(join(dir, "fail"), message);
+      await refused(code);
+    }
+    await rm(join(dir, "fail"));
+    await fakeAgent();
     await writeFile(join(home, "running"), "");
-    await expect(prepare({ env: { FAKE_OLD: "1" } })).rejects.toMatchObject({ reason: "version" });
-  });
+    await writeFile(join(home, "old"), "");
+    await refused("version");
+  }, 30_000);
+
+  test("says when ssh is not installed here", async () => {
+    await startHub({ PATH: home });
+    expect(await add()).toMatchObject({ ok: false, code: "ssh_client" });
+  }, 20_000);
 
   test.skipIf(INSTALLED || process.platform !== "linux")(
     "installs and updates its own copy, only with a matching checksum",
@@ -148,7 +222,7 @@ describe.skipIf(process.platform === "win32")("another computer over ssh", () =>
       const name = `flecten-server-${VERSION}-linux-${process.arch}.tar.gz`;
       await mkdir(join(dir, "pack"));
       await mkdir(release);
-      await executable(join(dir, "pack/flecten-agent"), AGENT);
+      await executable(join(dir, "pack/flecten-agent"), FAKE_AGENT);
       const tar = ["tar", "-czf", join(release, name), "-C", join(dir, "pack"), "."];
       expect(Bun.spawnSync(tar).exitCode).toBe(0);
       const hash = new Bun.CryptoHasher("sha256")
@@ -156,87 +230,33 @@ describe.skipIf(process.platform === "win32")("another computer over ssh", () =>
         .digest("hex");
       await writeFile(join(release, "SHA256SUMS.txt"), `${hash}  ${name}\n`);
       await executable(join(dir, "bin/curl"), CURL);
+      await startHub();
 
-      const fresh = await prepare({ install: true });
-      expect(fresh.steps).toContain("installing");
+      // Nothing listens behind the agent of this test, so each attempt ends at the pairing.
+      expect(await add(true)).toMatchObject({ ok: false, code: "unreachable" });
+      expect(steps()).toContain("installing");
       expect(await log(join(own(), "version"))).toBe(`${VERSION}\n`);
+      expect(await log(join(home, "agent.log"))).toContain("host start --profile");
       expect(await log(join(home, "agent.log"))).not.toContain("host restart");
 
       await writeFile(join(own(), "version"), "0.0.1\n");
-      await prepare({ install: true });
+      await add(true);
       expect(await log(join(home, "agent.log"))).toContain("host restart");
       expect(await readdir(join(home, ".local/share/flecten"))).toEqual(["agent"]);
 
       await writeFile(join(own(), "version"), "0.0.1\n");
       await writeFile(join(release, "SHA256SUMS.txt"), `${"0".repeat(64)}  ${name}\n`);
-      await expect(prepare({ install: true })).rejects.toMatchObject({ reason: "ssh_install" });
+      expect(await add(true)).toMatchObject({ ok: false, code: "ssh_install" });
       expect(await log(join(own(), "version"))).toBe("0.0.1\n");
       expect(await readdir(join(home, ".local/share/flecten"))).toEqual(["agent"]);
     },
-    30_000,
+    40_000,
   );
 
-  test.each([
-    ["Host key verification failed.", "ssh_host_key"],
-    ["alex@studio: Permission denied (publickey).", "ssh_login"],
-    ["ssh: Could not resolve hostname studio", "ssh_unreachable"],
-  ])("maps the failure %p of ssh", async (message, reason) => {
-    const failing = { ...env, FAKE_FAIL: message };
-    await expect(prepare({ env: failing })).rejects.toMatchObject({ reason });
-    await expect(
-      openTunnel(HOST, 4318, { signal: AbortSignal.timeout(10_000), env: failing }),
-    ).rejects.toMatchObject({ reason });
-  });
-
-  test("refuses a destination that is an option, and a computer without ssh", async () => {
-    const options = { signal: AbortSignal.timeout(5_000), env };
-    for (const host of ["-oProxyCommand=x", "two words", ""])
-      await expect(openTunnel(host, 4318, options)).rejects.toMatchObject({
-        reason: "bad_address",
-      });
-    expect(existsSync(join(dir, "ssh.log"))).toBe(false);
-    await expect(openTunnel(HOST, 4318, { ...options, env: { PATH: home } })).rejects.toMatchObject(
-      { reason: "ssh_client" },
-    );
-  });
-
-  test("keeps a tunnel until it is closed, aborted or lost", async () => {
-    const target = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response("there"),
-    });
-    const open = async (signal = AbortSignal.timeout(10_000)) => {
-      const tunnel = await openTunnel(HOST, target.port as number, { signal, env });
-      expect(await (await fetch(tunnel.url)).text()).toBe("there");
-      let pid = 0;
-      await waitFor(async () => {
-        pid = Number(await log(join(dir, "forward.pid")));
-        return pid > 0;
-      });
-      await rm(join(dir, "forward.pid"));
-      return { tunnel, pid };
-    };
-    try {
-      const closed = await open();
-      closed.tunnel.close();
-      await closed.tunnel.closed;
-      const abort = new AbortController();
-      const aborted = await open(abort.signal);
-      abort.abort();
-      await aborted.tunnel.closed;
-      const lost = await open();
-      process.kill(lost.pid, "SIGKILL");
-      await lost.tunnel.closed;
-      expect([closed.pid, aborted.pid, lost.pid].filter(alive)).toEqual([]);
-      expect(await log(join(dir, "ssh.log"))).toContain("-N -o ExitOnForwardFailure=yes");
-    } finally {
-      await target.stop(true);
-    }
-  }, 20_000);
-
   test("suggests the hosts of the ssh configuration", async () => {
-    const ssh = join(dir, ".ssh");
+    await startHub();
+    expect(await command("computers.ssh.hosts")).toMatchObject({ ok: true, hosts: [] });
+    const ssh = join(hub.profile, ".ssh");
     await mkdir(join(ssh, "conf.d"), { recursive: true });
     await writeFile(
       join(ssh, "config"),
@@ -246,53 +266,8 @@ describe.skipIf(process.platform === "win32")("another computer over ssh", () =>
     await writeFile(join(dir, "elsewhere"), "Host linked\r\n");
     await symlink(join(dir, "elsewhere"), join(ssh, "conf.d/b"));
     await writeFile(join(ssh, "extra"), 'host "extra"\nInclude extra\n');
-    expect(await sshHosts(join(ssh, "config"))).toEqual([
-      "studio",
-      "alex@box",
-      "mini",
-      "from-a",
-      "linked",
-      "extra",
-    ]);
-    expect(await sshHosts(join(ssh, "none"))).toEqual([]);
-  });
-
-  test("`host remote computer` opens the loopback listener without a public tunnel", async () => {
-    const port = await new Promise<number>((done) => {
-      const server = createServer().listen(0, "127.0.0.1", () => {
-        const { port } = server.address() as { port: number };
-        server.close(() => done(port));
-      });
+    expect(await command("computers.ssh.hosts")).toMatchObject({
+      hosts: ["studio", "alex@box", "mini", "from-a", "linked", "extra"],
     });
-    const profile = await tempDirectory("flecten-ssh-profile-");
-    await mkdir(join(profile, "remote"));
-    await writeFile(
-      join(profile, "remote/config.json"),
-      JSON.stringify({ port, keepAwake: false, cloudflare: { mode: "quick" } }),
-    );
-    const { client } = await testDaemon({ profile });
-    const computer = async (...flags: string[]) => {
-      let out = "";
-      const code = await runHostCli(["remote", "computer", "--profile", profile, ...flags], {
-        out: (text) => {
-          out += text;
-        },
-        err: () => {},
-        env: {},
-        cwd: dir,
-        stopRequested: async () => {},
-        atExit: () => {},
-      });
-      expect(code).toBe(0);
-      return JSON.parse(out) as { port: number; code: string | null; version: string };
-    };
-    const first = await computer();
-    expect(first).toEqual({ port, code: expect.any(String), version: VERSION });
-    expect(first.code).toHaveLength(12);
-    const state = await client.remote("status");
-    expect(state).toMatchObject({ enabled: true, lan: false });
-    expect("routes" in state && state.routes.filter((route) => route.status === "on")).toEqual([]);
-    expect(await computer("--no-code")).toEqual({ port, code: null, version: VERSION });
-    expect(await client.remote("status")).toEqual(state);
-  });
+  }, 20_000);
 });

@@ -1,0 +1,36 @@
+[package]
+name = "fl-tools-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-text.workspace = true
+fl-events.workspace = true
+fl-ports.workspace = true
+fl-tool-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+fancy-regex.workspace = true
+grep-searcher.workspace = true
+grep-regex.workspace = true
+ignore.workspace = true
+globset.workspace = true
+
+[dev-dependencies]
+fl-policy.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

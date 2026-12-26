@@ -49,13 +49,13 @@ The phone client shows the same card and row. A plain `question.respond` with th
 
 ## After approval
 
-Every compaction of the chat ends its summary with the path of the approved plan, and its text when that fits 8,000 tokens and a fifth of the working limit (`src/core/loop/carried-plan.ts`). It stops once the todo list written after approval is all closed, or a new plan begins.
+Every compaction of the chat ends its summary with the path of the approved plan, and its text when that fits 8,000 tokens and a fifth of the working limit (`crates/agent-context/src/carried_plan.rs`). It stops once the todo list written after approval is all closed, or a new plan begins.
 
 ## What is refused
 
 While a chat plans, the permission layer refuses every action of kind `write` or `shell`, before any rule, grant or access mode, for the chat, its Worker and its subagents. The Talker may still start and steer the Worker, which explores under the same refusal.
 
-`bash` commands that only read stay allowed. `src/security/read-only-command.ts` decides it from the parsed command line: every program on a fixed list, no option that writes or runs another program, no redirect into a file. Anything it cannot be sure of counts as a change, such as arithmetic over a name, a parameter form that can run code, `case` inside a substitution or a continuation that joins two words.
+`bash` commands that only read stay allowed. `crates/policy/src/read_only.rs` decides it from the parsed command line: every program on a fixed list, no option that writes or runs another program, no redirect into a file. Anything it cannot be sure of counts as a change, such as arithmetic over a name, a parameter form that can run code, `case` inside a substitution or a continuation that joins two words.
 
 MCP and module tools run while a plan is made only when their server marks them `readOnlyHint`, or a trusted module lists them in `readOnlyTools`. The hint opens nothing outside plan mode.
 

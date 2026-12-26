@@ -1,0 +1,40 @@
+{
+  "name": "browser_performance",
+  "description": "Record and explain performance. `load` reloads with an empty cache and reports LCP, CLS, long tasks and the other vitals with the three findings worth most. For an interaction use `start`, act with browser_act, then `stop`. `insight` gives one finding in full.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "load",
+          "start",
+          "stop",
+          "insight"
+        ]
+      },
+      "name": {
+        "description": "With insight: which one.",
+        "type": "string",
+        "enum": [
+          "lcp",
+          "cls",
+          "interaction",
+          "long-tasks",
+          "render-blocking",
+          "forced-layouts",
+          "third-parties",
+          "transfers"
+        ]
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

@@ -209,7 +209,6 @@ const bridge = createAgentBridge({
     const launch = resolveAgentLaunch({
       repoRoot,
       resourcesPath: process.resourcesPath,
-      devUrl,
       explicitBin: productEnv("AGENT_BIN"),
       args,
     });

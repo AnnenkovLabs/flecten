@@ -1,0 +1,48 @@
+{
+  "name": "review_start",
+  "description": "Starts Flecten's built-in code review: independent read-only reviewers check a change or a set of files and verify what they find. Use it when the user asks for a review. It runs in the background and uses model tokens; review_results returns the findings.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "target": {
+        "description": "What to review. Default: uncommitted.",
+        "type": "string",
+        "enum": [
+          "uncommitted",
+          "last-commit",
+          "unpushed",
+          "branch",
+          "since-release",
+          "project"
+        ]
+      },
+      "paths": {
+        "description": "Files, folders or globs to review as they stand, instead of a target.",
+        "minItems": 1,
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      },
+      "focus": {
+        "description": "What the reviewers should check.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

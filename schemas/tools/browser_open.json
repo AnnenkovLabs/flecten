@@ -1,0 +1,40 @@
+{
+  "name": "browser_open",
+  "description": "Open your own web browser. The other browser tools appear once it is open. Use mode `browse` to read, search and use sites, and mode `devtools` to build and debug pages with Chrome's developer tools. The person watches the page and can take control of it. Calling it again with the other mode switches and keeps the address and the sign-ins.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "browse",
+          "devtools"
+        ],
+        "description": "browse: read and use sites. devtools: build and debug pages."
+      },
+      "url": {
+        "description": "Address to open.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      },
+      "extensions": {
+        "description": "false: a clean browser without the person's extensions.",
+        "type": "boolean"
+      },
+      "profile": {
+        "description": "Name of a profile, to use its sign-ins.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      }
+    },
+    "required": [
+      "mode"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser"
+}

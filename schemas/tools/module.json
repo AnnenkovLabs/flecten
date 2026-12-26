@@ -1,0 +1,57 @@
+{
+  "name": "module",
+  "description": "Discover modules by listing installed descriptions before specialized work. Activate a relevant module for this session, inspect its tool schemas, then invoke tools through call. Use read for guides and resources; deactivate when no longer needed.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "list",
+          "activate",
+          "deactivate",
+          "status",
+          "tools",
+          "call",
+          "read"
+        ]
+      },
+      "capability": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "tool": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "arguments": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {}
+      },
+      "resource": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "required": [
+      "operation"
+    ]
+  },
+  "mutating": true,
+  "source": "module"
+}

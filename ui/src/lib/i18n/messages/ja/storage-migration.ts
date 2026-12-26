@@ -25,4 +25,5 @@ export default {
   "Start migration": "移行を開始",
   "Migration in progress": "移行中",
   "Retry migration": "移行を再試行",
+  "Open another project": "別のプロジェクトを開く",
 } as const;

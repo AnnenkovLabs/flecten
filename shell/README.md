@@ -34,7 +34,7 @@ preload.cjs        sole window.desktop bridge for window controls and agent comm
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
 - `preload.cjs` exposes narrow operations including `control(action)`, `agent.send(command)`, `agent.onEvent(listener)` and `restartHost()`. Only the trusted window can request a restart; it cannot supply a command, token or target address.
 - The main process validates every window action and command type against an explicit allowlist.
-- Core runs in separate processes (the `flectend` daemon and one Bun runtime per workspace) with no access to Electron APIs.
+- Core runs in separate processes (the `flectend` daemon and one runtime per workspace) with no access to Electron APIs.
 - The daemon token is read from the `0600` discovery record and sent as a WebSocket subprotocol or an `Authorization` header, never in a URL; it is not exposed to the renderer.
 - Popups and external navigation outside the app are blocked.
 - Content Security Policy is enforced in `ui/index.html`.
@@ -45,6 +45,6 @@ The shell manages the OS window, static UI assets, and its connection to the cor
 
 The shell is a client of the daemon ([docs/DAEMON.md](../docs/DAEMON.md)). With a live daemon in its profile it attaches to it; otherwise it starts one with `host start --owned`, which stops when the app closes its stdin. A lost core is reported to the window as `agent.exit`. On a planned restart (socket close `1012`), the bridge waits for the original starter to publish its replacement rather than racing it with a second service. The window reconnects with `hello`, not by resending pending commands.
 
-In dev, the daemon starts via `bun run src/app/server.ts host start`. Packaged builds execute `resources/flecten-agent host start` with prompts loaded from `resources/prompts`.
+The core is `flecten-agent host start`: `dist/flecten-agent` in a checkout, `resources/flecten-agent` in a package. `FLECTEN_AGENT_BIN` names another one. In dev, `scripts/dev-desktop.mjs` builds `dist/flecten-agent`, rebuilds it after an edit in `crates/`, `js/` or `schemas/`, and restarts the daemon through its API ([docs/RUST.md](../docs/RUST.md#while-you-work)).
 
 Electrobun remains the long-term production shell target per ADR-003; Electron serves as the shipping shell packaged via `electron-builder.yml`.

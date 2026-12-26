@@ -9,6 +9,7 @@ Read `docs/ARCHITECTURE.md`, `docs/STRUCTURE.md`, and `design.md`.
 ```bash
 bun test
 bun run check
+bun run check:rust
 bun run lint
 bun run build:ui
 bun run build:agent
@@ -34,11 +35,11 @@ A change is not done until all relevant checks pass. UI changes additionally req
 - Dead code is forbidden. Every module must be wired into a real production path and covered by a test exercising that path, or deleted. Never keep scaffolding tested in isolation from production.
 - Model context is standardized. Everything sent to the model must match standard training formats: plain Markdown, standard tool calls, full field names, and predictable headings. No custom shorthand or ad-hoc encodings.
 - Never expose raw JSON in primary settings. Raw JSON belongs in a hidden advanced mode.
-- TypeScript in strict mode, ESM modules, Bun runtime. Use `kebab-case.ts` for TS files and `PascalCase.svelte` for Svelte components.
-- Long-running operations accept an `AbortSignal` and enforce explicit timeouts.
-- `core` never imports `ui`, `shell`, or `store`.
+- The core is Rust in `crates/`; its rules are in `docs/RUST.md`. The shell, the UI and `js/` are TypeScript in strict mode with ESM modules. Use `kebab-case.ts` for TS files and `PascalCase.svelte` for Svelte components.
+- Long-running operations accept a cancellation (`fl_base::Abort` in Rust, `AbortSignal` in TypeScript) and enforce explicit timeouts.
+- A lower crate never depends on a higher one: it takes a trait from `fl-ports`, and `app`, `daemon` or `agent` passes the implementation in.
 - Validate all data from models, files, and the web against a schema at the boundary.
-- Core never writes to `console`. Emit events through the event bus.
+- Core never writes to stdout or stderr itself. Emit events through the event bus.
 - Keep prompts in `prompts/`, never inline in code.
 - Store raw user messages verbatim.
 - Redact secrets before writing logs.
@@ -47,7 +48,7 @@ A change is not done until all relevant checks pass. UI changes additionally req
 - UI uses Svelte 5 and Vite: components in `ui/src/components`, state and pure functions in `ui/src/lib`, tokens in `ui/src/app.css`.
 - UI strings go through `t()` in `ui/src/lib/i18n.svelte.ts` (`en`, `ru`, `uk`, `es`, `pt-BR`, `ja`, `zh-Hans`); never translate user messages, model output, code, file paths, or command output.
 - Screen data comes from `run.svelte.ts` and props. Components never import core.
-- `ui` never imports `core`, `store`, or `tools`. `shell` contains no harness logic.
+- `ui` never imports from `crates` or `js`. `shell` contains no harness logic.
 
 ## What Not to Do
 

@@ -1,0 +1,58 @@
+{
+  "name": "browser_network",
+  "description": "Requests of this tab, collected since the page opened, failed ones first. Filter by type, address text or failed. Pass id for headers, payload, response body, timing, initiator, redirects and why it failed, and saveTo to write the body to a file.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "description": "Only this resource type.",
+        "type": "string",
+        "enum": [
+          "document",
+          "fetch",
+          "xhr",
+          "script",
+          "stylesheet",
+          "image",
+          "font",
+          "media",
+          "websocket",
+          "eventsource",
+          "manifest",
+          "other"
+        ]
+      },
+      "find": {
+        "description": "Only method and address containing this.",
+        "type": "string",
+        "maxLength": 500
+      },
+      "failed": {
+        "description": "Only failed requests and statuses from 400.",
+        "type": "boolean"
+      },
+      "all": {
+        "description": "Include pages left before the current one.",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "One request in full.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "saveTo": {
+        "description": "With id: write the response body to this file.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

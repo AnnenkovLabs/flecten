@@ -22,12 +22,7 @@ test("module host awaits async cleanup once on stdin closure and shutdown signal
       ? ["stdin"]
       : ["stdin", "SIGTERM", "SIGINT"]) {
       const child = Bun.spawn(
-        [
-          process.execPath,
-          join(import.meta.dir, "../../src/app/server.ts"),
-          "--module-host",
-          entry,
-        ],
+        [process.execPath, join(import.meta.dir, "../../js/main.ts"), "--module-host", entry],
         {
           env: {
             ...process.env,

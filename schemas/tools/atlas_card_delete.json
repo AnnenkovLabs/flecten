@@ -1,0 +1,42 @@
+{
+  "name": "atlas_card_delete",
+  "description": "Moves one card of an Atlas board to the Atlas trash after the user confirms. atlas_restore brings it back with the returned id.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "space": {
+        "description": "project (default) or personal. A chat without a project has only personal.",
+        "type": "string",
+        "enum": [
+          "project",
+          "personal"
+        ]
+      },
+      "board": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "Board folder, such as boards/release."
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Card id as the board lists it."
+      }
+    },
+    "required": [
+      "board",
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "group": "atlas",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

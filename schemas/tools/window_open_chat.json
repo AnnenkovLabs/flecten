@@ -1,0 +1,36 @@
+{
+  "name": "window_open_chat",
+  "description": "Opens another chat of this project in the Flecten window. Use place main to switch to it, or split to open it, or a subagent of this chat, as a tab beside the conversation. Returns the new layout. It is refused while the person is typing or looking elsewhere.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "place": {
+        "type": "string",
+        "enum": [
+          "main",
+          "split"
+        ],
+        "description": "split opens the chat as a tab beside the conversation."
+      }
+    },
+    "required": [
+      "chatId",
+      "place"
+    ],
+    "additionalProperties": false
+  },
+  "group": "window",
+  "loading": "rare",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

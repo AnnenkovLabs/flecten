@@ -1,6 +1,6 @@
 # Schedule
 
-The agent can plan work and come back to it: "check the deploy in 20 minutes", "every weekday at nine go through new issues", "tell me when the build breaks". The code is in `src/app/schedule/`, the tools in `src/app/agent/schedule.ts` and `monitor.ts`.
+The agent can plan work and come back to it: "check the deploy in 20 minutes", "every weekday at nine go through new issues", "tell me when the build breaks". The code is in `crates/orchestration/`, the tools in `crates/agent-tools/src/schedule.rs` and `monitor.rs`.
 
 ## Entries
 

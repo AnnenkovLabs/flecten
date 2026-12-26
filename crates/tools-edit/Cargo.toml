@@ -1,0 +1,31 @@
+[package]
+name = "fl-tools-edit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-text.workspace = true
+fl-events.workspace = true
+fl-ports.workspace = true
+fl-tool-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fl-diagnostics.workspace = true
+fl-tools-fs.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

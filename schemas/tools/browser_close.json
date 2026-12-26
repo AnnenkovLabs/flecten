@@ -1,0 +1,14 @@
+{
+  "name": "browser_close",
+  "description": "Close the browser of this chat. The sign-ins are kept.",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

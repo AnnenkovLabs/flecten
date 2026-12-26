@@ -1,0 +1,52 @@
+{
+  "name": "agent_chat",
+  "description": "List contacts, send a message, read dialogue history or receive the next message.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "send",
+          "history",
+          "receive",
+          "list"
+        ]
+      },
+      "id": {
+        "description": "Exact instance name or id from list, or team for group messages and history",
+        "type": "string",
+        "minLength": 1
+      },
+      "message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      },
+      "replyTo": {
+        "type": "string",
+        "minLength": 1
+      },
+      "before": {
+        "type": "string",
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 600000
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin"
+}

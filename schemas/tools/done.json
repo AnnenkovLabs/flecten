@@ -1,0 +1,114 @@
+{
+  "name": "done",
+  "description": "Call alone after all tool results when done. Give `summary` and concrete `evidence` (passed checks, changed files). Optionally add <=3 `memoryCandidates` for durable preferences, corrections, or non-obvious facts using verbatim quotes and `expectedRevision`; omit otherwise. Never save progress, own claims, secrets, or duplicates; rejected candidates never block done.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "minLength": 1
+      },
+      "evidence": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "memoryCandidates": {
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "cues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "appliesWhen": {
+              "type": "string"
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "critical"
+              ]
+            },
+            "expiresAt": {
+              "type": "string"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "tool"
+                    ]
+                  },
+                  "quote": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "quote"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "summary",
+            "content",
+            "reason",
+            "priority",
+            "expectedRevision",
+            "evidence"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "summary",
+      "evidence"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": true,
+  "source": "builtin"
+}

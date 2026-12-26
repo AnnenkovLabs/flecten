@@ -1,0 +1,34 @@
+{
+  "name": "twin_teach",
+  "description": "Saves a lasting rule in Twin in the user's own words. Use it only when the user asks Twin to remember something, and copy the rule exactly from their message. Project facts belong in memory instead.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "rule": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "description": "The user's own words, copied exactly from their message in this chat."
+      },
+      "when": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "The situation the rule applies to."
+      }
+    },
+    "required": [
+      "rule",
+      "when"
+    ],
+    "additionalProperties": false
+  },
+  "group": "flecten",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": true,
+  "source": "builtin",
+  "app": true
+}

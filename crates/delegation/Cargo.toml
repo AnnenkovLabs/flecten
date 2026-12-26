@@ -1,0 +1,34 @@
+[package]
+name = "fl-delegation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-proto.workspace = true
+fl-events.workspace = true
+fl-ports.workspace = true
+fl-context.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+jsonschema.workspace = true
+indexmap.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

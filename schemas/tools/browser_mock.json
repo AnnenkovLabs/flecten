@@ -1,0 +1,79 @@
+{
+  "name": "browser_mock",
+  "description": "Answer matching requests yourself to test error states, empty data, slow or broken servers. `add` takes an address glob and a status, body, headers, abort or delayMs; with only delayMs the real request goes on after the wait. `list` shows the mocks with their hit counts, `remove` takes them away.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": [
+          "add",
+          "list",
+          "remove"
+        ]
+      },
+      "match": {
+        "description": "Address glob such as **/api/user*, needed for add.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "method": {
+        "description": "Only this method.",
+        "type": "string",
+        "maxLength": 10
+      },
+      "status": {
+        "description": "Default 200.",
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 599
+      },
+      "headers": {
+        "description": "Response headers.",
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "body": {
+        "description": "Response body.",
+        "type": "string",
+        "maxLength": 200000
+      },
+      "abort": {
+        "description": "Fail the request as a network error.",
+        "type": "boolean"
+      },
+      "delayMs": {
+        "description": "Answer late.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30000
+      },
+      "times": {
+        "description": "Stop after this many hits.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "id": {
+        "description": "Mock to remove; without it all are removed.",
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

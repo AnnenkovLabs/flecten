@@ -1,0 +1,18 @@
+{
+  "name": "storage_usage",
+  "description": "Measure what Flecten keeps on this computer for this project: chats, trash, checkpoints, sandboxes, caches, scratch files and logs, with their sizes and the free disk space. Use it when the user asks what takes space. It only reads.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false,
+    "required": []
+  },
+  "group": "storage",
+  "loading": "rare",
+  "roles": [
+    "talker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

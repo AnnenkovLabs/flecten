@@ -1,0 +1,81 @@
+[package]
+name = "fl-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-agent-context.workspace = true
+fl-agent-services.workspace = true
+fl-agent-tools.workspace = true
+fl-app-config.workspace = true
+fl-atlas.workspace = true
+fl-base.workspace = true
+fl-browser.workspace = true
+fl-browser-vault.workspace = true
+fl-checkpoints.workspace = true
+fl-config.workspace = true
+fl-context.workspace = true
+fl-conversation.workspace = true
+fl-daemon-core.workspace = true
+fl-daemon-remote.workspace = true
+fl-delegation.workspace = true
+fl-diagnostics.workspace = true
+fl-events.workspace = true
+fl-exec.workspace = true
+fl-git.workspace = true
+fl-hooks.workspace = true
+fl-lines.workspace = true
+fl-lines-github.workspace = true
+fl-loop.workspace = true
+fl-mcp-host.workspace = true
+fl-memory.workspace = true
+fl-modules.workspace = true
+fl-move.workspace = true
+fl-observability.workspace = true
+fl-orchestration.workspace = true
+fl-policy.workspace = true
+fl-ports.workspace = true
+fl-prompt.workspace = true
+fl-proto.workspace = true
+fl-proto-services.workspace = true
+fl-provider-catalog.workspace = true
+fl-provider-runtime.workspace = true
+fl-provider-wire.workspace = true
+fl-review.workspace = true
+fl-session.workspace = true
+fl-session-host.workspace = true
+fl-skills.workspace = true
+fl-store.workspace = true
+fl-tool-exec.workspace = true
+fl-tool-util.workspace = true
+fl-text.workspace = true
+fl-tools-edit.workspace = true
+fl-tools-fs.workspace = true
+fl-tools-session.workspace = true
+fl-tools-shell.workspace = true
+fl-tools-web.workspace = true
+fl-twin-agent.workspace = true
+fl-workspace.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

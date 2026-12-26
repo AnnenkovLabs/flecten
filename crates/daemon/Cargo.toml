@@ -1,0 +1,46 @@
+[package]
+name = "fl-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fl-base.workspace = true
+fl-proto.workspace = true
+fl-proto-services.workspace = true
+fl-events.workspace = true
+fl-config.workspace = true
+fl-ports.workspace = true
+fl-store.workspace = true
+fl-session.workspace = true
+fl-exec.workspace = true
+fl-tool-util.workspace = true
+fl-daemon-core.workspace = true
+fl-daemon-remote.workspace = true
+fl-computers.workspace = true
+fl-app.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+qrcode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

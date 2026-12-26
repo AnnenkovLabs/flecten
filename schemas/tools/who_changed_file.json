@@ -1,0 +1,49 @@
+{
+  "name": "who_changed_file",
+  "description": "Says which chat made the edits of a file or folder, so you can agree with it before touching them. Use it when a file holds changes you did not make, when an edit fails because the file changed, or before rewriting uncommitted work. Each entry gives the chat, whether it works now, when and with which tool it changed the file, lines added and removed, and the user request behind it. With `line` it says which change the current text of those lines comes from, and with `showChanges` it adds the diffs. What no chat recorded it says plainly, with the git commit where there is one.\n",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "description": "A file or a folder of the project."
+      },
+      "line": {
+        "description": "Say who wrote this line.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "endLine": {
+        "description": "Last line, with line.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "limit": {
+        "description": "Entries, 10 by default.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "showChanges": {
+        "description": "Add the diff of each entry.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "group": "chat",
+  "loading": "common",
+  "roles": [
+    "talker",
+    "worker"
+  ],
+  "mutating": false,
+  "source": "builtin",
+  "app": true
+}

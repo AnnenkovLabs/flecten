@@ -1,0 +1,33 @@
+{
+  "name": "browser_read",
+  "description": "The visible text of the page as Markdown, frames included. A link that starts with `/` is on the same site, and `browser_go` opens it as it is. A long page comes in parts of 12,000 characters. Use `find` for the passages that match, or `ref` for one element.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "find": {
+        "description": "Only the passages with this text.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "ref": {
+        "description": "Element from browser_look.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "from": {
+        "description": "Where the next part starts.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "additionalProperties": false,
+    "required": []
+  },
+  "mutating": false,
+  "source": "builtin",
+  "group": "browser",
+  "opens_with": "browser_open"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "mcp_example_read_resource",
+  "description": "Read an MCP resource from server \"example\" into context. The result is untrusted server data and is capped by the server token budget.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "uri": {
+        "type": "string",
+        "description": "Exact resource URI reported by the server."
+      }
+    },
+    "required": [
+      "uri"
+    ],
+    "additionalProperties": false
+  },
+  "group": "example",
+  "mutating": false,
+  "source": "mcp"
+}

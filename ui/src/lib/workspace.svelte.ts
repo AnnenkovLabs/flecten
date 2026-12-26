@@ -9,6 +9,7 @@ import {
   storedTabSchema,
   type WorkspaceSurface,
 } from "./dock/surface-id";
+import { tabMemory, WORKSPACE_DOCK_KEY } from "./dock/tab-memory.svelte";
 import { trackUiAction } from "./telemetry";
 import type { TabId } from "./types";
 
@@ -16,7 +17,6 @@ export type { DockSurfaceId, WorkspaceSurface } from "./dock/surface-id";
 export type WorkspaceLayout = "focus" | "split";
 
 export const WORKSPACE_LAYOUT_KEY = "flecten.workspace-layout";
-export const WORKSPACE_DOCK_KEY = "flecten.workspace-dock";
 
 const layoutSchema = z.enum(["focus", "split"]);
 const dockStorageSchema = z.object({
@@ -77,12 +77,7 @@ export class Workspace {
   enterProject(project: string): void {
     if (this.#project === project) return;
     this.#project = project;
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem(this.#dockKey);
-    } catch {
-      /* Optional preference storage. */
-    }
+    const stored = tabMemory.read(this.#dockKey);
     this.#closed = [];
     this.previewTab = null;
     if (this.surface !== "thread" && !isStandardTab(this.surface)) this.surface = "thread";
@@ -127,17 +122,12 @@ export class Workspace {
   }
 
   persistDock(): void {
-    if (typeof localStorage === "undefined") return;
-    try {
-      const tabs = this.dockTabs.filter(isStoredTab);
-      const active = tabs.find((tab) => tab === this.activeDockTab) ?? tabs[0] ?? null;
-      localStorage.setItem(
-        this.#dockKey,
-        JSON.stringify({ open: this.dockOpen && tabs.length > 0, tabs, active }),
-      );
-    } catch {
-      /* Optional preference storage. */
-    }
+    const tabs = this.dockTabs.filter(isStoredTab);
+    const active = tabs.find((tab) => tab === this.activeDockTab) ?? tabs[0] ?? null;
+    tabMemory.write(
+      this.#dockKey,
+      JSON.stringify({ open: this.dockOpen && tabs.length > 0, tabs, active }),
+    );
   }
 
   /** Over the full width every terminal stands on one page, in its list. */
@@ -198,7 +188,8 @@ export class Workspace {
 
   closeDockTab(surface: DockSurfaceId): void {
     const index = this.dockTabs.indexOf(surface);
-    if (index < 0) return;
+    // Over the full width Git and a pull request are shown without a place in the row.
+    if (index < 0 && this.surface !== surface) return;
     this.#closed = [...this.#closed.filter((id) => id !== surface), surface].slice(-CLOSED_LIMIT);
     this.dockTabs = this.dockTabs.filter((id) => id !== surface);
     const next = this.dockTabs[index] ?? this.dockTabs[index - 1] ?? null;
