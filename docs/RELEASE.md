@@ -89,7 +89,7 @@ While you fix one system, run only the part that failed there, and everything on
 gh workflow run ci.yml --ref <branch> -f part=rust -f system=windows-latest
 ```
 
-Since 0.3.0 a full run leaves macOS out, because GitHub had no free macOS machines: a release without any macOS file is accepted, one with a part of them is not. `gh workflow run build-installers.yml` still builds macOS, and `-f system=macos-latest` still tests it. The comment in `ci.yml` names the places to add it back.
+Since 0.3.0 a full run leaves macOS out, because GitHub had no free macOS machines: a release without any macOS file is accepted, one with a part of them is not. `gh workflow run build-installers.yml` still builds macOS, and `-f system=macos-latest` still tests it. The comment in `ci.yml` names the places to add it back. To add macOS to a release that is already out, run both of those on its tag and then `gh workflow run release-macos.yml -f tag=v0.3.0 -f build_run=ID -f test_run=ID`: it checks that both ran green on the commit of the tag, signs the update metadata and uploads the files.
 
 **ready to release** gates on `verify`, `rust`, `Quality`, and all four installer jobs: it merges universal macOS update metadata, signs manifests with Ed25519, generates `sbom.json`, `SHA256SUMS.txt`, changelog release notes, and `release-candidate.json` (binding repo, workflow, exact SHA, version, run ID/attempt, filenames, byte sizes, and SHA-256 digests across all six installers, three beta manifests, signatures, SBOM, and notes; missing OS code-signing certs emit explicit `UNSIGNED-macos.txt` / `UNSIGNED-windows.txt` markers).
 
