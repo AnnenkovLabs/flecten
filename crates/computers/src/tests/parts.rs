@@ -115,3 +115,18 @@ fn a_card_nothing_is_plugged_into_is_not_offered_for_waking() {
         }
     }
 }
+
+/// The address this computer would send from is one of those it tells to others.
+#[test]
+fn the_card_that_leads_out_is_told_with_its_address() {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    // This only chooses the way and sends nothing; it fails on a computer without a network.
+    if socket.connect("192.0.2.1:9").is_err() {
+        return;
+    }
+    let std::net::IpAddr::V4(own) = socket.local_addr().unwrap().ip() else {
+        return;
+    };
+    let told = crate::wake::ipv4_addresses();
+    assert!(told.contains(&own), "{own} {told:?}");
+}

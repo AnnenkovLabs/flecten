@@ -8,7 +8,6 @@ pub(super) struct Interface {
     pub(super) v4: Option<(Ipv4Addr, Ipv4Addr)>,
 }
 
-#[cfg(unix)]
 fn mac_text(bytes: &[u8]) -> String {
     let parts: Vec<String> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     parts.join(":")
@@ -91,27 +90,64 @@ pub(super) fn interfaces() -> Vec<Interface> {
 
 #[cfg(windows)]
 pub(super) fn interfaces() -> Vec<Interface> {
-    const SCRIPT: &str = "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' } | ForEach-Object { $m = (Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue).MacAddress; \"$($_.IPAddress) $($_.PrefixLength) $m\" }";
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .output();
-    let Ok(output) = output else {
-        return Vec::new();
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+        GetAdaptersAddresses, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
     };
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            let address: Ipv4Addr = fields.next()?.parse().ok()?;
-            let prefix: u32 = fields.next()?.parse().ok()?;
-            let mask = u32::MAX.checked_shl(32 - prefix.min(32)).unwrap_or(0);
-            let mac = fields
-                .next()
-                .map(|mac| mac.replace('-', ":").to_lowercase());
-            Some(Interface {
-                mac,
-                v4: Some((address, Ipv4Addr::from(mask))),
-            })
-        })
-        .collect()
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut bytes: u32 = 16 * 1024;
+    let mut buffer: Vec<u64>;
+    loop {
+        buffer = vec![0; bytes.div_ceil(8) as usize];
+        let list = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        // SAFETY: `buffer` has room for `bytes` and the alignment of the entries.
+        let done = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_INET),
+                flags,
+                std::ptr::null(),
+                list,
+                &mut bytes,
+            )
+        };
+        match done {
+            ERROR_SUCCESS => break,
+            // `bytes` is now what the list needs.
+            ERROR_BUFFER_OVERFLOW => {}
+            _ => return Vec::new(),
+        }
+    }
+    let mut found = Vec::new();
+    let mut at = buffer.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    while !at.is_null() {
+        // SAFETY: an entry of the list lies in `buffer`, and so does all it points to.
+        let adapter = unsafe { &*at };
+        at = adapter.Next;
+        if adapter.OperStatus != IfOperStatusUp || adapter.IfType == IF_TYPE_SOFTWARE_LOOPBACK {
+            continue;
+        }
+        let mac =
+            (adapter.PhysicalAddressLength == 6).then(|| mac_text(&adapter.PhysicalAddress[..6]));
+        let mut unicast = adapter.FirstUnicastAddress;
+        while !unicast.is_null() {
+            // SAFETY: as above; only IPv4 was asked for, so every address is a SOCKADDR_IN.
+            let (entry, address) = unsafe {
+                let entry = &*unicast;
+                let inet = &*entry.Address.lpSockaddr.cast::<SOCKADDR_IN>();
+                (entry, u32::from_be(inet.sin_addr.S_un.S_addr))
+            };
+            unicast = entry.Next;
+            let host_bits = 32 - u32::from(entry.OnLinkPrefixLength).min(32);
+            let mask = u32::MAX.checked_shl(host_bits).unwrap_or(0);
+            found.push(Interface {
+                mac: mac.clone(),
+                v4: Some((Ipv4Addr::from(address), Ipv4Addr::from(mask))),
+            });
+        }
+    }
+    found
 }
