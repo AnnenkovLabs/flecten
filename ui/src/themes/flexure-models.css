@@ -1,0 +1,65 @@
+/* Flexure: the model menu. The list is the scale, see scale-paint.ts. */
+
+html:root[data-theme="flexure"] {
+  .floating-menu.picker.is-scale {
+    border-radius: var(--r3) var(--r3) var(--hold) var(--r3);
+
+    &[data-side="below"] {
+      border-radius: var(--r3) var(--hold) var(--r3) var(--r3);
+    }
+
+    .picker-body,
+    .picker-models {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .search {
+      min-height: 46px;
+      padding: 0 20px;
+      border: 0;
+
+      input {
+        font-size: 14.5px;
+      }
+    }
+
+    /* A short list needs no field; typing brings it out. */
+    &.is-short .search {
+      min-height: 0;
+      height: 0;
+      padding-block: 0;
+      overflow: hidden;
+      opacity: 0;
+    }
+
+    .quick {
+      flex: none;
+      padding: 2px 14px 8px;
+    }
+
+    .quick-chip {
+      border-radius: var(--r1);
+      box-shadow: none;
+    }
+
+    .picker-warning {
+      background: none;
+
+      button {
+        border-radius: var(--r1);
+      }
+    }
+
+    .picker-speed,
+    .picker-warning {
+      flex: none;
+      padding: 10px 18px 14px;
+      border: 0;
+    }
+  }
+}

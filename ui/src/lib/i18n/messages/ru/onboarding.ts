@@ -54,6 +54,11 @@ export default {
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Темы меняют компоновку, отступы, типографику и поверхности. Переключиться можно в любой момент в настройках.",
   Minimalism: "Минимализм",
+  "A living edge": "Живая граница",
+  "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.":
+    "Край боковой панели как живая струна, один складчатый свет показывает раздел, а список моделей сам служит шкалой размышления.",
+  Places: "Разделы",
+  "At work": "В работе",
   "Optical dark": "Тёмная оптика",
   "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
     "Спокойный графит, редакционная типографика Manrope, сбалансированные отступы и ирисовые акценты фокуса.",

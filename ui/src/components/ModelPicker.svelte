@@ -4,7 +4,7 @@
   import type { ContextView } from "../lib/context-meter.svelte";
   import { type CacheWarning, cacheWarning, sameSelection, type Selection } from "../lib/models/cache-warning";
   import {
-    entryOf, levelOf, levelsOf, modelLabel, type ModelEntry, pickLevel, switchModel,
+    entryOf, levelOf, levelsOf, listModels, modelLabel, type ModelEntry, pickLevel, switchModel,
   } from "../lib/models/choice";
   import { type Favorite, favoriteChips, isSaved, pickerGroups } from "../lib/models/picker-list";
   import { supportsReasoning } from "../lib/models/reasoning-support";
@@ -12,7 +12,9 @@
     FAVORITES_LIMIT, type ModelRef, readFavorites, saveFavorites,
     readCollapsedProviders, saveCollapsedProviders,
   } from "../lib/model-picker-preferences";
+  import { phone } from "../lib/phone.svelte";
   import { REASONING_LABELS } from "../lib/settings-utils";
+  import { themeState } from "../lib/theme.svelte";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
   import { useChat } from "../lib/run/chat-scope";
   import { MODEL_PICKER_EVENT, type ModelPickerDetail } from "../lib/ui-polish";
@@ -23,6 +25,8 @@
   import ModelList from "./models/ModelList.svelte";
   import ModelTrigger from "./models/ModelTrigger.svelte";
   import PickerFooter from "./models/PickerFooter.svelte";
+  import FlexureScale from "./themes/flexure/FlexureScale.svelte";
+  import { scaleWidth } from "../lib/themes/flexure/scale-paint";
   import "./model-picker.css";
   import "./models/levels.css";
 
@@ -77,6 +81,9 @@
   let listEl = $state<HTMLDivElement>();
 
   const combined = $derived(Boolean(onReasoningChange));
+  /** Flexure: the list itself is the scale of levels. */
+  const scaled = $derived(combined && themeState.current === "flexure" && !phone.current);
+  let scale = $state<FlexureScale>();
   const modelsOf = (id: string) => providers.find((entry) => entry.id === id)?.models ?? {};
   const activeProvider = $derived(providers.find((entry) => entry.id === provider));
   const activeModel = $derived(activeProvider?.models[model]);
@@ -212,6 +219,14 @@
     propose({ provider: favorite.ref.provider, model: favorite.ref.model, reasoning: "auto", variant: undefined }, false);
   }
 
+  function chooseOnScale(providerId: string, entry: ModelEntry, value: ReasoningChoice): void {
+    const models = modelsOf(providerId);
+    const picked = pickLevel(models, entry.id, value);
+    const speed = shown.variant && models[picked.model]?.variants?.[shown.variant] ? shown.variant : undefined;
+    searchEl?.focus();
+    propose({ provider: providerId, ...picked, variant: speed }, true);
+  }
+
   function chooseLevel(value: ReasoningChoice): void {
     propose({ ...shown, ...pickLevel(shownModels, shown.model, value) }, false);
   }
@@ -327,6 +342,11 @@
       return;
     }
     if (target !== searchEl && !target.closest(".list")) return;
+    const side = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (scaled && side && target === searchEl && !query && scale?.nudge(side)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "ArrowRight" && target === searchEl && searchEl.selectionStart === searchEl.value.length) {
       const radio = popup?.querySelector<HTMLElement>('.level-column [role="radio"][tabindex="0"]:enabled');
       if (!radio) return;
@@ -343,7 +363,8 @@
     if (event.key === "Enter" && target === searchEl) {
       if (!row) return;
       event.preventDefault();
-      choose(row.provider, row.entry, true);
+      if (scaled) scale?.commit();
+      else choose(row.provider, row.entry, true);
     }
   }
 
@@ -386,9 +407,11 @@
     <FloatingMenu
       anchor={triggerEl}
       label={t("Select model")}
-      class="picker"
-      width={combined ? 504 : 324}
-      maxHeight={combined ? 400 : 328}
+      class={scaled ? `picker is-scale${flat.length <= 12 && !searching ? " is-short" : ""}` : "picker"}
+      width={scaled ? scaleWidth(providers.flatMap((entry) => listModels(entry.models)).map((entry) => entry.name)) : combined ? 504 : 324}
+      preferred={scaled ? "below" : "above"}
+      maxHeight={scaled ? 480 : combined ? 400 : 328}
+      align={scaled ? "end" : "start"}
       onClose={() => closePicker(false)}
       onkeydown={onKeydown}
     >
@@ -428,7 +451,10 @@
             </div>
           {/if}
 
-          <ModelList
+          {#if scaled}
+            <FlexureScale id={pickerId} {groups} {cursor} {searching} {level} chosen={shown} {isFavorite} bind:this={scale}
+              onToggleFavorite={toggleFavorite} onToggleProvider={toggleProvider} onPick={chooseOnScale} bind:element={listEl} />
+          {:else}<ModelList
             id={pickerId}
             {groups}
             {cursor}
@@ -443,10 +469,10 @@
             onToggleProvider={toggleProvider}
             staysOpen={combined}
             bind:element={listEl}
-          />
+          />{/if}
         </div>
 
-        {#if combined && shownEntry}
+        {#if combined && shownEntry && !scaled}
           <LevelColumn set={levelSet} {level} fixed={fixedLevel} onChoose={chooseLevel} />
         {/if}
       </div>

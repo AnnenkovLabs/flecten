@@ -6,6 +6,8 @@
   import { shortLinks } from "../lib/link-tags/tag";
   import { t } from "../lib/i18n.svelte";
   import type { Phase } from "../lib/run-machine";
+  import { themeState } from "../lib/theme.svelte";
+  import type { DiffFile } from "../lib/types";
   import type { WorkspaceSurface } from "../lib/workspace.svelte";
   import ComputerChip from "./computers/ComputerChip.svelte";
   import GitBar from "./git/GitBar.svelte";
@@ -28,6 +30,7 @@
     coolingDown: boolean;
     onStop: () => void;
     surface: WorkspaceSurface;
+    changes: DiffFile[];
     splitMode: boolean;
     canSplit: boolean;
     dockOpen: boolean;
@@ -45,6 +48,7 @@
     coolingDown,
     onStop,
     surface,
+    changes,
     splitMode,
     canSplit,
     dockOpen,
@@ -52,6 +56,9 @@
     onToggleDockOpen,
     onToggleSplit,
   }: Props = $props();
+
+  const added = $derived(changes.reduce((sum, file) => sum + file.add, 0));
+  const deleted = $derived(changes.reduce((sum, file) => sum + (file.del ?? 0), 0));
 
   let more = $state<HTMLButtonElement>();
   let moreOpen = $state(false);
@@ -69,7 +76,7 @@
     <SessionState {phase} {busy} {stopping} {coolingDown} {onStop} />
     <h1 data-tooltip={title}>{shortLinks(title)}{#if owner}<small> {t("Started by {0}",[owner.line.name])}</small>{/if}</h1>
     {#if computer}<ComputerChip {computer} />{/if}
-    <GitBar />
+    {#if themeState.current !== "flexure"}<GitBar />{/if}
   </div>
 
   <div class="workspace-tools">
@@ -84,11 +91,15 @@
           data-tooltip={t("Show right panel")}
           onclick={onToggleDockOpen}
         >
-          <MorphIcon name="panel-right-open" size={15} />
+          {#if themeState.current === "flexure" && (added || deleted)}
+            <span class="add">+{added}</span>{#if deleted}<span class="del">−{deleted}</span>{/if}
+          {:else}
+            <MorphIcon name="panel-right-open" size={15} />
+          {/if}
         </button>
       {/if}
 
-      <button
+      {#if themeState.current !== "flexure"}<button
         class="split-button"
         type="button"
         aria-pressed={true}
@@ -97,7 +108,7 @@
         onclick={onToggleSplit}
       >
         <span>{t("Tabs")}</span>
-      </button>
+      </button>{/if}
     {:else}
       <PanelTabs {tabs} activeTab={surface} hidden={false} onSelectTab={onSelect}
         onCloseTab={(id) => { if (isItemTab(id)) dock.workspace.closeDockTab(id); }} />

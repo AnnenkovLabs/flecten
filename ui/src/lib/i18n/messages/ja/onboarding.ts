@@ -53,6 +53,11 @@ export default {
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "テーマはレイアウト、余白、タイポグラフィ、サーフェス全体を切り替えます。設定からいつでも変更できます。",
   Minimalism: "ミニマリズム",
+  "A living edge": "生きた境界線",
+  "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.":
+    "サイドバーの縁は生きた弦になり、折り重なる光が今いる場所を示し、モデル一覧がそのまま思考レベルの目盛りになります。",
+  Places: "場所",
+  "At work": "作業中",
   "Optical dark": "オプティカルダーク",
   "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
     "落ち着いたグラファイト、Manrope の端正な文字組み、バランスの良い余白とアイリスのアクセント。",

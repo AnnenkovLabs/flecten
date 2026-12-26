@@ -10,7 +10,7 @@
   import { t } from "../lib/i18n.svelte";
   import { familyExpanded, type TaskFamily } from "../lib/task-families";
   import MorphIcon from "./MorphIcon.svelte";
-  import TaskRow from "./TaskRow.svelte";
+  import TaskRow, { type TaskRowLook } from "./TaskRow.svelte";
 
   interface Props {
     family: TaskFamily;
@@ -22,9 +22,10 @@
     onDelete: (id: string) => void;
     /** Set for a family of another computer that no folder row speaks for. */
     place?: PlaceMark | undefined;
+    look?: TaskRowLook | undefined;
   }
 
-  let { family, activeTask, searching, actions, onSelect, onRename, onDelete, place }: Props = $props();
+  let { family, activeTask, searching, actions, onSelect, onRename, onDelete, place, look }: Props = $props();
   const id = $derived(family.task.id);
   const count = $derived(family.led.length);
   const expanded = $derived(familyExpanded(family, activeTask, folds.get(id), searching));
@@ -47,10 +48,11 @@
 {/snippet}
 
 <TaskRow task={family.task} active={family.task.id === activeTask} {actions} {onSelect} {onRename}
-  {onDelete} {place} trailing={toggle} />
+  {onDelete} {place} {look} trailing={toggle} />
 {#if expanded}
   {#each family.led as task (task.id)}
     <TaskRow {task} led active={task.id === activeTask} {actions} {onSelect} {onRename} {onDelete}
+      look={look && { instant: look.instant }}
       place={place && { ...place, tag: undefined }} />
   {/each}
 {/if}

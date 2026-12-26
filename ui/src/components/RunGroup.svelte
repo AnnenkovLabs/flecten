@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { formatLiveDuration } from "../lib/agent";
   import { actionCard } from "../lib/agent-cards/state";
   import { countLabel } from "../lib/format";
   import { i18n, t } from "../lib/i18n.svelte";
   import type { MessageImage } from "../lib/message-types";
   import { expandable } from "../lib/motion";
-  import { buildRunEntries } from "../lib/run/action-groups";
+  import { buildRunEntries, ledgerEntries } from "../lib/run/action-groups";
   import { reasoningPreviewLine } from "../lib/run/worker-mirrors";
   import { widgetUri } from "../lib/mcp/app-names";
+  import { themeState } from "../lib/theme.svelte";
   import type { RunSearchFocus } from "../lib/thread-search";
   import type { RunSummary } from "../lib/types";
   import AgentCards from "./agent-cards/AgentCards.svelte";
@@ -33,7 +35,9 @@
   }
 
   let { id, summary, sessionId, searchActive = false, searchFocus, onOpenChanges, onOpenImage }: Props = $props();
-  let expanded = $state(false);
+  /** Flexure lists every call in the open; only a very long finished run starts folded. */
+  const ledger = $derived(themeState.current === "flexure");
+  let expanded = $state(untrack(() => ledger && (summary.live === true || summary.actions <= 60)));
   let detailsMounted = $state(false);
   $effect(() => {
     if (expanded) detailsMounted = true;
@@ -89,7 +93,8 @@
   const timeline = $derived.by(() => {
     if (!detailsMounted) return [];
     if (!expanded) return cachedTimeline;
-    cachedTimeline = buildRunEntries(summary.turns, summary.list);
+    const entries = buildRunEntries(summary.turns, summary.list);
+    cachedTimeline = ledger ? ledgerEntries(entries) : entries;
     return cachedTimeline;
   });
   const additions = $derived(summary.files.reduce((sum, file) => sum + file.add, 0));
@@ -187,6 +192,7 @@
         {:else}
           <RunActionRow
             action={entry.action}
+            repeat={ledger && entry.repeat === true}
             searchFocus={searchFocus?.actionId === entry.action.id ? searchFocus : undefined}
           />
         {/if}

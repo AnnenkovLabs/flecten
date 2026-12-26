@@ -53,6 +53,11 @@ export default {
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "主题会同步改变布局、间距、字体与界面质感，之后随时可在设置中切换。",
   Minimalism: "极简",
+  "A living edge": "鲜活的边界",
+  "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.":
+    "侧边栏的边缘是一根会动的弦，一道折叠的光标明所在位置，模型列表本身就是思考强度的刻度。",
+  Places: "位置",
+  "At work": "进行中",
   "Optical dark": "光学深色",
   "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
     "沉静石墨边框、Manrope 排印风格、均衡留白与鸢尾紫焦点提示。",

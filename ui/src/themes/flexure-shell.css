@@ -1,0 +1,209 @@
+/* Flexure: the window around the chat. No frame, no title strip: the chat runs to the edges. */
+
+html:root[data-theme="flexure"] {
+  .app {
+    --titlebar-h: 0px;
+    --shell-frame: var(--bg);
+    position: relative;
+  }
+
+  .app > .body {
+    grid-row: 2;
+  }
+
+  @media (width >= 720px) {
+    .body {
+      grid-template-columns: var(--string-w) minmax(0, 1fr);
+      transition: none;
+    }
+
+    .project-sidebar {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      translate: none;
+      visibility: visible;
+    }
+
+    .workspace,
+    .sidebar-hidden .workspace {
+      margin: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+
+  .main {
+    background: none;
+  }
+
+  /* The window buttons float over the chat, the rest of the strip only moves the window. */
+  .titlebar {
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    left: var(--string-w);
+    height: 44px;
+    background: none;
+    pointer-events: none;
+
+    > * > * {
+      pointer-events: auto;
+    }
+
+    .tb-right {
+      grid-column: 3;
+    }
+
+    .brand,
+    .tb-btn,
+    .mode-switch {
+      display: none;
+    }
+  }
+
+  .win-btn {
+    width: 38px;
+    color: var(--muted);
+  }
+
+  /* The editor and Atlas bring their own panels, so the strip comes back with the way out. */
+  .app:has(> .titlebar[data-mode="ide"], > .titlebar[data-mode="atlas"]) {
+    --titlebar-h: 48px;
+
+    .titlebar {
+      position: relative;
+      z-index: auto;
+      left: auto;
+      height: auto;
+      pointer-events: auto;
+    }
+
+    :is(.brand, .mode-switch) {
+      display: flex;
+    }
+
+    .tb-btn {
+      display: grid;
+    }
+
+    .project-sidebar {
+      display: none;
+    }
+
+    .body {
+      grid-template-columns: 0 minmax(0, 1fr);
+    }
+  }
+
+  .mode-switch {
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Over the chat: what changed, the branch and the panel. The name of the chat is in the sidebar. */
+  .main-head {
+    position: absolute;
+    z-index: 5;
+    top: 8px;
+    right: 122px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    -webkit-app-region: no-drag;
+
+    .title-line {
+      flex: none;
+      min-width: 0;
+    }
+
+    /* The sidebar and the button in the field already say what the chat is doing. */
+    .title-line :is(h1, .session-indicator) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .dock-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: auto;
+      min-width: 32px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--r1);
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+
+      .add {
+        color: var(--add);
+      }
+
+      .del {
+        color: var(--del);
+      }
+
+      &:hover {
+        background: color-mix(in srgb, var(--text) 7%, transparent);
+        box-shadow: none;
+      }
+    }
+  }
+
+  .thread-surface,
+  .task-workspace {
+    position: relative;
+  }
+
+  /* The panel on the right is cut into the window. */
+  .panel {
+    border: 0;
+    background: var(--panel);
+    box-shadow: inset 1px 0 0 var(--shade), inset 5px 0 5px rgb(3 3 5 / 0.5), inset 16px 0 18px rgb(3 3 5 / 0.3);
+  }
+
+  /* The heads of the other places end where the window buttons begin. */
+  :is(.review-head, .lines.space > header) {
+    padding-right: 122px;
+  }
+
+  /* The open chat in the sidebar is the way back. */
+  .twin-header > .st-btn {
+    display: none;
+  }
+
+  /* Its row of tabs ends where the window buttons begin. */
+  .panel .dock-bar {
+    padding-right: 122px;
+    border-bottom: 0;
+    background: none;
+  }
+
+  /* Menus and windows: a sheet lit from the upper left. */
+  .floating-menu,
+  .lh-menu {
+    border: 0;
+    border-radius: var(--r2);
+    background: #1f1f26;
+    background: color-mix(in srgb, var(--surface) 82%, var(--raised-hover));
+    box-shadow: var(--rim), var(--cast2);
+  }
+
+  .floating-menu :is([role^="menuitem"], [role="option"]) {
+    border-radius: calc(var(--r2) - 6px);
+  }
+
+  .floating-menu hr {
+    height: 1px;
+    margin: 6px 10px;
+    border: 0;
+    background: var(--line);
+  }
+}

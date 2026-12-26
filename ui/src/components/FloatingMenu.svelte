@@ -71,6 +71,7 @@
         : bounds;
       const placement = popoverPlacement(trigger, viewport, width, maxHeight, preferred, align);
       const above = placement.top < trigger.top;
+      menu.dataset.side = above ? "above" : "below";
       menu.style.setProperty("--overlay-offset", above ? "0 4px" : "0 -4px");
       menu.style.width = `${placement.width}px`;
       menu.style.maxHeight = `${placement.maxHeight}px`;

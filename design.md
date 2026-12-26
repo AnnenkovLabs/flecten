@@ -79,6 +79,18 @@ Nested border radii scale concentrically with padding. Primary controls use roun
 
 Two tokens set the density of a theme: `--round` scales every component corner (`1` by default, `0.667` in Minimalism, so 6px becomes 4px and 12px becomes 8px), and `--prose-size` sets the size of answer text, including HTML summaries. Write component corners from 5px up as `calc(Npx * var(--round))`; circles and pills stay fixed. Minimalism works in 24px rows, 12px interface text, neutral ink instead of an accent, and 4px to 8px corners; a product color stays on its own mark.
 
+### Flexure
+
+Flexure is the theme for people who know Flecten: it says as little as it can in words and shows state through one element, the edge of the sidebar.
+
+- **The string.** The edge bends into a pocket around the open chat. It trembles beside a working chat, swells in the warning colour beside one that needs an answer, and shines beside one that finished unseen. The name of every row carries the chat's status for screen readers, and a chat that waits or failed says so under its name. Folded, the string stays at the window edge and still opens the sidebar.
+- **One light.** A single folded-cloth shader is drawn once and shown in three places: the head of the sidebar (coloured by the open section), the send button (coloured by what a press does), and the scale of the model menu. It is one WebGL context and stands still when nothing changes. Without WebGL the same places get a flat tint.
+- **One corner, one lamp.** Corners use `corner-shape: superellipse(1.6)` with the four radii `--r1` to `--r4`. Shadows come from one lamp at the upper left (`--rim`, `--cast1` to `--cast3`); what is read rather than pressed is cut in with `--cut`.
+- **Chat.** No title over the thread, since the sidebar names it. Calls are a flat ledger, and a series of the same call is named once. The whole time of the work stands once, under the answer. The counter of changed lines opens the panel on the right.
+- **Composer.** Only the message, attachments, voice and send are inside the field; branch, model, difficulty and context stand under it. The model menu is the thinking scale itself.
+
+The mobile interface does not use these parts and keeps its own layout.
+
 ### Typography and Spacing
 
 | Role | Target Spec | Usage |
@@ -123,7 +135,7 @@ Every animation must satisfy: **when X happens, motion helps the eye track Y**. 
 | Chat card | Opens beside the sidebar after `300 ms` (180 ms in, 100 ms out). Moving to another row keeps the same card: it glides to the row (`320 ms`) while the text crossfades in place. |
 | Segmented mode, tab, or task pill | Single shared selection indicator per control; when sliding between adjacent items, a subtle trailing bridge connects old and new slots while text labels stay stationary, without stacking trails. |
 | Send, Stop, Continue, voice, copy | Local glyph morph inside a fixed-size slot synchronized with accessible label and action updates; subtle shape elasticity must never delay execution or distract reading. |
-| Theme change | The new theme is revealed over a picture of the old one, from the pressed control or, without one, from its own edge: Default blooms softly with an iris seam, Minimalism is one quiet wipe, Obsidian Prism a slanted pane with split light (`560-740 ms`). Palettes and color resets blend in `220 ms`, a color-picker drag stays direct, reduced motion blends in `120 ms`. |
+| Theme change | The new theme is revealed over a picture of the old one, from the pressed control or, without one, from its own edge: Default blooms softly with an iris seam, Minimalism is one quiet wipe, Obsidian Prism a slanted pane with split light, Flexure a soft band that crosses the window (`560-740 ms`). Palettes and color resets blend in `220 ms`, a color-picker drag stays direct, reduced motion blends in `120 ms`. |
 | Live indicator & Twin | Live indicator renders strictly during genuine active execution; Twin shifts pose contextually inside its dedicated stage while keeping every status legible in a still frame. |
 | Picture being made | Shows that `generate_image` is at work: one iris-accented line sketch on a 2D canvas in a frame of the final shape, pauses off screen and in a hidden window, static drawing with reduced motion. |
 
@@ -163,7 +175,7 @@ Design references: [Apple Human Interface Guidelines: Motion](https://developer.
 
 Compare real windows at 1480×940 and 1180×640, including a compact or zoomed workspace, not just the conversation at rest. Walk the sidebar, boards, review, Twin, editor, terminal, and major settings sections with the same keyboard. Check loading, empty, filtered-empty, failure, and populated views separately; never show “empty” if a request failed. A layout may wrap text or scroll the relevant panel, but should not clip the only way to complete an action.
 
-- Check the Daylight palette in addition to the three stock themes. Verify composed text contrast against the control and hover surfaces, not against the canvas alone. Keep framework-specific editor styling separate from the app shell.
+- Check the Daylight palette in addition to the four stock themes. Verify composed text contrast against the control and hover surfaces, not against the canvas alone. Keep framework-specific editor styling separate from the app shell.
 - Persistent errors and approvals live where the action happened. Temporary notifications stay discoverable when the composer is not shown and pause for both hover and keyboard focus. They never seize focus or replace a durable error.
 - Escape, undo, and terminal shortcuts must target the visible, relevant workspace. An unrelated panel must never stop a hidden chat or undo its changes. Tabs expose the active panel and support arrows, Home, and End; dismissing a panel restores useful focus.
 

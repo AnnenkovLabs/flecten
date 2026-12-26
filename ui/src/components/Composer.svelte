@@ -474,7 +474,7 @@
       voicePending={voice.state === "requesting" || voice.state === "processing"}
       voiceActive={voice.active} voiceStatus={voice.status} voiceProvider={voice.provider}
       onVoiceStart={() => voice.start()} onVoiceStop={() => voice.stop()} onVoiceCancel={() => voice.cancel()}
-      {lineChat} {offline} {context} {onCompact} {providers} {provider} {model} {reasoning} {difficulty} {variant}
+      {lineChat} hero={layout === "hero"} {sendMode} {offline} {context} {onCompact} {providers} {provider} {model} {reasoning} {difficulty} {variant}
       onSend={(mode) => sendDraft(mode)} onAttach={() => void pickFiles()}
       {onModelSelect} {onReasoningChange} {onDifficultyChange} {onVariantChange} {onStop}
     />

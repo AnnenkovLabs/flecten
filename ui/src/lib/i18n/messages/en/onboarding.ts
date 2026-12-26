@@ -54,6 +54,11 @@ export default {
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.",
   Minimalism: "Minimalism",
+  "A living edge": "A living edge",
+  "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.":
+    "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.",
+  Places: "Places",
+  "At work": "At work",
   "Optical dark": "Optical dark",
   "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
     "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.",

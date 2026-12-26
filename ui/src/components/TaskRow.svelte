@@ -1,3 +1,20 @@
+<script module lang="ts">
+  import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+
+  /** How a theme with its own sidebar shows a row. */
+  export interface TaskRowLook {
+    /** Opens on press, without waiting for the button to come up. */
+    instant?: boolean | undefined;
+    /** Takes the place of the status icon. */
+    tile?: Snippet;
+    /** The line under the title. */
+    note?: string;
+    tone?: "need" | "error" | undefined;
+    attach?: Attachment<HTMLElement>;
+  }
+</script>
+
 <script lang="ts">
   import { useDock } from "../lib/dock/dock.svelte";
   import { useLines } from "../lib/lines/store.svelte";
@@ -5,7 +22,7 @@
   import { shortLinks } from "../lib/link-tags/tag";
   import type { PlaceMark } from "../lib/computers/status";
   import { t } from "../lib/i18n.svelte";
-  import { getContext, type Snippet, tick } from "svelte";
+  import { getContext, tick } from "svelte";
   import { checksState, pullState, TONE_COLOR } from "../lib/git/presentation";
   import { type GitStore, gitKey } from "../lib/git/store.svelte";
   import Icon from "./Icon.svelte";
@@ -32,9 +49,10 @@
     trailing?: Snippet;
     /** Set for a chat of another computer that no folder row speaks for. */
     place?: PlaceMark | undefined;
+    look?: TaskRowLook | undefined;
   }
 
-  let { task, active, onSelect, onRename, onDelete, actions = true, led = false, trailing, place }: Props = $props();
+  let { task, active, onSelect, onRename, onDelete, actions = true, led = false, trailing, place, look }: Props = $props();
   const owner = $derived(task.lineId && lines?.find(task.lineId));
   const model = $derived(led ? task.startedBy?.model : undefined);
   /** Opens this chat in a tab; unset for another project's chat, which has no actions. */
@@ -80,6 +98,17 @@
   let editing = $state(false);
   let menuOpen = $state(false);
   let draft = $state("");
+
+  /** A press already opened the chat, so the click that ends it does nothing. */
+  let pressed = false;
+  function press(event: PointerEvent): void {
+    pressed = look?.instant === true && event.pointerType === "mouse" && event.button === 0 && !event.ctrlKey && !event.metaKey;
+    if (pressed) onSelect(task.id);
+  }
+  function click(event: MouseEvent): void {
+    if (!pressed) onClick(event);
+    pressed = false;
+  }
 
   function contextMenu(event: MouseEvent): void {
     if (!actions || !menu || !(event.currentTarget instanceof HTMLElement)) return;
@@ -137,7 +166,9 @@
   class:is-away={place?.away || task.moved !== undefined}
   data-task-active={active ? "true" : undefined}
   {@attach taskCard.describe(card)}
+  {@attach look?.attach}
 >
+  {@render look?.tile?.()}
   {#if editing}
     <input
       class="task-rename"
@@ -156,15 +187,19 @@
     aria-current={active ? "page" : undefined}
     aria-label={[task.title, task.moved ?? (place?.away ? place.tooltip : place?.tag), statusLabel, badge?.spoken, model && formatModelName(model)].filter(Boolean).join(", ")}
     oncontextmenu={contextMenu}
-    onclick={onClick}
+    onpointerdown={press}
+    onclick={click}
     onmousedown={(event) => { if (event.button === 1 && beside) event.preventDefault(); }}
     onauxclick={(event) => { if (event.button === 1) beside?.(); }}
   >
-    <span class="task-status {task.status}">
-      <TaskStatusIcon status={task.status} />
-    </span>
+    {#if !look?.tile}
+      <span class="task-status {task.status}">
+        <TaskStatusIcon status={task.status} />
+      </span>
+    {/if}
     {#if owner}<Picture line={owner.line} size={16} />{/if}
     <span class="task-title">{shortLinks(task.title)}</span>
+    {#if look?.note}<span class="task-note" data-tone={look.tone}>{look.note}</span>{/if}
     {#if task.moved}<span class="task-place">{task.moved}</span>
     {:else if place?.tag}<span class="task-place">{place.tag}</span>{/if}
     {#if badge}
@@ -275,6 +310,12 @@
   .task-title {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .task-note {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

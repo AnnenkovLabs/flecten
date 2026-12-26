@@ -3,6 +3,7 @@
   import { appearance } from "../lib/appearance.svelte";
   import { reducedMotion } from "../lib/media.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { themeState } from "../lib/theme.svelte";
   import { expandable } from "../lib/motion";
   import { type TodoEntry, todoProgress } from "../lib/run/todos";
   import TaskProgressBar from "./TaskProgressBar.svelte";
@@ -18,7 +19,8 @@
   let expanded = $state(false);
   let wasAllDone = false;
 
-  const snapshot = $derived(appearance.showTaskProgress ? task.current : undefined);
+  /** Flexure estimates the work only while there is work. */
+  const snapshot = $derived(busy || themeState.current !== "flexure" ? appearance.showTaskProgress ? task.current : undefined : undefined);
   const progress = $derived(todoProgress(items));
   const ratio = $derived(progress.total > 0 ? progress.completed / progress.total : 0);
   const ringCircumference = 2 * Math.PI * 6;

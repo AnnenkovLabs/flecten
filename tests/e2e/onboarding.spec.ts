@@ -67,7 +67,7 @@ test.describe("onboarding flows", () => {
       await page.keyboard.press("Tab");
       await expect(dialog.locator('[data-theme-option="default"]')).toBeFocused();
       await page.keyboard.press("End");
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian-prism");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "flexure");
       await dialog.getByRole("button", { name: "Продолжить" }).click();
 
       // Advance to Step 3 (Telemetry).
@@ -106,15 +106,13 @@ test.describe("onboarding flows", () => {
       });
       expect(saved.provider).toBe("anthropic");
       expect(saved.telemetry).toEqual({ enabled: true, diagnostics: true, usage: false });
-      expect(await page.evaluate(() => localStorage.getItem("flecten.theme"))).toBe(
-        "obsidian-prism",
-      );
+      expect(await page.evaluate(() => localStorage.getItem("flecten.theme"))).toBe("flexure");
 
       // Reloading must not show onboarding again and keeps the selected theme.
       await page.reload();
       await page.waitForSelector('#prompt[contenteditable="true"]', { timeout: 15_000 });
       await expect(page.locator("dialog.onboarding")).toHaveCount(0);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "obsidian-prism");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "flexure");
 
       // Settings > Themes switches theme immediately, and Settings > About reflects saved telemetry.
       await page.getByRole("button", { name: "Настройки" }).first().click();

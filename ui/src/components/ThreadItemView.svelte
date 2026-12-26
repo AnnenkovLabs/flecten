@@ -19,6 +19,7 @@
     taskId: string;
     item: ThreadItem;
     parentRun?: ThreadItem | undefined;
+    startedAt?: string | undefined;
     toolMirrors: ReadonlyMap<string, RunAction>;
     now: number;
     historyDisabled: boolean;
@@ -44,6 +45,7 @@
     taskId,
     item,
     parentRun,
+    startedAt,
     toolMirrors,
     now,
     historyDisabled,
@@ -106,6 +108,7 @@
         tools={toolMirrors}
         streaming={item.streaming ?? false}
         at={item.at}
+        {startedAt}
         {now}
         prompt={parentRun?.kind === "run" ? parentRun.summary.prompt : undefined}
         {onRepeat}

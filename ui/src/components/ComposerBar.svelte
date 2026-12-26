@@ -7,6 +7,9 @@
   import type { Difficulty } from "../../../shared/difficulty";
   import { difficultyOptions } from "../lib/composer/difficulty-options";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
+  import { phone } from "../lib/phone.svelte";
+  import { light, type SendAct } from "../lib/themes/flexure/light";
+  import GitBar from "./git/GitBar.svelte";
   import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import MorphIcon from "./MorphIcon.svelte";
@@ -16,6 +19,10 @@
 
   interface Props {
     lineChat?: boolean;
+    /** The start screen names the project and the branch itself. */
+    hero?: boolean;
+    /** What Enter does while the agent works. */
+    sendMode?: SendMode;
     running: boolean;
     isTalker: boolean;
     stopping: boolean;
@@ -70,6 +77,8 @@
     voiceStatus,
     voiceProvider,
     lineChat = false,
+    hero = false,
+    sendMode = "queue",
     context,
     onCompact,
     providers,
@@ -118,6 +127,21 @@
         ? t("Continue the task where it stopped without starting over")
         : editPending ? t("Saving…") : actionLabel,
   );
+  /** Flexure keeps only the text in the field: the settings of the chat lie under it. */
+  const flexure = $derived(themeState.current === "flexure");
+  const below = $derived(flexure && !lineChat && !phone.current);
+  /** The one button that carries the light: what Enter or the next press does. */
+  const lit = $derived(
+    voiceListening ? "voice" : !split ? "primary" : isTalker || sendMode === "steer" ? "steer" : "queue",
+  );
+  const act = $derived<SendAct>(
+    lit === "voice" ? "voice" : lit === "queue" ? "queue" : lit === "steer" ? "send" : action === "stop" ? "stop"
+      : action === "continue" || canSend ? "send" : "idle",
+  );
+  $effect(() => {
+    if (flexure) light.act(act);
+  });
+
   let primary = $state<HTMLButtonElement>();
   let followups = $state<HTMLDivElement>();
 
@@ -143,7 +167,32 @@
   );
 </script>
 
-<div class="composer-bar">
+{#snippet glow(on: typeof lit)}
+  {#if flexure && lit === on}<canvas class="send-light" aria-hidden="true" {@attach light.button}></canvas>{/if}
+{/snippet}
+{#snippet settings()}
+  <ModelPicker
+    {providers}
+    {provider}
+    {model}
+    {reasoning}
+    {variant}
+    {context}
+    onCompact={onCompact ? () => onCompact() : undefined}
+    disabled={running || editPending}
+    listenOpenRequests
+    onSelect={onModelSelect}
+    {onReasoningChange}
+    {onVariantChange}
+  />
+  <ComposerSelect label={t("Difficulty")} value={difficulty} options={difficultyOptions()}
+    iconOnly={difficulty === "standard"} disabled={running || editPending} onChange={onDifficultyChange} />
+{/snippet}
+{#snippet meter()}
+  {#if !lineChat && (context.used > 0 || context.compacting)}<ContextMeter view={context} {running} {onCompact} />{/if}
+{/snippet}
+
+<div class="composer-bar" data-act={flexure ? act : undefined} class:has-draft={hasDraft}>
   <div class="composer-left">
     <button
       class="attach"
@@ -155,27 +204,10 @@
     >
       <Icon name={lineChat || themeState.current !== "default" ? "plus" : "attachment"} size={lineChat ? 18 : 15} />
     </button>
-    {#if !lineChat}
-      <ModelPicker
-        {providers}
-        {provider}
-        {model}
-        {reasoning}
-        {variant}
-        {context}
-        onCompact={onCompact ? () => onCompact() : undefined}
-        disabled={running || editPending}
-        listenOpenRequests
-        onSelect={onModelSelect}
-        {onReasoningChange}
-        {onVariantChange}
-      />
-      <ComposerSelect label={t("Difficulty")} value={difficulty} options={difficultyOptions()}
-        iconOnly={difficulty === "standard"} disabled={running || editPending} onChange={onDifficultyChange} />
-    {/if}
+    {#if !lineChat && !below}{@render settings()}{/if}
   </div>
   <div class="composer-right">
-    {#if !lineChat && (context.used > 0 || context.compacting)}<ContextMeter view={context} {running} {onCompact} />{/if}
+    {#if !below}{@render meter()}{/if}
     <div class="composer-voice-cancel" class:is-revealed={voiceActive} inert={!voiceActive} aria-hidden={!voiceActive ? true : undefined}>
       <button class="voice-cancel" type="button" aria-label={t("Cancel")}
         data-tooltip={t("Cancel voice input (Escape)")} onclick={onVoiceCancel}>
@@ -192,17 +224,17 @@
       disabled={!voiceSupported || running || voicePending || editPending}
       onclick={voiceListening ? onVoiceStop : onVoiceStart}
     >
-      <MorphIcon name={voiceListening ? "stop" : "mic"} size={14} />
+      {@render glow("voice")}<MorphIcon name={voiceListening ? "stop" : "mic"} size={flexure ? 17 : 14} />
     </button>
     <div class="composer-action-set" class:composer-actions={action === "stop"} class:is-split={split}
       role={action === "stop" ? "group" : undefined} aria-label={action === "stop" ? t("Agent actions") : undefined}>
       <div class="composer-followups" bind:this={followups} inert={!split} aria-hidden={!split ? true : undefined}>
         <button class="queue-send" type="button" aria-label={t("Add to queue")} data-tooltip={offline ?? t("Queue: send when the current run finishes")}
-          disabled={!canSend} onclick={() => onSend("queue")}><Icon name="tasks" size={16} /></button>
-        <button class="steer-send" type={isTalker ? "submit" : "button"} aria-label={t(isTalker ? "Send" : "Guide now")}
+          disabled={!canSend} onclick={() => onSend("queue")} class:is-lit={flexure && lit === "queue"}>{@render glow("queue")}<Icon name="tasks" size={16} /></button>
+        <button class="steer-send" class:is-lit={flexure && lit === "steer"} type={isTalker ? "submit" : "button"} aria-label={t(isTalker ? "Send" : "Guide now")}
           data-tooltip={offline ?? t(isTalker ? "Send" : "Guide now: send at the next safe point")}
           disabled={!canSend} onclick={isTalker ? undefined : () => onSend("steer")}>
-          <Icon name={isTalker ? "arrow-up" : "spark"} size={16} />
+          {@render glow("steer")}<Icon name={isTalker ? "arrow-up" : "spark"} size={16} />
         </button>
       </div>
       <button
@@ -218,7 +250,7 @@
         disabled={action === "stop" ? controlCooldown : action === "continue" ? controlCooldown || voiceActive || Boolean(offline) : !canSend || editPending}
         onclick={action === "stop" ? onStop : action === "continue" ? onContinue : undefined}
       >
-        <MorphIcon name={action === "stop" ? "stop" : action === "continue" ? "continue" : "arrow-up"} size={16} stroke={2} />
+        {@render glow("primary")}<MorphIcon name={action === "stop" ? "stop" : action === "continue" ? "continue" : "arrow-up"} size={16} stroke={2} />
       </button>
     </div>
     {#if action === "stop"}
@@ -226,3 +258,11 @@
     {/if}
   </div>
 </div>
+{#if below}
+  <div class="composer-under">
+    {#if !hero}<GitBar />{/if}
+    <span class="composer-gap"></span>
+    {@render settings()}
+    {@render meter()}
+  </div>
+{/if}

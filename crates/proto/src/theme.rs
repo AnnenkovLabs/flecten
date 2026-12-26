@@ -4,7 +4,7 @@ use crate::str_enum;
 
 str_enum!(
     #[derive(Default)]
-    ThemeId { #[default] Default = "default", Minimalism = "minimalism", ObsidianPrism = "obsidian-prism" }
+    ThemeId { #[default] Default = "default", Minimalism = "minimalism", ObsidianPrism = "obsidian-prism", Flexure = "flexure" }
 );
 str_enum!(ThemeColorSlot { Primary = "primary", Bg = "bg", Surface = "surface", Sidebar = "sidebar", Text = "text" });
 
@@ -38,6 +38,13 @@ pub fn theme_default_colors(theme: ThemeId) -> &'static [(ThemeColorSlot, &'stat
             (ThemeColorSlot::Surface, "#13151d"),
             (ThemeColorSlot::Sidebar, "#08090d"),
             (ThemeColorSlot::Text, "#f2f3f7"),
+        ],
+        ThemeId::Flexure => &[
+            (ThemeColorSlot::Primary, "#b7a1e8"),
+            (ThemeColorSlot::Bg, "#121217"),
+            (ThemeColorSlot::Surface, "#1a1a20"),
+            (ThemeColorSlot::Sidebar, "#060608"),
+            (ThemeColorSlot::Text, "#f1eff4"),
         ],
     }
 }

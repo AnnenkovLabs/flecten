@@ -20,7 +20,9 @@ export interface ActionGroup {
   actions: RunAction[];
 }
 
-export type ActionEntry = { kind: "action"; action: RunAction } | ActionGroup;
+export type ActionEntry =
+  | { kind: "action"; action: RunAction /** The call above did the same. */; repeat?: boolean }
+  | ActionGroup;
 export type RunTimelineEntry = { kind: "reasoning"; id: string; turn: RunTurn } | ActionEntry;
 
 function isExplore(action: RunAction): boolean {
@@ -108,4 +110,21 @@ export function buildRunEntries(
   }
   flushActions();
   return timeline;
+}
+
+/** The same work as a flat ledger: every call on its own line, a series named once. */
+export function ledgerEntries(timeline: readonly RunTimelineEntry[]): RunTimelineEntry[] {
+  let last: string | undefined;
+  return timeline.flatMap((entry): RunTimelineEntry[] => {
+    if (entry.kind === "reasoning") {
+      last = undefined;
+      return [entry];
+    }
+    const actions = entry.kind === "group" ? entry.actions : [entry.action];
+    return actions.map((action) => {
+      const repeat = action.label === last && !action.subagent;
+      last = action.label;
+      return { kind: "action", action, repeat };
+    });
+  });
 }

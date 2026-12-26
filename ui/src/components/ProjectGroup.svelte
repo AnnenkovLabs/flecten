@@ -1,11 +1,7 @@
 <script lang="ts">
-  import { browser } from "../lib/remote/state.svelte";
-  import { copyText } from "../lib/clipboard.svelte";
   import type { PlaceMark } from "../lib/computers/status";
-  import { revealPath } from "../lib/desktop";
   import { t } from "../lib/i18n.svelte";
-  import FloatingMenu from "./FloatingMenu.svelte";
-  import { toast } from "../lib/toast.svelte";
+  import ProjectMenu from "./ProjectMenu.svelte";
   import type { Project } from "../lib/types";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
@@ -93,10 +89,6 @@
         event.currentTarget.contains(event.relatedTarget)) return;
     onDragLeave();
   }
-  function move(action: () => void): void {
-    closeMenu();
-    action();
-  }
 </script>
 
 <div class="project-group" class:is-away={place?.away} data-project-id={project.id} data-drop={dropSide}
@@ -136,40 +128,8 @@
   </div>
 
   {#if menuOpen}
-    <FloatingMenu id={menuId} role="menu" class="project-menu" anchor={options ?? null}
-      label={t("Actions: {0}", [project.name])} menuOpener={opener} {menuFocus}
-      width={260} maxHeight={346} preferred="below" align="end" onClose={() => menuOpen = false}>
-      <div class="sidebar-action-list">
-        {#if project.path}
-          <p data-tooltip={project.path}>{project.path}</p>
-          {#if !browser && !project.location}<button type="button" role="menuitem" tabindex="-1" onclick={() => {
-            closeMenu();
-            void revealPath(project.path!).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
-          }}><Icon name="folder-open" size={16} />{t("Open in file manager")}</button>{/if}
-          <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); void copyText(project.path!); }}>
-            <Icon name="copy" size={16} />{t("Copy path")}
-          </button>
-        {/if}
-        {#if onMoveUp}
-          <button type="button" role="menuitem" tabindex="-1" onclick={() => move(onMoveUp!)}>
-            <Icon name="arrow-up" size={16} />{t("Move up")}
-          </button>
-        {/if}
-        {#if onMoveDown}
-          <button type="button" role="menuitem" tabindex="-1" onclick={() => move(onMoveDown!)}>
-            <Icon name="arrow-down" size={16} />{t("Move down")}
-          </button>
-        {/if}
-        <button type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog"
-          onclick={() => { closeMenu(); onProjectTrust?.(project); }}>
-          <Icon name="key" size={16} />{t("Change project trust")}
-        </button>
-        {#if !browser && !project.location}<hr />
-        <button type="button" role="menuitem" tabindex="-1" onclick={() => { closeMenu(); onRemoveProject?.(project); }}>
-          <Icon name="x" size={16} />{t("Remove from sidebar")}
-        </button>{/if}
-      </div>
-    </FloatingMenu>
+    <ProjectMenu id={menuId} {project} anchor={options ?? null} {opener} {menuFocus} {onMoveUp} {onMoveDown}
+      {onProjectTrust} {onRemoveProject} onClose={() => menuOpen = false} close={closeMenu} />
   {/if}
   {#if project.error}<p class="project-error" data-tooltip={project.error}>{project.error}</p>{/if}
 

@@ -39,6 +39,12 @@
       subtitle: t("Optical dark"),
       description: t("Smoked obsidian surfaces, pixel companions, liquid context vial, starfield effort slider, and calm optical shaders."),
     },
+    {
+      id: "flexure",
+      name: "Flexure",
+      subtitle: t("A living edge"),
+      description: t("A living string edges the sidebar, one folded light marks the place, and the model list is its own scale."),
+    },
   ]);
 
 </script>

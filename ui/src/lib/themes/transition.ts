@@ -37,6 +37,8 @@ export const THEME_ARRIVALS: Record<ThemeId, Arrival> = {
     edge: [1, 0],
     light: true,
   },
+  // The string sweeps across the window from the side it hangs on.
+  flexure: { front: "band", angle: 90, soft: 40, duration: 700, edge: [0, 0.5], light: true },
 };
 
 /** The ellipse of the bloom is this much wider than tall, and solid up to this share of its radius. */

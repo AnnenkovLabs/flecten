@@ -54,6 +54,11 @@ export default {
   "Themes change layout, spacing, typography, and surfaces. You can switch anytime in Settings.":
     "Los temas cambian el diseño, espaciado, tipografía y superficies. Puedes cambiar en cualquier momento desde Configuración.",
   Minimalism: "Minimalismo",
+  "A living edge": "Un borde vivo",
+  "A living string edges the sidebar, one folded light marks the place, and the model list is its own scale.":
+    "Una cuerda viva bordea la barra lateral, una sola luz plegada señala el lugar y la lista de modelos es su propia escala.",
+  Places: "Lugares",
+  "At work": "En curso",
   "Optical dark": "Oscuro óptico",
   "Quiet graphite chrome, editorial Manrope typography, and balanced spacing with iris focus cues.":
     "Marco grafito sereno, tipografía editorial Manrope y espaciado equilibrado con acentos iris.",

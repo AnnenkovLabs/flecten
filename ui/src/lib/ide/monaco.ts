@@ -2,10 +2,12 @@ import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { subscribeTheme, themeState } from "../theme.svelte";
 import {
+  FLECTEN_FLEXURE_THEME,
   FLECTEN_MINIMALISM_THEME,
   FLECTEN_OBSIDIAN_PRISM_THEME,
   FLECTEN_THEME,
   flectenDarkTheme,
+  flectenFlexureTheme,
   flectenMinimalismTheme,
   flectenObsidianPrismTheme,
   monacoThemeFor,
@@ -77,6 +79,7 @@ export function initMonaco(): typeof monaco {
   monaco.editor.defineTheme(FLECTEN_THEME, flectenDarkTheme);
   monaco.editor.defineTheme(FLECTEN_MINIMALISM_THEME, flectenMinimalismTheme);
   monaco.editor.defineTheme(FLECTEN_OBSIDIAN_PRISM_THEME, flectenObsidianPrismTheme);
+  monaco.editor.defineTheme(FLECTEN_FLEXURE_THEME, flectenFlexureTheme);
   monaco.editor.setTheme(monacoThemeFor(themeState.current));
   subscribeTheme((theme) => {
     monaco.editor.setTheme(monacoThemeFor(theme));

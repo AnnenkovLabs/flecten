@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRunEntries, groupActions } from "../../ui/src/lib/run/action-groups";
+import { buildRunEntries, groupActions, ledgerEntries } from "../../ui/src/lib/run/action-groups";
 import type { RunAction, RunTurn } from "../../ui/src/lib/types";
 
 function call(id: string, tool: string | undefined, extra: Partial<RunAction> = {}): RunAction {
@@ -28,6 +28,20 @@ describe("action groups", () => {
     expect(group.label).toBe("Прочитано файлов: 2 · Поисков: 2");
     expect(group.duration).toBe("1.5 с");
     expect(group.actions.map((action) => action.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  test("a ledger keeps every call on its own line and names a series once", () => {
+    const read = { label: "Read file" };
+    const entries = ledgerEntries(
+      groupActions([call("a", "read", read), call("b", "read", read), call("c", "edit")]),
+    );
+    expect(
+      entries.map((entry) => entry.kind === "action" && [entry.action.id, entry.repeat]),
+    ).toEqual([
+      ["a", false],
+      ["b", true],
+      ["c", false],
+    ]);
   });
 
   test("keeps a lone read, edits and notes as plain rows", () => {

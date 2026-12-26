@@ -77,7 +77,7 @@
   });
 </script>
 
-<header class="titlebar" data-harness-region="titlebar">
+<header class="titlebar" data-harness-region="titlebar" data-mode={mode}>
   <div class="tb-left">
     <span class="brand">
       <Icon name="mark" size={17} />

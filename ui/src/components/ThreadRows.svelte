@@ -21,8 +21,16 @@
     newAt: string | undefined;
     activeId: string;
     hitIds: ReadonlySet<string>;
-    view: Omit<ComponentProps<typeof ThreadItemView>, "item" | "parentRun" | "activeId" | "hit" | "onFindRect">;
+    view: Omit<ComponentProps<typeof ThreadItemView>, "item" | "parentRun" | "startedAt" | "activeId" | "hit" | "onFindRect">;
   }
+  /** When the request that a finished answer replies to was sent. */
+  function turnStart(index: number): string | undefined {
+    const item = items[index];
+    if (item?.kind !== "answer" || !item.complete) return undefined;
+    const request = items.slice(0, index).findLast((entry) => entry.kind === "message");
+    return request?.kind === "message" ? request.at : undefined;
+  }
+
   let { items, rowIds, viewport, scroller, content, newAt, activeId, hitIds, view }: Props = $props();
   const contexts = getAllContexts();
   const onFindRect = ({ top, bottom }: { top: number; bottom: number }) => {
@@ -140,7 +148,7 @@
     {@const item = items[entry.index] as ThreadItem}
     <div class={slotClass(items, entry.index)} data-row={item.id} data-thread-key={rowIds[entry.index]} use:viewport.row={rowIds[entry.index] ?? item.id}>
       {#if item.id === newAt}<NewLine />{/if}
-      <ThreadItemView {...view} {onFindRect} {item} parentRun={items[entry.index - 1]} {activeId} hit={hitIds.has(item.id)} />
+      <ThreadItemView {...view} {onFindRect} {item} parentRun={items[entry.index - 1]} startedAt={turnStart(entry.index)} {activeId} hit={hitIds.has(item.id)} />
     </div>
   {/if}
 {/each}

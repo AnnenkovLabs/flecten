@@ -67,11 +67,11 @@
     data-tooltip={title}
     onclick={toggle}
   >
-    <svg class="lh-context-ring" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
+    {#if themeState.current === "flexure"}<i class="lh-context-line" style:--used={`${Math.min(100, view.percent)}%`}></i>{:else}<svg class="lh-context-ring" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
       <circle class="lh-context-track" cx="9" cy="9" r={RADIUS} />
       <circle class="lh-context-fill" cx="9" cy="9" r={RADIUS} stroke-dasharray={dash} />
     </svg>
-    <span class="lh-context-label">{label}</span>
+    <span class="lh-context-label">{label}</span>{/if}
   </button>
   {#if open}
     {@const prismVial = themeState.current === "obsidian-prism"}

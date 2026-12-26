@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const THEME_IDS = ["default", "minimalism", "obsidian-prism"] as const;
+export const THEME_IDS = ["default", "minimalism", "obsidian-prism", "flexure"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const DEFAULT_THEME: ThemeId = "default";
@@ -34,6 +34,13 @@ export const THEME_DEFAULT_COLORS: Record<ThemeId, Record<ThemeColorSlot, string
     surface: "#13151d",
     sidebar: "#08090d",
     text: "#f2f3f7",
+  },
+  flexure: {
+    primary: "#b7a1e8",
+    bg: "#121217",
+    surface: "#1a1a20",
+    sidebar: "#060608",
+    text: "#f1eff4",
   },
 };
 

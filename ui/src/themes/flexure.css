@@ -1,0 +1,83 @@
+/* Flexure: tokens. The border of the sidebar is a living string, and every corner, shadow and light
+   of the theme is taken from it. */
+
+html:root[data-theme="flexure"] {
+  --bg: #121217;
+  --sidebar: #060608;
+  --panel: #0a0a0d;
+  --surface: #1a1a20;
+  --raised: #24242c;
+  --raised-hover: #2e2e37;
+  --text: #f1eff4;
+  --text-body: #c9c6d0;
+  --text-2: #b1aebb;
+  --muted: #8d8a96;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --primary: #b7a1e8;
+  --primary-end: #a48dd3;
+  --primary-hover: #c8b5f1;
+  --on-primary: #1a1424;
+  --warning: #f0b45b;
+  --need: var(--warning);
+  --error: #ef7f88;
+  --success: #8fd0a0;
+  --add: #8fd0a0;
+  --del: #e59c9c;
+  /* The accent of the place, not only of the agent. */
+  --glow: var(--primary);
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", monospace;
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --string-w: 288px;
+  --content-w: 716px;
+
+  /* One corner for everything, the bend of the string: it starts to turn early and closes tight.
+     It grows with the thing it belongs to, and an inner corner is the outer one minus the gap. */
+  --round: 1.35;
+  --r1: 10px;
+  --r2: 19px;
+  --r3: 24px;
+  --r4: 34px;
+  --hold: 4px;
+
+  /* One light, up on the left: the edge facing it catches its colour, the cast falls right and down. */
+  --lit: color-mix(in srgb, var(--glow) 42%, var(--raised));
+  /* The cast is a darker piece of the sheet it falls on, so a grey window gets no black outline. */
+  --ink: color-mix(in srgb, var(--bg) 42%, #000);
+  --shade: light-dark(rgb(60 55 80 / 0.16), color-mix(in srgb, var(--bg) 25%, #000));
+  --rim: inset 1px 1px 0 var(--lit), inset -1px -1px 0 rgba(255, 255, 255, 0.035);
+  --cast1: 1px 1px 0 var(--shade), 2px 3px 1px rgb(from var(--ink) r g b / 0.6), 4px 7px 5px rgb(from var(--ink) r g b / 0.4), 9px 15px 16px rgb(from var(--ink) r g b / 0.34);
+  --cast2: 1px 1px 0 var(--shade), 3px 5px 2px rgb(from var(--ink) r g b / 0.6), 8px 13px 9px rgb(from var(--ink) r g b / 0.45), 20px 32px 34px rgb(from var(--ink) r g b / 0.46);
+  --cast3: 2px 2px 0 var(--shade), 6px 9px 4px rgb(from var(--ink) r g b / 0.6), 16px 26px 20px rgb(from var(--ink) r g b / 0.5), 44px 70px 80px rgb(from var(--ink) r g b / 0.62);
+  /* What is read rather than pressed is cut into the sheet: the shadow lies inside. */
+  --cut: inset 1px 1px 0 var(--shade), inset 3px 4px 4px rgb(from var(--ink) r g b / 0.5), inset -1px -1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-popup: var(--rim), var(--cast2);
+  /* The model scale: what the sheet slides in, and the tile the logos are drawn for. */
+  --groove: rgb(from var(--ink) r g b / 0.46);
+  --logo-tile: color-mix(in srgb, var(--text) 9%, var(--surface));
+
+  @supports not (corner-shape: squircle) {
+    --round: 1;
+    --r1: 8px;
+    --r2: 14px;
+    --r3: 17px;
+    --r4: 22px;
+  }
+
+  *,
+  *::before,
+  *::after {
+    corner-shape: superellipse(1.6);
+  }
+
+  /* A light window casts a light shadow. */
+  &[style*="color-scheme: light"] {
+    --cast1: 1px 2px 2px rgb(60 55 80 / 0.12), 6px 10px 18px rgb(60 55 80 / 0.12);
+    --cast2: 2px 3px 3px rgb(60 55 80 / 0.12), 16px 24px 40px rgb(60 55 80 / 0.2);
+    --cast3: 2px 4px 4px rgb(60 55 80 / 0.14), 34px 52px 80px rgb(60 55 80 / 0.26);
+    --cut: inset 1px 1px 0 rgb(60 55 80 / 0.16), inset 2px 3px 5px rgb(60 55 80 / 0.08);
+    --need: var(--warning);
+    --groove: rgb(60 55 80 / 0.1);
+    --logo-tile: #2b2934;
+  }
+}

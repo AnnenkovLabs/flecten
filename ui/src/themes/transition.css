@@ -62,6 +62,19 @@
   );
 }
 
+/* The string itself crosses the window, drawing the accent behind it. */
+:root[data-theme="flexure"][data-theme-front]::view-transition-group(theme-front) {
+  --far: calc(var(--theme-at) + max(0px, var(--theme-front) - 20px));
+  background-image: linear-gradient(
+    var(--theme-angle),
+    transparent calc(var(--far) - 200px),
+    color-mix(in srgb, var(--primary) 16%, transparent) calc(var(--far) - 6px),
+    color-mix(in srgb, var(--primary) 92%, white) calc(var(--far) - 1px),
+    color-mix(in srgb, var(--primary) 92%, white) var(--far),
+    transparent calc(var(--far) + 1.5px)
+  );
+}
+
 /* Glass: both cut edges split the accent into its neighbours, with a sheen just inside. */
 :root[data-theme="obsidian-prism"][data-theme-front]::view-transition-group(theme-front) {
   --edge: max(0px, var(--theme-front) - 32px);

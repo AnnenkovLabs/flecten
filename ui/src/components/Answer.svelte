@@ -1,9 +1,11 @@
 <script lang="ts">
   import { type Snippet, untrack } from "svelte";
   import { showPlaceholders } from "../../../shared/browser-placeholders";
+  import { formatDuration } from "../lib/agent";
   import { t } from "../lib/i18n.svelte";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
   import { loadOwnData, ownData } from "../lib/private-names.svelte";
+  import { themeState } from "../lib/theme.svelte";
   import type { RunAction } from "../lib/types";
   import { relativeTime, timeTitle } from "../lib/ui-polish";
   import SendSelection from "./lines/SendSelection.svelte";
@@ -17,6 +19,8 @@
     tools?: ReadonlyMap<string, RunAction>;
     streaming?: boolean;
     at?: string | undefined;
+    /** When the request was sent. */
+    startedAt?: string | undefined;
     now?: number;
     prompt?: string | undefined;
     onRepeat?: ((prompt?: string) => void) | undefined;
@@ -30,6 +34,7 @@
     tools = new Map(),
     streaming = false,
     at,
+    startedAt,
     now = Date.now(),
     prompt,
     onRepeat,
@@ -44,6 +49,12 @@
   });
 
   const relative = $derived(at ? relativeTime(at, new Date(now)) : "");
+  /** Flexure names the time of the whole work once, at its end. */
+  const took = $derived(
+    themeState.current === "flexure" && at && startedAt
+      ? formatDuration(Date.parse(at) - Date.parse(startedAt))
+      : "",
+  );
   const title = $derived(at ? timeTitle(at, new Date(now)) : "");
 </script>
 
@@ -67,7 +78,7 @@
         {/if}
       </div>
       {#if at && relative}
-        <time class="answer-time" datetime={at} data-tooltip={title}>{relative}</time>
+        <time class="answer-time" datetime={at} data-tooltip={title}>{[took, relative].filter(Boolean).join(" · ")}</time>
       {/if}
     </div>
   {:else if !streaming && text.trim().length > 0}

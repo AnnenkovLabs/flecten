@@ -16,11 +16,15 @@
   import { toast } from "../lib/toast.svelte";
   import type { Project } from "../lib/types";
   import ProjectTrust from "./ProjectTrust.svelte";
+  import { phone } from "../lib/phone.svelte";
+  import { themeState } from "../lib/theme.svelte";
   import Sidebar from "./Sidebar.svelte";
+  import FlexureSidebar from "./themes/flexure/FlexureSidebar.svelte";
   const lines=useLines();
+  type Mode = "agent" | "ide" | "atlas";
 
-  let { run, hidden, onNavigate, onSelectTask, onNewTask, twinActive, onOpenTwin, kanbanActive, onOpenKanban, reviewActive, onOpenReview, linesActive, onOpenSettings }: {
-    run: RunStore; hidden: boolean; onNavigate: () => void; onSelectTask: (id: string) => void; onNewTask: () => void;
+  let { run, hidden, mode, onModeChange, onToggle, onNavigate, onSelectTask, onNewTask, twinActive, onOpenTwin, kanbanActive, onOpenKanban, reviewActive, onOpenReview, linesActive, onOpenSettings }: {
+    run: RunStore; hidden: boolean; mode: Mode; onModeChange: (mode: Mode) => void; onToggle: () => void; onNavigate: () => void; onSelectTask: (id: string) => void; onNewTask: () => void;
     twinActive: boolean; onOpenTwin: () => void;
     kanbanActive: boolean; onOpenKanban: () => void;
     reviewActive: boolean; onOpenReview: () => void; linesActive: boolean;
@@ -103,19 +107,25 @@
     if (response.info) run.info = response.info;
     await Promise.all([run.directories.refresh(), run.loadCommands()]);
   }
+  const navigation = $derived({
+    hidden, projects: run.projects, activeTask: run.activeTask,
+    user: { name: run.userName, initial: run.userName.slice(0, 1).toUpperCase() },
+    onRenameUser: (name: string) => run.profile.rename(name), onOpenSettings, onSelectTask, onNewTask,
+    onRenameTask: (id: string, title: string) => void renameTask(run, { id, title }),
+    onDeleteTask: (id: string) => void deleteTask(run, { id }),
+    onSelectProject: (project: Project, taskId?: string) => void select(project, taskId),
+    onRemoveProject: (project: Project) => void remove(project),
+    onProjectTrust: (project: Project) => void select(project, undefined, true),
+    twinActive, onOpenTwin, kanbanActive, onOpenKanban, reviewActive, onOpenReview, linesActive,
+  });
   function close(): void { dismissed = run.front.key; requested = false; }
 </script>
 
-<Sidebar {hidden} projects={run.projects} activeTask={run.activeTask}
-  user={{ name: run.userName, initial: run.userName.slice(0, 1).toUpperCase() }}
-  onRenameUser={(name) => run.profile.rename(name)} {onOpenSettings}
-  {onSelectTask} {onNewTask}
-  onRenameTask={(id, title) => void renameTask(run, { id, title })}
-  onDeleteTask={(id) => void deleteTask(run, { id })}
-  onSelectProject={(project, taskId) => void select(project, taskId)}
-  onRemoveProject={(project) => void remove(project)}
-  onProjectTrust={(project) => void select(project, undefined, true)}
-  {twinActive} {onOpenTwin} {kanbanActive} {onOpenKanban} {reviewActive} {onOpenReview} {linesActive} />
+{#if themeState.current === "flexure" && !phone.current}
+  <FlexureSidebar {...navigation} {mode} {onModeChange} {onToggle} opening={run.openingTask} />
+{:else}
+  <Sidebar {...navigation} />
+{/if}
 {#if prompt && run.info}
   {#key run.front.key}<ProjectTrust info={run.info} computer={run.front.computer?.name} onResolve={resolve} onClose={close} />{/key}
 {/if}

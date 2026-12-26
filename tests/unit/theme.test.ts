@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DEFAULT_THEME, THEME_DEFAULT_COLORS, THEME_IDS } from "../../shared/theme";
 import { setLocale } from "../../ui/src/lib/i18n.svelte";
 import {
+  FLECTEN_FLEXURE_THEME,
   FLECTEN_MINIMALISM_THEME,
   FLECTEN_OBSIDIAN_PRISM_THEME,
   FLECTEN_THEME,
@@ -130,7 +131,7 @@ describe("themes", () => {
   });
 
   test("validates, applies, persists, and notifies subscribers on theme switches", () => {
-    expect(THEME_IDS).toEqual(["default", "minimalism", "obsidian-prism"]);
+    expect(THEME_IDS).toEqual(["default", "minimalism", "obsidian-prism", "flexure"]);
     expect(parseTheme("unknown")).toBe("default");
     expect(parseTheme("minimalism")).toBe("minimalism");
     expect(parseTheme("obsidian-prism")).toBe("obsidian-prism");
@@ -190,6 +191,7 @@ describe("themes", () => {
     expect(monacoThemeFor("default")).toBe(FLECTEN_THEME);
     expect(monacoThemeFor("minimalism")).toBe(FLECTEN_MINIMALISM_THEME);
     expect(monacoThemeFor("obsidian-prism")).toBe(FLECTEN_OBSIDIAN_PRISM_THEME);
+    expect(monacoThemeFor("flexure")).toBe(FLECTEN_FLEXURE_THEME);
 
     setLocale("en");
     expect(searchSettingsSections("Themes").map((s) => s.id)).toEqual(["themes"]);

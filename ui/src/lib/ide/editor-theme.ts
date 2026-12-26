@@ -4,6 +4,7 @@ import type { ThemeId } from "../../../../shared/theme";
 export const FLECTEN_THEME = "flecten-dark";
 export const FLECTEN_MINIMALISM_THEME = "flecten-minimalism";
 export const FLECTEN_OBSIDIAN_PRISM_THEME = "flecten-obsidian-prism";
+export const FLECTEN_FLEXURE_THEME = "flecten-flexure";
 
 export function monacoThemeFor(theme: ThemeId): string {
   switch (theme) {
@@ -11,6 +12,8 @@ export function monacoThemeFor(theme: ThemeId): string {
       return FLECTEN_MINIMALISM_THEME;
     case "obsidian-prism":
       return FLECTEN_OBSIDIAN_PRISM_THEME;
+    case "flexure":
+      return FLECTEN_FLEXURE_THEME;
     default:
       return FLECTEN_THEME;
   }
@@ -296,5 +299,21 @@ export const flectenObsidianPrismTheme: editor.IStandaloneThemeData = {
     focusBorder: "#669df6",
     "menu.background": "#141720",
     "list.activeSelectionBackground": "#669df62a",
+  },
+};
+
+export const flectenFlexureTheme: editor.IStandaloneThemeData = {
+  ...flectenDarkTheme,
+  colors: {
+    ...flectenDarkTheme.colors,
+    "editor.background": "#121217",
+    "editorCursor.background": "#121217",
+    "editor.lineHighlightBackground": "#18181e",
+    "editorGutter.background": "#121217",
+    "editorStickyScroll.background": "#121217",
+    "minimap.background": "#121217",
+    "editorWidget.background": "#1f1f26",
+    "input.background": "#0a0a0d",
+    "menu.background": "#1f1f26",
   },
 };

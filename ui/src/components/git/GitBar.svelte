@@ -4,7 +4,9 @@
   import { nextStep } from "../../lib/git/next-step";
   import { type GitStore, gitKey } from "../../lib/git/store.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { themeState } from "../../lib/theme.svelte";
   import Dialog from "../Dialog.svelte";
+  import Icon from "../Icon.svelte";
   import BranchMenu from "./BranchMenu.svelte";
   import CommitDialog from "./CommitDialog.svelte";
   import GitButton from "./GitButton.svelte";
@@ -70,6 +72,12 @@
   }
 </script>
 
+{#if themeState.current === "flexure" && repo?.branch}
+  <button class="git-branch" type="button" aria-haspopup="menu" aria-expanded={menu === "branch"} data-tooltip={t("Branches")}
+    onclick={(event) => (menu === "branch" ? (menu = null) : show("branch", event.currentTarget))}>
+    <Icon name="branch" size={15} /><span>{repo.branch}</span>
+  </button>
+{/if}
 {#if git && status}
   <GitButton
     {status}

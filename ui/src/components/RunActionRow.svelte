@@ -35,7 +35,12 @@
     "lsp",
   ]);
 
-  let { action, searchFocus }: { action: RunAction; searchFocus?: RunSearchFocus | undefined } = $props();
+  let { action, repeat = false, searchFocus }: {
+    action: RunAction;
+    /** The call before it did the same thing, so the word is not shown again. */
+    repeat?: boolean;
+    searchFocus?: RunSearchFocus | undefined;
+  } = $props();
   let expanded = $state(false);
   let wasFailed = false;
 
@@ -120,7 +125,7 @@
   }
 </script>
 
-<div class="action-item" class:is-failed={action.failed} class:is-running={action.running} data-action-id={action.id}>
+<div class="action-item" class:is-failed={action.failed} class:is-running={action.running} class:is-repeat={repeat} data-action-id={action.id}>
   <div class="action-line">
     <button
       class="action"

@@ -1,0 +1,291 @@
+/* Flexure: the chat. A request is a message, the work under it is a ledger: one call on a line, the
+   word for a series written once, the result next to its target. */
+
+html:root[data-theme="flexure"] {
+  .main {
+    background: none;
+  }
+
+  .thread {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text) 14%, transparent) transparent;
+    mask-image: linear-gradient(#0000 8px, #000 76px);
+  }
+
+  .thread-inner {
+    padding-top: 64px;
+  }
+
+  .msg.user {
+    .message-content {
+      max-width: 84%;
+    }
+
+    .bubble:not(.is-twin-bubble) {
+      padding: 10px 16px;
+      border-radius: var(--r2);
+      background: color-mix(in srgb, var(--text) 7%, var(--bg));
+      box-shadow: none;
+
+      &::before {
+        display: none;
+      }
+    }
+  }
+
+  /* The ledger. */
+  .run {
+    display: flex;
+    flex-direction: column;
+    margin-top: 16px;
+  }
+
+  .run-details,
+  .run-preview {
+    gap: 0;
+    margin: 0 -8px;
+    padding: 0;
+    border: 0;
+  }
+
+  .action {
+    gap: 0;
+    min-height: 26px;
+    padding: 0 8px;
+    border-radius: var(--r1);
+    font-size: 13.5px;
+    line-height: 20px;
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+    }
+
+    &:is(:hover, [aria-expanded="true"]) .action-subject {
+      color: var(--text);
+    }
+  }
+
+  .action-content {
+    flex: 0 1 auto;
+    gap: 0;
+  }
+
+  /* The word already says what the icon would; a server or an agent keeps its face. */
+  .action-icon:has(> .icon) {
+    display: none;
+  }
+
+  .action-icon:not(:has(> .icon)) {
+    margin-right: 8px;
+  }
+
+  .action-label {
+    min-width: 128px;
+    max-width: none;
+    padding-right: 18px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .is-repeat .action-label {
+    opacity: 0;
+  }
+
+  .is-repeat .action:is(:hover, :focus-visible, [aria-expanded="true"]) .action-label {
+    opacity: 1;
+  }
+
+  .action-subject {
+    flex: 0 1 auto;
+    color: var(--text-2);
+    font-size: 13.5px;
+
+    &.is-code {
+      font: 12.5px/20px var(--mono);
+    }
+  }
+
+  .action-trail {
+    margin-left: 18px;
+  }
+
+  .action-state,
+  .action-meta,
+  .action-time {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .action-meta.add {
+    color: var(--add);
+  }
+
+  .action-meta.del {
+    color: var(--del);
+  }
+
+  .action .chevron,
+  .action-time {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  .action:is(:hover, [aria-expanded="true"]) :is(.chevron, .action-time) {
+    opacity: 1;
+  }
+
+  .action-item.is-running {
+    .action-label {
+      background: linear-gradient(90deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      opacity: 1;
+      animation: flexure-pass 1.7s linear infinite;
+    }
+
+    .action-subject {
+      color: var(--text);
+    }
+
+    .action-state {
+      display: none;
+    }
+  }
+
+  .action-cancel {
+    height: 24px;
+    border-radius: var(--r1);
+    opacity: 0;
+  }
+
+  .action-line:hover .action-cancel,
+  .action-cancel:focus-visible {
+    opacity: 1;
+  }
+
+  .action-item.is-failed :is(.action-label, .action-state, .action-meta) {
+    color: var(--error);
+  }
+
+  /* An opened call and what it shows are one body. */
+  .action[aria-expanded="true"] {
+    min-height: 32px;
+    border-radius: var(--r2) var(--r2) 0 0;
+  }
+
+  .action-detail > .detail {
+    max-height: 320px;
+    margin: 0 0 14px;
+    padding: 12px 16px 14px;
+    overflow: auto;
+    border: 0;
+    border-radius: 0 0 var(--r2) var(--r2);
+    background: var(--panel);
+    box-shadow: var(--cut);
+  }
+
+  /* Thinking reads as one more line of the ledger. */
+  .reasoning-head {
+    min-height: 26px;
+    padding: 0 8px;
+    border-radius: var(--r1);
+    font-size: 13.5px;
+  }
+
+  .reasoning-icon {
+    display: none;
+  }
+
+  .reasoning-label {
+    min-width: 128px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* The time of the whole work stands under the answer. A single run tells its own only when it is
+     pointed at, when it failed, or when its calls are folded away. */
+  .run {
+    position: relative;
+  }
+
+  .run.is-expanded > .run-head:not(:has(.is-failed, .is-stopped)) {
+    position: absolute;
+    z-index: 1;
+    top: -22px;
+    right: -8px;
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  .run.is-expanded:is(:hover, :focus-within) > .run-head {
+    opacity: 1;
+  }
+
+  .is-live.is-expanded > .run-head,
+  .run-status:not(:has(.is-failed, .is-stopped)) {
+    display: none;
+  }
+
+  .run-summary {
+    min-height: 24px;
+    margin-left: -8px;
+    padding: 0 8px;
+    border-radius: var(--r1);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .answer-foot {
+    margin-left: -8px;
+  }
+
+  .run-files-row {
+    order: 2;
+    margin: 4px 0 0;
+  }
+
+  .run-files {
+    border-radius: var(--r1);
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The counter over the chat already leads to the changes. */
+  .file-changes {
+    display: none;
+  }
+
+  /* One moving line at a time: a running call says it itself. */
+  .thread-inner:has(.action-item.is-running) .live-run {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .live-run {
+    margin-top: 0;
+    font-size: 13.5px;
+  }
+
+  .live-dot-wrap {
+    display: none;
+  }
+}
+
+@keyframes flexure-pass {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-theme="flexure"] .action-item.is-running .action-label {
+    background: none;
+    color: var(--text);
+    animation: none;
+  }
+}

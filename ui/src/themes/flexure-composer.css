@@ -1,0 +1,358 @@
+/* Flexure: the field. Only the text and what is sent with it; the settings of the chat lie under it. */
+
+@property --act {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b7a1e8;
+}
+
+html:root[data-theme="flexure"] {
+  .composer-wrap {
+    padding: 8px 28px 14px;
+
+    &::before {
+      top: -90px;
+      height: 90px;
+    }
+  }
+
+  .composer {
+    --act: var(--glow);
+    --out: 1;
+    --gap: 7px;
+    --composer-radius: var(--r3);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 104px;
+    padding: 14px var(--gap) var(--gap);
+    border-radius: var(--r3);
+    background: var(--surface);
+    box-shadow: var(--cast1);
+    transition: --act 350ms;
+
+    /* The rim: lit from the upper left, and from below by the button. */
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      z-index: auto;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      opacity: 1;
+      pointer-events: none;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    }
+
+    &::before {
+      background: linear-gradient(
+        118deg,
+        color-mix(in srgb, var(--glow) 62%, var(--raised)),
+        color-mix(in srgb, var(--text) 13%, var(--surface)) 32%,
+        color-mix(in srgb, var(--text) 6%, var(--surface)) 70%,
+        color-mix(in srgb, var(--text) 4%, var(--surface))
+      );
+    }
+
+    &::after {
+      background: radial-gradient(circle at calc(100% - 25px) calc(100% - 25px), var(--act), transparent 190px);
+      opacity: var(--out);
+      transition: opacity 250ms;
+    }
+
+    &:has(> .composer-bar[data-act="queue"]) {
+      --act: #4fc9bd;
+    }
+
+    &:has(> .composer-bar[data-act="stop"]) {
+      --act: #ef7f88;
+    }
+
+    &:has(> .composer-bar[data-act="voice"]) {
+      --act: #6fd39a;
+    }
+
+    &:has(> .composer-bar[data-act="idle"]) {
+      --out: 0;
+    }
+  }
+
+  .composer-bar {
+    --action-size: 36px;
+    gap: 4px;
+
+    :is(.attach, .voice, .voice-cancel, .composer-primary, .queue-send, .steer-send) {
+      border: 0;
+      border-radius: calc(var(--r3) - var(--gap));
+      box-shadow: none;
+    }
+
+    :is(.attach, .voice, .voice-cancel):hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 7%, transparent);
+      color: var(--text);
+    }
+
+    /* While a text is written the microphone steps back. */
+    &.has-draft .voice:not(.is-listening) {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms;
+    }
+  }
+
+  .composer-action-set {
+    align-items: center;
+    background: none;
+    box-shadow: none;
+
+    &.is-split {
+      flex-direction: row-reverse;
+
+      .composer-followups {
+        inline-size: calc(2 * var(--action-size) + 4px);
+        gap: 4px;
+      }
+
+      .composer-primary {
+        background: none;
+        color: var(--muted);
+      }
+    }
+
+    .composer-followups {
+      flex-direction: row-reverse;
+
+      &:has(.steer-send.is-lit) {
+        flex-direction: row;
+      }
+    }
+
+    .composer-primary::before {
+      display: none;
+    }
+
+    &:not(.is-split) .composer-primary,
+    .is-lit {
+      background: color-mix(in srgb, var(--text) 7%, var(--surface));
+      color: #fff;
+
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--text) 7%, var(--surface));
+        color: #fff;
+      }
+
+      &:disabled {
+        color: color-mix(in srgb, var(--text) 42%, transparent);
+        opacity: 1;
+      }
+    }
+
+    :is(.queue-send, .steer-send):not(.is-lit) {
+      color: var(--muted);
+    }
+
+    :is(.queue-send, .steer-send):hover:not(:disabled, .is-lit) {
+      background: color-mix(in srgb, var(--text) 7%, transparent);
+      color: var(--text);
+    }
+  }
+
+  /* An opening in the field with the light of the header behind it. */
+  .composer-bar button:has(> .send-light) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+  }
+
+  .send-light {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    transition: opacity 250ms, filter 150ms;
+  }
+
+  button:disabled > .send-light {
+    opacity: 0.3;
+  }
+
+  button:hover:not(:disabled) > .send-light {
+    filter: brightness(1.18);
+  }
+
+  button:active:not(:disabled) > .send-light {
+    filter: brightness(0.82);
+  }
+
+  /* Under the field: where the chat works on the left, how it works on the right. */
+  .composer-wrap:has(.composer-under) {
+    padding-bottom: 48px;
+  }
+
+  .composer-under {
+    position: absolute;
+    top: calc(100% + 7px);
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    padding: 0 8px;
+
+    .composer-gap {
+      flex: 1;
+    }
+
+    :is(.model-button, .composer-select, .git-branch, .git-main, .git-chevron, .lh-context-button) {
+      display: flex;
+      align-items: center;
+      height: 30px;
+      min-height: 0;
+      border-radius: var(--r1);
+      background: none;
+      box-shadow: none;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    :is(.model-button, .composer-select, .git-branch, .git-main, .lh-context-button) {
+      gap: 7px;
+      padding: 0 10px;
+    }
+
+    :is(.model-button, .composer-select, .git-branch, .git-main, .git-chevron, .lh-context-button):is(:hover, [aria-expanded="true"]):not(:disabled) {
+      background: color-mix(in srgb, var(--text) 7%, transparent);
+      color: var(--text);
+    }
+
+    .model-picker {
+      --model-width: 400px;
+    }
+
+    .model-name {
+      color: var(--text-body);
+      font-weight: 600;
+    }
+
+    .model-button .chevron {
+      display: none;
+    }
+  }
+
+  .lh-context-line {
+    position: relative;
+    display: block;
+    width: 24px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--text) 16%, transparent);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: var(--used);
+      background: var(--glow);
+    }
+  }
+
+  .lh-context:is([data-level="warn"], [data-level="high"], [data-level="critical"]) .lh-context-line::after {
+    background: var(--need);
+  }
+
+  /* The start screen is the name of the project and the field. */
+  .ns-frame {
+    max-width: calc(var(--content-w) + 56px);
+    padding-inline: 28px;
+  }
+
+  .ns-greeting {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ns-intro {
+    margin: 0;
+  }
+
+  .ns-launch {
+    max-width: none;
+    padding: 0;
+  }
+
+  .composer-wrap.is-hero {
+    padding: 0 0 48px;
+  }
+
+  .ns-project-context {
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 26px;
+    padding: 0;
+  }
+
+  .ns-picker {
+    margin-inline-start: 8px;
+  }
+
+  .ns-picker-trigger {
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    color: var(--text);
+
+    &:is(:hover, [aria-expanded="true"]) {
+      background: none;
+    }
+
+    > .ns-picker-icon {
+      display: none;
+    }
+
+    > .ns-picker-name {
+      font-size: clamp(36px, 4.4vw, 60px);
+      font-weight: 500;
+      letter-spacing: -0.045em;
+      /* Room for the tails of the letters, the name is cut at its box when it is long. */
+      line-height: 1.3;
+      margin-block: -0.08em;
+    }
+
+    > .ns-picker-chevron {
+      color: var(--muted);
+      opacity: 0;
+      transition: opacity 150ms;
+    }
+
+    &:is(:hover, :focus-visible, [aria-expanded="true"]) > .ns-picker-chevron {
+      opacity: 1;
+    }
+  }
+
+  .ns-add-folder:not(:hover) {
+    background: none;
+  }
+
+  :is(.ns-workplace, .ns-add-folder) {
+    border-radius: var(--r1);
+    color: var(--muted);
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-theme="flexure"] :is(.composer, .composer::after, .send-light, .voice) {
+    transition: none;
+  }
+}

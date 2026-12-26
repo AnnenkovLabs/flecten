@@ -11,6 +11,7 @@ import {
 } from "./dock/surface-id";
 import { tabMemory, WORKSPACE_DOCK_KEY } from "./dock/tab-memory.svelte";
 import { trackUiAction } from "./telemetry";
+import { themeState } from "./theme.svelte";
 import type { TabId } from "./types";
 
 export type { DockSurfaceId, WorkspaceSurface } from "./dock/surface-id";
@@ -58,6 +59,8 @@ export class Workspace {
   surface = $state<WorkspaceSurface>("thread");
   panel = $state<TabId>("changes");
   layout = $state<WorkspaceLayout>("focus");
+  /** Flexure has no tabs: its panel always opens beside the chat. */
+  readonly splits = $derived(this.layout === "split" || themeState.current === "flexure");
   dockOpen = $state(false);
   dockTabs = $state<DockSurfaceId[]>([]);
   activeDockTab = $state<DockSurfaceId | null>(null);

@@ -132,7 +132,7 @@
   let viewportWidth = $state(1480);
   const sidebarWidth = $derived(sidebarHidden ? 0 : viewportWidth <= 1220 ? 250 : Math.max(270, Math.min(300, viewportWidth * 0.18)));
   const canSplit = $derived(canSplitWorkspace(viewportWidth, sidebarWidth + 56));
-  const splitMode = $derived(canSplit && workspace.layout === "split" && !startScreen);
+  const splitMode = $derived(canSplit && workspace.splits && !startScreen);
   const dockOpen = $derived(splitMode && workspace.dockOpen);
   const dockMaximized = $derived(dockOpen && workspace.dockMaximized && workspace.activeDockTab !== null);
   const allSubagents = $derived([...run.view.subagents.items, ...run.side.subagents]);
@@ -316,7 +316,7 @@
 {#snippet taskHeader()}
   <MainHeader title={run.title || run.project} phase={run.view.phase}
     busy={run.view.busy} stopping={run.view.stopping} coolingDown={run.controls.coolingDown} onStop={run.stop}
-    surface={workspace.surface} {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
+    surface={workspace.surface} changes={run.view.thread.changeFiles} {splitMode} {canSplit} {dockOpen} computer={run.front.computer}
     onSelect={selectSurface} onToggleDockOpen={() => workspace.toggleDockOpen()} onToggleSplit={() => workspace.toggleSplit(canSplit)} />
 {/snippet}
 <svelte:window onkeydown={onKeydown} bind:innerWidth={viewportWidth} />
@@ -338,7 +338,7 @@
   <div class="body" class:sidebar-hidden={hidden}>
     {#if drawer}<button class="drawer-backdrop" aria-label={t("Collapse projects panel")} onclick={closeDrawer}></button>{/if}
     <div class="project-sidebar" data-harness-region="sidebar" use:swipeClose={closeDrawer}>
-      <ProjectNavigation {run} {hidden} onNavigate={() => { flamewake.open = false; closeDrawer(); }}
+      <ProjectNavigation {run} {hidden} {mode} onModeChange={(next) => leaving(() => setMode(next))} onToggle={toggleSidebar} onNavigate={() => { flamewake.open = false; closeDrawer(); }}
         onSelectTask={selectTask} onNewTask={newTask}
         twinActive={twinOpen}
         linesActive={inLines}

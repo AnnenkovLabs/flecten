@@ -1,0 +1,371 @@
+/* Flexure: the sidebar. The string draws its colour and its edge, so nothing here has a surface. */
+
+html:root[data-theme="flexure"] .flexure-side {
+  --task-row-height: 50px;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--string-w);
+  min-height: 0;
+  user-select: none;
+  transition: opacity 250ms;
+
+  &.collapsed {
+    opacity: 0;
+  }
+
+  /* The list keeps its width while the string folds, so no row wraps on the way. */
+  > * {
+    min-width: 240px;
+  }
+
+  .find {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: #fff;
+    font-size: 14.5px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    -webkit-app-region: no-drag;
+
+    &.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  .chats {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 44px 0 12px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(#0000, #000 40px, #000 calc(100% - 46px), #0000);
+  }
+
+  .none {
+    padding: 8px 24px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .seat {
+    margin: 0 10px 6px;
+  }
+
+  /* One chat: tile, name, project. */
+  .task {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    column-gap: 0;
+    min-height: var(--task-row-height);
+    padding: 0 12px;
+    border-radius: var(--r1);
+    background: none;
+  }
+
+  .task .tile {
+    opacity: 0.72;
+  }
+
+  .task:is(:hover, .is-active) .tile,
+  .seat:not([data-sign="rest"]) .tile {
+    opacity: 1;
+  }
+
+  .task-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: auto;
+    align-content: center;
+    gap: 0 8px;
+    height: var(--task-row-height);
+    padding: 0 0 0 11px;
+    background: none;
+    color: color-mix(in srgb, var(--text) 66%, transparent);
+    font-size: 14px;
+    line-height: 19px;
+
+    /* The whole row opens the chat, the tile and the menu lie above it. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  .task-title {
+    grid-area: 1 / 1;
+  }
+
+  /* The menu lies over the end of the name and only while the row is pointed at. */
+  .task > .task-more {
+    grid-area: 1 / 4;
+    margin-left: -28px;
+  }
+
+  .task:not(:hover, :focus-within) > .task-more[aria-expanded="false"] {
+    opacity: 0;
+  }
+
+  .task:is(:hover, :focus-within) .task-title {
+    padding-right: 26px;
+  }
+
+  .task-note {
+    grid-area: 2 / 1;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 17px;
+
+    &[data-tone="need"] {
+      color: var(--need);
+      font-weight: 600;
+    }
+
+    &[data-tone="error"] {
+      color: var(--error);
+    }
+  }
+
+  .task-row > :is(.task-place, .task-pull, .task-model, .picture) {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .task:hover .task-row,
+  .seat:not([data-sign="rest"]) .task-row {
+    color: color-mix(in srgb, var(--text) 90%, transparent);
+  }
+
+  .seat:is([data-sign="need"], [data-sign="fresh"]) .task-title {
+    font-weight: 600;
+  }
+
+  .task.is-active .task-row {
+    color: var(--text);
+  }
+
+  .task > :is(.task-more, .led-toggle) {
+    position: relative;
+    z-index: 1;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: var(--r1);
+  }
+
+  .task > .led-toggle {
+    width: auto;
+  }
+
+  .task-rename {
+    grid-column: 2 / -1;
+    margin-left: 11px;
+    height: 32px;
+    border-radius: var(--r1);
+    outline: 0;
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    font-size: 14px;
+  }
+
+  /* Chats an agent leads hang under it, one line each. */
+  .task.is-led {
+    --task-row-height: 30px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+
+    .task-row {
+      display: flex;
+      padding: 0 0 0 35px;
+      font-size: 13px;
+    }
+  }
+
+  /* Older chats: a stack of lines that opens. */
+  .stack {
+    display: block;
+    width: calc(100% - 20px);
+    margin: 22px 10px 0;
+    padding: 8px 12px;
+    border-radius: var(--r1);
+    text-align: left;
+
+    i {
+      display: block;
+      height: 2px;
+      margin-bottom: 5px;
+      border-radius: 1px;
+      background: var(--text);
+      transform-origin: 0 50%;
+      transition: transform 350ms var(--ease-soft);
+    }
+
+    &:hover i {
+      transform: scaleX(1.08);
+    }
+  }
+
+  .old {
+    --task-row-height: 32px;
+    padding-top: 14px;
+
+    .seat {
+      margin-bottom: 0;
+    }
+
+    .task-row {
+      font-size: 13px;
+    }
+
+    .task-note:not([data-tone]) {
+      display: none;
+    }
+
+    .tile {
+      width: 18px;
+      height: 18px;
+      justify-self: center;
+      border-radius: 6px;
+      font-size: 10px;
+    }
+  }
+
+  /* Chats at work gather at the bottom. */
+  .work {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    padding: 6px 0 4px;
+  }
+
+  .work-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: calc(100% - 20px);
+    height: 32px;
+    margin-inline: 10px;
+    padding: 0 14px 0 16px;
+    border-radius: var(--r1);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 500;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    .turn {
+      display: grid;
+      width: 16px;
+      margin-right: 12px;
+      place-items: center;
+      transition: transform 400ms var(--ease-soft);
+    }
+
+    .number {
+      color: var(--text-2);
+    }
+  }
+
+  .work-rows {
+    display: grid;
+    grid-template-rows: 1fr;
+    max-height: min(270px, 34vh);
+    overflow-y: auto;
+    scrollbar-width: none;
+    transition: grid-template-rows 450ms var(--ease-soft);
+
+    > div {
+      min-height: 0;
+    }
+  }
+
+  .work.folded {
+    .turn {
+      transform: rotate(-90deg);
+    }
+
+    .work-rows {
+      grid-template-rows: 0fr;
+      overflow: hidden;
+
+      > div {
+        overflow: hidden;
+      }
+    }
+  }
+
+  .foot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    padding: 8px 10px 12px 14px;
+  }
+
+  .shortcut,
+  .user-settings,
+  .user-profile {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: var(--r1);
+    color: var(--muted);
+  }
+
+  .shortcut:hover,
+  .user-settings:hover {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--text);
+  }
+
+  .shortcut[aria-current] {
+    color: var(--glow);
+  }
+
+  .side-user {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .user-name {
+    display: none;
+  }
+
+  .side-user .avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  .is-lines .lines-list {
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-theme="flexure"] .flexure-side,
+  html:root[data-theme="flexure"] .flexure-side :is(i, .turn, .work-rows) {
+    transition: none;
+  }
+}

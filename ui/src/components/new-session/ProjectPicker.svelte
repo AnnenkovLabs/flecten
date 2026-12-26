@@ -4,6 +4,7 @@
   import { openFolders } from "../../lib/computers/folder-browser.svelte";
   import { computers } from "../../lib/computers/store.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { themeState } from "../../lib/theme.svelte";
   import type { NewSessionProject } from "../../lib/new-session";
   import Icon from "../Icon.svelte";
   import "./project-picker.css";
@@ -26,7 +27,7 @@
 
   const computerName = (project: NewSessionProject) => computers.find(project.location)?.name;
   const currentName = $derived(
-    current ? [current.name, computerName(current)].filter(Boolean).join(", ") : t("No project selected"),
+    current ? [current.name, computerName(current)].filter(Boolean).join(", ") : t(themeState.current === "flexure" ? "Without a project" : "No project selected"),
   );
 
   /** The other computer of a folder while it cannot open anything. */

@@ -95,7 +95,7 @@ test("Daylight fields and search keep typed settings readable", async () => {
     await page.setViewportSize({ width: 1180, height: 640 });
     await page.locator(".side-user button.user-settings").click();
     const settings = page.locator("dialog.settings-dialog");
-    for (const theme of ["default", "minimalism", "obsidian-prism"]) {
+    for (const theme of ["default", "minimalism", "flexure", "obsidian-prism"]) {
       await settings.getByRole("button", { name: "Themes", exact: true }).click();
       await settings.locator(`[data-theme-option="${theme}"]`).click();
       const palette = settings.getByRole("button", { name: "Daylight", exact: true });
