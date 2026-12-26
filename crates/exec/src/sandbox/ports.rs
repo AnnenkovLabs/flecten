@@ -62,7 +62,13 @@ fn block_free(base: u16) -> bool {
         IpAddr::V4(Ipv4Addr::LOCALHOST),
         IpAddr::V6(Ipv6Addr::LOCALHOST),
     ];
-    (base..base + PORT_BLOCK).all(|port| hosts.iter().all(|&host| bindable(port, host)))
+    let free =
+        || (base..base + PORT_BLOCK).all(|port| hosts.iter().all(|&host| bindable(port, host)));
+    // A program that starts at this moment holds a copy of every open port until it runs.
+    free() || {
+        std::thread::sleep(Duration::from_millis(50));
+        free()
+    }
 }
 
 fn read_lease(file: &Path) -> Option<Lease> {

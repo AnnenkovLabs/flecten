@@ -159,8 +159,11 @@ async fn a_failed_command_decides_nothing() {
 async fn a_command_gets_its_own_variables_and_none_of_the_harness() {
     // Cargo sets this one for a test, as a person may set a key for Flecten.
     assert!(std::env::var("CARGO_PKG_NAME").is_ok());
-    let script =
-        r#"printf '{"additionalContext":"%s|%s|%s"}' "$CARGO_PKG_NAME" "$OWN" "${PATH:+path}""#;
+    let script = if cfg!(windows) {
+        r#"if not defined CARGO_PKG_NAME if defined PATH echo {"additionalContext":"|%OWN%|path"}"#
+    } else {
+        r#"printf '{"additionalContext":"%s|%s|%s"}' "$CARGO_PKG_NAME" "$OWN" "${PATH:+path}""#
+    };
     let hooks = json!([{ "command": script, "env": { "OWN": "explicit" } }]);
     let outcome = run(HookName::PreToolUse, hooks, read()).await;
     assert_eq!(outcome.context, ["|explicit|path"], "{:?}", outcome.runs);

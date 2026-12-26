@@ -1,6 +1,6 @@
 # Bugs of the TypeScript core, fixed in Rust
 
-The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 473 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
+The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 474 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
 
 Each entry says what a person or the model noticed, where the cause was in the old sources (paths of the tag `v0.2.12` or before), and what the Rust core does instead. The names below the headings are the crates in `crates/`.
 
@@ -8,7 +8,7 @@ Each entry says what a person or the model noticed, where the cause was in the o
 |---|---|
 | [Safety: commands, paths and secrets](#safety-commands-paths-and-secrets) | 50 |
 | [Files, edits and undo](#files-edits-and-undo) | 43 |
-| [Commands, terminals and sandboxes](#commands-terminals-and-sandboxes) | 56 |
+| [Commands, terminals and sandboxes](#commands-terminals-and-sandboxes) | 57 |
 | [Chats and their storage](#chats-and-their-storage) | 63 |
 | [Context, memory and prompts](#context-memory-and-prompts) | 34 |
 | [Models and providers](#models-and-providers) | 57 |
@@ -650,6 +650,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Where: src/sandbox, the seatbelt profile
 - Cause: the profile closed the device of the terminal, `/dev/fd`, `/dev/stderr` and `/dev/zero`. Programs believed there was no terminal, and `> /dev/stderr` failed.
 - In Rust: these are open. They belong to the command itself.
+
+#### On Windows the copy of a project stays half removed
+- Where: src/sandbox/worktree.ts, `removeWorktree`
+- Cause: a program that has just ended may hold the folder for a moment. Git then forgets the worktree, deletes its files and reports an error, and the removal stopped there: the folder and the branch stayed.
+- In Rust: once git has forgotten the worktree, the rest of the folder is deleted, with a few seconds for Windows to let go of it, and then the branch.
 
 ### tools-shell
 

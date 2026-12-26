@@ -105,6 +105,8 @@ impl BrowserService {
             "profile": { "id": meant.id, "name": meant.name },
         });
         let started = self.ask(&chat, "browser.open", params, signal).await;
+        #[cfg(target_os = "macos")]
+        self.helper.note_browsers().await;
         if chat.closed.is_aborted() {
             // Closed before the helper had heard of it, perhaps: then this is what closes it.
             self.shut(&chat).await;

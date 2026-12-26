@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fl_base::paths::canonical_existing_path;
 use fl_base::{Abort, BoxFuture, Error, Result};
@@ -13,6 +13,8 @@ use super::git::{GitOptions, LocatedRepo, Repo, failed, git, must_git, repositor
 /// Start of the branch names of sandboxes.
 pub const SANDBOX_BRANCH_PREFIX: &str = "flecten/";
 const CHECKOUT_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long Windows may take to let go of a folder whose program has ended.
+const HELD: Duration = Duration::from_secs(5);
 
 /// A worktree with the branch and the commit it was cut from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,17 +233,24 @@ async fn remove(top: &Path, tree: &Worktree, keep_branch: bool) -> Result<()> {
         let folder = tree.path.to_string_lossy();
         let args = ["worktree", "remove", "--force", &*folder];
         let removed = git(top, &args, GitOptions::default()).await;
-        if !removed.ok {
+        // On Windows a program that just ended may still hold the folder. Git has forgotten the
+        // worktree by then, and what is left of it goes below.
+        if !removed.ok && registered(top, &tree.path).await {
             let reason = tail(&removed.stderr);
             return Err(failed(format!("git worktree remove failed: {reason}")));
         }
     }
     // Ignored files that stayed, such as the state of the app, are not git's to delete.
-    match tokio::fs::remove_dir_all(&tree.path).await {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            return Err(Error::file("remove", &tree.path, error));
+    let limit = Instant::now() + HELD;
+    loop {
+        match tokio::fs::remove_dir_all(&tree.path).await {
+            Err(error) if error.kind() == ErrorKind::NotFound => break,
+            Err(_) if cfg!(windows) && Instant::now() < limit => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(error) => return Err(Error::file("remove", &tree.path, error)),
+            Ok(()) => break,
         }
-        _ => {}
     }
     git(top, &["worktree", "prune"], GitOptions::default()).await;
     if !keep_branch {

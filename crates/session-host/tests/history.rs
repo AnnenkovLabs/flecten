@@ -65,7 +65,15 @@ async fn only_finished_old_chats_go_to_the_trash_and_old_trash_is_emptied() {
     for id in ["s_expired", "s_fresh"] {
         fs::create_dir_all(trash.join(id)).unwrap();
     }
-    let old = fs::File::open(trash.join("s_expired")).unwrap();
+    let mut old = fs::File::options();
+    old.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_WRITE_ATTRIBUTES, and FILE_FLAG_BACKUP_SEMANTICS as for every folder.
+        old.access_mode(0x100).custom_flags(0x0200_0000);
+    }
+    let old = old.open(trash.join("s_expired")).unwrap();
     old.set_modified(SystemTime::UNIX_EPOCH).unwrap();
 
     let world = World::new(None, Vec::new());

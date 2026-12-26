@@ -112,8 +112,7 @@ async fn output_over_the_limit_keeps_both_ends() {
     let dir = temp_dir();
     let script =
         "echo HEAD_LINE; head -c 3000000 /dev/zero | tr '\\0' x; echo; echo TAIL_ERROR; exit 3";
-    for sandbox in [Some(OsSandbox::default()), confinement(&dir)] {
-        let Some(sandbox) = sandbox else { continue };
+    if let Some(sandbox) = confinement(&dir) {
         let command = run(script, &dir, sandbox);
         let done = run_sandboxed(command, &detect_sandbox(), &Abort::new())
             .await

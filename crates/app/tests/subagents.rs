@@ -182,7 +182,7 @@ async fn a_subagent_works_as_long_as_it_needs() {
 #[tokio::test]
 async fn a_chat_in_a_copy_has_ports_of_its_own_and_its_subagents_work_there() {
     let print = if cfg!(windows) {
-        r#""port=$env:PORT sandbox=$env:FLECTEN_SANDBOX" | Out-File -Encoding utf8 env.txt"#
+        "echo port=%PORT% sandbox=%FLECTEN_SANDBOX%> env.txt"
     } else {
         "echo port=$PORT sandbox=$FLECTEN_SANDBOX > env.txt"
     };
@@ -227,10 +227,7 @@ async fn a_chat_in_a_copy_has_ports_of_its_own_and_its_subagents_work_there() {
     assert_eq!(notes.unwrap(), "from the subagent\n");
     let env = std::fs::read_to_string(copy.join("env.txt")).unwrap();
     let id = sandbox["id"].as_str().unwrap();
-    assert_eq!(
-        env.trim_start_matches('\u{feff}').trim(),
-        format!("port={} sandbox={id}", sandbox["port"])
-    );
+    assert_eq!(env.trim(), format!("port={} sandbox={id}", sandbox["port"]));
     assert!(!home.project.join("notes.txt").exists());
 
     // It can be removed right after its chat worked; the chat then works in the project.

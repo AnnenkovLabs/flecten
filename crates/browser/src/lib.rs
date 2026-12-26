@@ -8,6 +8,8 @@ mod chat;
 mod command;
 mod guard;
 mod helper;
+#[cfg(target_os = "macos")]
+mod left;
 mod library;
 mod life;
 mod logins;

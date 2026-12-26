@@ -27,6 +27,11 @@ impl BrowserService {
     pub(crate) fn helper_ended(&self, peer: &Arc<Peer>) {
         if self.helper.running().is_none() {
             self.extensions.firefox_closed();
+            #[cfg(target_os = "macos")]
+            task::spawn(
+                "browsers without their helper",
+                Box::pin(crate::left::end(self.helper.browsers.take())),
+            );
         }
         for chat in self.chats.list() {
             let lost = chat.peer.get().is_some_and(|held| Arc::ptr_eq(held, peer));

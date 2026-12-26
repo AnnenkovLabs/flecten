@@ -14,7 +14,11 @@ use crate::BROWSER_FAILED;
 const CLEANUP: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
-pub(crate) struct Helper(Mutex<Slot>);
+pub(crate) struct Helper {
+    slot: Mutex<Slot>,
+    #[cfg(target_os = "macos")]
+    pub(crate) browsers: crate::left::Browsers,
+}
 
 #[derive(Default)]
 struct Slot {
@@ -25,13 +29,22 @@ struct Slot {
 
 impl Helper {
     fn slot(&self) -> MutexGuard<'_, Slot> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn running(&self) -> Option<Arc<Peer>> {
         let slot = self.slot();
         let process = slot.process.as_ref()?;
         (!process.peer.ended.is_aborted()).then(|| Arc::clone(&process.peer))
+    }
+
+    /// Remembers which browsers run, for the end of a helper that cannot close them.
+    #[cfg(target_os = "macos")]
+    pub(crate) async fn note_browsers(&self) {
+        let process = self.slot().process.clone();
+        if let Some(id) = process.and_then(|process| process.id) {
+            self.browsers.note(id).await;
+        }
     }
 
     /// The running one, or a new one; says whether it is new.

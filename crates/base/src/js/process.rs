@@ -23,6 +23,8 @@ const TAIL: usize = 2000;
 
 pub struct HelperProcess {
     pub peer: Arc<Peer>,
+    /// The number of the process.
+    pub id: Option<u32>,
     /// Ends the process at once.
     kill: Abort,
 }
@@ -44,6 +46,7 @@ impl HelperProcess {
         let mut child = builder
             .spawn()
             .map_err(|error| Error::file("start", &command.program, error))?;
+        let id = child.id();
         let (write, lines) = mpsc::unbounded_channel();
         let peer = Peer::new(failed, write);
         if let Some(input) = child.stdin.take() {
@@ -57,7 +60,7 @@ impl HelperProcess {
             kill: kill.clone(),
         };
         task::spawn("helper process", Box::pin(supervise(child, ending)));
-        Ok(Self { peer, kill })
+        Ok(Self { peer, id, kill })
     }
 
     /// Lets the helper clean up and waits for the end of the process. An error is that of the

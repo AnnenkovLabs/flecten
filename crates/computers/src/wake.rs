@@ -96,8 +96,9 @@ fn magic_packet(mac: &str) -> Vec<u8> {
 /// Sends a Wake-on-LAN packet for every address; fails only when nothing could be sent.
 pub(crate) async fn wake_up(macs: &[String], send: Option<&Sender>) -> Result<()> {
     let send = send.cloned().unwrap_or_else(udp);
-    let signal = Abort::timeout(SEND_TIMEOUT);
     let targets = broadcasts();
+    // Only now: Windows may need seconds to list its network cards.
+    let signal = Abort::timeout(SEND_TIMEOUT);
     let mut sends = Vec::new();
     for mac in macs {
         let packet = magic_packet(mac);
