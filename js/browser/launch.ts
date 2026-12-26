@@ -56,7 +56,7 @@ export async function launchEngine(
       return chromium.launch({ ...chrome, chromiumSandbox: false });
     });
   if (live) {
-    const attached = await live.attach(await browser.newBrowserCDPSession(), extensions);
+    const attached = await live.attach(browser, extensions);
     loaded.problems = attached.problems;
     browser.on("disconnected", attached.forget);
   }

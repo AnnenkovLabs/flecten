@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use fl_base::testing::temp_dir;
 use fl_config::{
-    LoadEnv, SaveOptions, SecretBackend, load_config_with, mac_keychain_store_command,
-    save_config_with, set_secret_backend,
+    LoadEnv, SaveOptions, SecretBackend, load_config_with, mac_keychain_password,
+    mac_keychain_store_command, save_config_with, set_secret_backend,
 };
 
 use crate::{read, write};
@@ -132,4 +132,15 @@ fn the_mac_keychain_gets_a_value_that_cannot_end_its_line() {
     assert_eq!(line, expected);
     assert!(mac_keychain_store_command("bad\"svc", "account", "secret").is_err());
     assert!(mac_keychain_store_command("flecten", "bad\naccount", "secret").is_err());
+}
+
+#[test]
+fn a_key_of_several_lines_comes_back_from_the_mac_keychain() {
+    let read = |line: &str| mac_keychain_password(&format!("keychain: \"login\"\n{line}\n"));
+    assert_eq!(read(r#"password: "sk-a"b""#).unwrap(), r#"sk-a"b"#);
+    assert_eq!(read(r#"password: "0x4142""#).unwrap(), "0x4142");
+    let lines = r#"password: 0x2D2D0A4142D1840A  "--\012AB\321\204\012""#;
+    assert_eq!(read(lines).unwrap(), "--\nABф\n");
+    assert_eq!(read("password: "), None);
+    assert_eq!(read("password: 0x4  \"?\""), None);
 }

@@ -31,6 +31,11 @@ const HEAD: &str = "(version 1)
 (allow signal (target self))
 (allow sysctl-read)
 (allow mach-lookup)
+
+(allow file-ioctl file-read-metadata
+  (literal \"/dev\")
+  (regex #\"^/dev/ttys[0-9]+$\")
+)
 ";
 
 /// The profile of `sandbox-exec`. The last rule that fits wins.
@@ -78,6 +83,9 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
         &readable.iter().collect::<Vec<_>>(),
         &[
             "(literal \"/dev/null\")",
+            "(literal \"/dev/zero\")",
+            "(subpath \"/dev/fd\")",
+            "(literal \"/dev/stdin\")",
             "(literal \"/dev/urandom\")",
             "(literal \"/dev/random\")",
             "(literal \"/dev/tty\")",
@@ -89,6 +97,9 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
         &[
             "(literal \"/dev/null\")",
             "(literal \"/dev/tty\")",
+            "(subpath \"/dev/fd\")",
+            "(literal \"/dev/stdout\")",
+            "(literal \"/dev/stderr\")",
             "(subpath \"/tmp\")",
             "(subpath \"/private/tmp\")",
         ],

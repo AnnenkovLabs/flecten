@@ -107,14 +107,13 @@ async fn an_lfs_file_leaves_only_when_a_remote_holds_its_content() {
         format!("version https://git-lfs.github.com/spec/v1\noid sha256:{hash}\nsize 5\n")
     };
     let tracked = (".gitattributes", "*.bin filter=lfs -text\n");
-    let (a, b) = pair(&[tracked, ("old.bin", &pointer("a"))], &[]);
     let set_up = std::process::Command::new("git")
         .args(["config", "--get", "filter.lfs.clean"])
-        .current_dir(&a.project)
         .status()
         .unwrap();
     // Without git-lfs the pointer is an ordinary file.
     if !set_up.success() {
+        let (a, b) = pair(&[tracked, ("old.bin", &pointer("a"))], &[]);
         write(&a.project, &[("new.bin", &pointer("a"))]);
         round_trip(&a, &b).await;
         assert_eq!(read(&a.project, "new.bin"), pointer("a"));
@@ -122,6 +121,9 @@ async fn an_lfs_file_leaves_only_when_a_remote_holds_its_content() {
 
     let (a, b) = pair(&[tracked], &[]);
     git(&a.project, &["config", "filter.lfs.clean", "cat"]);
+    // The git-lfs of this computer stays out of it.
+    git(&a.project, &["config", "filter.lfs.process", ""]);
+    git(&a.project, &["config", "filter.lfs.required", "false"]);
     write(&a.project, &[("new.bin", &pointer("b"))]);
     let refused = carry(&a, &b, &move_id()).await.unwrap_err();
     assert_eq!(

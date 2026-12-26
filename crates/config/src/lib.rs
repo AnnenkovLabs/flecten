@@ -33,7 +33,7 @@ pub use credential::{
 pub use data_directory::{has_data_directory, link_data_directory, migrate_data_directory};
 pub use defaults::{builtin_providers, default_config};
 pub use env_overlay::{EnvOverlay, LoadEnv};
-pub use keychain::mac_keychain_store_command;
+pub use keychain::{mac_keychain_password, mac_keychain_store_command};
 pub use load::{load_config, load_config_with};
 pub use mcp_secrets::{
     has_mcp_secrets, mcp_destination, mcp_secret_name, restore_mcp_secrets, take_mcp_secrets,

@@ -113,9 +113,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: "check"
-      # Tests of modules and scripts run the JavaScript helper from js/.
+      # Tests of modules, scripts and browsers run the JavaScript helper as a release has it.
       - run: bun install --frozen-lockfile
+      - run: bun run build:js
       - run: bun run check:rust
+        env:
+          FLECTEN_JS: ${{ github.workspace }}/dist/flecten-js${{ runner.os == 'Windows' && '.exe' || '' }}
 
   quality:
     uses: ./.github/workflows/quality.yml

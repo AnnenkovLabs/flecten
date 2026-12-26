@@ -76,7 +76,8 @@ async fn a_job_reports_its_output_and_how_it_ended() {
 async fn a_wait_that_runs_out_leaves_the_job_and_a_stop_ends_its_tree() {
     let (dir, manager) = (temp_dir(), manager(|_| {}));
     // The second child leaves the process group, as a daemon does.
-    let command = "sleep 60 & echo CHILD:$!.; setsid sh -c 'echo AWAY:$$.; exec sleep 60' & wait";
+    let command = "sleep 60 & echo CHILD:$!.; \
+        perl -MPOSIX=setsid -e 'setsid; exec @ARGV' sh -c 'echo AWAY:$$.; exec sleep 60' & wait";
     let job = manager.start_job(command, at(&dir), None);
     let child = number_in_log(&job, "CHILD:").await;
     let away = number_in_log(&job, "AWAY:").await;

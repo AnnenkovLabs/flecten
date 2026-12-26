@@ -81,7 +81,13 @@ fn machine() -> Machine {
     let mut context = tool_context(&dir);
     context.tools = Some(line.clone());
     let path = format!("{}:{}", dir.display(), env::text("PATH").unwrap());
-    context.env = Arc::new([("PATH".to_owned(), path)].into());
+    // The login shell of macOS puts the folders of the system first again.
+    let profile = format!("PATH=\"{}:$PATH\"\n", dir.display());
+    for name in [".bash_profile", ".zprofile", ".profile"] {
+        std::fs::write(dir.join(name), &profile).unwrap();
+    }
+    let home = dir.to_string_lossy().into_owned();
+    context.env = Arc::new([("PATH".to_owned(), path), ("HOME".to_owned(), home)].into());
     let host = SshHost {
         agent_socket: Some(dir.join("agent.link")),
         known_hosts: dir.join("known_hosts"),

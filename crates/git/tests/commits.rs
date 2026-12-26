@@ -1,5 +1,3 @@
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
 use std::sync::{Arc, Mutex};
 
 use fl_base::Abort;
@@ -46,11 +44,18 @@ async fn a_repository_inside_the_folder_is_not_left_out_unnoticed() {
     assert!(tree.starts_with("160000 commit "), "{tree}");
 }
 
+// The file system of macOS takes no such name.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_name_that_cannot_be_read_fails_the_commit_and_keeps_the_index() {
+    use std::os::unix::ffi::OsStrExt;
     let repositories = repositories().await;
     let cwd = &repositories.cwd;
-    std::fs::write(cwd.join(OsStr::from_bytes(b"caf\xe9.txt")), "latin\n").unwrap();
+    std::fs::write(
+        cwd.join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")),
+        "latin\n",
+    )
+    .unwrap();
     write(&cwd.join("second.txt"), "changed\n");
     let paths = ["caf\u{fffd}.txt", "second.txt"];
     let error = commit(cwd, &paths, "Both").await.unwrap_err();

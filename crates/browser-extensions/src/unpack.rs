@@ -16,8 +16,8 @@ use crate::http::Fetch;
 use crate::manifest::Manifest;
 use crate::sources::{Source, chrome_crx, firefox_xpi};
 
-/// A link back to a folder above would be copied without end.
-const MAX_DEPTH: usize = 32;
+/// A link back to a folder above would be copied without end. macOS follows at most 32 links itself.
+const MAX_DEPTH: usize = 30;
 
 pub(crate) struct Unpacked {
     pub id: String,

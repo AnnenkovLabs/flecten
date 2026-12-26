@@ -51,6 +51,21 @@ async fn a_confined_command_reports_its_end() {
 }
 
 #[tokio::test]
+async fn a_confined_command_has_its_own_streams_by_name() {
+    let dir = temp_dir();
+    let Some(sandbox) = confinement(&dir) else {
+        return;
+    };
+    let script = "echo one > /dev/stderr; echo two | cat /dev/stdin; echo three > /dev/fd/1";
+    let done = run_sandboxed(run(script, &dir, sandbox), &detect_sandbox(), &Abort::new())
+        .await
+        .unwrap();
+    for word in ["one", "two", "three"] {
+        assert!(done.output.contains(word), "{}", done.output);
+    }
+}
+
+#[tokio::test]
 async fn a_time_limit_and_an_abort_have_their_own_codes() {
     let dir = temp_dir();
     let Some(sandbox) = confinement(&dir) else {

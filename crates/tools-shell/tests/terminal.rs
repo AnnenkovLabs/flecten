@@ -8,10 +8,14 @@ use fl_policy::Protection;
 
 use crate::support::{Card, Snapshots, data, pid_in, place, place_with, until, until_dead};
 
-/// Whether a command printed `lines`. A terminal also shows what was typed into it.
+/// Whether a command printed `lines`. A terminal also shows what was typed into it, and dash puts
+/// the first line right behind its prompts.
 fn printed(result: &ToolResult, lines: &str) -> bool {
     let output = data(result, "output").as_str().unwrap_or_default();
-    format!("{output}\n").contains(&format!("\n{lines}\n"))
+    let output = format!("{output}\n");
+    ["\n", "> > "]
+        .iter()
+        .any(|before| output.contains(&format!("{before}{lines}\n")))
 }
 
 #[tokio::test]

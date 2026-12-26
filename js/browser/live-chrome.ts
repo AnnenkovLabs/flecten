@@ -1,4 +1,4 @@
-import type { CDPSession } from "playwright-core";
+import type { Browser, CDPSession } from "playwright-core";
 
 /** What a Chrome needs to take extensions, at launch and while it runs. */
 export const CHROME_EXTENSION_LAUNCH = {
@@ -13,12 +13,19 @@ export interface Loadable {
   path: string;
 }
 
+interface Running {
+  browser: Browser;
+  /** The id this Chrome gave to every extension. */
+  loaded: Map<string, string>;
+}
+
 /** Running Chromes and the id each gave to every extension loaded into it. */
 export class LiveChrome {
-  readonly #sessions = new Map<CDPSession, Map<string, string>>();
+  readonly #sessions = new Map<CDPSession, Running>();
 
-  async attach(cdp: CDPSession, extensions: readonly Loadable[]) {
-    this.#sessions.set(cdp, new Map());
+  async attach(browser: Browser, extensions: readonly Loadable[]) {
+    const cdp = await browser.newBrowserCDPSession();
+    this.#sessions.set(cdp, { browser, loaded: new Map() });
     const problems: string[] = [];
     for (const extension of extensions)
       await this.#load(cdp, extension).catch((error: Error) =>
@@ -32,15 +39,23 @@ export class LiveChrome {
       path: extension.path,
       enableInIncognito: true,
     } as { path: string });
-    this.#sessions.get(cdp)?.set(extension.id, id);
+    this.#sessions.get(cdp)?.loaded.set(extension.id, id);
+  }
+
+  /** Chrome moves the pages of a removed extension by itself, in the way of the next address. */
+  async #remove(cdp: CDPSession, browser: Browser, runtime: string): Promise<void> {
+    const pages = browser.contexts().flatMap((context) => context.pages());
+    const own = pages.filter((page) => page.url().startsWith(`chrome-extension://${runtime}/`));
+    await Promise.all(own.map((page) => page.goto("about:blank").catch(() => undefined)));
+    await cdp.send("Extensions.uninstall", { id: runtime });
   }
 
   /** The new state of one extension everywhere: loaded anew when given, else gone. */
   async set(id: string, extension: Loadable | undefined): Promise<void> {
-    for (const [cdp, loaded] of this.#sessions) {
+    for (const [cdp, { browser, loaded }] of this.#sessions) {
       const runtime = loaded.get(id);
       // A browser that has closed needs nothing.
-      if (runtime) await cdp.send("Extensions.uninstall", { id: runtime }).catch(() => undefined);
+      if (runtime) await this.#remove(cdp, browser, runtime).catch(() => undefined);
       loaded.delete(id);
       if (extension) {
         try {
@@ -54,7 +69,7 @@ export class LiveChrome {
   }
 
   runtimeId(id: string): string | undefined {
-    for (const loaded of this.#sessions.values()) {
+    for (const { loaded } of this.#sessions.values()) {
       const found = loaded.get(id);
       if (found) return found;
     }

@@ -1,6 +1,6 @@
 # Bugs of the TypeScript core, fixed in Rust
 
-The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 467 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
+The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 471 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
 
 Each entry says what a person or the model noticed, where the cause was in the old sources (paths of the tag `v0.2.12` or before), and what the Rust core does instead. The names below the headings are the crates in `crates/`.
 
@@ -8,15 +8,15 @@ Each entry says what a person or the model noticed, where the cause was in the o
 |---|---|
 | [Safety: commands, paths and secrets](#safety-commands-paths-and-secrets) | 50 |
 | [Files, edits and undo](#files-edits-and-undo) | 43 |
-| [Commands, terminals and sandboxes](#commands-terminals-and-sandboxes) | 55 |
+| [Commands, terminals and sandboxes](#commands-terminals-and-sandboxes) | 56 |
 | [Chats and their storage](#chats-and-their-storage) | 62 |
-| [Context, memory and prompts](#context-memory-and-prompts) | 33 |
-| [Models and providers](#models-and-providers) | 55 |
+| [Context, memory and prompts](#context-memory-and-prompts) | 34 |
+| [Models and providers](#models-and-providers) | 56 |
 | [Subagents, plans and the agent's own tools](#subagents-plans-and-the-agents-own-tools) | 23 |
 | [Lines, GitHub and git](#lines-github-and-git) | 34 |
 | [Computers, moving chats and the background service](#computers-moving-chats-and-the-background-service) | 21 |
 | [Extensions: MCP and modules](#extensions-mcp-and-modules) | 23 |
-| [Browser and web](#browser-and-web) | 27 |
+| [Browser and web](#browser-and-web) | 28 |
 | [Twin](#twin) | 22 |
 | [Pictures, telemetry, the app and the window](#pictures-telemetry-the-app-and-the-window) | 19 |
 
@@ -645,6 +645,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Where: src/security/os-sandbox.ts:15, src/tools/bash/run.ts:35
 - Cause: the output that is still queued in the core half a second after the command ended is dropped, and it can hold megabytes. The answer then has neither the last lines nor a word about it.
 - In Rust: the pipes are read as fast as the command writes, so only what the pipe holds is left at its end.
+
+#### On macOS a confined command loses its terminal and its streams by name
+- Where: src/sandbox, the seatbelt profile
+- Cause: the profile closed the device of the terminal, `/dev/fd`, `/dev/stderr` and `/dev/zero`. Programs believed there was no terminal, and `> /dev/stderr` failed.
+- In Rust: these are open. They belong to the command itself.
 
 ### tools-shell
 
@@ -1575,6 +1580,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Cause: saving writes without reading the current file.
 - In Rust: a file that does not parse or validate stops the save with the same message as loading.
 
+#### On macOS a key of several lines comes back as hexadecimal digits
+- Where: src/config/secrets.ts
+- Cause: `security find-generic-password -w` prints a value with a line break or a letter that is not ASCII as bare digits, and the two forms look the same. The private key of a GitHub App has many lines, so Lines could never sign in to GitHub on a Mac.
+- In Rust: the value is read from the form that marks digits with `0x`.
+
 ### app-config
 
 #### Settings saved while a model probe or a model refresh of a provider runs are reverted
@@ -2180,6 +2190,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Where: src/browser/service.ts:123 (0.2.12)
 - Cause: the hour without use starts with a call, not with its end. A call that waits for the person near the end of that hour loses its browser.
 - In Rust: a chat with a running call is in use.
+
+#### Opening a page right after an extension was turned off sometimes fails
+- Where: src/browser, the running Chrome
+- Cause: Chrome moves a tab with a page of the removed extension to its new tab page by itself, which interrupts the next address.
+- In Rust: such tabs leave the extension before it is removed.
 
 ### browser-vault
 
