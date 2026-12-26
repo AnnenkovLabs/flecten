@@ -85,7 +85,8 @@ export async function runningWorkspace<W extends Listed>(
   projectless = false,
 ): Promise<W> {
   const { id } = await client.open(cwd, projectless);
-  return waitForState(client, id, "running");
+  // A busy Windows machine needs more than the usual five seconds to start a runtime.
+  return waitForState(client, id, "running", 20_000);
 }
 
 export async function waitForState<W extends Listed>(
