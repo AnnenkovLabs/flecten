@@ -1,0 +1,31 @@
+name: Rust probe
+on:
+  push:
+    branches: [rust-core-probe-win]
+permissions:
+  contents: read
+jobs:
+  busy:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "probe"
+          cache-on-failure: true
+      - run: bun install --frozen-lockfile
+      - run: bun run build:agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-dist
+          path: dist
+      - shell: bash
+        run: |
+          for i in 1 2 3; do
+            bun test tests/integration/computer-chats-cleanup.test.ts tests/integration/computer-moves.test.ts tests/integration/queue-window.test.ts tests/integration/storage-bootstrap.test.ts || true
+          done

@@ -1,9 +1,10 @@
 // The agent of a project, driven by a model that follows a script.
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent } from "../../ui/src/lib/types";
 import { agentEnv, isType, killAgents, startCore } from "./agent-process";
+import { removeFolder } from "./remove-folder";
 import { tempRepo } from "./repo";
 
 export type Step = { tool: string; args: unknown } | { say: string };
@@ -76,9 +77,7 @@ export function fakeAgent() {
     async tearDown(): Promise<void> {
       await killAgents();
       server.stop(true);
-      await Promise.all(
-        dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5 })),
-      );
+      await Promise.all(dirs.splice(0).map(removeFolder));
     },
 
     async project(): Promise<string> {

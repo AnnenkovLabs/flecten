@@ -86,7 +86,7 @@ test("a leader in its own worktree starts from it and applies there", async () =
   const workspace = await peerWorkspace(h.peer);
   const listed = await h.peer.client.send(workspace, { type: "sandboxes.list" });
   const [sandbox] = listed.sandboxes as { id: string }[];
-  await h.peer.client.send(workspace, { type: "sandboxes.remove", id: sandbox?.id, force: true });
+  console.log("REMOVE", JSON.stringify(await h.peer.client.send(workspace, { type: "sandboxes.remove", id: sandbox?.id, force: true })));
   await h.chats({ operation: "list" }, leader);
   await waitFor(() => refs(h.hub.project) === "", 30_000);
   expect(entries(h)).toHaveLength(1);
