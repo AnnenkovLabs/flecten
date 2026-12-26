@@ -80,8 +80,8 @@ test("a queued message sent now is shown at once and delivered once, at the next
   const waiting = "until [ -e go ]; do sleep 0.05; done";
   fake.script = [
     { tool: "bash", args: { command: waiting } },
-    { say: "handled urgent" },
-    { say: "handled queued" },
+    { say: "<summary>handled urgent</summary>" },
+    { say: "<summary>handled queued</summary>" },
   ];
   await send("run", { sessionId, prompt: "initial" });
   await until(() => view.thread.items.some((item) => item.kind === "run"));
@@ -105,8 +105,8 @@ test("a queued message sent now is shown at once and delivered once, at the next
   expect(history.blocked).toBe(true);
 
   await writeFile(join(cwd, "go"), "");
-  await until(() => messages().length === 3 && !view.busy);
-  expect(fake.script).toHaveLength(0);
+  // The window shows the next message before its run asks the model.
+  await until(() => messages().length === 3 && !view.busy && !fake.script.length);
   // Each message reaches the model once: this is its last conversation.
   for (const text of ["send right now", "stay queued"])
     expect(fake.history.split(text)).toHaveLength(2);
