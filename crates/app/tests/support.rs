@@ -121,6 +121,8 @@ impl Home {
         Sidecar {
             input: child.stdin.take(),
             lines: BufReader::new(child.stdout.take().unwrap()).lines(),
+            log: Vec::new(),
+            ended: Vec::new(),
             child,
         }
     }
@@ -143,10 +145,16 @@ pub struct Sidecar {
     pub child: Child,
     input: Option<ChildStdin>,
     lines: Lines<BufReader<ChildStdout>>,
+    /// What went over the pipes, for a test that waits in vain.
+    log: Vec<String>,
+    /// Runs that ended since the last command, also before that command was answered.
+    ended: Vec<Value>,
 }
 
 impl Sidecar {
     pub async fn write(&mut self, line: &str) {
+        self.log.push(format!("> {line}"));
+        self.ended.clear();
         let input = self.input.as_mut().expect("the input is open");
         input
             .write_all(format!("{line}\n").as_bytes())
@@ -162,10 +170,18 @@ impl Sidecar {
     pub async fn next(&mut self) -> Option<Value> {
         loop {
             let line = tokio::time::timeout(LIMIT, self.lines.next_line());
-            let line = line.await.expect("a message in time").unwrap()?;
+            let Ok(line) = line.await else {
+                let last = &self.log[self.log.len().saturating_sub(30)..];
+                panic!("no message in time after:\n{}", last.join("\n"));
+            };
+            let line = line.unwrap()?;
+            self.log.push(line.chars().take(300).collect());
             // The test runner writes to the same output.
             let start = line.find('{').unwrap_or_default();
-            if let Ok(message) = serde_json::from_str(&line[start..]) {
+            if let Ok(message) = serde_json::from_str::<Value>(&line[start..]) {
+                if message["type"] == "session.finished" {
+                    self.ended.push(message.clone());
+                }
                 return Some(message);
             }
         }
@@ -217,7 +233,12 @@ impl Sidecar {
 
     pub async fn finished(&mut self, chat: &str) -> Value {
         let ended = |m: &Value| m["type"] == "session.finished" && m["sessionId"] == chat;
-        self.until(ended).await["result"].clone()
+        if !self.ended.iter().any(ended) {
+            self.until(ended).await;
+        }
+        let at = self.ended.iter().position(ended).unwrap();
+        let message = self.ended.remove(at);
+        message["result"].clone()
     }
 
     /// Ends the input and waits for the process.

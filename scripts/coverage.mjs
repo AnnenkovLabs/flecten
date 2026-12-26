@@ -29,6 +29,18 @@ function tail(output, limit = 40) {
   return output.split(/\r?\n/).slice(-limit).join("\n");
 }
 
+/** The output of every failed test: what it printed since the end of the test before it. */
+function failures(output) {
+  const lines = output.split(/\r?\n/);
+  const found = [];
+  let start = 0;
+  for (const [at, line] of lines.entries()) {
+    if (line.startsWith("(fail)")) found.push(...lines.slice(Math.max(start, at - 60), at + 1));
+    if (line.startsWith("(")) start = at + 1;
+  }
+  return found.join("\n");
+}
+
 const proc = Bun.spawn({
   cmd: [
     "bun",
@@ -64,6 +76,7 @@ console.log(
 );
 
 if (exitCode !== 0) {
+  console.error(failures(output));
   console.error(tail(output));
   console.error(`coverage: test command failed with exit code ${exitCode}`);
   process.exit(exitCode);

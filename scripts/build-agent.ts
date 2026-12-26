@@ -15,7 +15,7 @@ import { buildJs, JS_BINARY_PATH } from "./build-js";
 import { zigEnv } from "./glibc";
 import { rustCrates, rustNotices } from "./rust-crates";
 import { rustTargetTriple } from "./rust-target";
-import { AGENT_SIZE_BUDGET_BYTES, checkSize, jsSizeBudget } from "./size-budget";
+import { agentSizeBudget, checkSize, jsSizeBudget } from "./size-budget";
 
 export { bunBuildTarget } from "./build-js";
 
@@ -118,7 +118,7 @@ if (import.meta.main) {
 
   if (!dev) {
     for (const check of [
-      checkSize("flecten-agent", (await stat(AGENT_BINARY_PATH)).size, AGENT_SIZE_BUDGET_BYTES),
+      checkSize("flecten-agent", (await stat(AGENT_BINARY_PATH)).size, agentSizeBudget(process.platform)),
       checkSize(
         "flecten-js",
         (await stat(JS_BINARY_PATH)).size,

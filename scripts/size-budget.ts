@@ -2,8 +2,10 @@
 
 const MIB = 1024 * 1024;
 
-/** Measured at 51.4 MiB on Linux x64. */
-export const AGENT_SIZE_BUDGET_BYTES = 60 * MIB;
+/** Measured at 51.4 MiB on Linux x64 and 67.7 MiB on Windows. */
+export function agentSizeBudget(platform: NodeJS.Platform): number {
+  return (platform === "win32" ? 76 : 60) * MIB;
+}
 
 /**
  * Measured at 96.7 MiB on Linux x64. The rest differs by the size of the Bun runtime. Playwright and

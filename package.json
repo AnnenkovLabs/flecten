@@ -16,7 +16,7 @@
     "test": "bun test --timeout 20000 tests/unit tests/integration tests/smoke.test.ts vr/src",
     "test:e2e": "bun run build:ui && bun run build:agent && bunx playwright test",
     "check": "node node_modules/@typescript/native/bin/tsc --noEmit && svelte-check --workspace ui --tsgo && node node_modules/@typescript/native/bin/tsc --noEmit -p vr",
-    "check:rust": "cargo check --workspace --all-targets && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check:rust": "cargo check --workspace --all-targets && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace --no-fail-fast",
     "lint": "biome check . && bun scripts/check-rules.mjs",
     "docs:check": "bun scripts/docs-check.mjs",
     "coverage": "bun scripts/coverage.mjs",

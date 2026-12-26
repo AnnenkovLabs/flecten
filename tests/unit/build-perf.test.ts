@@ -7,7 +7,7 @@ import { bunBuildTarget } from "../../scripts/build-agent";
 import { checkGlibc, newestGlibc, zigEnv } from "../../scripts/glibc";
 import { type RustCrate, rustNotices } from "../../scripts/rust-crates";
 import { rustTargetTriple } from "../../scripts/rust-target";
-import { AGENT_SIZE_BUDGET_BYTES, checkSize, jsSizeBudget } from "../../scripts/size-budget";
+import { agentSizeBudget, checkSize, jsSizeBudget } from "../../scripts/size-budget";
 
 const require = createRequire(import.meta.url);
 const { checkArtifactSize, INSTALLER_BUDGET_BYTES } =
@@ -129,11 +129,12 @@ describe("size budgets", () => {
   });
 
   test("a program at the budget is accepted and one byte more is not", () => {
-    const budget = `the ${(AGENT_SIZE_BUDGET_BYTES / 1024 / 1024).toFixed(1)} MiB budget`;
-    const fits = checkSize("flecten-agent", AGENT_SIZE_BUDGET_BYTES, AGENT_SIZE_BUDGET_BYTES);
+    const limit = agentSizeBudget("linux");
+    const budget = `the ${(limit / 1024 / 1024).toFixed(1)} MiB budget`;
+    const fits = checkSize("flecten-agent", limit, limit);
     expect(fits.ok).toBe(true);
     expect(fits.message).toContain(`within ${budget}`);
-    const over = checkSize("flecten-agent", AGENT_SIZE_BUDGET_BYTES + 1, AGENT_SIZE_BUDGET_BYTES);
+    const over = checkSize("flecten-agent", limit + 1, limit);
     expect(over.ok).toBe(false);
     expect(over.message).toContain(`over ${budget}`);
     expect(over.message).toContain("Remove build inputs");

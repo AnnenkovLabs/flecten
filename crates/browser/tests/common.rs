@@ -286,47 +286,41 @@ pub async fn until(what: &str, mut done: impl FnMut() -> bool) {
     panic!("{what} did not happen");
 }
 
+/// Every process of this computer: its id, that of its parent, its state and its command line.
+fn processes() -> Vec<(u32, u32, String, String)> {
+    let list = std::process::Command::new("ps")
+        .args(["-A", "-ww", "-o", "pid=,ppid=,stat=,args="])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&list.stdout);
+    let entry = |line: &str| {
+        let mut words = line.split_whitespace();
+        let (pid, parent) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        let state = words.next()?.to_owned();
+        Some((pid, parent, state, words.collect::<Vec<_>>().join(" ")))
+    };
+    text.lines().filter_map(entry).collect()
+}
+
 /// The helper of a test that runs alone, then every process below it.
 pub fn helper_processes() -> Vec<u32> {
-    let mut parents = Vec::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-            continue;
-        };
-        let stat = std::fs::read_to_string(entry.path().join("stat")).unwrap_or_default();
-        // The name in brackets may hold anything.
-        let rest = stat.rsplit(')').next().unwrap_or_default();
-        if let Some(parent) = rest
-            .split_whitespace()
-            .nth(1)
-            .and_then(|id| id.parse().ok())
-        {
-            let line = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
-            parents.push((pid, parent, String::from_utf8_lossy(&line).into_owned()));
-        }
-    }
+    let all = processes();
     let own = std::process::id();
-    let helper =
-        |(_, parent, line): &&(u32, u32, String)| *parent == own && line.contains("--browser-host");
-    let mut found: Vec<u32> = parents.iter().filter(helper).map(|entry| entry.0).collect();
+    let helper = |(_, parent, _, line): &&(u32, u32, String, String)| {
+        *parent == own && line.contains("--browser-host")
+    };
+    let mut found: Vec<u32> = all.iter().filter(helper).map(|entry| entry.0).collect();
     let mut at = 0;
     while at < found.len() {
-        let parent = found[at];
-        let below = parents.iter().filter(|entry| entry.1 == parent);
-        found.extend(below.map(|entry| entry.0));
+        let below = all.iter().filter(|entry| entry.1 == found[at]);
+        found.extend(below.map(|entry| entry.0).collect::<Vec<_>>());
         at += 1;
     }
     found
 }
 
 pub fn is_running(pid: u32) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    let state = stat
-        .rsplit(')')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .chars()
-        .next();
-    state.is_some_and(|state| state != 'Z')
+    processes()
+        .into_iter()
+        .any(|(id, _, state, _)| id == pid && !state.starts_with('Z'))
 }

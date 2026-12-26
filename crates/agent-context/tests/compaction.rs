@@ -176,7 +176,7 @@ async fn a_long_page_is_cut_inside_and_work_goes_on() {
     let result = compact_context_if_needed(&chat.history, &chat.options)
         .await
         .unwrap();
-    assert!(result.compacted && result.used < 28_000);
+    assert!(result.compacted && result.used < 28_000, "{result:?}");
     let messages = chat.history.messages();
     assert!(messages[0].content().contains("Fix the parser."));
     assert!(messages[1].as_assistant().is_some());
