@@ -118,7 +118,11 @@ if (import.meta.main) {
 
   if (!dev) {
     for (const check of [
-      checkSize("flecten-agent", (await stat(AGENT_BINARY_PATH)).size, agentSizeBudget(process.platform)),
+      checkSize(
+        "flecten-agent",
+        (await stat(AGENT_BINARY_PATH)).size,
+        agentSizeBudget(process.platform),
+      ),
       checkSize(
         "flecten-js",
         (await stat(JS_BINARY_PATH)).size,
