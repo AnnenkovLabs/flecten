@@ -72,6 +72,7 @@ describe("agent session", () => {
     model.script.push({ text: "first", delayMs: 500 });
     const send = (prompt: string) => core.send("run", { sessionId: "s_main", prompt });
     await send("one");
+    await core.next(isType("session.started"));
     await send("two");
     await core.next(isType("session.finished"));
     expect(of("session.started").map((event) => event.prompt)).toEqual(["one"]);

@@ -148,10 +148,16 @@ async fn a_cancelled_call_ends_at_once_and_so_does_a_stuck_script() {
 }
 
 async fn gone(processes: &[u32]) {
-    until("the end of the processes", || {
-        !processes.iter().any(|pid| is_running(*pid))
-    })
-    .await;
+    for _ in 0..300 {
+        if !processes.iter().any(|pid| is_running(*pid)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let list = std::process::Command::new("ps").args(["-A", "-ww", "-o", "pid=,ppid=,stat=,args="]).output().unwrap();
+    let text = String::from_utf8_lossy(&list.stdout).into_owned();
+    let left: Vec<_> = text.lines().filter(|l| processes.iter().any(|p| l.trim().starts_with(&format!("{p} ")))).map(|l| l.chars().take(400).collect::<String>()).collect();
+    panic!("still there: {left:#?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

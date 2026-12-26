@@ -11,7 +11,6 @@ use serde_json::{Map, Value, json};
 
 /// The output of this process, one JSON message on each line.
 pub(crate) struct Output {
-    // shortcut: a reader that stalls holds up whoever writes; give it a thread when that shows.
     local: Mutex<Box<dyn Write + Send>>,
     broker: OnceLock<Arc<SidecarBroker>>,
 }

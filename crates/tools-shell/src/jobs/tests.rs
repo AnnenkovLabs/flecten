@@ -120,9 +120,12 @@ impl Machine {
 }
 
 fn ready() -> bool {
-    let ready = env::which("ssh-keygen").is_some() && env::which("python3").is_some();
+    // The runner on the other machine reads `/proc`.
+    let ready = cfg!(target_os = "linux")
+        && env::which("ssh-keygen").is_some()
+        && env::which("python3").is_some();
     if !ready {
-        eprintln!("skipped: ssh-keygen or python3 is missing");
+        eprintln!("skipped: no Linux, or ssh-keygen or python3 is missing");
     }
     ready
 }

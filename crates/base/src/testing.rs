@@ -24,6 +24,22 @@ pub fn temp_dir() -> TempDir {
     TempDir(crate::paths::canonical_existing_path(&path).expect("the folder exists"))
 }
 
+/// What Windows needs in the environment of every process: without `SystemRoot` it has no network.
+/// Empty on other systems.
+pub fn windows_variables() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
+    [
+        "SystemRoot",
+        "SystemDrive",
+        "ComSpec",
+        "PATHEXT",
+        "TEMP",
+        "TMP",
+    ]
+    .into_iter()
+    .filter(|_| cfg!(windows))
+    .filter_map(|name| Some((name, std::env::var_os(name)?)))
+}
+
 impl Deref for TempDir {
     type Target = Path;
 

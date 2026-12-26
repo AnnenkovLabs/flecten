@@ -4,7 +4,7 @@ mod assemble;
 mod browser;
 mod commands;
 mod commit;
-mod dispose;
+pub(crate) mod dispose;
 mod factory;
 pub(crate) mod host;
 mod info;

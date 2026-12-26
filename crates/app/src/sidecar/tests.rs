@@ -27,6 +27,7 @@ fn the_window_and_the_agent_use_the_same_commands() {
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "sidecar::tests::inside_own_home", "--ignored"])
         .env_clear()
+        .envs(fl_base::testing::windows_variables())
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", &*home)
         .env("DO_NOT_TRACK", "1")

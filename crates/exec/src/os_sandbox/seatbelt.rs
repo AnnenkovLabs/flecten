@@ -86,6 +86,8 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
             "(literal \"/dev/zero\")",
             "(subpath \"/dev/fd\")",
             "(literal \"/dev/stdin\")",
+            "(literal \"/dev/stdout\")",
+            "(literal \"/dev/stderr\")",
             "(literal \"/dev/urandom\")",
             "(literal \"/dev/random\")",
             "(literal \"/dev/tty\")",

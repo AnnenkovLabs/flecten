@@ -103,6 +103,7 @@ impl Home {
             .args(["--exact", "support::process", "--ignored", "--nocapture"])
             .current_dir(&self.project)
             .env_clear()
+            .envs(fl_base::testing::windows_variables())
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &*self.dir)
             .env("SHELL", "/bin/sh")
