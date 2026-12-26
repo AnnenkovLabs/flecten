@@ -403,8 +403,7 @@ export class RunStore implements TaskHost, ModelHost {
     if (!this.twin.snapshot && !this.twin.busy) void this.twin.load();
     this.activity.sync(event.sessions ?? []);
     if (event.sessionId === this.#sessionId) this.view.attach(event);
-    // Without a provider the composer itself leads to the settings.
-    if (event.configError && event.providers.length > 0 && !this.#configErrorShown) {
+    if (event.configError && !this.#configErrorShown) {
       this.#configErrorShown = true;
       this.view.thread.push(threadError(event.configError, "config"));
     }

@@ -381,11 +381,6 @@ registerAttachmentIpc({
 
 registerSecretClipboard({ app, clipboard, ipcMain, isTrusted: isTrustedIpcSender });
 
-// The window may not read the clipboard, so Chromium itself pastes into the focused field.
-ipcMain.handle("flecten:paste", (event) => {
-  if (isTrustedIpcSender(event)) event.sender.paste();
-});
-
 // /search in the composer: Chromium find-in-page highlights matches; an empty query clears them.
 ipcMain.handle("flecten:open-external", async (event, value) => {
   if (!isTrustedIpcSender(event) || typeof value !== "string" || value.length > 8192) throw new Error("invalid external URL");

@@ -9,7 +9,7 @@ use fl_config::{
 };
 use fl_ports::{TerminalLimits, TerminalPorts, TerminalSettings};
 
-use super::host::outside_environment;
+use super::host::host_environment;
 
 /// The settings of a session without a configuration.
 pub fn default_terminal_settings() -> TerminalSettings {
@@ -53,7 +53,7 @@ pub fn terminal_settings(config: &HarnessConfig) -> Result<TerminalSettings> {
             .collect(),
         None if config.sandbox.enabled => defaults.env_allowlist,
         None => {
-            let names: Vec<String> = outside_environment().into_keys().collect();
+            let names: Vec<String> = host_environment().into_keys().collect();
             full_terminal_env_allowlist(cfg!(windows), &names)
         }
     };

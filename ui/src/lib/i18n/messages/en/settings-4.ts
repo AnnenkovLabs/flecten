@@ -52,6 +52,7 @@ export default {
   "Search providers": "Search providers",
   "List unavailable.": "List unavailable.",
   "Active provider": "Active provider",
+  "No providers.": "No providers.",
   "Search settings": "Search settings",
   "Search sections and fields": "Search sections and fields",
   "Could not load settings.": "Could not load settings.",

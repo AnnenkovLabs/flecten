@@ -14,7 +14,7 @@ use fl_exec::{
 use fl_ports::{KillSignal, OsSandbox, ToolContext};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::environment::{
     inherited, owned, picked, scratch_variables, session_variables, with_scratch,
@@ -99,15 +99,15 @@ impl ScriptProcess {
         })
     }
 
-    /// Works on the pipes until the script ends, `expired` ends or `signal` stops. Whatever the
+    /// Works on the pipes until the script ends, `deadline` passes or `signal` stops. Whatever the
     /// script started ends with it.
     pub async fn finish(
         &mut self,
         pipes: impl Future<Output = ()>,
-        expired: impl Future<Output = ()>,
+        deadline: Instant,
         signal: &Abort,
     ) -> Result<(CommandEnd, ProcessExit)> {
-        tokio::pin!(pipes, expired);
+        tokio::pin!(pipes);
         let mut cancelled = signal.cancelled();
         let mut piped = false;
         let mut end = CommandEnd::Finished;
@@ -115,7 +115,7 @@ impl ScriptProcess {
             tokio::select! {
                 () = &mut pipes, if !piped => piped = true,
                 exit = self.child.wait() => break exit?,
-                () = &mut expired => end = CommandEnd::TimedOut,
+                () = sleep_until(deadline) => end = CommandEnd::TimedOut,
                 _ = &mut cancelled => end = CommandEnd::Aborted,
             }
             if end != CommandEnd::Finished {

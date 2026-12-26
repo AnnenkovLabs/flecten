@@ -97,8 +97,6 @@ export interface DesktopBridge {
   pathForFile?: (file: File) => string;
   findInPage?: (text: string) => Promise<number>;
   openExternal?: (url: string) => Promise<void>;
-  /** Pastes the clipboard into the focused field. */
-  paste?: () => Promise<void>;
   /** Writes the clipboard and takes the text back after a minute. */
   copySecret?: (text: string) => Promise<boolean>;
   agent?: {

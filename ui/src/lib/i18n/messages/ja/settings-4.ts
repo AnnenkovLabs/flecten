@@ -52,6 +52,7 @@ export default {
   "Search providers": "プロバイダーを検索",
   "List unavailable.": "一覧を表示できません。",
   "Active provider": "使用中のプロバイダー",
+  "No providers.": "プロバイダーがありません。",
   "Search settings": "設定を検索",
   "Search sections and fields": "設定項目や入力欄を検索",
   "Could not load settings.": "設定を読み込めませんでした。",

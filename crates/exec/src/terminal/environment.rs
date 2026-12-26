@@ -5,7 +5,7 @@ use std::ffi::OsString;
 
 use fl_config::default_terminal_env_allowlist;
 
-use super::host::{Environment, Host, System, belongs_to_app, windows_path, with_host};
+use super::host::{Environment, Host, System, windows_path, with_host};
 
 /// The environment of a command: the allowed variables of this process, then `explicit` over them,
 /// and settings that keep programs from paging or asking for a password. `allowed` is the default
@@ -111,6 +111,7 @@ fn build_interactive(
     explicit: &BTreeMap<String, String>,
     host: &Host<'_>,
 ) -> Environment {
+    const APP_PREFIXES: [&str; 4] = ["FLECTEN_", "LIQUID_", "ELECTRON_", "NODE_CHANNEL_"];
     const APP_NAMES: [&str; 4] = [
         "CHROME_DESKTOP",
         "GDK_BACKEND",
@@ -118,7 +119,10 @@ fn build_interactive(
         "NO_COLOR",
     ];
     let mut env = host.env.clone();
-    env.retain(|name, _| !APP_NAMES.contains(&name.as_str()) && !belongs_to_app(name));
+    env.retain(|name, _| {
+        !APP_NAMES.contains(&name.as_str())
+            && !APP_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    });
     env.extend(
         explicit
             .iter()

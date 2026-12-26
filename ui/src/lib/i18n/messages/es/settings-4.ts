@@ -52,6 +52,7 @@ export default {
   "Search providers": "Buscar proveedor",
   "List unavailable.": "La lista no está disponible.",
   "Active provider": "Proveedor activo",
+  "No providers.": "No hay proveedores.",
   "Search settings": "Buscar ajustes",
   "Search sections and fields": "Buscar en secciones y campos",
   "Could not load settings.": "No se pudieron cargar los ajustes.",

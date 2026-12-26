@@ -8,8 +8,9 @@ use fl_base::process::feed;
 use fl_base::strings::lossy;
 use fl_base::{Error, Result, utf16};
 use fl_exec::CommandEnd;
-use fl_ports::{Deadline, ToolContext};
+use fl_ports::ToolContext;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::spawn::{ScriptProcess, collect};
 
@@ -72,7 +73,7 @@ impl ScratchTools {
         name: &str,
         args: &Value,
         context: &ToolContext,
-        deadline: &Deadline,
+        deadline: Instant,
     ) -> Result<Value> {
         check(name)?;
         let path = self.path(name);
@@ -100,10 +101,8 @@ impl ScratchTools {
                 collect(stderr, &mut err)
             );
         };
-        let expired = async {
-            tokio::join!(deadline.expired(), tokio::time::sleep(MIN_TIME));
-        };
-        let (end, exit) = script.finish(pipes, expired, &context.signal).await?;
+        let deadline = deadline.max(Instant::now() + MIN_TIME);
+        let (end, exit) = script.finish(pipes, deadline, &context.signal).await?;
         if let Some(progress) = &context.progress {
             progress.alive();
         }

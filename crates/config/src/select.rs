@@ -32,9 +32,6 @@ pub fn infer_provider(model: &str) -> Option<&'static str> {
 /// The configured provider `name`.
 pub fn provider_config<'a>(config: &'a HarnessConfig, name: &str) -> Result<&'a ProviderConfig> {
     config.providers.get(name).ok_or_else(|| {
-        if config.providers.is_empty() {
-            return Error::invalid("No provider is connected. Add one in the settings.");
-        }
         let known: Vec<&str> = config.providers.keys().map(String::as_str).collect();
         let known = known.join(", ");
         Error::invalid(format!(

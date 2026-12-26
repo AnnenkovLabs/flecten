@@ -21,54 +21,8 @@ async fn an_empty_project_gets_the_defaults() {
     );
     assert!(config.conversation.enabled);
     assert!(!config.failover.enabled);
-    assert!(config.providers.is_empty());
+    assert_eq!(config.providers.len(), 11);
     assert!(!directory.join("flecten.config.json").exists());
-}
-
-#[tokio::test]
-async fn only_providers_somebody_set_up_are_kept() {
-    let directory = temp_dir();
-    let env = LoadEnv::read(&|name| (name == "GEMINI_API_KEY").then(|| "key".to_owned()));
-    let config = load_config_with(&directory, None, env).await.unwrap();
-    assert_eq!(config.providers.keys().collect::<Vec<_>>(), ["google"]);
-
-    write(
-        &directory,
-        &json!({ "provider": "ollama", "model": "own", "providers": { "groq": { "models": { "a": {} } } } }),
-    );
-    let config = load(&directory).await.unwrap();
-    assert_eq!(
-        config.providers.keys().collect::<Vec<_>>(),
-        ["groq", "ollama"]
-    );
-    assert_eq!(config.provider, "ollama");
-
-    // A choice nobody can use gives way to a provider that has models.
-    write(
-        &directory,
-        &json!({ "provider": "openai", "providers": { "groq": { "models": { "a": {} } } } }),
-    );
-    let config = load(&directory).await.unwrap();
-    assert_eq!(
-        (config.provider.as_str(), config.model.as_str()),
-        ("groq", "a")
-    );
-}
-
-#[tokio::test]
-async fn a_provider_added_at_a_known_address_speaks_its_dialect() {
-    let directory = temp_dir();
-    let entry = json!({ "protocol": "openai-chat", "baseUrl": "https://api.deepseek.com/",
-        "thinkingParam": "auto", "models": { "a": {} } });
-    write(
-        &directory,
-        &json!({ "useDefaults": false, "provider": "own", "model": "a", "providers": { "own": entry } }),
-    );
-    let config = load(&directory).await.unwrap();
-    assert_eq!(
-        config.providers["own"].thinking_param,
-        ThinkingParam::Thinking
-    );
 }
 
 #[tokio::test]
@@ -90,10 +44,10 @@ async fn the_provider_follows_the_model() {
     assert_eq!(load(&directory).await.unwrap().provider, "anthropic");
     write(
         &directory,
-        &json!({ "provider": "x", "providers": { "own": { "protocol": "openai-chat", "baseUrl": "https://example.test" } }, "useDefaults": false }),
+        &json!({ "useDefaults": false, "provider": "x", "providers": {} }),
     );
     let message = load(&directory).await.unwrap_err().message;
-    assert_eq!(message, "provider \"x\" is not configured; known: own");
+    assert_eq!(message, "provider \"x\" is not configured; known: ");
 }
 
 #[tokio::test]

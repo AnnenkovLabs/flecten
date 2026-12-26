@@ -6,7 +6,6 @@
   import { formatModelName } from "../lib/model-name";
   import { settings } from "../lib/settings.svelte";
   import Icon from "./Icon.svelte";
-  import ProviderEmpty from "./settings/ProviderEmpty.svelte";
   import ProviderProtection from "./ProviderProtection.svelte";
   import ProviderConnection from "./ProviderConnection.svelte";
   import ProviderModels from "./ProviderModels.svelte";
@@ -23,7 +22,7 @@
   const provider = $derived(settings.provider);
   const active = $derived(settings.settings?.provider === id);
   const modelCount = $derived(Object.keys(provider?.models ?? {}).length);
-  const isEmpty = $derived(Object.keys(settings.settings?.providers ?? {}).length === 0);
+  const canRemove = $derived(Object.keys(settings.settings?.providers ?? {}).length > 1);
 
   let tab = $state<TabId>("connection");
   let lastId = "";
@@ -148,6 +147,8 @@
             <button
               class="st-btn st-btn--danger st-btn--sm"
               type="button"
+              disabled={!canRemove}
+              data-tooltip={canRemove ? undefined : t("Cannot delete the last provider")}
               onclick={() => (confirmDelete = true)}
             >
               <Icon name="trash" size={13} /> {t("Delete")} </button>
@@ -166,8 +167,6 @@
       </div>
     </div>
   </section>
-{:else if isEmpty}
-  <ProviderEmpty />
 {:else}
   <div class="st-empty placeholder">
     <Icon name="server" size={26} />

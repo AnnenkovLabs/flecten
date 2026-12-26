@@ -234,7 +234,6 @@ async fn the_former_name_of_the_file_is_kept_until_a_new_one_appears() {
         "FLECTEN_MODEL" => Some(" gpt-current ".to_owned()),
         "LIQUID_MODEL" => Some("gpt-legacy".to_owned()),
         "FLECTEN_BASE_URL" => Some(" ".to_owned()),
-        "OPENAI_API_KEY" => Some("key".to_owned()),
         _ => None,
     };
     let config = load_config_with(&directory, None, LoadEnv::read(&variables))

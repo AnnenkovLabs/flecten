@@ -4,13 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use fl_base::{Abort, BoxFuture, Result};
 use fl_events::ToolResult;
-use fl_events::approval::{
-    ApprovalChoice, ApprovalOutcome, ApprovalPrompt, ApprovalResolver, PermissionAction,
-    PermissionRequest,
-};
-use fl_ports::{ApprovalGate, PermissionEngine, Tool};
+use fl_ports::Tool;
 use fl_tools_shell::batch_exec_tool;
 use serde_json::json;
 
@@ -63,57 +58,6 @@ async fn a_script_that_takes_too_long_ends_with_everything_it_started() {
     );
     assert_eq!(runner_files(&place), 0);
     until_dead(pid_in(&place.dir.join("child")).await).await;
-}
-
-/// A person who takes longer to answer than the script may run.
-struct Late;
-
-impl ApprovalGate for Late {
-    fn wait(
-        &self,
-        _prompt: ApprovalPrompt,
-        _signal: Abort,
-        _authority: Option<Arc<dyn PermissionEngine>>,
-    ) -> BoxFuture<'static, Result<ApprovalOutcome>> {
-        Box::pin(async {
-            tokio::time::sleep(Duration::from_millis(3000)).await;
-            Ok(ApprovalOutcome {
-                choice: ApprovalChoice::AllowOnce,
-                by: ApprovalResolver::User,
-                feedback: None,
-            })
-        })
-    }
-}
-
-#[tokio::test]
-async fn waiting_for_a_permission_does_not_use_up_the_time_of_a_script() {
-    let asks = answering("asks", |_, context| {
-        Box::pin(async move {
-            let approvals = context.approvals.expect("approvals");
-            let signal = context.signal.clone();
-            let prompt = ApprovalPrompt {
-                id: "a".to_owned(),
-                request: PermissionRequest::new(PermissionAction::Shell, "asks", "/"),
-                reason: String::new(),
-                call_id: None,
-                human_only: false,
-            };
-            approvals.wait(prompt, signal, None).await?;
-            Ok(ToolResult::ok("allowed".to_owned()))
-        })
-    });
-    let mut place = place_with_tools(vec![asks]);
-    place.context.approvals = Some(Arc::new(Late));
-    let code = "return (await callTool('asks')).output;";
-    let done = place
-        .call(
-            &batch_exec_tool(Vec::new()),
-            json!({ "code": code, "timeoutMs": 2500 }),
-        )
-        .await;
-    assert!(done.ok, "{done:?}");
-    assert_eq!(done.output, "allowed");
 }
 
 #[tokio::test]

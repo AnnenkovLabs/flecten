@@ -52,6 +52,7 @@ export default {
   "Search providers": "Поиск провайдера",
   "List unavailable.": "Список недоступен.",
   "Active provider": "Активный провайдер",
+  "No providers.": "Провайдеров нет.",
   "Search settings": "Поиск настроек",
   "Search sections and fields": "Поиск по разделам и полям",
   "Could not load settings.": "Не удалось загрузить настройки.",
