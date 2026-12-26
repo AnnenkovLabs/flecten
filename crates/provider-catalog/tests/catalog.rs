@@ -247,7 +247,10 @@ async fn an_answer_is_kept_until_the_catalog_changes() {
     let kept = cache_path(&dir, "models-found.json");
     let text = std::fs::read_to_string(&kept).expect("kept answers");
     assert!(!text.contains("secret"));
-    std::fs::write(&kept, text.replace("400", "401")).expect("write");
+    // The time of the catalog file stands there too and may hold the same digits.
+    let changed = text.replace("\"context\":400", "\"context\":401");
+    assert_ne!(changed, text);
+    std::fs::write(&kept, changed).expect("write");
     assert_eq!(context().await, Some(401));
     write_cache(&dir, "models-dev.json", &catalog(50_000));
     assert_eq!(context().await, Some(50_000));
