@@ -42,10 +42,10 @@ export default {
   "Select an active provider": "Selecione o provedor ativo",
   "The active provider has no models": "O provedor ativo não tem modelos",
   Saved: "Salvo",
-  "Cannot delete the last provider": "Não é possível excluir o último provedor",
   "Cannot delete the provider's last model": "Não é possível excluir o último modelo do provedor",
   Copied: "Copiado",
   "Could not copy. Try again.": "Não foi possível copiar. Tente novamente.",
+  "Could not paste. Try again.": "Não foi possível colar. Tente novamente.",
   "Could not prepare the text. Try again.":
     "Não foi possível gerar o texto para cópia. Tente novamente.",
   Reasoning: "Raciocínio",

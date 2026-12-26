@@ -6,7 +6,8 @@
   import type { TerminalTabInfo } from "../../../../shared/terminal";
   import { quoteInPrompt } from "../../lib/composer/quote";
   import { copyText } from "../../lib/clipboard.svelte";
-  import { openExternal } from "../../lib/desktop";
+  import { getDesktop, openExternal } from "../../lib/desktop";
+  import { toast } from "../../lib/toast.svelte";
   import {useLines} from "../../lib/lines/store.svelte";
   const lines=useLines();
   import { t } from "../../lib/i18n.svelte";
@@ -81,10 +82,15 @@
 
   async function pasteClipboard(): Promise<void> {
     if (!terminal) return;
+    terminal.focus();
+    const desktop = getDesktop();
     try {
+      if (desktop?.paste) return await desktop.paste();
       const text = await navigator.clipboard.readText();
       if (text) terminal.paste(text);
-    } catch {}
+    } catch {
+      toast.error(t("Could not paste. Try again."));
+    }
   }
 
   function runFind(jump = true): void {

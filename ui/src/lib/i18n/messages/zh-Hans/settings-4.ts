@@ -52,7 +52,6 @@ export default {
   "Search providers": "搜索服务商",
   "List unavailable.": "列表不可用。",
   "Active provider": "当前服务商",
-  "No providers.": "暂无服务商。",
   "Search settings": "搜索设置",
   "Search sections and fields": "搜索分类和字段",
   "Could not load settings.": "无法加载设置。",

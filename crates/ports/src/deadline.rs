@@ -55,16 +55,18 @@ impl Deadline {
 
     async fn run_down(&self) {
         loop {
+            // Made before the look at the state, so that no change in between is missed.
+            let changed = self.changed.notified();
             let end = {
                 let state = self.state();
                 (state.paused == 0).then(|| state.started + state.remaining)
             };
             match end {
-                None => self.changed.notified().await,
+                None => changed.await,
                 Some(end) if Instant::now() >= end => return,
                 Some(end) => tokio::select! {
                     () = tokio::time::sleep_until(end) => {}
-                    () = self.changed.notified() => {}
+                    () = changed => {}
                 },
             }
         }
@@ -78,7 +80,7 @@ impl Deadline {
             }
             state.paused += 1;
         }
-        self.changed.notify_one();
+        self.changed.notify_waiters();
         Pause(Arc::clone(self))
     }
 
@@ -95,7 +97,7 @@ impl Deadline {
                 .budget
                 .min(ceiling.saturating_sub(self.created.elapsed()));
         }
-        self.changed.notify_one();
+        self.changed.notify_waiters();
     }
 
     /// The context of the call with `signal`, whose approvals stop the clock and whose progress
@@ -106,6 +108,11 @@ impl Deadline {
             inner: context.progress.take(),
             deadline: Arc::clone(self),
         }));
+        self.pausing(context)
+    }
+
+    /// The context with approvals that stop the clock.
+    pub fn pausing(self: &Arc<Self>, mut context: ToolContext) -> ToolContext {
         context.approvals = context.approvals.take().map(|inner| {
             let deadline = Arc::clone(self);
             Arc::new(Gate { inner, deadline }) as Arc<dyn ApprovalGate>
@@ -125,7 +132,7 @@ impl Drop for Pause {
                 state.started = Instant::now();
             }
         }
-        self.0.changed.notify_one();
+        self.0.changed.notify_waiters();
     }
 }
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use fl_base::testing::temp_dir;
 use fl_config::{
-    LoadEnv, SaveOptions, SecretBackend, load_config_with, mac_keychain_password,
+    LoadEnv, SaveOptions, SecretBackend, default_config, load_config_with, mac_keychain_password,
     mac_keychain_store_command, save_config_with, set_secret_backend,
 };
 
@@ -61,7 +61,7 @@ async fn key(directory: &Path) -> Option<String> {
     let config = load_config_with(directory, None, LoadEnv::default())
         .await
         .unwrap();
-    config.providers["openai"].api_key.clone()
+    config.providers.get("openai")?.api_key.clone()
 }
 
 /// The process under test, not a test.
@@ -74,13 +74,8 @@ async fn process() {
     set_secret_backend(Some(SecretBackend::Keychain));
     let root = vault.parent().unwrap();
     let (first, second) = (root.join("first"), root.join("second"));
-    let mut config = load_config_with(&first, None, LoadEnv::default())
-        .await
-        .unwrap();
-    assert_eq!(
-        config.providers["openai"].api_key, None,
-        "a key without an address was used"
-    );
+    assert_eq!(key(&first).await, None, "a key without an address was used");
+    let mut config = default_config();
     config.providers["openai"].api_key = Some("bound-key".to_owned());
     save_config_with(&first, &config, SaveOptions::default(), LoadEnv::default())
         .await

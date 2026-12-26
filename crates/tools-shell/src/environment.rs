@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
-use fl_exec::Environment;
+use fl_exec::{Environment, outside_environment};
 use fl_ports::{OsSandbox, SandboxPolicy, ToolContext};
 use fl_tool_util::scratch_environment;
 
@@ -26,11 +26,11 @@ pub(crate) fn picked(names: &[String]) -> BTreeMap<String, String> {
     names.iter().filter_map(value).collect()
 }
 
-/// Every variable of this process. The search path has one spelling, or that of the session would
-/// not replace it.
+/// Every variable of this process but those of the app. The search path has one spelling, or that
+/// of the session would not replace it.
 pub(crate) fn inherited() -> Environment {
-    std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
+    outside_environment()
+        .into_iter()
         .map(|(name, value)| {
             let is_path = cfg!(windows) && name.eq_ignore_ascii_case("PATH");
             (if is_path { "PATH".to_owned() } else { name }, value)

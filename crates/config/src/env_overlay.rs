@@ -15,6 +15,8 @@ pub struct LoadEnv {
     pub base_url: Option<String>,
     pub api_key: Option<String>,
     pub reasoning: Option<String>,
+    /// The variables with a key of a shipped provider, such as `OPENAI_API_KEY`.
+    pub provider_keys: Vec<String>,
 }
 
 impl LoadEnv {
@@ -38,6 +40,11 @@ impl LoadEnv {
             base_url: get("BASE_URL"),
             api_key: get("API_KEY"),
             reasoning: get("REASONING"),
+            provider_keys: crate::defaults::builtin_providers()
+                .into_values()
+                .filter_map(|provider| provider.api_key_env)
+                .filter(|name| variables(name).is_some_and(|key| !key.is_empty()))
+                .collect(),
         }
     }
 }

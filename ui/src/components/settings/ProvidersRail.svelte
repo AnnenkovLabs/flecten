@@ -66,29 +66,26 @@
   <div class="rail-head">
     <div class="rail-title">
       <span>{t("Providers")}</span>
-      {#if config}<span class="st-count">{formatNumber(providerCount)}</span>{/if}
+      {#if providerCount > 0}<span class="st-count">{formatNumber(providerCount)}</span>{/if}
     </div>
     <button
       class="st-btn st-btn--quiet st-btn--sm"
       type="button"
       disabled={settings.loading || !config || settings.discovering}
-      onclick={() => {
-        settings.addOpen = true;
-        if (settings.catalog.length === 0) void settings.loadCatalog();
-        settings.addMode = "ready";
-        settings.error = "";
-      }}
+      onclick={() => settings.openAdd("ready")}
     >
       <Icon name="plus" size={14} /> {t("Add")}
     </button>
   </div>
 
-  <SettingsSearch
-    class="provider-search"
-    label={t("Search providers")}
-    bind:value={settings.providerSearch}
-    results={() => list}
-  />
+  {#if !config || providerCount > 0}
+    <SettingsSearch
+      class="provider-search"
+      label={t("Search providers")}
+      bind:value={settings.providerSearch}
+      results={() => list}
+    />
+  {/if}
 
   <div class="provider-list" bind:this={list}>
     {#if !config}
@@ -128,10 +125,8 @@
           {/if}
         </button>
       {/each}
-      {#if settings.filteredProviders.length === 0}
-        <div class="st-empty" role="status">
-          {settings.providerSearch.trim() ? t("No results found.") : t("No providers.")}
-        </div>
+      {#if providerCount > 0 && settings.filteredProviders.length === 0}
+        <div class="st-empty" role="status">{t("No results found.")}</div>
       {/if}
     {/if}
   </div>

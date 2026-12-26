@@ -42,10 +42,10 @@ export default {
   "Select an active provider": "使用するプロバイダーを選択してください",
   "The active provider has no models": "使用中のプロバイダーにモデルがありません",
   Saved: "保存しました",
-  "Cannot delete the last provider": "最後のプロバイダーは削除できません",
   "Cannot delete the provider's last model": "プロバイダーの最後のモデルは削除できません",
   Copied: "コピーしました",
   "Could not copy. Try again.": "コピーできませんでした。もう一度お試しください。",
+  "Could not paste. Try again.": "貼り付けできませんでした。もう一度お試しください。",
   "Could not prepare the text. Try again.":
     "コピー用のテキストを生成できませんでした。再試行してください。",
   Reasoning: "推論",

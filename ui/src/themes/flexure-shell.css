@@ -157,6 +157,24 @@ html:root[data-theme="flexure"] {
     }
   }
 
+  /* A narrow window keeps every place in this row, so it takes its own height and hides nothing. */
+  .main-head[data-layout="focus"] {
+    position: relative;
+    top: 0;
+    right: 0;
+    flex: none;
+    min-height: 44px;
+    padding: 0 122px 0 8px;
+  }
+
+  .main-head[data-layout="focus"] ~ * .thread {
+    mask-image: none;
+  }
+
+  .main-head[data-layout="focus"] ~ * .thread-inner {
+    padding-top: 20px;
+  }
+
   .thread-surface,
   .task-workspace {
     position: relative;

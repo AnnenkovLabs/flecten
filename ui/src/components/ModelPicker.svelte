@@ -13,6 +13,7 @@
     readCollapsedProviders, saveCollapsedProviders,
   } from "../lib/model-picker-preferences";
   import { phone } from "../lib/phone.svelte";
+  import { settings } from "../lib/settings.svelte";
   import { REASONING_LABELS } from "../lib/settings-utils";
   import { themeState } from "../lib/theme.svelte";
   import type { ProviderInfo, ReasoningChoice } from "../lib/types";
@@ -88,7 +89,7 @@
   const activeProvider = $derived(providers.find((entry) => entry.id === provider));
   const activeModel = $derived(activeProvider?.models[model]);
   const activeLabel = $derived(model ? modelLabel(modelsOf(provider), model) : undefined);
-  const label = $derived(activeLabel?.name ?? placeholder ?? t("Select a model"));
+  const label = $derived(providers.length === 0 ? t("Connect a model") : (activeLabel?.name ?? placeholder ?? t("Select a model")));
 
   const current = $derived<Selection>({ provider, model, reasoning, variant });
   const shown = $derived(pending ?? current);
@@ -257,6 +258,7 @@
 
   function openPicker(): void {
     if (disabled) return;
+    if (providers.length === 0) return settings.connectProvider();
     open = true;
     query = "";
     pending = undefined;

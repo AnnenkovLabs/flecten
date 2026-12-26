@@ -127,6 +127,7 @@ pub(crate) fn parse(input: &Value) -> std::result::Result<HarnessConfig, String>
         }
     }
     let mut config: HarnessConfig = read(Value::Object(object)).map_err(described)?;
+    crate::defaults::fill_known(&mut config.providers);
     let issues = crate::validate::validate(&mut config);
     if issues.is_empty() {
         return Ok(config);

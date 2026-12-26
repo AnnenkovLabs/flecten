@@ -30,6 +30,7 @@
   import { useChat } from "../lib/run/chat-scope";
   import { listenComposerWindow } from "../lib/composer/window-events";
   import ComposerBar from "./ComposerBar.svelte";
+  import { settings } from "../lib/settings.svelte";
   import PromptEditor from "./composer/PromptEditor.svelte";
   import { type MentionSpan, sentDoc } from "../lib/composer/prompt-document";
   import { rememberFormatted, withoutChip } from "../lib/composer/formatted";
@@ -400,6 +401,7 @@
     if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
     if (providers.length === 0) {
       event.preventDefault();
+      settings.connectProvider();
       return;
     }
     if (preferences.sendShortcut === "modifier-enter" && !isModifier(event)) {

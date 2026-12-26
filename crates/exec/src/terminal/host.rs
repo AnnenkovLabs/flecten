@@ -76,6 +76,21 @@ pub(crate) fn host_environment() -> Environment {
         .collect()
 }
 
+/// The environment of this process without the variables of the app itself. A command that got
+/// `FLECTEN_PROFILE` would read and write the settings of the person instead of its own.
+pub fn outside_environment() -> Environment {
+    let mut environment = host_environment();
+    environment.retain(|name, _| !belongs_to_app(name));
+    environment
+}
+
+/// Whether `name` steers this process and means nothing to the programs it starts.
+pub(super) fn belongs_to_app(name: &str) -> bool {
+    ["FLECTEN_", "LIQUID_", "ELECTRON_", "NODE_CHANNEL_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
 /// `parts` below a Windows folder.
 pub(crate) fn windows_path(root: &str, parts: &[&str]) -> String {
     let mut path = root.trim_end_matches(['\\', '/']).to_owned();
@@ -84,4 +99,15 @@ pub(crate) fn windows_path(root: &str, parts: &[&str]) -> String {
         path.push_str(part);
     }
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::belongs_to_app;
+
+    #[test]
+    fn the_variables_of_the_app_stay_with_the_app() {
+        assert!(belongs_to_app("FLECTEN_PROFILE") && belongs_to_app("LIQUID_CONFIG"));
+        assert!(belongs_to_app("ELECTRON_RUN_AS_NODE") && !belongs_to_app("PATH"));
+    }
 }

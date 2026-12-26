@@ -41,10 +41,10 @@ export default {
   "Select an active provider": "Виберіть активного провайдера",
   "The active provider has no models": "В активного провайдера немає моделей",
   Saved: "Збережено",
-  "Cannot delete the last provider": "Не можна видалити останнього провайдера",
   "Cannot delete the provider's last model": "Не можна видалити останню модель провайдера",
   Copied: "Скопійовано",
   "Could not copy. Try again.": "Не вдалося скопіювати. Спробуйте ще раз.",
+  "Could not paste. Try again.": "Не вдалося вставити. Спробуйте ще раз.",
   "Could not prepare the text. Try again.":
     "Не вдалося підготувати текст для копіювання. Спробуйте ще раз.",
   Reasoning: "Міркування",

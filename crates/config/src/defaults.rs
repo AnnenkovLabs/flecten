@@ -127,6 +127,120 @@ pub fn builtin_providers() -> IndexMap<String, ProviderConfig> {
     .collect()
 }
 
+/// Lets a provider the user added at a known address speak its dialect: what it leaves to the app
+/// is taken from the shipped entry.
+pub(crate) fn fill_known(providers: &mut IndexMap<String, ProviderConfig>) {
+    let shipped = builtin_providers();
+    let unset = ProviderConfig::default();
+    for (id, provider) in providers {
+        let address = provider.base_url.trim_end_matches('/');
+        let known = shipped
+            .iter()
+            .find(|(known, entry)| *known == id || entry.base_url == address)
+            .map(|(_, entry)| entry)
+            .filter(|entry| entry.protocol == provider.protocol);
+        let Some(known) = known else { continue };
+        fill(
+            &mut provider.reasoning_replay,
+            &known.reasoning_replay,
+            &unset.reasoning_replay,
+        );
+        fill(
+            &mut provider.reasoning_details,
+            &known.reasoning_details,
+            &unset.reasoning_details,
+        );
+        fill(
+            &mut provider.thinking_param,
+            &known.thinking_param,
+            &unset.thinking_param,
+        );
+        fill(
+            &mut provider.thinking_keep,
+            &known.thinking_keep,
+            &unset.thinking_keep,
+        );
+        fill(
+            &mut provider.clear_thinking,
+            &known.clear_thinking,
+            &unset.clear_thinking,
+        );
+        fill(
+            &mut provider.preserve_thinking,
+            &known.preserve_thinking,
+            &unset.preserve_thinking,
+        );
+    }
+}
+
+fn fill<T: Clone + PartialEq>(value: &mut T, known: &T, unset: &T) {
+    if value == unset {
+        *value = known.clone();
+    }
+}
+
+/// Whether nobody set this entry up: it came with the app, has no key and no models. A local
+/// server needs no key, so it counts as set up once it is the chosen one.
+fn is_unused(id: &str, provider: &ProviderConfig, chosen: &str, keys: &[String]) -> bool {
+    let key = provider.api_key_env.as_ref();
+    builtin_providers()
+        .get(id)
+        .is_some_and(|shipped| shipped.base_url == provider.base_url)
+        && provider.models.is_empty()
+        && provider.api_key.is_none()
+        && provider.sign_in.is_none()
+        && provider.auth.is_none()
+        && provider.headers.is_empty()
+        && !key.is_some_and(|name| keys.contains(name))
+        && (key.is_some() || id != chosen)
+}
+
+/// The providers that settings besides the main choice name.
+fn named(config: &HarnessConfig) -> Vec<String> {
+    let choices = [
+        config.conversation.talker.as_ref(),
+        config.conversation.worker.as_ref(),
+        config.twin.as_ref().and_then(|twin| twin.model.as_ref()),
+        config
+            .skills
+            .scout
+            .as_ref()
+            .and_then(|scout| scout.model.as_ref()),
+    ];
+    let subagents = config.subagents.models.iter().flatten();
+    let choices = choices.into_iter().flatten();
+    let choices = choices.chain(subagents.map(|(_, choice)| choice));
+    let small = config.small_tasks.iter().map(|small| &small.provider);
+    let failover = config.failover.providers.iter().map(|next| &next.provider);
+    choices
+        .map(|choice| &choice.provider)
+        .chain(small)
+        .chain(failover)
+        .cloned()
+        .collect()
+}
+
+/// Leaves only the providers somebody set up. When the chosen one goes, a provider with models
+/// takes its place; with none left the choice stays as it was, for the provider added next.
+pub(crate) fn drop_unused(config: &mut HarnessConfig, keys: &[String]) {
+    let chosen = config.provider.clone();
+    let named = named(config);
+    config
+        .providers
+        .retain(|id, provider| named.contains(id) || !is_unused(id, provider, &chosen, keys));
+    if config.providers.contains_key(&chosen) {
+        return;
+    }
+    let next = config.providers.iter().find_map(|(id, provider)| {
+        let model = provider.models.keys().next()?;
+        Some((id.clone(), model.clone()))
+    });
+    if let Some((provider, model)) = next {
+        (config.provider, config.model) = (provider, model);
+        config.variant = None;
+    }
+}
+
 /// The settings of a new install.
 pub fn default_config() -> HarnessConfig {
     HarnessConfig::default()

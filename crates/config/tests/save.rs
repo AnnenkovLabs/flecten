@@ -1,7 +1,7 @@
 use fl_base::testing::temp_dir;
 use fl_config::{
-    LoadEnv, SaveOptions, load_config_with, load_secrets, save_config_with, save_secrets,
-    secrets_path,
+    LoadEnv, SaveOptions, default_config, load_config_with, load_secrets, save_config_with,
+    save_secrets, secrets_path,
 };
 use serde_json::json;
 
@@ -10,7 +10,7 @@ use crate::{load, read, write};
 #[tokio::test]
 async fn keys_go_to_the_secret_store_and_follow_their_address() {
     let directory = temp_dir();
-    let mut config = load(&directory).await.unwrap();
+    let mut config = default_config();
     config.providers["openai"].api_key = Some("sk-test".to_owned());
     let path = save_config_with(
         &directory,
@@ -103,7 +103,7 @@ async fn environment_overrides_are_never_saved() {
 #[tokio::test]
 async fn broken_files_are_not_overwritten() {
     let directory = temp_dir();
-    let mut config = load(&directory).await.unwrap();
+    let mut config = default_config();
     let file = directory.join("flecten.config.json");
     std::fs::write(&file, "{ broken").unwrap();
     let options = SaveOptions::default;
@@ -177,7 +177,7 @@ async fn keys_saved_at_the_same_time_all_stay() {
         save_secrets(&directory, secrets, Vec::new())
     };
     keep("anthropic", "first").await.unwrap();
-    let mut config = load(&directory).await.unwrap();
+    let mut config = default_config();
     config.providers["openai"].api_key = Some("second".to_owned());
     let settings = save_config_with(
         &directory,
