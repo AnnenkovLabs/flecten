@@ -85,7 +85,7 @@ fn flac(bytes: &[u8]) -> Option<f64> {
     }
     let packed = u64::from_be_bytes(bytes[18..26].try_into().ok()?);
     let (rate, samples) = (packed >> 44, packed & 0xf_ffff_ffff);
-    (rate > 0 && samples > 0).then(|| samples as f64 / rate as f64)
+    (rate > 0 && samples > 0).then_some(samples as f64 / rate as f64)
 }
 
 fn wav(bytes: &[u8]) -> Option<f64> {

@@ -6,6 +6,8 @@ for arg do
   case "$arg" in
     # zig names its target itself and does not know the names of Rust.
     --target=* | -m64) ;;
+    # A fix for one old ARM processor, which the linker of zig does not have.
+    -Wl,--fix-cortex-a53-843419) ;;
     -lgcc_s) set -- "$@" -lunwind ;;
     *) set -- "$@" "$arg" ;;
   esac

@@ -82,7 +82,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpipewire-0.3-dev libwayland-dev libvulkan-dev glslc libshaderc-dev spirv-headers clang libclang-dev cmake pkg-config
+          sudo apt-get install -y libpipewire-0.3-dev libwayland-dev libfontconfig1-dev libvulkan-dev glslc libshaderc-dev spirv-headers clang libclang-dev cmake pkg-config
       - name: Build Flamewake for release installers
         if: env.BUILD_INSTALLERS == 'true'
         run: bun run build:flamewake --optional
