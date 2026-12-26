@@ -163,10 +163,14 @@ html:root[data-theme="flexure"] {
   }
 
   /* The panel on the right is cut into the window. */
-  .panel {
+  aside.panel {
     border: 0;
     background: var(--panel);
     box-shadow: inset 1px 0 0 var(--shade), inset 5px 0 5px rgb(3 3 5 / 0.5), inset 16px 0 18px rgb(3 3 5 / 0.3);
+  }
+
+  &[style*="color-scheme: light"] aside.panel {
+    box-shadow: inset 1px 0 0 var(--shade), inset 5px 0 8px rgb(60 55 80 / 0.06);
   }
 
   /* The heads of the other places end where the window buttons begin. */
@@ -180,7 +184,7 @@ html:root[data-theme="flexure"] {
   }
 
   /* Its row of tabs ends where the window buttons begin. */
-  .panel .dock-bar {
+  aside.panel .dock-bar {
     padding-right: 122px;
     border-bottom: 0;
     background: none;
