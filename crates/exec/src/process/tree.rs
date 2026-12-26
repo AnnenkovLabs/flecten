@@ -200,7 +200,8 @@ mod tests {
         let mark = fl_base::hash::uuid();
         for _ in 0..20 {
             let mut child = std::process::Command::new("sh")
-                .args(["-c", "for i in $(seq 200); do sleep 30 & done"])
+                // A shell that ended before the look would leave no trace of its children.
+                .args(["-c", "for i in $(seq 200); do sleep 30 & done; wait"])
                 .env("MARK", &mark)
                 .spawn()
                 .unwrap();
@@ -208,13 +209,20 @@ mod tests {
             super::kill_process_tree(child.id(), fl_ports::KillSignal::Kill, false);
             child.wait().unwrap();
         }
-        // Those that got the signal may need a moment.
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let mut left = super::list();
-        left.retain(|entry| {
-            std::fs::read(format!("/proc/{}/environ", entry.pid))
-                .is_ok_and(|text| String::from_utf8_lossy(&text).contains(&mark))
-        });
+        let running = || {
+            let mut left = super::list();
+            left.retain(|entry| {
+                std::fs::read(format!("/proc/{}/environ", entry.pid))
+                    .is_ok_and(|text| String::from_utf8_lossy(&text).contains(&mark))
+            });
+            left
+        };
+        // Those that got the signal may need a moment on a busy computer.
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !running().is_empty() && std::time::Instant::now() < limit {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let left = running();
         for entry in &left {
             super::kill_process_tree(entry.pid, fl_ports::KillSignal::Kill, false);
         }
