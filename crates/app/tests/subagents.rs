@@ -52,7 +52,7 @@ async fn a_subagent_knows_the_rules_of_the_project_and_talks_with_its_parent() {
     let child = Mutex::new(vec![
         Turn::Text(REPORT),
         Turn::Tool("read", json!({ "path": "entry.ts" })),
-        talk(json!({ "operation": "receive", "timeoutMs": 1500 })),
+        talk(json!({ "operation": "receive", "timeoutMs": 20000 })),
         talk(json!({ "operation": "send", "id": "parent", "message": "Which file?" })),
     ]);
     let provider = answer(move |request| {

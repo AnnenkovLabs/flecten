@@ -289,5 +289,7 @@ export async function runSteps(context: StepContext, steps: readonly Step[]): Pr
     }
   }
   await settle(tab, signal);
-  return { done, notes, taken: false };
+  // A slow page asks only after the last step.
+  const asked = context.asks();
+  return { done, notes: asked ? [...notes, asked] : notes, taken: false };
 }
