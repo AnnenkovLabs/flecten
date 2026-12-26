@@ -8,7 +8,7 @@ mod state;
 mod update_settings;
 
 pub use canonical::{
-    canonical_existing_path, canonical_path, relative_posix, resolve, resolve_from,
+    canonical_existing_path, canonical_path, real_path, relative_posix, resolve, resolve_from,
 };
 pub use daemon_record::*;
 pub use inside::{below, canonical_or_resolved, display_path, is_inside};

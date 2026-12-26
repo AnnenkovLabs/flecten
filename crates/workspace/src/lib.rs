@@ -68,7 +68,7 @@ fn check_path(path: &str) -> Result<()> {
 fn resolve_in_project(cwd: &Path, path: &str) -> Result<(PathBuf, PathBuf)> {
     let root = fl_base::paths::canonical_existing_path(cwd)?;
     let wanted = fl_base::paths::resolve_from(&root, Path::new(path));
-    let target = std::fs::canonicalize(&wanted)
+    let target = fl_base::paths::real_path(&wanted)
         .map_err(|_| Error::new(fl_base::codes::NOT_FOUND, format!("file not found: {path}")))?;
     if !target.starts_with(&root) {
         return Err(Error::invalid(format!(

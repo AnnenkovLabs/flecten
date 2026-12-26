@@ -171,3 +171,17 @@ async fn refreshes_share_one_run_and_an_empty_list_changes_nothing() {
         tokio::time::timeout(std::time::Duration::from_millis(50), entered.notified()).await;
     assert!(again.is_err(), "nothing is asked after the end");
 }
+
+#[tokio::test]
+async fn a_server_that_never_answers_does_not_hold_up_the_end() {
+    let folder = fl_base::testing::temp_dir();
+    let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let host = relay(&serve(String::new(), entered.clone(), release).await);
+    let refresh = refresher(&host, &folder);
+    let run = tokio::spawn(refresh.refresh());
+    entered.notified().await;
+    let end = tokio::time::timeout(std::time::Duration::from_secs(5), refresh.dispose());
+    end.await.expect("the end waits for no server");
+    run.await.expect("run");
+    assert_eq!(host.commits(), 0);
+}

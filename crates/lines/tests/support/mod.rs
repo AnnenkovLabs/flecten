@@ -156,7 +156,7 @@ impl Stage {
     /// The same before anything is loaded.
     pub fn idle(turns: Vec<Turn>, files: &[(&str, String)]) -> Self {
         let profile = temp_dir();
-        let root = fs::canonicalize(&*profile).unwrap();
+        let root = fl_base::paths::real_path(&profile).unwrap();
         let (cwd, project) = (root.join("lines"), root.join("project"));
         fs::create_dir_all(&project).unwrap();
         fs::create_dir_all(&cwd).unwrap();

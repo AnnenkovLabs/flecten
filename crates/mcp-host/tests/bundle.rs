@@ -71,7 +71,10 @@ async fn an_extension_is_unpacked_and_asks_for_its_values() {
         panic!("not local");
     };
     let folder = cwd.as_deref().expect("folder");
-    assert_eq!(command, &format!("{folder}/server/run"));
+    assert_eq!(
+        std::path::Path::new(command),
+        std::path::Path::new(folder).join("server/run")
+    );
     assert_eq!(
         args,
         &[

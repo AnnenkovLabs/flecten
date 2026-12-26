@@ -13,7 +13,7 @@ use crate::support::{pack, write};
 fn development(folders: &[&std::path::Path]) -> ModulesConfig {
     let development = folders
         .iter()
-        .map(|path| path.to_string_lossy().into_owned())
+        .map(|path| fl_base::paths::resolve(path).to_string_lossy().into_owned())
         .collect();
     ModulesConfig {
         development,

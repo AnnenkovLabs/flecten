@@ -1,6 +1,6 @@
 # Bugs of the TypeScript core, fixed in Rust
 
-The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 471 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
+The core was rewritten from TypeScript to Rust after version 0.2.12. This file lists the 473 bugs of the old code that were found on the way, or reported by people at that time, and are fixed in the new one. Most were found by reading the code, so not every one was seen to happen.
 
 Each entry says what a person or the model noticed, where the cause was in the old sources (paths of the tag `v0.2.12` or before), and what the Rust core does instead. The names below the headings are the crates in `crates/`.
 
@@ -9,9 +9,9 @@ Each entry says what a person or the model noticed, where the cause was in the o
 | [Safety: commands, paths and secrets](#safety-commands-paths-and-secrets) | 50 |
 | [Files, edits and undo](#files-edits-and-undo) | 43 |
 | [Commands, terminals and sandboxes](#commands-terminals-and-sandboxes) | 56 |
-| [Chats and their storage](#chats-and-their-storage) | 62 |
+| [Chats and their storage](#chats-and-their-storage) | 63 |
 | [Context, memory and prompts](#context-memory-and-prompts) | 34 |
-| [Models and providers](#models-and-providers) | 56 |
+| [Models and providers](#models-and-providers) | 57 |
 | [Subagents, plans and the agent's own tools](#subagents-plans-and-the-agents-own-tools) | 23 |
 | [Lines, GitHub and git](#lines-github-and-git) | 34 |
 | [Computers, moving chats and the background service](#computers-moving-chats-and-the-background-service) | 21 |
@@ -1020,6 +1020,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Cause: SMB shares and some other disks refuse the link with the former folder name, and the refusal failed the whole migration.
 - In Rust: the migration finishes without the link, and makes it later when the disk allows it.
 
+#### On Windows two store folders with chats are never merged
+- Where: src/store/storage-migration/merge.ts:101
+- Cause: the merged list of chats is expected to have the file mode 0600, but Windows reports 0666 for every file that can be written, so the last check always fails.
+- In Rust: the check expects the mode that the system reports.
+
 ### loop
 
 #### A message to a subagent is accepted during its last answer and never read
@@ -1606,6 +1611,11 @@ Each entry says what a person or the model noticed, where the cause was in the o
 - Where: src/app/provider-auto-refresh.ts:160-178
 - Cause: the catalog timer was created only when the setting was on at start.
 - In Rust: the timer always runs and reads the setting at each tick.
+
+#### Closing the app waits for a slow model catalog or provider
+- Where: src/app/provider-auto-refresh.ts:202
+- Cause: the end of the core waits until the requests of the refresh have come back.
+- In Rust: the end cancels the requests. A change of the settings that has begun is still finished.
 
 ## Subagents, plans and the agent's own tools
 

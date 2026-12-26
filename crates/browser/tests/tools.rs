@@ -204,10 +204,13 @@ async fn the_agent_opens_reads_and_saves_what_the_page_loaded() {
     let read = chat.run("browser_read", json!({ "find": "eur" })).await;
     let text = "Title: Shop\n\n# Prices\nTea 5 EUR\nBuy";
     assert!(read.output.ends_with(text), "{read:?}");
-    let outside = json!({ "steps": [{ "do": "upload", "ref": "e1", "paths": ["/etc/hostname"] }] });
+    let outside = json!({ "steps": [{ "do": "upload", "ref": "e1", "paths": [fl_base::testing::absolute("/etc/hostname")] }] });
     let outside = chat.run("browser_act", outside).await;
     assert!(
-        error(&outside).starts_with("The browser may not read /etc/hostname."),
+        error(&outside).starts_with(&format!(
+            "The browser may not read {}.",
+            fl_base::testing::absolute("/etc/hostname")
+        )),
         "{outside:?}"
     );
     let failed = chat

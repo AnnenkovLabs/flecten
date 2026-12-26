@@ -14,7 +14,7 @@ impl Temp {
     pub fn new() -> Self {
         let path = std::env::temp_dir().join(format!("fbx-{}", hash::uuid()));
         std::fs::create_dir_all(&path).unwrap();
-        Self(std::fs::canonicalize(path).unwrap())
+        Self(fl_base::paths::real_path(path.as_ref()).unwrap())
     }
 }
 

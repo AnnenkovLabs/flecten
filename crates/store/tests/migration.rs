@@ -280,7 +280,8 @@ async fn a_conflict_changes_nothing_and_can_be_corrected() {
         put(&legacy(&dir, path), &right);
         let error = message(migrate(&[&dir])).await;
         assert!(error.starts_with(&format!("Storage conflict at {path}.")));
-        assert!(error.contains(kept(&dir, "originals").to_str().unwrap()));
+        let originals = fl_base::paths::resolve(&kept(&dir, "originals"));
+        assert!(error.contains(originals.to_str().unwrap()));
         assert!(error.ends_with("Keep saved copies unchanged."));
         assert!(
             message(migrate(&[&dir]))

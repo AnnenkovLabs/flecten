@@ -72,10 +72,11 @@ fn a_watch_names_what_changed_below_it() {
 #[test]
 fn scripts_run_in_the_javascript_helper() {
     // The checkout has its helper or the message says what to do; nothing in between.
-    match fl_base::js::script_command(Path::new("/work/script.ts")) {
+    let script = fl_base::testing::absolute("/work/script.ts");
+    match fl_base::js::script_command(Path::new(&script)) {
         Ok(command) => assert_eq!(
             command.args[command.args.len() - 2..],
-            ["--script-host", "/work/script.ts"]
+            ["--script-host", script.as_str()]
         ),
         Err(error) => assert!(error.message.contains("flecten-js is missing")),
     }

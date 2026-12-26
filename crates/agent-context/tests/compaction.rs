@@ -172,7 +172,7 @@ async fn a_hook_can_refuse_and_a_full_window_then_fails() {
 #[tokio::test]
 async fn a_long_page_is_cut_inside_and_work_goes_on() {
     let folder = temp_dir();
-    let chat = bench(&folder, 30_000, long_page(100, 500));
+    let chat = bench(&folder, 30_000, long_page(105, 500));
     let result = compact_context_if_needed(&chat.history, &chat.options)
         .await
         .unwrap();

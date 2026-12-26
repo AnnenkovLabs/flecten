@@ -16,7 +16,7 @@ use crate::operations::asking;
 use crate::support::{lock, until};
 
 fn saved(profile: &Path) -> Value {
-    let root = std::fs::canonicalize(profile).unwrap();
+    let root = fl_base::paths::real_path(profile).unwrap();
     let text = std::fs::read_to_string(root.join("lines/github.json")).unwrap();
     serde_json::from_str(&text).unwrap()
 }
@@ -54,7 +54,7 @@ async fn a_conflict_is_resolved_in_a_sandbox_and_pushed_as_a_merge_commit() {
         fake,
         github,
     } = &world;
-    let root = std::fs::canonicalize(&*stage.profile).unwrap();
+    let root = fl_base::paths::real_path(&stage.profile).unwrap();
     let bare = root.join("remotes/acme/widgets.git");
     std::fs::create_dir_all(&bare).unwrap();
     git(&bare, &["init", "--bare", "-b", "main"]);
@@ -201,7 +201,7 @@ async fn a_finished_sandbox_becomes_a_draft_pull_request_on_a_branch_of_its_own(
         fake,
         github,
     } = &world;
-    let root = std::fs::canonicalize(&*stage.profile).unwrap();
+    let root = fl_base::paths::real_path(&stage.profile).unwrap();
     let bare = root.join("remotes/acme/widgets.git");
     std::fs::create_dir_all(&bare).unwrap();
     git(&bare, &["init", "--bare", "-b", "main"]);

@@ -41,10 +41,16 @@ async fn refuses_paths_outside_the_workspace() {
     let (_dir, root, outside) = workspace();
     let policy = policy(&root);
     let secret = outside.join("secret.txt");
+    let shown = secret.display().to_string();
+    // Paths of Windows are named as the rules spell them.
+    let shown = if cfg!(windows) {
+        shown.replace('\\', "/").to_lowercase()
+    } else {
+        shown
+    };
     let decision = read(&policy, "../outside/secret.txt").await;
     let expected = format!(
-        "Read \"{}\" denied: path is outside the workspace (\"{}\").",
-        secret.display(),
+        "Read \"{shown}\" denied: path is outside the workspace (\"{}\").",
         root.display()
     );
     assert_eq!((decision.allowed, decision.reason), (false, expected));
@@ -205,9 +211,13 @@ fn checks_the_programs_and_hosts_of_a_command() {
     }
     denied("timeout 5 sudo ls");
     denied("");
+    let place = fl_base::paths::resolve(Path::new("/etc/passwd"));
     assert_eq!(
         denied("cat /etc/passwd"),
-        "Shell: path \"/etc/passwd\" is outside allowed workspace roots."
+        format!(
+            "Shell: path \"{}\" is outside allowed workspace roots.",
+            place.display()
+        )
     );
     denied("cat ~/notes.txt");
     assert!(offline.check_shell("cat ./a > ./b", None).allowed);

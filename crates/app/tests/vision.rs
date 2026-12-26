@@ -127,7 +127,8 @@ async fn a_model_without_eyes_gets_a_description_from_the_cheapest_one_that_sees
     let kept = home
         .project
         .join(format!(".flecten/sessions/{CHAT}/attachments/{id}.bin"));
-    assert!(blind[0].to_string().contains(&*kept.to_string_lossy()));
+    let told = json!(fl_base::paths::resolve(&kept)).to_string();
+    assert!(blind[0].to_string().contains(told.trim_matches('"')));
     assert_eq!(std::fs::read(kept).unwrap(), image);
 
     let waiting = json!({ "type": "steer", "sessionId": CHAT, "text": "Queued image", "attachments": [pasted] });

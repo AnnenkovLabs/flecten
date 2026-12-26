@@ -86,9 +86,14 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
             "(literal \"/dev/zero\")",
             "(subpath \"/dev/fd\")",
             "(literal \"/dev/stdin\")",
+            "(literal \"/dev/stdout\")",
+            "(literal \"/dev/stderr\")",
             "(literal \"/dev/urandom\")",
             "(literal \"/dev/random\")",
             "(literal \"/dev/tty\")",
+            // A program finds the name of its terminal by looking through the folder.
+            "(literal \"/dev\")",
+            "(regex #\"^/dev/ttys[0-9]+$\")",
             "(literal \"/private/var/select/sh\")",
         ],
     );
@@ -189,7 +194,7 @@ fn git_folders(workspace: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::profile;
     use fl_ports::OsSandbox;
@@ -237,7 +242,7 @@ mod tests {
             workspace_root: link,
             ..OsSandbox::default()
         });
-        let name = std::fs::canonicalize(&project).unwrap();
+        let name = fl_base::paths::real_path(&project).unwrap();
         assert!(
             text.contains(&format!("(subpath \"{}\")", name.display())),
             "{text}"

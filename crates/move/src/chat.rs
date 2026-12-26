@@ -278,7 +278,7 @@ mod tests {
             "summary": r"see C:\p\.flecten\sessions\s\pages\1.md",
         });
         assert!(repoint(&mut event, &moved));
-        let page = here.join(".flecten/sessions/s/pages/1.md");
+        let page = fl_base::paths::resolve(&here.join(".flecten/sessions/s/pages/1.md"));
         assert_eq!(event["summary"], format!("see {}", page.display()));
     }
 

@@ -20,9 +20,13 @@ fn verdicts(line: &str, rule: &str, cwd: &Path, root: &Path) -> Vec<TargetVerdic
         .collect()
 }
 
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 fn inside(path: &str, glob: bool) -> TargetVerdict {
     TargetVerdict::Inside {
-        path: path.into(),
+        path: native(path),
         glob,
     }
 }
@@ -133,11 +137,18 @@ fn judges_targets_against_the_workspace() {
     let root = dir.join("repo");
     std::fs::create_dir_all(root.join("src")).unwrap();
     let judge = |line: &str| verdicts(line, "rm-recursive", &root, &root);
-    let git_dir = |path: &str| TargetVerdict::GitDir { path: path.into() };
+    let git_dir = |path: &str| TargetVerdict::GitDir { path: native(path) };
     let unknown = |word: &str| TargetVerdict::Unknown { word: word.into() };
     assert_eq!(judge("rm -rf build"), [inside("build", false)]);
     assert_eq!(judge("rm -rf ../other"), [outside(dir.join("other"))]);
-    assert_eq!(judge("rm -rf /"), [outside("/")]);
+    let top = root.ancestors().last().unwrap();
+    assert_eq!(judge("rm -rf /"), [outside(top)]);
+    // Windows has more than one root, and Git Bash writes a drive as a folder.
+    for place in ["/etc/hosts", "/c/Users/a"] {
+        let line = format!("rm -rf {place}");
+        assert_eq!(judge(&line), [outside(top.join(&place[1..]))]);
+        assert_eq!(judge(&format!("cd {place}; rm -rf {place}")), judge(&line));
+    }
     assert_eq!(judge("rm -rf $TARGET"), [unknown("$TARGET")]);
     assert_eq!(judge("rm -rf ~/x"), [unknown("~/x")]);
     assert_eq!(judge("rm -rf .git"), [git_dir(".git")]);

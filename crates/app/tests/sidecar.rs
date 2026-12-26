@@ -85,7 +85,12 @@ async fn answers_every_request_once_and_ends_with_its_input() {
     let terminal = sidecar
         .get(json!({ "type": "ide.terminal", "action": "list" }))
         .await;
-    assert_eq!(terminal["terminal"]["profiles"][0]["shell"], "/bin/sh");
+    let shell = &terminal["terminal"]["profiles"][0]["shell"];
+    assert!(if cfg!(windows) {
+        shell.is_string()
+    } else {
+        shell == "/bin/sh"
+    });
     sidecar.end().await;
 }
 

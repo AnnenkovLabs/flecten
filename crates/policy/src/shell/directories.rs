@@ -128,7 +128,7 @@ pub(crate) fn place(word: &ShellWord) -> Option<PathBuf> {
 /// Where `cd to` leads from a folder; an absolute path leads there from an unknown one too.
 pub(crate) fn go(from: Option<&Path>, to: Option<PathBuf>) -> Option<PathBuf> {
     let to = to?;
-    if to.is_absolute() {
+    if to.has_root() {
         return Some(to);
     }
     Some(from?.join(to))

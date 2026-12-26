@@ -50,7 +50,8 @@ fn writes_stay_inside_the_workspace() {
 #[test]
 fn a_tilde_is_the_home_folder_with_either_slash() {
     let home = fl_base::paths::home_dir();
-    let work = Path::new("/work");
+    let work = fl_base::testing::absolute("/work");
+    let work = Path::new(&work);
     for (path, expected) in [
         ("~", home.clone()),
         ("~/docs/a.txt", home.join("docs/a.txt")),

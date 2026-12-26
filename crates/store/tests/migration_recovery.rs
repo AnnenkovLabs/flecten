@@ -305,7 +305,11 @@ async fn a_former_name_that_is_gone_is_linked_again() {
     old_store(&dir);
     migrate(&[&dir]).await.unwrap();
     accept(&dir).await.unwrap();
-    std::fs::remove_file(dir.join(".liquid")).unwrap();
+    // On Windows the link is one of a folder.
+    let link = dir.join(".liquid");
+    std::fs::remove_file(&link)
+        .or_else(|_| std::fs::remove_dir(&link))
+        .unwrap();
     let roots = [dir.to_path_buf()];
     assert!(
         !fl_store::storage_migration::inspect_storage_migration(&roots)

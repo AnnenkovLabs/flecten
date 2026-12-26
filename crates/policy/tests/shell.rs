@@ -21,7 +21,12 @@ fn names(line: &str) -> Vec<String> {
 }
 
 fn paths(line: &str) -> Vec<PathBuf> {
-    shell_paths(line, Path::new("/work"))
+    shell_paths(line, &rooted("/work"))
+}
+
+/// A path as the system completes it: on the present drive of Windows.
+fn rooted(path: &str) -> PathBuf {
+    fl_base::paths::resolve(Path::new(path))
 }
 
 #[test]
@@ -164,6 +169,10 @@ fn names_the_files_of_a_line() {
         ("cat << /srv/end\n/srv/end", vec![]),
     ];
     for (line, expected) in cases {
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|path| fl_base::paths::resolve(path))
+            .collect();
         assert_eq!(paths(line), expected, "{line}");
     }
 }
@@ -173,15 +182,15 @@ fn what_runs_on_the_other_side_of_ssh_names_no_local_file() {
     let line = r#"ssh -vv -p 2222 -i /keys/id -o UserKnownHostsFile=/keys/hosts user@host 'cd /workspace && python -c '\''open("/data/frame", "w").write("x")'\''' > /local/output"#;
     assert_eq!(
         paths(line),
-        ["/keys/id", "/keys/hosts", "/local/output"].map(PathBuf::from)
+        ["/keys/id", "/keys/hosts", "/local/output"].map(rooted)
     );
     let line = "ssh -o 'ProxyCommand=cat /local/proxy' host 'cat /remote/file'";
-    assert_eq!(paths(line), [PathBuf::from("/local/proxy")]);
+    assert_eq!(paths(line), [rooted("/local/proxy")]);
     let line = r#"ssh host "cat $(cat /local/substitution) /remote/file""#;
-    assert_eq!(paths(line), [PathBuf::from("/local/substitution")]);
+    assert_eq!(paths(line), [rooted("/local/substitution")]);
     assert_eq!(
         paths("ssh -i/keys/id -- host '/remote/thing'"),
-        [PathBuf::from("/keys/id")]
+        [rooted("/keys/id")]
     );
     let argv = &parse_shell("ssh -p 22 me@host ls").commands[0].argv;
     assert_eq!(

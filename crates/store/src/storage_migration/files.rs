@@ -77,6 +77,9 @@ pub fn read_link(path: &Path) -> Result<PathBuf> {
     fs::read_link(path).map_err(|error| Error::file("read", path, error))
 }
 
+/// What `mode_of` says of a file made for its owner alone.
+pub const PRIVATE_FILE: u32 = if cfg!(windows) { 0o666 } else { 0o600 };
+
 #[cfg(unix)]
 pub fn mode_of(info: &Metadata) -> u32 {
     std::os::unix::fs::PermissionsExt::mode(&info.permissions()) & 0o777

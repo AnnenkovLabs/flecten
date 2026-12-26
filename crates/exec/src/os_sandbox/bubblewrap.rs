@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use fl_ports::OsSandbox;
@@ -37,7 +36,7 @@ pub(super) fn arguments(policy: &OsSandbox, cwd: &Path) -> Vec<String> {
         .read_only_paths
         .iter()
         .filter(|path| !path.as_os_str().is_empty() && path.exists())
-        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
+        .map(|path| fl_base::paths::real_path(path).unwrap_or_else(|_| path.clone()))
         .filter(|path| path != temporary);
     for path in unique(read_only) {
         args.paths("--ro-bind", &[&path, &path]);

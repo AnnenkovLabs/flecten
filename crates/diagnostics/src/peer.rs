@@ -279,8 +279,10 @@ mod tests {
 
     #[test]
     fn a_reencoded_uri_names_the_same_file() {
-        let file = Path::new("/tmp/a b/x.py");
-        assert!(names("file:///tmp/a%20b/x%2Epy", file));
-        assert!(!names("file:///tmp/other.py", file));
+        let file = fl_base::testing::absolute("/tmp/a b/x.py");
+        let drive = if cfg!(windows) { "/C:" } else { "" };
+        let is_named = |path: &str| names(&format!("file://{drive}{path}"), Path::new(&file));
+        assert!(is_named("/tmp/a%20b/x%2Epy"));
+        assert!(!is_named("/tmp/other.py"));
     }
 }

@@ -12,7 +12,7 @@ use fl_base::{Error, Result, hash, json};
 use fl_events::storage::SessionSummary;
 use serde::{Deserialize, Serialize};
 
-use super::files::durable_write;
+use super::files::{PRIVATE_FILE, durable_write};
 use super::manifest::{
     Content, Entry, Scope, compare_paths, copy_entry, finish_directories, is_rebuildable, manifest,
 };
@@ -150,7 +150,7 @@ fn merged_index(state: &Transaction, indexes: Vec<Selection>) -> Result<Option<S
     };
     let text = serde_json::to_string_pretty(&file)? + "\n";
     let content = Content::File {
-        mode: 0o600,
+        mode: PRIVATE_FILE,
         hash: hash::sha256_hex(text.as_bytes()),
         size: text.len() as u64,
     };

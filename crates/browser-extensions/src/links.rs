@@ -1,6 +1,5 @@
 //! Where the entries of an archive may go: nothing is written or linked outside the target.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use fl_base::paths::resolve_from;
@@ -41,7 +40,7 @@ fn link(to: &str, path: &Path, end: &Path) -> std::io::Result<()> {
     };
     // Windows allows links only to administrators and in developer mode.
     match made {
-        Err(_) if end.is_file() => fs::copy(end, path).map(drop),
+        Err(_) if end.is_file() => std::fs::copy(end, path).map(drop),
         other => other,
     }
 }
@@ -56,7 +55,7 @@ pub fn place_links(target: &Path, links: &[Link]) -> Result<()> {
     let end_of =
         |item: &Link| resolve_from(item.path.parent().unwrap_or(&target), Path::new(&item.to));
     for item in links {
-        if Path::new(&item.to).is_absolute() || !inside(&end_of(item), &target) {
+        if Path::new(&item.to).has_root() || !inside(&end_of(item), &target) {
             return Err(unsafe_link(&item.path));
         }
     }
@@ -65,9 +64,10 @@ pub fn place_links(target: &Path, links: &[Link]) -> Result<()> {
             .map_err(|error| Error::file("link", &item.path, error))?;
     }
     // A link that goes through another one can end somewhere else than its text says.
-    let root = fs::canonicalize(&target).map_err(|error| Error::file("resolve", &target, error))?;
+    let root = fl_base::paths::real_path(&target)
+        .map_err(|error| Error::file("resolve", &target, error))?;
     for item in links {
-        let real = fs::canonicalize(&item.path)
+        let real = fl_base::paths::real_path(&item.path)
             .map_err(|error| Error::file("resolve", &item.path, error))?;
         if !inside(&real, &root) {
             return Err(unsafe_link(&item.path));

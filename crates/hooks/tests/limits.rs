@@ -1,10 +1,12 @@
 //! What a hook gets, which events it may stop and how much it may print.
 
+#[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fl_base::Abort;
+#[cfg(unix)]
 use fl_base::testing::temp_dir;
 use fl_events::approval::{PermissionAction, PermissionPolicy};
 use fl_events::hooks::{
@@ -140,6 +142,7 @@ async fn a_run_keeps_the_place_and_the_name_of_its_hook() {
     assert_eq!(shown, expected);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_failed_command_decides_nothing() {
     let script = r#"echo '{"decision":"deny","additionalContext":"ignore me"}'; exit 1"#;
@@ -360,6 +363,7 @@ async fn an_endpoint_has_a_limit_of_time() {
     assert_eq!(outcome.runs[0].error.as_deref(), Some("hook timed out"));
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_stop_ends_a_running_hook_and_one_that_waits_for_its_turn() {
     let dir = temp_dir();

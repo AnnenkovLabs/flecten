@@ -57,6 +57,7 @@ fn works_with_a_home_of_its_own() {
         .args(["commands::inside_", "--ignored", "--nocapture"])
         .env("FLECTEN_PROFILE", &*profile)
         .env("HOME", &*profile)
+        .env("USERPROFILE", &*profile)
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("GIT_CONFIG_GLOBAL")
         .status()

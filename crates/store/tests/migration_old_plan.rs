@@ -12,11 +12,16 @@ use crate::support::{put, read_json, text};
 
 /// A plan of the first version, which hashed the caches too.
 fn full_plan(root: &Path, phase: &str) -> Value {
+    let (file_mode, folder_mode) = if cfg!(windows) {
+        (0o666, 0o666)
+    } else {
+        (0o600, 0o700)
+    };
     let file = |path: &str| {
         let bytes = fs::read(current(root, path)).unwrap();
-        json!({ "path": path, "kind": "file", "mode": 0o600, "hash": sha256_hex(&bytes), "size": bytes.len() })
+        json!({ "path": path, "kind": "file", "mode": file_mode, "hash": sha256_hex(&bytes), "size": bytes.len() })
     };
-    let entries = json!([file("memory.json"), { "path": "shadow", "kind": "directory", "mode": 0o700 }, file("shadow/a")]);
+    let entries = json!([file("memory.json"), { "path": "shadow", "kind": "directory", "mode": folder_mode }, file("shadow/a")]);
     json!({
         "version": 1, "root": root, "phase": phase, "alias": false,
         "sources": [{ "name": "current", "entries": entries }],
@@ -118,7 +123,9 @@ async fn a_damaged_or_hostile_record_is_refused() {
     for record in ["{".to_owned(), hostile.to_string(), future.to_string()] {
         put(&kept(&dir, "state.json"), &record);
         let error = migrate(&[&dir]).await.unwrap_err();
-        let place = kept(&dir, "state.json").display().to_string();
+        let place = fl_base::paths::resolve(&kept(&dir, "state.json"))
+            .display()
+            .to_string();
         assert!(error.message.contains(&place), "{}", error.message);
         assert_eq!(text(&kept(&dir, "state.json")), record);
         assert_eq!(text(&current(&dir, "memory.json")), "original memory");

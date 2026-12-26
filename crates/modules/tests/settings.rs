@@ -79,7 +79,7 @@ async fn a_module_is_installed_trusted_switched_and_removed_through_commands() {
     let state = change(json!({ "operation": "install", "path": source }))
         .await
         .unwrap();
-    let path = workspace.cwd.join(".flecten/modules/hello");
+    let path = fl_base::paths::resolve(&workspace.cwd.join(".flecten/modules/hello"));
     let revision = read_module(&path).unwrap().revision;
     let expected = json!({
         "moduleState": {

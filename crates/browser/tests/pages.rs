@@ -1,14 +1,11 @@
 use std::time::{Duration, Instant};
 
 use fl_base::{Abort, Error, codes};
-use fl_browser::{BrowserEvent, BrowserLimits, Control, Status};
 use fl_browser_vault::VisitQuery;
 use fl_proto_services::browser_extensions::BrowserMode;
 use serde_json::json;
 
-use crate::common::{
-    Bench, bench, bench_alone, element, helper_processes, is_running, request, until,
-};
+use crate::common::{bench, element, request, until};
 
 const LIST: &str = r#"<title>List</title><h1>List</h1><label>Item <input id="item"></label>
 <button onclick="document.querySelector('ul').insertAdjacentHTML('beforeend',
@@ -145,88 +142,4 @@ async fn a_cancelled_call_ends_at_once_and_so_does_a_stuck_script() {
     }
     assert!(bench.service.state("b").is_none());
     bench.dispose().await;
-}
-
-async fn gone(processes: &[u32]) {
-    until("the end of the processes", || {
-        !processes.iter().any(|pid| is_running(*pid))
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_dead_helper_fails_its_browsers_and_the_next_open_starts_another() {
-    let Some(bench) = bench_alone(&PAGES, |_| {}).await else {
-        return;
-    };
-    bench.open("a", bench.url("/two")).await;
-    let processes = helper_processes();
-    assert!(processes.len() > 2, "the helper and its Chrome");
-    let steps = json!({ "steps": [{ "do": "wait", "text": "never shown" }] });
-    let running = bench.call("a", "act", steps);
-    let kill = async {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        let helper = processes[0].to_string();
-        std::process::Command::new("kill")
-            .args(["-9", &helper])
-            .status()
-            .unwrap();
-    };
-    let (ended, ()) = tokio::join!(running, kill);
-    assert_eq!(ended.unwrap_err().message, "The browser stopped.");
-    until("the failed state", || {
-        bench.view("a").status == Status::Failed
-    })
-    .await;
-    assert_eq!(bench.state("a")["error"], "The browser stopped.");
-    gone(&processes).await;
-
-    let none = bench.call("a", "look", json!({})).await.unwrap();
-    assert_eq!(
-        none.error.as_deref(),
-        Some("No browser is open. Call browser_open.")
-    );
-    bench.open("a", bench.url("/")).await;
-    assert_eq!(bench.view("a").control, Control::Agent);
-    assert!(bench.look("a").await.contains("heading \"List\""));
-
-    // The core is gone without a word: its end of the pipes closes.
-    let processes = helper_processes();
-    let Bench { service, dir, .. } = bench;
-    drop(service);
-    gone(&processes).await;
-    drop(dir);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn unused_browsers_close_and_then_the_helper_ends() {
-    let quick = |options: &mut fl_browser::BrowserOptions| {
-        options.limits = BrowserLimits {
-            chat: Duration::from_secs(2),
-            helper: Duration::from_secs(1),
-        };
-    };
-    let Some(bench) = bench_alone(&PAGES, quick).await else {
-        return;
-    };
-    bench.open("a", bench.url("/")).await;
-    let processes = helper_processes();
-    let closed = |event: &BrowserEvent| match event {
-        BrowserEvent::State { state } => state["status"] == "closed",
-        BrowserEvent::Frame { .. } => false,
-    };
-    until("the idle end", || {
-        bench.events.lock().unwrap().iter().any(closed)
-    })
-    .await;
-    assert!(
-        is_running(processes[0]),
-        "the helper waits for another browser"
-    );
-    gone(&processes).await;
-    bench.open("a", bench.url("/two")).await;
-    let processes = helper_processes();
-    bench.dispose().await;
-    assert!(!is_running(processes[0]));
-    gone(&processes).await;
 }

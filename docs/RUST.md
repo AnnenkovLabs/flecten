@@ -50,7 +50,7 @@ An app that uses the background service runs the program of that service, not th
 ```bash
 cargo check -p fl-<crate>
 cargo test -p fl-<crate>
-bun run check:rust         # check, clippy and tests of all crates
+bun run check:rust         # clippy and tests of all crates; a test program may take 5 minutes
 bun run build:agent        # release build of the core and flecten-js in dist/
 bun run build:agent --dev  # the same with the dev profile
 ```

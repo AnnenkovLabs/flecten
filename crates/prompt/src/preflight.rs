@@ -94,14 +94,14 @@ fn build(
 
     let mut preloaded = Vec::new();
     let mut used = estimate_tokens(&lines.join("\n"), PROFILE_4).tokens;
-    let root: Option<PathBuf> = std::fs::canonicalize(cwd).ok();
+    let root: Option<PathBuf> = fl_base::paths::real_path(cwd).ok();
     for relative in ordered.iter().take(options.max_files) {
         if Instant::now() >= deadline {
             break;
         }
         let path = cwd.join(relative);
         // A link must not carry a file from outside the workspace into the context.
-        let Ok(real) = std::fs::canonicalize(&path) else {
+        let Ok(real) = fl_base::paths::real_path(&path) else {
             continue;
         };
         let inside = root.as_ref().is_some_and(|root| real.starts_with(root));

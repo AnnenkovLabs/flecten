@@ -67,7 +67,7 @@ pub fn secrets_path(cwd: &Path) -> PathBuf {
 /// The keychain account: the project, so two projects never share a key.
 fn account(cwd: &Path, name: &str) -> String {
     let project = fl_base::paths::resolve(cwd);
-    let project = std::fs::canonicalize(&project).unwrap_or(project);
+    let project = fl_base::paths::real_path(&project).unwrap_or(project);
     let hash = fl_base::hash::sha256_hex(project.to_string_lossy().as_bytes());
     format!("{hash}:{name}")
 }

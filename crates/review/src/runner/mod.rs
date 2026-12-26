@@ -90,7 +90,7 @@ fn decision_key(file: &str, title: &str) -> String {
 }
 
 fn inside_project(path: &str) -> bool {
-    !path.is_empty() && !Path::new(path).is_absolute() && !path.split('/').any(|part| part == "..")
+    !path.is_empty() && !Path::new(path).has_root() && !path.split('/').any(|part| part == "..")
 }
 
 /// Checks what reviewers raised. Findings the user marked as intended are dropped, and every text

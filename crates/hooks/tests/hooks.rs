@@ -51,10 +51,12 @@ async fn pre(definition: HookDefinition) -> HookOutcome {
     run(HookName::PreToolUse, vec![definition], input, Abort::new()).await
 }
 
+#[cfg(unix)]
 fn closed(command: &str, timeout: u64) -> HookDefinition {
     hook(json!({ "command": command, "timeoutMs": timeout, "failClosed": true }))
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_command_reads_the_request_and_adds_context() {
     let outcome = pre(command(
@@ -70,7 +72,12 @@ async fn a_command_reads_the_request_and_adds_context() {
 #[tokio::test]
 async fn exit_two_denies_and_stops_the_later_hooks() {
     let dir = temp_dir();
-    let hooks = vec![command("echo no >&2; exit 2"), command("true")];
+    let deny = if cfg!(windows) {
+        "echo no>&2& exit 2"
+    } else {
+        "echo no >&2; exit 2"
+    };
+    let hooks = vec![command(deny), command("true")];
     let at = input(&dir, "bash");
     let outcome = run(HookName::PreToolUse, hooks, at, Abort::new()).await;
     assert!(outcome.blocked);
@@ -78,6 +85,7 @@ async fn exit_two_denies_and_stops_the_later_hooks() {
     assert_eq!(outcome.runs.len(), 1);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn failures_block_only_fail_closed_hooks() {
     let cases = [

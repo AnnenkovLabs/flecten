@@ -50,7 +50,7 @@ fn leaf(kind: &EventKind) -> &EventKind {
 
 fn project_path(cwd: &Path, raw: &str) -> Option<String> {
     let raw_path = Path::new(raw);
-    let relative = match raw_path.is_absolute() {
+    let relative = match raw_path.has_root() {
         true => raw_path
             .strip_prefix(cwd)
             .ok()?
@@ -59,10 +59,8 @@ fn project_path(cwd: &Path, raw: &str) -> Option<String> {
         false => raw.to_owned(),
     };
     let path = crate::runner::checks::normalize_path(&relative);
-    let outside = path.is_empty()
-        || path == ".."
-        || path.starts_with("../")
-        || Path::new(&path).is_absolute();
+    let outside =
+        path.is_empty() || path == ".." || path.starts_with("../") || Path::new(&path).has_root();
     (!outside).then_some(path)
 }
 

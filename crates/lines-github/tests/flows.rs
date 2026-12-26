@@ -48,7 +48,7 @@ pub async fn world_with(
 ) -> World {
     let fake = Fake::start().await;
     let stage = Stage::idle(turns, &[]);
-    let root = std::fs::canonicalize(&*stage.profile).unwrap();
+    let root = fl_base::paths::real_path(&stage.profile).unwrap();
     let project = Path::new(&stage.project);
     git(project, &["init", "-b", "main"]);
     let remote = format!("https://github.com/{REPO}.git");
@@ -235,7 +235,7 @@ async fn a_conflict_that_merges_cleanly_is_pushed_by_the_bot() {
         fake,
         github,
     } = &world;
-    let root = std::fs::canonicalize(&*stage.profile).unwrap();
+    let root = fl_base::paths::real_path(&stage.profile).unwrap();
     let bare = root.join("remotes/acme/widgets.git");
     std::fs::create_dir_all(&bare).unwrap();
     git(&bare, &["init", "--bare", "-b", "main"]);

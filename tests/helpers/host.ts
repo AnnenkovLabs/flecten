@@ -11,7 +11,7 @@ import {
   tempDirectory,
   waitFor,
 } from "./daemon-client";
-import { removeFolder } from "./remove-folder";
+import { onceFree, removeFolder } from "./remove-folder";
 
 /** Next to `dist/`, so that a copy of the agent shares its blocks where the file system can. */
 const COPIES = resolve(import.meta.dir, "../../.flecten/test-agents");
@@ -73,7 +73,8 @@ export async function startHost({ profile, args = [], env, runtime }: HostOption
   if (runtime) {
     // A daemon starts its runtimes from the path of its own program, also after an update has put
     // another file there. That file is the scripted runtime.
-    await rename(agent, `${agent}.old`);
+    const running = agent;
+    await onceFree(() => rename(running, `${running}.old`));
     await place(await program(runtime), agent);
   }
   return {

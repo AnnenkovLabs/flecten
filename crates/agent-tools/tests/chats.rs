@@ -114,7 +114,16 @@ async fn cleanup_removes_only_old_trash_after_it_was_named() {
     let trash = project.join(".flecten/trash");
     fs::create_dir_all(trash.join("s_ancient")).expect("folder");
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(20 * 86_400);
-    fs::File::open(trash.join("s_ancient"))
+    let mut ancient = fs::File::options();
+    ancient.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_WRITE_ATTRIBUTES, and FILE_FLAG_BACKUP_SEMANTICS as for every folder.
+        ancient.access_mode(0x100).custom_flags(0x0200_0000);
+    }
+    ancient
+        .open(trash.join("s_ancient"))
         .and_then(|folder| folder.set_modified(old))
         .expect("an old folder");
     fs::create_dir_all(trash.join("s_fresh")).expect("folder");

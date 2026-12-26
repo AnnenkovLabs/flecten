@@ -1,6 +1,6 @@
 //! Folders outside the project that a session may use.
 
-use fl_base::testing::temp_dir;
+use fl_base::testing::{absolute, temp_dir};
 use fl_events::approval::{
     ApprovalChoice, GrantScope, PermissionAction as Action, PermissionPolicy as Policy,
     PermissionRequest, ToolSafety,
@@ -30,19 +30,20 @@ fn roots(engine: &RuleEngine) -> Vec<String> {
 #[test]
 fn a_grant_below_opens_the_folder_for_the_whole_chat_until_the_rules_change() {
     let parent = engine(asking());
+    let (open, nested) = (absolute("/reference"), absolute("/reference/nested"));
     let (one, sibling) = (child(asking(), &parent), child(asking(), &parent));
     one.approve(
-        &ask(&one, &folder("/reference")),
+        &ask(&one, &folder(&open)),
         ApprovalChoice::AllowSession,
         None,
     );
     for engine in [&parent, &one, &sibling] {
-        assert_eq!(policy(engine, &folder("/reference/nested")), Policy::Allow);
-        assert_eq!(roots(engine), ["/reference"]);
+        assert_eq!(policy(engine, &folder(&nested)), Policy::Allow);
+        assert_eq!(roots(engine), [open.as_str()]);
         assert_eq!(engine.external_roots(Some("other-chat"), "/work"), [""; 0]);
     }
     parent.replace_rules(options(asking()));
-    assert_eq!(policy(&one, &folder("/reference")), Policy::Ask);
+    assert_eq!(policy(&one, &folder(&open)), Policy::Ask);
     assert_eq!(roots(&one), [""; 0]);
 }
 
@@ -51,8 +52,8 @@ async fn saved_folders_are_kept_one_by_one_and_open_for_delegated_roles() {
     let (remember, saved) = remember();
     let parent = RuleEngine::new(options(asking()), None, Some(remember));
     let one = child(vec![rule(Action::ExternalPath, Policy::Allow)], &parent);
-    let folders = ["/reference/a", "/reference/b"];
-    for path in folders {
+    let folders = ["/reference/a", "/reference/b"].map(absolute);
+    for path in &folders {
         let id = ask(&one, &folder(path));
         let answer = one.approve(&id, ApprovalChoice::AllowAlways, None).unwrap();
         answer.persistence.unwrap().await.unwrap();
@@ -69,7 +70,7 @@ async fn saved_folders_are_kept_one_by_one_and_open_for_delegated_roles() {
     assert_eq!(roots(&one), folders);
     let sibling = child(vec![rule(Action::Read, Policy::Allow)], &parent);
     assert_eq!(
-        policy(&sibling, &folder("/reference/a/file")),
+        policy(&sibling, &folder(&absolute("/reference/a/file"))),
         Policy::Allow
     );
     assert_eq!(roots(&sibling), folders);

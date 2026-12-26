@@ -8,7 +8,13 @@ use crate::support::{CHAT, Home, Sidecar};
 fn home(provider: &Provider) -> Home {
     let home = Home::new(provider);
     let root = home.project.join(".agents/modules/studio");
-    let block = "echo '{\"decision\":\"deny\",\"reason\":\"STUDIO_BLOCKED_READ\"}'";
+    let deny = r#"{"decision":"deny","reason":"STUDIO_BLOCKED_READ"}"#;
+    // `cmd` of Windows prints the quotes around a text too.
+    let block = if cfg!(windows) {
+        format!("echo {deny}")
+    } else {
+        format!("echo '{deny}'")
+    };
     let manifest = json!({
         "schemaVersion": 1, "name": "studio", "version": "1.0.0", "description": "Build trailers",
         "capabilities": ["video"], "instructions": ["instructions.md"], "styles": ["theme.css"],

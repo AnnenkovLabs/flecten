@@ -51,9 +51,21 @@ impl Inner {
         (self.report)(Event::new("", EventKind::Error(Box::new(event))));
     }
 
+    /// Lets the network go when the service closes: a slow server must not hold up its end.
+    async fn unless_closed<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            _ = self.stop.cancelled() => None,
+            done = work => Some(done),
+        }
+    }
+
     async fn refresh_provider(&self, id: &str, started: &ProviderConfig) -> Result<()> {
         let key = api_key(id, started).await?;
-        let listed = listed_models(&self.cwd, started, key, Some(started.protocol)).await?;
+        let listing = listed_models(&self.cwd, started, key, Some(started.protocol));
+        let Some(listed) = self.unless_closed(listing).await else {
+            return Ok(());
+        };
+        let listed = listed?;
         let (models, urls) = (listed.models, listed.urls);
         if models.is_empty() {
             return Err(Error::invalid(format!(
@@ -89,7 +101,7 @@ impl Inner {
         if providers.is_empty() {
             return;
         }
-        sync_catalog(&self.cwd).await;
+        self.unless_closed(sync_catalog(&self.cwd)).await;
         for (id, provider) in providers {
             if self.closed() {
                 break;
@@ -169,7 +181,7 @@ impl ProviderAutoRefresh {
             async move {
                 while due(&inner.stop, ttl.max(HOUR)).await {
                     if inner.host.config().catalog.auto_refresh {
-                        sync_catalog(&inner.cwd).await;
+                        inner.unless_closed(sync_catalog(&inner.cwd)).await;
                     }
                 }
             }
@@ -182,7 +194,7 @@ impl ProviderAutoRefresh {
                     && inner.host.config().catalog.auto_refresh
                     && is_cache_older_than(&inner.cwd, "models-dev.json", ttl)
                 {
-                    sync_catalog(&inner.cwd).await;
+                    inner.unless_closed(sync_catalog(&inner.cwd)).await;
                 }
             }
         };
@@ -202,7 +214,7 @@ impl ProviderAutoRefresh {
         refresh(&self.inner).boxed()
     }
 
-    /// Stops the timers and waits for the work they started.
+    /// Stops the timers and what they load; a change of the settings that began is finished.
     pub async fn dispose(&self) {
         self.inner.closed.store(true, Ordering::SeqCst);
         self.inner.stop.cancel();

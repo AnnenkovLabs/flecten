@@ -81,6 +81,7 @@ pub fn library(dir: &Path) -> Library {
 }
 
 /// A bench while no other test has a browser.
+#[cfg(unix)]
 pub async fn bench_alone(
     pages: &[(&'static str, &'static str)],
     change: impl FnOnce(&mut BrowserOptions),
@@ -284,43 +285,4 @@ pub async fn until(what: &str, mut done: impl FnMut() -> bool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("{what} did not happen");
-}
-
-/// Every process of this computer: its id, that of its parent, its state and its command line.
-fn processes() -> Vec<(u32, u32, String, String)> {
-    let list = std::process::Command::new("ps")
-        .args(["-A", "-ww", "-o", "pid=,ppid=,stat=,args="])
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&list.stdout);
-    let entry = |line: &str| {
-        let mut words = line.split_whitespace();
-        let (pid, parent) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
-        let state = words.next()?.to_owned();
-        Some((pid, parent, state, words.collect::<Vec<_>>().join(" ")))
-    };
-    text.lines().filter_map(entry).collect()
-}
-
-/// The helper of a test that runs alone, then every process below it.
-pub fn helper_processes() -> Vec<u32> {
-    let all = processes();
-    let own = std::process::id();
-    let helper = |(_, parent, _, line): &&(u32, u32, String, String)| {
-        *parent == own && line.contains("--browser-host")
-    };
-    let mut found: Vec<u32> = all.iter().filter(helper).map(|entry| entry.0).collect();
-    let mut at = 0;
-    while at < found.len() {
-        let below = all.iter().filter(|entry| entry.1 == found[at]);
-        found.extend(below.map(|entry| entry.0).collect::<Vec<_>>());
-        at += 1;
-    }
-    found
-}
-
-pub fn is_running(pid: u32) -> bool {
-    processes()
-        .into_iter()
-        .any(|(id, _, state, _)| id == pid && !state.starts_with('Z'))
 }

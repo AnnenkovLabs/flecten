@@ -70,7 +70,7 @@ fn classify(
     };
     let absolute = match from {
         Some(from) => resolve_from(from, Path::new(text)),
-        None if Path::new(text).is_absolute() => resolve_from(root, Path::new(text)),
+        None if Path::new(text).has_root() => resolve_from(root, Path::new(text)),
         None => return unknown(),
     };
     if inside_of(root, &absolute).is_none() {

@@ -70,7 +70,7 @@ pub(super) fn arguments(policy: &OsSandbox, cwd: &Path, home: &Path) -> Vec<Stri
     bubblewrap::finish(args, policy, cwd)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::arguments;
     use fl_base::testing::temp_dir;

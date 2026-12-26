@@ -41,7 +41,7 @@ fn identity(path: &Path, info: &fs::Metadata) -> impl std::hash::Hash + Eq + use
 
 #[cfg(not(unix))]
 fn identity(path: &Path, _info: &fs::Metadata) -> impl std::hash::Hash + Eq + use<> {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+    fl_base::paths::real_path(path).unwrap_or_else(|_| path.to_owned())
 }
 
 fn sort(found: &mut SourceDiscovery) {

@@ -160,7 +160,7 @@ fn without_policy() -> Environment {
 /// The confinement with the interpreter and the script open for reading.
 fn readable(mut sandbox: OsSandbox, program: &Path, files: &[String]) -> OsSandbox {
     let folder = |path: &Path| path.parent().map(Path::to_path_buf);
-    let real = std::fs::canonicalize(program).ok();
+    let real = fl_base::paths::real_path(program).ok();
     let files = files
         .iter()
         .map(Path::new)

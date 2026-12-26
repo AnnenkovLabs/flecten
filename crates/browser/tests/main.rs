@@ -8,5 +8,7 @@ mod guard;
 mod logins;
 mod pages;
 mod passkeys;
+#[cfg(unix)]
+mod processes;
 mod profiles;
 mod tools;

@@ -39,7 +39,7 @@ impl Ignores {
     /// it are not judged, so that a listing of an ignored folder still shows its content.
     pub fn ignored(&mut self, relative: &str, is_directory: bool) -> bool {
         // A path outside the root has no rules.
-        if Path::new(relative).is_absolute() {
+        if Path::new(relative).has_root() {
             return false;
         }
         let path = self.root.join(relative);

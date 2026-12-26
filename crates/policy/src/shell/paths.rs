@@ -70,8 +70,7 @@ fn certain(word: &ShellWord) -> Option<String> {
 fn file(word: &str, cwd: &Path) -> Option<PathBuf> {
     let path = expand_home(word);
     let goes_up = word.split(['/', '\\']).any(|part| part == "..");
-    let is_named =
-        path.is_absolute() || goes_up || word.starts_with("./") || word.starts_with(".\\");
+    let is_named = path.has_root() || goes_up || word.starts_with("./") || word.starts_with(".\\");
     let is_safe = SAFE_DEVICES.contains(&word.to_lowercase().as_str()) || word.contains('\0');
     (is_named && !is_safe).then(|| resolve_from(cwd, &path))
 }

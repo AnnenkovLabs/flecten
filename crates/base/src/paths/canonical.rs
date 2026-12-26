@@ -59,14 +59,15 @@ pub fn canonical_path(path: &Path) -> Result<PathBuf> {
     }
 }
 
+/// `fs::canonicalize` in the form every other path has: compare a real path only with one from here.
 #[cfg(not(any(windows, target_os = "macos")))]
-fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
     fs::canonicalize(path)
 }
 
 /// Darwin can refuse to resolve a socket. Its name is resolved then without opening it.
 #[cfg(target_os = "macos")]
-fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
     use std::os::unix::fs::FileTypeExt;
     let error = match fs::canonicalize(path) {
         Err(error) if error.raw_os_error() == Some(libc::EOPNOTSUPP) => error,
@@ -93,7 +94,7 @@ fn real_path(path: &Path) -> io::Result<PathBuf> {
 
 /// Windows answers with the `\\?\` form, which most programs do not take.
 #[cfg(windows)]
-fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
     let real = fs::canonicalize(path)?;
     let Some(text) = real.to_str() else {
         return Ok(real);

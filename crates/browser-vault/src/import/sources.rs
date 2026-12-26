@@ -70,7 +70,7 @@ fn profile(
         browser: root.browser,
         root: root.dir.clone(),
         // Firefox can reach one profile through its old and its new folder.
-        dir: std::fs::canonicalize(&named.dir).unwrap_or(named.dir),
+        dir: fl_base::paths::real_path(&named.dir).unwrap_or(named.dir),
     };
     Some((used, profile))
 }

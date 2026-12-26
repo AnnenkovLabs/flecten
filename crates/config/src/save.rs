@@ -65,7 +65,7 @@ pub fn save_config_with(
 
 /// A symlinked settings file keeps its link: the target is replaced.
 fn target(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+    fl_base::paths::real_path(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// Writes under a lock the caller holds.

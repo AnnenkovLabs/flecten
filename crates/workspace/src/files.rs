@@ -38,7 +38,8 @@ fn checked(root: &Path, path: &str) -> Result<PathBuf> {
     let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(Error::invalid("Invalid file path"));
     };
-    let parent = fs::canonicalize(parent).map_err(|error| Error::file("resolve", parent, error))?;
+    let parent =
+        fl_base::paths::real_path(parent).map_err(|error| Error::file("resolve", parent, error))?;
     if !parent.starts_with(root) {
         return Err(Error::invalid("Target folder is outside the project."));
     }
@@ -70,8 +71,9 @@ fn absent(path: &Path) -> Result<()> {
 fn is_same_entry(target: &Path, destination: &Path) -> bool {
     let is_link = |path: &Path| fs::symlink_metadata(path).is_ok_and(|info| info.is_symlink());
     !is_link(destination)
-        && fs::canonicalize(target)
-            .is_ok_and(|real| fs::canonicalize(destination).is_ok_and(|other| other == real))
+        && fl_base::paths::real_path(target).is_ok_and(|real| {
+            fl_base::paths::real_path(destination).is_ok_and(|other| other == real)
+        })
 }
 
 fn apply(cwd: &Path, operation: Operation) -> Result<()> {
@@ -124,7 +126,7 @@ fn apply(cwd: &Path, operation: Operation) -> Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut folders, 0o700);
     folders.create(&trash).map_err(failed("create", &trash))?;
-    if !fs::canonicalize(&trash)
+    if !fl_base::paths::real_path(&trash)
         .map_err(failed("resolve", &trash))?
         .starts_with(&root)
     {

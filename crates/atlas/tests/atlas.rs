@@ -184,6 +184,7 @@ async fn one_damaged_file_never_hides_the_rest_and_links_follow_names() {
         ),
         ("yaml.md", "---\ntitle: [oops\n---\nText"),
         ("empty.canvas", ""),
+        #[cfg(unix)]
         ("odd\\name.md", "x"),
         ("boards/broken/board.json", "{"),
     ] {

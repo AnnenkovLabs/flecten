@@ -201,7 +201,8 @@ async fn a_grant_in_a_subagent_releases_its_parent_and_siblings() {
     let below = || RuleEngine::new(ask(), Some(Arc::new(parent.clone())), None);
     let (child, sibling) = (below(), below());
     let desk = Desk::new(parent.clone());
-    let read = folder("read", "/reference");
+    let reference = fl_base::testing::absolute("/reference");
+    let read = folder("read", &reference);
     let signal = Abort::new();
     let (_, parent_waits) = desk.ask(&parent, &read, &signal);
     let (id, child_waits) = desk.ask(&child, &read, &signal);
@@ -214,7 +215,7 @@ async fn a_grant_in_a_subagent_releases_its_parent_and_siblings() {
     assert_eq!(parent_waits.await.unwrap(), by_policy);
     assert_eq!(child_waits.await.unwrap().by, ApprovalResolver::User);
     assert_eq!(sibling_waits.await.unwrap(), by_policy);
-    assert_eq!(child.external_roots(Some("chat"), "/work"), ["/reference"]);
+    assert_eq!(child.external_roots(Some("chat"), "/work"), [reference]);
     parent.replace_rules(ask());
     assert_eq!(child.check(&read).policy, Policy::Ask);
     assert!(child.external_roots(Some("chat"), "/work").is_empty());

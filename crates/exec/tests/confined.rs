@@ -119,7 +119,8 @@ async fn output_over_the_limit_keeps_both_ends() {
             .await
             .unwrap();
         assert_eq!((done.exit_code, done.truncated), (Some(3), true));
-        assert!(done.output.starts_with("HEAD_LINE\nx"));
+        let start = &done.output[..done.output.len().min(200)];
+        assert!(start.starts_with("HEAD_LINE\nx"), "{start}");
         assert!(done.output.contains("middle output omitted"));
         assert!(done.output.contains("x\nTAIL_ERROR"));
         assert!(

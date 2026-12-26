@@ -94,7 +94,7 @@ fn key(shell: &str, host: &Host<'_>) -> String {
     if host.windows() {
         return shell.to_lowercase();
     }
-    fs::canonicalize(shell).map_or_else(
+    fl_base::paths::real_path(std::path::Path::new(shell)).map_or_else(
         |_| shell.to_owned(),
         |path| path.to_string_lossy().into_owned(),
     )

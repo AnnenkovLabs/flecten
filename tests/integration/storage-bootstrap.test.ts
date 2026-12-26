@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { StorageMigrationState } from "../../shared/storage-migration";
@@ -10,6 +10,7 @@ import {
   killAgents,
   startCore,
 } from "../helpers/agent-process";
+import { removeFolder } from "../helpers/remove-folder";
 
 // Keep the test alive for the fixture's message deadline on slow Windows runners.
 setDefaultTimeout(30_000);
@@ -23,11 +24,7 @@ const closed: string[] = [];
 afterEach(async () => {
   await killAgents();
   for (const folder of closed.splice(0)) await chmod(folder, 0o755);
-  await Promise.all(
-    directories
-      .splice(0)
-      .map((path) => rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })),
-  );
+  await Promise.all(directories.splice(0).map(removeFolder));
 });
 
 async function project() {
