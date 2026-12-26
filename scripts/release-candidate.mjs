@@ -39,7 +39,7 @@ const manifestSchema = identity
   })
   .strict();
 export const MANIFEST = "release-candidate.json";
-const CHANNELS = ["beta", "beta-linux", "beta-mac"];
+const CHANNELS = ["beta", "beta-linux"];
 
 async function inventory(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -64,18 +64,19 @@ async function validateContents(directory, files, version, publicKey) {
   const required = ["SHA256SUMS.txt", "sbom.json", "release-notes.md"];
   for (const name of required)
     if (!names.has(name)) throw new Error(`Candidate is missing ${name}.`);
-  // Fixed native targets, taken from electron-builder.yml. Both macOS architectures are mandatory.
+  // Fixed native targets, taken from electron-builder.yml. macOS is there as a whole or not at all.
+  const hasMac = files.some((file) => file.name.includes("-mac"));
   for (const name of [
     `Flecten-${version}-linux-x86_64.AppImage`,
     `Flecten-${version}-win-x64.exe`,
-    ...["arm64", "x64"].flatMap((arch) => [
+    ...(hasMac ? ["arm64", "x64"] : []).flatMap((arch) => [
       `Flecten-${version}-mac-${arch}.dmg`,
       `Flecten-${version}-mac-${arch}.zip`,
     ]),
   ])
     if (!names.has(name)) throw new Error(`Candidate is missing installer ${name}.`);
   const key = trustedUpdateKey(publicKey);
-  for (const channel of CHANNELS) {
+  for (const channel of hasMac ? [...CHANNELS, "beta-mac"] : CHANNELS) {
     const info = Bun.YAML.parse(await readFile(join(directory, `${channel}.yml`), "utf8"));
     const envelope = JSON.parse(await readFile(join(directory, `${channel}.signed.json`), "utf8"));
     const signed = matchUpdateInfo(info, verifyUpdateManifest(envelope, key, channel));

@@ -64,6 +64,14 @@ async function fixture() {
   return { directory, publicKey };
 }
 
+test("a candidate may leave macOS out, but not a part of it", async () => {
+  const { directory, publicKey } = await fixture();
+  const mac = (await readdir(directory)).filter((name) => name.includes("-mac"));
+  for (const name of mac) await rm(join(directory, name));
+  await checksums(directory);
+  expect((await createCandidate(directory, provenance, publicKey)).files).toHaveLength(9);
+});
+
 async function checksums(directory: string) {
   const files = (await readdir(directory))
     .filter((name) => ![MANIFEST, "SHA256SUMS.txt", "release-notes.md"].includes(name))

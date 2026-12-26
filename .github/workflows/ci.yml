@@ -72,6 +72,8 @@ jobs:
       - run: bun run lint
       - run: bun run build:ui
 
+  # shortcut: GitHub has no free macOS machines on 2026-12-26, so a full run leaves macOS out; add
+  # macos-latest to both lists, build-installers.yml and release-source.mjs once it has them again.
   verify:
     name: verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -80,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((inputs.system || 'all') == 'all' && '["macos-latest", "windows-latest"]' || format('["{0}"]', inputs.system)) }}
+        os: ${{ fromJSON((inputs.system || 'all') == 'all' && '["windows-latest"]' || format('["{0}"]', inputs.system)) }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -115,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((inputs.system || 'all') == 'all' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || format('["{0}"]', inputs.system)) }}
+        os: ${{ fromJSON((inputs.system || 'all') == 'all' && '["ubuntu-latest", "windows-latest"]' || format('["{0}"]', inputs.system)) }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:

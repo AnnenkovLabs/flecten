@@ -4,13 +4,11 @@ import { z } from "zod";
 
 export const REPOSITORY = "AnnenkovLabs/flecten";
 export const REQUIRED_JOBS = [
-  ...["ubuntu-latest", "macos-latest", "windows-latest"].map((os) => `verify (${os})`),
+  ...["ubuntu-latest", "windows-latest"].map((os) => `verify (${os})`),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map(
     (shard) => `quality / Electron and visual regression (${shard}/8)`,
   ),
-  ...["linux", "macos-arm64", "macos-x64", "windows"].map(
-    (platform) => `installers / package (${platform})`,
-  ),
+  ...["linux", "windows"].map((platform) => `installers / package (${platform})`),
   "ready to release",
 ];
 const repositorySchema = z.object({ full_name: z.literal(REPOSITORY) });

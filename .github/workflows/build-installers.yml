@@ -20,19 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            artifact: linux
-            target_arch: ""
-          - os: macos-latest
-            artifact: macos-arm64
-            target_arch: ""
-          - os: macos-latest
-            artifact: macos-x64
-            target_arch: x64
-          - os: windows-latest
-            artifact: windows
-            target_arch: ""
+        # A release candidate leaves macOS out for now, see ci.yml. Started by hand, it builds all.
+        include: >-
+          ${{ fromJSON(inputs.candidate
+          && '[{"os":"ubuntu-latest","artifact":"linux"},{"os":"windows-latest","artifact":"windows"}]'
+          || '[{"os":"ubuntu-latest","artifact":"linux"},{"os":"windows-latest","artifact":"windows"},{"os":"macos-latest","artifact":"macos-arm64"},{"os":"macos-latest","artifact":"macos-x64","target_arch":"x64"}]') }}
     env:
       BUILD_INSTALLERS: ${{ inputs.candidate || github.event_name == 'workflow_dispatch' }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
