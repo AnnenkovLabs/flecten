@@ -156,6 +156,11 @@ impl FakeSession {
             .or(command.session_id)
             .unwrap_or_else(fresh);
         *self.id.lock().unwrap() = Some(id.clone());
+        // Before anyone sees it run: a stop that comes at once must find what it ends.
+        let asks = self.world.asks.load(SeqCst);
+        if asks {
+            self.waiting.lock().unwrap().push(format!("a_{id}"));
+        }
         self.running.store(true, SeqCst);
         let mut start = json!({ "prompt": command.prompt });
         if command.resumed {
@@ -168,9 +173,8 @@ impl FakeSession {
             start["voiceShare"] = share.into();
         }
         self.tell(started_with(&id, start)).await;
-        if self.world.asks.load(SeqCst) {
+        if asks {
             let approval = format!("a_{id}");
-            self.waiting.lock().unwrap().push(approval.clone());
             self.tell(event(json!({
                 "type": "approval.requested",
                 "sessionId": id,
