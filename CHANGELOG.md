@@ -4,7 +4,7 @@
 
 December 27, 2026 · Beta
 
-This version is mostly repairs. We fixed what you reported here and in Telegram, then read the issue trackers of more than a hundred similar projects and checked every complaint against Flecten. 525 of them applied to us too, and 512 are fixed.
+This version is mostly repairs. More than 500 problems are fixed, and what you reported here and in Telegram came first.
 
 ### New
 

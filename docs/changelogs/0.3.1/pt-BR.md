@@ -2,7 +2,7 @@
 
 27 de dezembro de 2026 · Beta
 
-Esta versão é basicamente de consertos. Corrigimos o que você reportou aqui e no Telegram, depois lemos os issue trackers de mais de cem projetos parecidos e conferimos cada reclamação no Flecten. 525 delas também valiam para nós, e 512 foram corrigidas.
+Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, começando pelo que você reportou aqui e no Telegram.
 
 ### Novidades
 
