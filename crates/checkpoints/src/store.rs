@@ -110,13 +110,14 @@ impl CheckpointStore {
     }
 
     /// The files that other checkpoints and the person wrote since `started`, with the hash of what
-    /// they left; none for a deleted file.
+    /// they left; none for a deleted file. What ended in the very millisecond of `started` was there
+    /// before: the command before this one often ends right then.
     pub(crate) fn written_since(&self, started: i64) -> HashMap<String, Option<String>> {
         let mut found = HashMap::new();
         let since = |at: &Option<String>| {
             at.as_deref()
                 .and_then(time::parse_iso)
-                .is_some_and(|at| at >= started)
+                .is_some_and(|at| at > started)
         };
         // Only the manifests that are new enough are read. The clock of a file system lags a little.
         let from = UNIX_EPOCH + Duration::from_millis(started.max(1000) as u64 - 1000);
@@ -137,7 +138,7 @@ impl CheckpointStore {
             found.extend(files.map(|file| (file.path, file.after_hash)));
         }
         let saved = self.saved();
-        let saved = saved.iter().filter(|(at, ..)| *at >= started);
+        let saved = saved.iter().filter(|(at, ..)| *at > started);
         found.extend(saved.map(|(_, path, hash)| (path.clone(), Some(hash.clone()))));
         found
     }
@@ -366,5 +367,36 @@ impl Checkpoints for CheckpointStore {
             store.mutated();
             result
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_ended_in_the_millisecond_a_command_starts_is_not_written_during_it() {
+        let folder = fl_base::testing::temp_dir();
+        std::fs::write(folder.join("a.txt"), "one").unwrap();
+        let store = CheckpointStore::new(&folder, None);
+        let capture = CheckpointCapture {
+            paths: vec!["a.txt".to_owned()],
+            label: "test".to_owned(),
+            tool: "bash".to_owned(),
+            ..CheckpointCapture::default()
+        };
+        let made = store.capture_now(capture, &Abort::new()).unwrap();
+        store
+            .record_after_now(&made.id, None, None, &Abort::new())
+            .unwrap();
+        let ended = store.read(&made.id).unwrap().finalized_at.unwrap();
+        let ended = time::parse_iso(&ended).unwrap();
+        assert!(store.written_since(ended).is_empty());
+        assert!(store.written_since(ended - 1).contains_key("a.txt"));
+
+        store.note_saved("b.txt", "hash");
+        let saved = store.saved()[0].0;
+        assert!(!store.written_since(saved).contains_key("b.txt"));
+        assert!(store.written_since(saved - 1).contains_key("b.txt"));
     }
 }
